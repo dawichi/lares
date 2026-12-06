@@ -1,0 +1,77 @@
+# Agent Instructions — Lares
+
+This file is the canonical instruction entry point for AI agents working on the Lares **upstream repository**. (Agents working inside a user's vault follow the vault's own `AGENTS.md`, which ships from `template/`.)
+
+## Current state
+
+The project is in the **design stage**. Everything under `docs/architecture/`, `docs/security/`, `docs/operations/` and `docs/quality/` describes **proposed design**, not implemented behavior. Do not describe any component as existing until it is merged and verified. When you implement something, update the relevant document from "proposed" to "implemented" and note any deviation.
+
+## Read first
+
+1. This file.
+2. [`README.md`](README.md): documentation index.
+3. [`project-standards.yml`](project-standards.yml): the standards contract (engineering-standards v0.6.0), compliance, exceptions and deferred work.
+4. [`work/TODO.md`](work/TODO.md): the work queue. Pick work only from items marked `Ready` unless the user says otherwise.
+5. The architecture documents and ADRs relevant to your change.
+
+## Source of truth
+
+| Topic | Location |
+|---|---|
+| Product scope, principles, critical journeys | [`product/vision.md`](product/vision.md) |
+| System overview, components, technology | [`architecture/overview.md`](architecture/overview.md) |
+| Vault layout, contract, modules, manifest | [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md) |
+| Core library, CLI, hooks, agent adapters | [`architecture/core-cli-hooks.md`](architecture/core-cli-hooks.md) |
+| Dashboard and web mode | [`architecture/dashboard.md`](architecture/dashboard.md) |
+| Setup, upgrade, reset, propose, releases | [`architecture/distribution.md`](architecture/distribution.md) |
+| Threat model and trust boundaries | [`security/threat-model.md`](security/threat-model.md) |
+| Backup and recovery | [`operations/backup.md`](operations/backup.md) |
+| Testing, CI, demo vault | [`quality/testing.md`](quality/testing.md) |
+| Dependency budget | [`architecture/dependencies.md`](architecture/dependencies.md) |
+| Durable decisions | [`decisions/README.md`](decisions/README.md) |
+| Unresolved questions | [`questions.md`](questions.md) |
+| Milestones and sequencing | [`delivery-plan.md`](delivery-plan.md) |
+| Unfinished work | [`work/TODO.md`](work/TODO.md) |
+
+## Non-negotiable rules for this repository
+
+1. **Open source from the first commit.** Code, docs, comments, commit messages, fixtures and screenshots MUST read as impersonal technical material. Justify decisions on technical grounds. Never reference real people, employers, private projects or the origin story of the project.
+2. **No real personal data, ever.** The only development and test data is `demo-vault/`, with an invented persona and an invented bank. Never read, import or model anything on a real vault.
+3. **Never push, add a remote, create a release or tag without explicit approval** from the maintainer. Commit only when asked.
+4. **The core is runtime-agnostic.** `template/.lares/app/core/` MUST NOT import Bun, Node, Deno, `fs`, `path` or any browser/Tauri API. All I/O stays at the edges (CLI with Bun; desktop through Rust commands).
+5. **Every dependency is copied into every user's vault.** Add a direct dependency only with a justification in [`architecture/dependencies.md`](architecture/dependencies.md) and, if significant, an ADR.
+6. **The dashboard never writes to the vault** and has no network access. Do not add a write path, a network permission or a CDN asset to it.
+7. **Hook logic lives only in `lares hook <event>` commands.** Agent adapters (Claude Code, Codex) are thin mappings. Anything that must always hold is enforced by Git hooks (the security floor).
+8. **Tests are deterministic.** Inject the clock (`today`), the platform (path style, OS checks) and the filesystem. No network in unit tests.
+
+## Engineering conventions (proposed until LARES-001 lands)
+
+- Package manager and runtime: **Bun**, pinned version, `bun.lock` committed. Never npm, npx or yarn.
+- TypeScript strict, with every option required by TS-001, TS-009 and TS-010, plus `exactOptionalPropertyTypes`.
+- Formatter and linter: **Biome**.
+- Frontend: React + Vite, Tailwind CSS, Lucide icons.
+- Desktop shell: Tauri v2 with a minimal Rust layer. `rustfmt` and `clippy -D warnings`.
+- Path handling, line endings and OS-specific checks live behind small, unit-tested adapters, with tests that simulate Windows paths on Linux.
+
+## Verification commands
+
+These do not exist yet. LARES-001 must define them and update this section:
+
+- Install: `bun install --frozen-lockfile`
+- Format and lint: `bun run check` (Biome)
+- Type-check: `bun run typecheck`
+- Tests: `bun test`
+- Contract check: `bun run lares doctor --vault demo-vault`
+- Desktop build: `bun run desktop:build` (later milestone)
+
+## Keeping documentation current
+
+- Behavior or architecture change → update the matching architecture document in the same change (DOC-005).
+- Durable architectural, security or policy decision → a new ADR in `decisions/`. Never edit an accepted ADR's decision; supersede it.
+- A question you cannot resolve → add it to `questions.md` with an owner and next action. Do not decide it silently.
+- Discovered work you are not doing now → a new item in `work/TODO.md`.
+- Upstream changes that affect users' vaults → a migration guide in `migrations/` (from the first release on).
+
+## Safe change boundaries
+
+Changes need explicit approval when they touch: the threat model or trust boundaries, hook behavior, the dashboard's file allow-list or capabilities, the release or upgrade flow, the contract formats (they need a migration), or a new dependency. High-impact items stay `Proposed` or `Blocked` in the work queue until the maintainer approves them.

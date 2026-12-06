@@ -1,0 +1,179 @@
+contract_version: 0.2.0
+standards_version: 0.6.0
+
+standards_source:
+  repository: https://github.com/kois-studio/engineering-standards
+  revision: dbdee29a41ef8359863f9f6e5ca198cac91faa8b
+
+project:
+  name: Lares
+  lifecycle: greenfield
+  maturity: design # no code exists yet; statuses below reflect the design package only
+
+standards:
+  - documentation
+  - testing
+  - typescript
+  - security
+  - dependencies
+  - ci-cd
+  - data          # vault contract, migrations, backup
+  - operations    # local CLI, scheduled backup jobs, failure documentation
+  - api           # internal read API (Tauri commands, `lares serve`)
+  - styling       # dashboard and landing
+  - web           # dashboard (A11Y) and landing (A11Y, WEB)
+
+profiles:
+  - astro-website # landing/ only
+
+not_selected:
+  - id: identity
+    reason: No accounts, users or identity provider. Single-user local tool.
+  - id: angular-application
+    reason: The frontend is React (ADR 0006); see exceptions.
+  - id: nestjs-backend
+    reason: No backend service.
+  - id: golang-backend
+    reason: No Go code.
+  - id: clerk-identity
+    reason: No identity provider.
+
+compliance:
+  rules:
+    # Documentation
+    - { id: DOC-001, status: compliant, evidence: docs/AGENTS.md, priority: high, next_action: Replace proposed verification commands with real ones in LARES-001 }
+    - { id: DOC-002, status: compliant, evidence: docs/README.md, priority: high, next_action: Keep the index current }
+    - { id: DOC-003, status: compliant, evidence: "docs/AGENTS.md source-of-truth table", priority: medium, next_action: "When spec/ is created (M3), link from architecture docs instead of duplicating" }
+    - { id: DOC-004, status: compliant, evidence: "Relative links checked at design time", priority: medium, next_action: Add a link check to CI in LARES-001 }
+    - { id: DOC-005, status: compliant, evidence: "All design docs labeled Proposed; docs/AGENTS.md requires updates", priority: high, next_action: Flip labels as components are implemented }
+    - { id: DOC-006, status: compliant, evidence: "Temporary work only in docs/work/TODO.md", priority: low, next_action: None }
+    - { id: DOC-007, status: compliant, evidence: docs/, priority: low, next_action: None }
+    - { id: DOC-008, status: compliant, evidence: "exceptions section below", priority: medium, next_action: None }
+    - { id: DOC-009, status: compliant, evidence: README.md, priority: medium, next_action: Add real commands after LARES-001 }
+    - { id: DOC-010, status: compliant, evidence: "README.md concise; detail under docs/", priority: low, next_action: None }
+    - { id: DOC-011, status: compliant, evidence: docs/work/TODO.md, priority: high, next_action: None }
+    # Testing
+    - { id: TEST-001, status: gap, evidence: docs/quality/testing.md (design only), priority: high, next_action: LARES-001..005 }
+    - { id: TEST-002, status: not_applicable, evidence: "No code yet", priority: medium, next_action: Applies from the first bug fix }
+    - { id: TEST-003, status: gap, evidence: "Injected Clock/Platform/VaultReader designed", priority: high, next_action: LARES-003 }
+    - { id: TEST-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
+    - { id: TEST-005, status: gap, evidence: design, priority: high, next_action: "Security tests listed in docs/security/threat-model.md" }
+    - { id: TEST-006, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TEST-007, status: gap, evidence: design, priority: medium, next_action: LARES-005 }
+    - { id: TEST-008, status: gap, evidence: design, priority: high, next_action: LARES-005 }
+    # TypeScript
+    - { id: TS-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TS-002, status: gap, evidence: design, priority: high, next_action: LARES-001 (Biome noExplicitAny) }
+    - { id: TS-003, status: gap, evidence: "Core API sketched in docs/architecture/core-cli-hooks.md", priority: medium, next_action: LARES-003 }
+    - { id: TS-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
+    - { id: TS-005, status: gap, evidence: "All vault input validated by the contract", priority: high, next_action: LARES-004 }
+    - id: TS-006
+      status: exception
+      evidence: ADR 0016
+      rationale: Vault schemas are user-authored JSON Schema loaded at runtime and must validate eval-free in the webview; Zod cannot consume them. JSON Schema is used for framework files too, so there is one validation system.
+      owner: maintainer
+      scope: core
+      compensating_control: Eval-free JSON Schema validator plus the core Frictionless implementation, both with fixture tests
+      priority: low
+      next_action: Confirm in LARES-004
+    - { id: TS-007, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TS-008, status: gap, evidence: "Biome chosen", priority: medium, next_action: LARES-001 }
+    - { id: TS-009, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TS-010, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TS-011, status: gap, evidence: "Adopted by design", priority: low, next_action: LARES-001 }
+    # Security
+    - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
+    - { id: SEC-002, status: gap, evidence: "No secrets in the repo; Restic passwords in the OS credential store (decided)", priority: high, next_action: LARES-032 }
+    - { id: SEC-003, status: gap, evidence: "Only web mode has a caller boundary (per-run token)", priority: high, next_action: LARES-045 }
+    - { id: SEC-004, status: gap, evidence: "Path canonicalization, fixed-arg git, CSP", priority: high, next_action: LARES-040/045 }
+    - { id: SEC-005, status: gap, evidence: "FDE, no remote, synced-folder check, sources/ excluded from the dashboard by default", priority: high, next_action: LARES-010/040 }
+    - { id: SEC-006, status: gap, evidence: "CLI must not echo matched secrets", priority: medium, next_action: LARES-013 }
+    - { id: SEC-007, status: gap, evidence: "Tauri capabilities minimal; CI read-only token", priority: high, next_action: LARES-040 }
+    - { id: SEC-008, status: gap, evidence: "Test list in threat model", priority: high, next_action: LARES-013/040/045 }
+    - { id: SEC-009, status: gap, evidence: none, priority: medium, next_action: Q-010 / LARES-080 }
+    - { id: SEC-010, status: gap, evidence: "Tokens via platform CSPRNG; hashes via platform crypto; encryption delegated to Restic and the OS", priority: medium, next_action: LARES-045 }
+    # Dependencies
+    - { id: DEP-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: DEP-002, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: DEP-003, status: gap, evidence: "Bun pinned in manifest + packageManager; rust-toolchain.toml", priority: high, next_action: LARES-001 }
+    - { id: DEP-004, status: gap, evidence: "trustedDependencies empty by default", priority: high, next_action: LARES-001 }
+    - { id: DEP-005, status: compliant, evidence: docs/architecture/dependencies.md, priority: high, next_action: Keep current per addition }
+    - { id: DEP-006, status: gap, evidence: none, priority: medium, next_action: Q-010 }
+    - { id: DEP-007, status: compliant, evidence: "Bun chosen (ADR 0007)", priority: low, next_action: None }
+    - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
+    # CI/CD
+    - { id: CI-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - id: CI-002
+      status: gap
+      evidence: design
+      priority: high
+      next_action: LARES-001 (Linux gates); the desktop build gate comes with LARES-040
+    - { id: CI-003, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: CI-004, status: gap, evidence: none, priority: medium, next_action: Configure branch protection when the remote is created (maintainer) }
+    - { id: CI-005, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: CI-006, status: gap, evidence: design, priority: medium, next_action: LARES-001 }
+    - { id: CI-007, status: gap, evidence: design, priority: low, next_action: LARES-001 }
+    # Data
+    - { id: DATA-001, status: gap, evidence: docs/architecture/vault-and-contract.md, priority: high, next_action: "spec/contract.md in LARES-004" }
+    - { id: DATA-002, status: gap, evidence: "migrations/ per release (ADR 0010)", priority: high, next_action: LARES-060 }
+    - { id: DATA-003, status: gap, evidence: "Contract validation + pre-commit floor", priority: high, next_action: LARES-004/014 }
+    - { id: DATA-004, status: gap, evidence: "Turn-level commits of recorded paths only (ADR 0017)", priority: medium, next_action: LARES-013 }
+    - { id: DATA-005, status: gap, evidence: "Budget: 50k rows / 5k notes, doctor --staged < 2 s (docs/quality/testing.md)", priority: medium, next_action: LARES-005 }
+    - { id: DATA-006, status: gap, evidence: "derived/ is a regenerable cache (ADR 0011)", priority: low, next_action: LARES-012 }
+    - { id: DATA-007, status: gap, evidence: docs/operations/backup.md, priority: high, next_action: LARES-032 }
+    # Operations (local tool: service-oriented rules mostly N/A)
+    - { id: OPS-001, status: gap, evidence: "manifest.yaml validated before any command", priority: medium, next_action: LARES-005 }
+    - { id: OPS-002, status: not_applicable, evidence: "Single local environment per vault", priority: low, next_action: None }
+    - { id: OPS-003, status: gap, evidence: "Timeouts for git, restic and upstream fetch", priority: medium, next_action: LARES-032/060 }
+    - { id: OPS-004, status: gap, evidence: "Backup retries bounded by the scheduler", priority: low, next_action: LARES-032 }
+    - { id: OPS-005, status: not_applicable, evidence: "No long-running service; web mode is foreground", priority: low, next_action: None }
+    - { id: OPS-006, status: gap, evidence: "lares serve stops on terminal close", priority: low, next_action: LARES-045 }
+    - { id: OPS-007, status: gap, evidence: "Backup job logs to .lares/state without sensitive data", priority: low, next_action: LARES-032 }
+    - { id: OPS-008, status: not_applicable, evidence: "No production service; backup status file plus notifications instead", priority: low, next_action: None }
+    - { id: OPS-009, status: gap, evidence: docs/operations/backup.md, priority: high, next_action: LARES-032 }
+    # API (internal read API)
+    - { id: API-001, status: gap, evidence: "Tauri command and serve API contract", priority: medium, next_action: "Typed shared contract in LARES-040/045" }
+    - { id: API-002, status: gap, evidence: design, priority: high, next_action: LARES-040/045 }
+    - { id: API-003, status: gap, evidence: design, priority: medium, next_action: LARES-040 }
+    - { id: API-004, status: not_applicable, evidence: "UI and API ship and upgrade together", priority: low, next_action: None }
+    - { id: API-005, status: gap, evidence: "git log paginated; file size limit", priority: medium, next_action: LARES-043 }
+    - { id: API-006, status: not_applicable, evidence: "Read-only API", priority: low, next_action: None }
+    - { id: API-007, status: gap, evidence: "Allow-list conformance suite", priority: high, next_action: LARES-045 }
+    - { id: API-008, status: not_applicable, evidence: "Local single-user process", priority: low, next_action: None }
+    # Styling and web
+    - { id: STYLE-001, status: gap, evidence: "Tailwind chosen", priority: low, next_action: LARES-041 }
+    - { id: STYLE-005, status: gap, evidence: "Lucide chosen", priority: low, next_action: LARES-041 }
+    - { id: STYLE-007, status: gap, evidence: "spec/ui.md planned", priority: medium, next_action: LARES-041 }
+    - { id: A11Y-001, status: gap, evidence: design, priority: medium, next_action: LARES-041/070 }
+    - { id: WEB-001, status: gap, evidence: design, priority: medium, next_action: "LARES-070 (landing); dashboard audited in web mode in LARES-045" }
+    # Astro profile (landing/)
+    - { id: ASTRO-012, status: gap, evidence: ADR 0014, priority: low, next_action: LARES-070 }
+
+exceptions:
+  - id: frontend-profile
+    rules: [ANGULAR-*]
+    decision: ADR 0006
+    summary: React + Vite instead of the Angular profile; no React profile exists in v0.6.0.
+    owner: maintainer
+    scope: template/.lares/app/ui, desktop
+    compensating_control: Strict TS (TS-001/009/010 + exactOptionalPropertyTypes), Biome with React hooks rules, feature-oriented folders, business rules in core, explicit async states, boundary validation via core, managed effect lifecycles.
+    follow_up: LARES-091
+  - id: rust-desktop-shell
+    rules: []
+    decision: ADR 0005
+    summary: Tauri Rust layer has no engineering-standards profile.
+    owner: maintainer
+    scope: desktop/src-tauri
+    compensating_control: Minimal command surface, rustfmt, clippy -D warnings, Cargo.lock committed, rust-toolchain.toml, conformance tests.
+    follow_up: LARES-092
+  - id: TS-006
+    rules: [TS-006]
+    decision: ADR 0016 (Accepted)
+    summary: JSON Schema with an eval-free validator instead of Zod.
+
+deferred_work:
+  - id: LARES-090
+    rules: [CI-002, CI-006]
+    summary: macOS and Windows CI matrix including Tauri builds
+    rationale: Private-repository Actions minutes; enable on going public. macOS verified locally meanwhile; Windows kept cheap via tested platform adapters.
+    trigger: Repository becomes public

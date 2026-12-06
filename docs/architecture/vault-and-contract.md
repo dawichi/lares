@@ -1,0 +1,119 @@
+# Vault, Contract and Modules
+
+**Status:** Proposed design. Decided items cite their ADR. Module packaging details are Proposed ([0015](../decisions/0015-module-package-format.md)).
+
+## Vault location and layout
+
+- **Location:** a non-hidden folder in the user's home directory. `/setup` offers `~/brain`, `~/vault` or `~/<name>`, or a custom name. The framework folder inside it is always `.lares/` (Decided).
+- **Constraints checked by `lares doctor`** ([0004](../decisions/0004-data-never-leaves-unencrypted.md)): Git repository with **no remote**, not inside a cloud-synced folder, OS full-disk encryption enabled (warn if it can't be confirmed).
+
+```
+~/<vault>/
+├── AGENTS.md            root router (≤ ~100 lines); CLAUDE.md links to it
+├── .lares/              framework copy (see below)
+├── about/               stable profile: the person, people, preferences, how to work with them
+├── loops.md             registry: open things (status, review date)
+├── reminders.md         registry: dated items
+├── decisions.md         registry: life decisions with date and source
+├── areas/<module>/      AGENTS.md, status.md, module content (data/*.csv, logs, notes)
+├── knowledge/           synthesized knowledge
+├── sources/<area>/      immutable raw material; sources/_drop/ is the inbox
+└── derived/             git-ignored output of `lares build`
+```
+
+- The **session start** loads only the root `AGENTS.md`. Each area's `AGENTS.md` is read when a task touches that area. A first-response check (a visible marker the root router asks the agent to emit) confirms the router was loaded.
+- **Sources are immutable:** a file under `sources/` (except `_drop/`) MUST NOT be modified or deleted once committed. `lares doctor` flags modifications by comparing against Git history (proposed check).
+- **Provenance (Decided):** every distilled fact carries an absolute date and a source. In registries and datasets that means columns (`date`, `source`). In prose, the convention is `(YYYY-MM-DD, <source>)`.
+
+## `.lares/` (framework copy)
+
+```
+.lares/
+├── manifest.yaml        lares version, bun version, installed modules, vault settings
+├── upstream.lock        upstream tag + commit + sha256 per framework file (written by /setup, /upgrade, /reset-app only)
+├── CHANGES.md           local structural changes and why (agent-maintained)
+├── schemas/
+│   ├── types/<type>.schema.json         typed notes
+│   ├── registries/<name>.schema.json    registry row schemas
+│   └── datasets/<name>.table.json       Frictionless Table Schemas
+├── skills/<skill>/SKILL.md               core skills: setup, ingest, review, doctor, handoff, upgrade, reset-app, propose
+├── views/<view>.view.yaml                declarative dashboard views
+├── hooks/                                Git hook scripts (thin: call `lares hook …`)
+├── adapters/claude-code/, adapters/codex/  agent hook config templates
+├── backup/                               restic wrapper, scheduler units, install scripts
+└── app/                                  LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/
+```
+
+`manifest.yaml` is validated against a JSON Schema shipped in `.lares/schemas/framework/`. Its sketch (proposed):
+
+```yaml
+lares: 0.1.0            # upstream release installed
+bun: 1.x.y              # exact pinned version
+vault:
+  name: brain
+  timezone: Europe/Madrid   # used by `today`; dates themselves are absolute
+modules:
+  - name: media-log
+    version: 0.1.0
+    source: upstream     # or: local
+dashboard:
+  allow: [about, areas, knowledge, derived, loops.md, reminders.md, decisions.md, .lares/views, .lares/schemas]
+backup:
+  targets: [local-disk, cloud-a]   # names only; secrets are never in the manifest
+```
+
+## Contract shapes ([0008](../decisions/0008-vault-contract-shapes.md))
+
+| Shape | Use | Declared as | Validation |
+|---|---|---|---|
+| **Typed note** | `status.md`, a trip, a meeting | YAML frontmatter with `type: <name>` | JSON Schema `.lares/schemas/types/<name>.schema.json` (plus module schemas) |
+| **Registry** | Human-readable lists: loops, reminders, decisions | Markdown file with frontmatter `type: registry`, `schema: <name>` and one GFM table | Columns are matched **by header name**. Required columns must exist, users may add extra columns, and each row is validated as an object against the registry schema |
+| **Dataset** | Ledgers: transactions, accounts, games | CSV (RFC 4180, UTF-8, LF, header row) at a path declared by a Table Schema | Frictionless Table Schema subset: field types, `constraints` (required, enum, pattern, min/max), `primaryKey`, `foreignKeys` across datasets |
+
+**Supported Table Schema subset (proposed, to be fixed in `spec/`):** field types `string`, `integer`, `number`, `boolean`, `date`, `datetime`, `year`, `yearmonth`; constraints `required`, `unique`, `enum`, `pattern`, `minimum`, `maximum`, `minLength`, `maxLength`; `primaryKey` (single and composite); `foreignKeys` to another dataset in the vault (`reference.resource` = dataset name); `missingValues`. Decimal handling: `number` fields are parsed as decimal strings and compared exactly. Money is never a binary float in core logic.
+
+**Data issues:** validation never throws away data. The core returns a snapshot plus a list of `DataIssue { severity, code, file, location (line/row/column), message, rule }`. `lares doctor` exits non-zero on `error` severity. The dashboard lists all issues.
+
+## Snapshot
+
+The core turns a set of files (path → text) into an immutable `VaultSnapshot`: notes by type, registries (rows), datasets (typed rows with resolved foreign keys), issues and an index by area. CLI commands, hooks and the dashboard all use the same snapshot, so a file that is valid for one is valid for all (Decided, [0008](../decisions/0008-vault-contract-shapes.md)).
+
+## Modules ([0013](../decisions/0013-modules-first-class-and-v1-catalog.md), format proposed in [0015](../decisions/0015-module-package-format.md))
+
+A module is a domain package. In the upstream catalog:
+
+```
+modules/<name>/
+├── module.yaml          name, version, lares compatibility range, description, provides
+├── AGENTS.md            becomes areas/<name>/AGENTS.md on install
+├── schemas/             types/, registries/, datasets/ (copied into .lares/schemas/ under a module prefix)
+├── skills/<skill>/SKILL.md
+├── views/*.view.yaml    declarative views
+├── ui/                  optional module views (React components, registered via the UI extension API)
+├── importers/           deterministic TS code (pure functions over text, using core)
+├── scaffold/            files created in areas/<name>/ on install
+└── README.md
+```
+
+Install = copy the module into the vault (schemas, skills and views under `.lares/`, the scaffold into `areas/<name>/`), record it in `manifest.yaml` and hash its framework files in `upstream.lock`. Local modules (created in the vault) use the same layout under `.lares/modules/<name>/` and carry `source: local`.
+
+### v1 catalog (Decided order: media-log, then finance-ledger)
+
+- **media-log:** games and books datasets, a log typed note, simple views. Its purpose is to prove the module format with minimal logic.
+- **finance-ledger:** proves the hard parts:
+  - datasets: `accounts` (with holders as data), `people`, `transactions`, `categories`, `balances` (statement checkpoints), `shared_balance` (derived);
+  - **declarative CSV import mappings** (`*.mapping.yaml`): column mapping, date format, decimal and thousands separators, sign convention (single amount column vs debit/credit), encoding, header offset, the dedupe key, and the target account. Upstream ships the generic mapping engine plus **one example mapping for an invented demo bank**. Real bank mappings are written by each user's agent inside their vault and never upstream;
+  - multiple accounts and multiple holders. Ownership is data (`account_holders` with shares), not configuration;
+  - **reconciliation:** running balance per account checked against statement checkpoints, and a **running balance between people** (shared expenses: who paid, how the split goes, settlements) as a first-class dataset;
+  - foreign keys from transactions to other modules' records (e.g. a transaction → a `media-log` game), demonstrating cross-dataset foreign keys;
+  - a module view (budget page) that can't be expressed declaratively.
+
+`career` and `home` follow in v1.x.
+
+## Registries shipped by the template (columns decided with the provenance rule)
+
+| Registry | Required columns |
+|---|---|
+| `loops.md` | `id`, `title`, `status` (`open`/`waiting`/`done`/`dropped`), `opened`, `review`, `area`, `source` |
+| `reminders.md` | `id`, `date`, `title`, `status`, `area`, `source` |
+| `decisions.md` | `id`, `date`, `decision`, `why`, `area`, `source` |

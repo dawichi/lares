@@ -1,0 +1,52 @@
+# Threat Model
+
+**Status:** Decided scope ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). The controls below are proposed design and are not implemented yet. This document satisfies SEC-001. A user-facing version ships in `spec/security.md` (M3).
+
+## Assets
+
+| Asset | Sensitivity |
+|---|---|
+| Vault content: finances, identity documents, health, journals, people | High. Personal and financial data of the user and of third parties |
+| Raw sources (`sources/`): bank exports, PDFs | High. Often contain full account numbers and addresses |
+| Restic repository passwords | Critical. Lose one and that backup is lost; leak one and that backup can be read |
+| Vault Git history | High. Contains everything ever written |
+| Framework code in the vault (`.lares/app`, hooks) | Integrity-critical. It runs automatically on the user's machine |
+
+## Actors and trust boundaries
+
+```
+[ user ] ── trusted
+[ user's agent process ] ── trusted to act, NOT trusted to be careful → hooks
+[ model provider ] ── receives what the agent reads (outside Lares' control)
+[ dashboard webview ] ── untrusted renderer; Rust enforces read-only + allow-list
+[ localhost peers / browser extensions ] ── untrusted (web mode only)
+[ backup targets / cloud providers ] ── untrusted storage; see only Restic ciphertext
+[ upstream repository ] ── trusted only for tagged releases, after the user reviews the change summary
+[ other local processes ] ── out of scope (see below)
+```
+
+## What Lares protects against
+
+| Threat | Controls |
+|---|---|
+| **Lost or stolen device** | OS full-disk encryption (FileVault / LUKS / BitLocker or Device Encryption). `lares doctor` checks it where possible and **warns** when it can't confirm it (for example Windows Home without Device Encryption) |
+| **Cloud provider breach** | Data leaves only through Restic (client-side encryption), including the local backup copy. The Restic password is never stored in the same account as a backup |
+| **Accidental push** | The vault never has a remote: `doctor` fails if one exists, the `pre-push` Git hook always fails, and the agents' `pre-bash` hooks deny `git push` and `git remote` changes |
+| **Accidental cloud sync** | `doctor` **fails** when the vault is inside a synced folder: iCloud Drive and Desktop & Documents sync, OneDrive (including Known Folder Move), Dropbox, Google Drive. Detection is done through platform adapters with tests |
+| **Secrets written into the vault** | Pre-write scan (native adapters) and staged-diff scan (Git floor) for full IBANs/PANs, tokens, private keys and password assignments. Users store references ("ends in 1234", "in password manager"), not secrets |
+| **Dashboard as an exfiltration path** | No network (CSP, no HTTP plugin), no writes, Rust-enforced allow-list with canonicalized paths, `sources/` excluded by default |
+| **Web mode exposure** | 127.0.0.1 only, per-run 256-bit token, Host and Origin checks against DNS rebinding, read-only, no CDN, foreground only |
+| **Malicious or compromised upstream update** | Tagged releases only, a change summary that highlights dependency and hook changes, and user confirmation. Release signing is planned before going public ([Q-001](../questions.md)) |
+| **Data loss** | Git history plus Restic to N targets, monthly `check --read-data-subset`, a failure notification, and a backup age check in `doctor` |
+
+## What Lares does NOT protect against
+
+- **A compromised, unlocked machine** or malicious local processes running as the user. They can read the plain-text vault directly.
+- **A malicious agent** that deliberately bypasses hooks (`--no-verify`, editing the hooks). Hooks prevent accidents. They are not a sandbox.
+- **The model provider.** Any vault content the agent reads is sent to that agent's model provider under the provider's terms. Users must choose a provider, plan and settings (data retention, training opt-out) accordingly, and may keep the most sensitive areas out of agent tasks. The setup guide states this explicitly.
+- **Coercion, shoulder-surfing, or physical access while unlocked.**
+- **Forgotten passwords.** Restic encryption has no recovery path. That is why a paper copy is part of setup.
+
+## Security-sensitive behavior to test (SEC-008)
+
+Allow-list escapes (`..`, symlinks, absolute paths, Windows drive letters and UNC paths), web-mode token, Host and Origin rejection, secret-scan true and false positives, push and remote blocking, the synced-folder detectors, the dashboard's lack of write and network capabilities (capability config test), and `/propose` personal-data stripping.

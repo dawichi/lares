@@ -1,0 +1,33 @@
+# Lares Documentation
+
+The design and AI-agent handoff package for the Lares upstream repository. **Status: design stage, nothing implemented yet.**
+
+## Start here
+
+- [`AGENTS.md`](AGENTS.md): agent instructions and source-of-truth boundaries.
+- [`project-standards.yml`](project-standards.yml): selected standards, profiles, compliance, exceptions and deferred work.
+- [`delivery-plan.md`](delivery-plan.md): milestones and the publish gate.
+- [`work/TODO.md`](work/TODO.md): the work queue, including the first implementation slice.
+- [`questions.md`](questions.md): open questions with owners and next actions.
+
+## Documentation map
+
+How to read the labels: **Decided** means it is in an accepted ADR. **Proposed** means it is a design recommendation awaiting confirmation or implementation. **Open** means it is in `questions.md`.
+
+- Product: [`product/vision.md`](product/vision.md)
+- Architecture:
+  - [`architecture/overview.md`](architecture/overview.md): components, layers, dependency direction, technology choices
+  - [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md): vault layout, contract shapes, modules, manifest, lockfile
+  - [`architecture/core-cli-hooks.md`](architecture/core-cli-hooks.md): core API, CLI, hook commands, agent adapter capability table
+  - [`architecture/dashboard.md`](architecture/dashboard.md): Tauri app, Rust boundary, views, web mode
+  - [`architecture/distribution.md`](architecture/distribution.md): `/setup`, `/upgrade`, `/reset-app`, `/propose`, releases
+  - [`architecture/dependencies.md`](architecture/dependencies.md): dependency budget and justifications
+- Security: [`security/threat-model.md`](security/threat-model.md)
+- Operations: [`operations/backup.md`](operations/backup.md)
+- Quality: [`quality/testing.md`](quality/testing.md)
+- Decisions: [`decisions/README.md`](decisions/README.md)
+- Work queue: [`work/README.md`](work/README.md), [`work/TODO.md`](work/TODO.md)
+
+## Maintenance
+
+Project facts live here or in the source files they describe. Update this index when adding or moving maintained documents, and link instead of duplicating. Once user-facing specification moves into `spec/` (milestone M3), the architecture documents link to it rather than restating it.

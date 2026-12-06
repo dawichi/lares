@@ -1,0 +1,57 @@
+# Dashboard
+
+**Status:** Proposed design. Decided: Tauri default with hardened opt-in web mode ([0005](../decisions/0005-tauri-desktop-with-hardened-web-fallback.md)), React + Vite ([0006](../decisions/0006-react-vite-frontend.md)), read-only with no network (principle 2, [0004](../decisions/0004-data-never-leaves-unencrypted.md)).
+
+## Architecture
+
+```
+React UI (Vite build, bundled assets only)
+  ├── core (pure TS) ── builds the VaultSnapshot in the webview
+  └── VaultReader port
+        ├── desktop: Tauri IPC → Rust commands (allow-listed, read-only)
+        └── web mode: fetch → `lares serve` read API (same allow-list, token-protected)
+```
+
+### Rust layer (`desktop/src-tauri/`): the enforcement point
+
+Minimal, with no Tauri plugins except those strictly required (proposed: none). Custom commands only:
+
+| Command | Contract |
+|---|---|
+| `vault_list(dir)` | Lists entries under an allow-listed directory |
+| `vault_read_text(path)` | Returns UTF-8 text of an allow-listed file up to a size limit (proposed: 20 MB) |
+| `vault_git_log(limit, skip)` | Runs the system `git` with fixed arguments (no shell) and returns parsed commits for the Changes view |
+| `vault_git_show(commit)` | Fixed-argument diff stat and patch for one commit, filtered through the allow-list |
+
+Rules enforced in Rust (not in the UI):
+
+- The vault root comes from the launch configuration. Every path is resolved, **canonicalized** and checked to be inside the root and inside an allow-listed prefix. Symlinks that escape are rejected, as are `.git/` and `node_modules/`.
+- The allow-list comes from `manifest.yaml` `dashboard.allow`. **`sources/` is excluded by default** (raw exports often contain full account numbers) and is opt-in per subfolder.
+- No write, delete, rename or exec commands besides the fixed `git` reads above. No `shell`, `fs`, `http` or `opener` plugins.
+- CSP: `default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'` (the last pending review). No remote origins. This CSP forbids `eval`, which drives [0016](../decisions/0016-eval-free-validation.md) and the use of Vega's CSP-safe expression interpreter.
+
+## Views
+
+1. **Core views** (any vault): Today · Area pages (from each `status.md`) · Registry and dataset explorer · **Changes** (agent commits from `git log`, with diffs) · **Data issues**.
+2. **Declarative views:** `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
+3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
+
+## Customization prompts (J5)
+
+"Add section" and "Customize" generate a **copy-paste prompt** for the user's agent (copied to the clipboard locally, nothing is sent anywhere). The prompt includes the component file path, the vault's actual dataset and type names with their fields, a matching example, and the instruction to log the change in `.lares/app/CUSTOM.md`.
+
+## Web mode (`lares serve`, opt-in)
+
+For machines where the desktop build is blocked (antivirus, locked-down Windows). Hardened by default:
+
+- Binds `127.0.0.1` only, on a random port. The bind address is not configurable.
+- A random 256-bit per-run token is required on every request (shown in the URL once, then kept in `sessionStorage` and sent as a header; no cookies).
+- A `Host` header check (`127.0.0.1:<port>` / `localhost:<port>` only) blocks DNS rebinding. `Origin` is checked on every request.
+- Read-only API mirroring the Rust commands, with **the same allow-list semantics**. A shared conformance test suite runs against both the Rust and the TS implementations.
+- Everything is bundled, with no CDN. Strict CSP and security headers (`X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`).
+- It runs in the foreground and stops when the terminal closes. There is no daemon mode.
+- The onboarding explains why the desktop app is the safer default (any local process can reach localhost, and the browser and its extensions see vault data).
+
+## UI quality
+
+The UI follows STYLE-001 to STYLE-010 and A11Y-001 to A11Y-006. A design reference (`spec/ui.md`, STYLE-007) is written in milestone M4 before building views. Every async view models loading, empty, success and failure states.

@@ -1,0 +1,61 @@
+# Product Vision
+
+**Status:** Decided where an ADR is cited. Everything else here is proposed design.
+
+## Purpose
+
+Lares gives one person a durable, private "second brain" for their personal life (finances, documents, journals, possessions, media, career facts) that:
+
+- AI agents can write and maintain safely and consistently, using any agent tool;
+- the person can read as plain files and through a read-only dashboard;
+- never leaves the machine unencrypted;
+- belongs entirely to the user: the content, the structure and the app code.
+
+Lares is shipped as **source plus a guide**, not as a product binary. Each user's agent copies the template into the vault, builds the app locally and adapts it (ADR [0002](../decisions/0002-source-only-copy-and-own-distribution.md)).
+
+## Users
+
+- **Vault owner:** a single person who works with an AI coding or assistant agent (Claude Code, Codex, or others) and is comfortable letting it run local commands. They read the vault and the dashboard, and they make the decisions.
+- **The owner's agent:** writes content, runs importers, keeps the contract valid, installs and upgrades the framework.
+- **Contributors:** people who turn structural improvements from their vault into upstream modules, types or views through `/propose`.
+
+## Scope
+
+In scope: strictly **personal** data and workflows (ADR [0003](../decisions/0003-upstream-repository-and-demo-vault.md)).
+
+Out of scope:
+
+- work or team systems, shared multi-user vaults, and any sync between people (a user may import only their *own* career facts from such systems, under a written importer rule);
+- cloud hosting, accounts, telemetry, or any server component;
+- published binaries or packages;
+- a write-capable UI (the dashboard never writes; agents write).
+
+## Principles (stable; changes need an ADR)
+
+1. **One folder of plain text.** All data is Markdown, CSV or YAML under a single root, with no database.
+2. **Writing is the agent's job, reading is the person's.** No UI component writes to the vault.
+3. **Raw sources are immutable; distilled files are the current truth.** Each distilled fact records an absolute date and where it came from.
+4. **Dates are absolute** (ISO 8601), never relative.
+5. **No dependence on one agent tool.** Instructions live in `AGENTS.md` (with a `CLAUDE.md` link) and skills are Markdown files. Nothing important lives only in an agent's private memory.
+6. **Nothing leaves the machine unencrypted.** The vault has no Git remote, and backups leave only as Restic ciphertext.
+7. **Structured facts follow a contract.** Contract violations are surfaced as data issues and never suppressed.
+8. **Users own the structure.** Content, layout and app code are expected to diverge per vault.
+
+## Critical journeys
+
+| # | Journey | Done when |
+|---|---|---|
+| J1 | **Set up from zero:** the user asks their agent to follow `setup/SETUP.md` | The agent runs an interview, shows a plan, installs a vault from a tagged release, builds the CLI and app, configures backups, and a test restore succeeds |
+| J2 | **Daily write:** the user tells the agent a fact ("renewed the car insurance, 2026-12-01, 412 EUR") | The agent writes it to the right file with date and source. Hooks scan for secrets, `lares doctor` validates, and the change is auto-committed |
+| J3 | **Ingest a file:** the user drops a bank export into `sources/_drop/` | The module importer parses it deterministically and the agent handles the judgement calls. The ledger is updated and reconciled, the raw file stays in `sources/` unchanged, and data issues show up if reconciliation fails |
+| J4 | **Read today:** the user opens the dashboard or runs `lares today` | Overdue loops and reminders, upcoming milestones, recent agent changes and data issues are visible |
+| J5 | **Customize a view:** the user clicks "Customize" in the dashboard | A copy-paste prompt for their agent is generated, pre-filled with the component path and the vault's real types and datasets |
+| J6 | **Upgrade:** the user runs `/upgrade` | The agent shows a plan (code diff stats, dependency changes, hook changes) and applies it after confirmation, keeping local customizations. It stops on conflicts |
+| J7 | **Restore:** the machine is lost | The user restores the vault from any Restic target with the password kept on paper or in a password manager |
+
+## Publish criteria (when the repository becomes public)
+
+- A stranger can go from zero to a working vault with `/setup` alone (J1).
+- `demo-vault/` passes `lares doctor`.
+- The dashboard runs on macOS.
+- Ideally, a real beta migration has validated the flow (done outside this repository).
