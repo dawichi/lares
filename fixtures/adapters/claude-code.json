@@ -1,0 +1,374 @@
+{
+  "description": "Claude Code hook payloads (shapes from https://code.claude.com/docs/en/hooks, verified 2026-12-07; not recorded from a live session) and the normalized lares events they map to.",
+  "toEvent": [
+    {
+      "name": "Write",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/robin/vault/notes/a.md",
+          "content": "# A\n"
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "writes": [
+          {
+            "path": "/home/robin/vault/notes/a.md",
+            "content": "# A\n"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Edit scans only the new text",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Edit",
+        "tool_input": {
+          "file_path": "/home/robin/vault/loops.md",
+          "old_string": "open",
+          "new_string": "done",
+          "replace_all": false
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "writes": [
+          {
+            "path": "/home/robin/vault/loops.md",
+            "content": "done"
+          }
+        ]
+      }
+    },
+    {
+      "name": "legacy MultiEdit",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "MultiEdit",
+        "tool_input": {
+          "file_path": "/home/robin/vault/a.md",
+          "edits": [
+            {
+              "old_string": "a",
+              "new_string": "b"
+            },
+            {
+              "old_string": "c",
+              "new_string": "d"
+            }
+          ]
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "writes": [
+          {
+            "path": "/home/robin/vault/a.md",
+            "content": "b\nd"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NotebookEdit",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "NotebookEdit",
+        "tool_input": {
+          "notebook_path": "/home/robin/vault/n.ipynb",
+          "new_source": "x = 1"
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "writes": [
+          {
+            "path": "/home/robin/vault/n.ipynb",
+            "content": "x = 1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Bash",
+      "event": "pre-bash",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "git push",
+          "description": "Push",
+          "timeout": 120000,
+          "run_in_background": false
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "command": "git push",
+        "cwd": "/home/robin/vault"
+      }
+    },
+    {
+      "name": "PowerShell",
+      "event": "pre-bash",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": "PowerShell",
+        "tool_input": {
+          "command": "git remote add origin x",
+          "description": "x"
+        },
+        "tool_use_id": "toolu_01"
+      },
+      "expect": {
+        "agent": "claude-code",
+        "command": "git remote add origin x",
+        "cwd": "/home/robin/vault"
+      }
+    },
+    {
+      "name": "PostToolUse Write",
+      "event": "post-write",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Write",
+        "tool_input": {
+          "file_path": "/home/robin/vault/notes/a.md",
+          "content": "x"
+        },
+        "tool_response": {
+          "filePath": "/home/robin/vault/notes/a.md",
+          "type": "create"
+        },
+        "duration_ms": 12
+      },
+      "expect": {
+        "agent": "claude-code",
+        "paths": ["/home/robin/vault/notes/a.md"]
+      }
+    },
+    {
+      "name": "Stop, first attempt",
+      "event": "turn-end",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "Stop",
+        "stop_hook_active": false,
+        "last_assistant_message": "Done."
+      },
+      "expect": {
+        "agent": "claude-code",
+        "continued": false
+      }
+    },
+    {
+      "name": "Stop, continuing because of a stop hook",
+      "event": "turn-end",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "Stop",
+        "stop_hook_active": true
+      },
+      "expect": {
+        "agent": "claude-code",
+        "continued": true
+      }
+    },
+    {
+      "name": "SessionStart",
+      "event": "session-start",
+      "payload": {
+        "session_id": "abc123",
+        "transcript_path": "/home/robin/.claude/projects/x/abc123.jsonl",
+        "cwd": "/home/robin/vault",
+        "permission_mode": "default",
+        "hook_event_name": "SessionStart",
+        "source": "startup"
+      },
+      "expect": {
+        "agent": "claude-code"
+      }
+    }
+  ],
+  "toOutput": [
+    {
+      "name": "deny",
+      "event": "pre-bash",
+      "decision": {
+        "decision": "deny",
+        "reason": "A Lares vault is never pushed."
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "A Lares vault is never pushed."
+          }
+        }
+      }
+    },
+    {
+      "name": "allow never returns permissionDecision allow",
+      "event": "pre-write",
+      "decision": {
+        "decision": "allow"
+      },
+      "expect": {
+        "code": 0,
+        "json": null
+      }
+    },
+    {
+      "name": "post-write feedback",
+      "event": "post-write",
+      "decision": {
+        "decision": "allow",
+        "feedback": "loops.md:8 registry.row-invalid"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "decision": "block",
+          "reason": "loops.md:8 registry.row-invalid"
+        }
+      }
+    },
+    {
+      "name": "post-write without feedback",
+      "event": "post-write",
+      "decision": {
+        "decision": "allow"
+      },
+      "expect": {
+        "code": 0,
+        "json": null
+      }
+    },
+    {
+      "name": "turn-end continue",
+      "event": "turn-end",
+      "decision": {
+        "decision": "continue",
+        "reason": "Fix these issues"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "decision": "block",
+          "reason": "Fix these issues"
+        }
+      }
+    },
+    {
+      "name": "turn-end done with a report",
+      "event": "turn-end",
+      "decision": {
+        "decision": "done",
+        "reason": "Nothing was committed"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "systemMessage": "Nothing was committed"
+        }
+      }
+    },
+    {
+      "name": "turn-end committed",
+      "event": "turn-end",
+      "decision": {
+        "decision": "done",
+        "context": "Committed: lares: update loops.md"
+      },
+      "expect": {
+        "code": 0,
+        "json": null
+      }
+    },
+    {
+      "name": "session-start context",
+      "event": "session-start",
+      "decision": {
+        "decision": "allow",
+        "context": "Lares vault \"brain\"; data issues: 0 errors"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": "Lares vault \"brain\"; data issues: 0 errors"
+          }
+        }
+      }
+    },
+    {
+      "name": "lares failure blocks a pre-write",
+      "event": "pre-write",
+      "decision": null,
+      "laresCode": 2,
+      "expect": {
+        "code": 2,
+        "json": null
+      }
+    },
+    {
+      "name": "lares failure never loops a Stop",
+      "event": "turn-end",
+      "decision": null,
+      "laresCode": 2,
+      "expect": {
+        "code": 0,
+        "jsonKeys": ["systemMessage"]
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@
  * Exit codes: 0 success, 1 data errors found, 2 usage or environment error.
  */
 import { CORE_VERSION } from "@lares/core";
+import { agentHook } from "./adapters/index.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
@@ -23,7 +24,8 @@ Commands:
 Options:
   --vault <path>   Vault root (default: current directory)
   --json           Machine-readable output
-  --only <part>    doctor: run only the contract or the safety checks`;
+  --only <part>    doctor: run only the contract or the safety checks
+  --agent <name>   hook: read and answer in that agent's native hook format (claude-code)`;
 
 interface ParsedArgs {
   command: string | undefined;
@@ -31,6 +33,8 @@ interface ParsedArgs {
   json: boolean;
   only?: DoctorPart;
   staged?: boolean;
+  /** `hook --agent <name>`: translate that agent's native payload and output. */
+  agent?: string;
   /** Positional argument after the command (the hook event). */
   target?: string;
   error?: string;
@@ -42,7 +46,11 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
     const arg = argv[i];
     if (arg === "--json") parsed.json = true;
     else if (arg === "--staged") parsed.staged = true;
-    else if (arg === "--vault") {
+    else if (arg === "--agent") {
+      const value = argv[++i];
+      if (value === undefined || value.startsWith("--")) return { ...parsed, error: "--agent needs a name" };
+      parsed.agent = value;
+    } else if (arg === "--vault") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return { ...parsed, error: "--vault needs a path" };
       parsed.vault = value;
@@ -85,6 +93,7 @@ export async function run(
     case "hook":
       if (args.target === undefined) return { code: 2, out: `hook needs an event\n\n${USAGE}` };
       if (args.target === "git-pre-commit") return gitPreCommit({ vault: args.vault });
+      if (args.agent !== undefined) return agentHook(args.agent, args.target, await readStdin(), args.vault);
       return hook(args.target, await readStdin(), { vault: args.vault });
     default:
       return { code: 2, out: `Unknown command: ${args.command}\n\n${USAGE}` };

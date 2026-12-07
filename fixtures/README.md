@@ -22,6 +22,10 @@ The doctor's error-severity issues must match this list **exactly** as a set of 
 
 `secrets/` holds true- and false-positive case tables for the secret scan; see [`secrets/README.md`](secrets/README.md).
 
+## Adapter fixtures
+
+`adapters/<agent>.json` maps native hook payloads to normalized `lares hook` events and normalized decisions back to native output. Payload shapes follow the agent's official documentation as of the date in the file.
+
 ## Platform fixtures
 
 `platform/*.json` are case tables of recorded probe output (macOS, Linux and Windows) for the safety classifiers in core. The rules they pin down are in [`docs/security/platform-checks.md`](../docs/security/platform-checks.md). They are not vaults and are not composed.

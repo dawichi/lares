@@ -5,7 +5,7 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | ID | Question | Blocks | Owner | Next action |
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
-| Q-002 | How does Codex discover vault skills (`.lares/skills/*/SKILL.md`)? Is a mirror or link into a Codex-specific folder needed, and likewise for Claude Code (`.claude/skills/`)? | LARES-020/021 | Implementer | Verify against each agent's official docs; prefer generated pointer files over copies |
+| Q-002 | How does Codex discover vault skills (`.lares/skills/*/SKILL.md`)? Is a mirror or link into a Codex-specific folder needed? **Claude Code half answered (2026-12-07):** project skills live in `.claude/skills/<name>/SKILL.md`, and each `<name>` entry may be a symlink to a directory elsewhere, so `/setup` links `.claude/skills/<name>` → `.lares/skills/<name>` (pointer folders where symlinks are unavailable, e.g. Windows without developer mode). Implemented with `/setup` (LARES-031) | LARES-021 | Implementer | Verify the Codex half against the Codex docs |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
 | Q-011 | Accept ADR 0015 (module package format) | LARES-030 | Maintainer | Review after media-log is built |
 | Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |

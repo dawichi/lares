@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013), and the Git floor (LARES-014). Everything else is proposed design. Decided items cite their ADR.
+**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013), and the Git floor (LARES-014), and the Claude Code adapter (LARES-020). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -45,7 +45,7 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 
 ## Hook commands ([0009](../decisions/0009-agent-agnostic-hooks-and-git-floor.md))
 
-All logic lives in `lares hook <event>` (implemented in `cli/src/hook.ts`). Adapters translate an agent's hook payload into a normalized event and translate the decision back.
+All logic lives in `lares hook <event>` (implemented in `cli/src/hook.ts`). Adapters translate an agent's hook payload into a normalized event and translate the decision back: `lares hook <event> --agent claude-code` reads Claude Code's native payload and answers in its native format (`cli/src/adapters/`).
 
 ### Hook protocol
 
@@ -90,17 +90,19 @@ These hold for **any** agent, including ones without an adapter. They protect ag
 
 ### Agent capability table
 
-Verified against each agent's official documentation on 2026-12-07. Re-verify at implementation (LARES-020/021).
+**Claude Code column:** re-verified against https://code.claude.com/docs/en/hooks, `/tools-reference`, `/security` and `/permissions` on 2026-12-07 (LARES-020), and implemented in `cli/src/adapters/claude-code.ts` with `.lares/adapters/claude-code/settings.json`. **Codex column:** design-time reading, to be re-verified in LARES-021.
 
 | Protection | Claude Code | Codex | Any other agent |
 |---|---|---|---|
-| Secret scan **before** a file write | Native: `PreToolUse` on `Write`/`Edit`/`MultiEdit` (content in `tool_input`) | Native: `PreToolUse` on `apply_patch` (the patch text is in `tool_input.command`; the adapter parses added lines and target paths) | Git floor only (at commit time) |
-| Block `git push` / remote changes | Native `PreToolUse` on `Bash` plus the Git floor | Native `PreToolUse` on `Bash` plus the Git floor | Git floor (`pre-push`) and `doctor` (remote check) |
-| Contract validation | Git floor (`pre-commit`) plus `post-write` feedback | Git floor plus `post-write` feedback | Git floor |
-| Auto-commit at end of turn | Native `Stop` hook (can block to continue) | Native `Stop` hook (`decision: "block"` continues the turn) | **Gap:** the agent must commit as instructed by `AGENTS.md`. `doctor` warns about uncommitted changes older than N minutes |
-| Session context | `SessionStart` | `SessionStart` | `AGENTS.md` only |
-| Activation | Project `.claude/settings.json` in the vault | Project `.codex/hooks.json`. **Codex requires the user to review and trust project hooks** before they run, and `/setup` must walk the user through it | n/a |
-| Windows | Hook commands call the `lares` shim | Uses `command_windows` override where needed | n/a |
+| Secret scan **before** a file write | Native: `PreToolUse` on `Write` (`content`), `Edit` (`new_string`), legacy `MultiEdit` and `NotebookEdit` | Native: `PreToolUse` on `apply_patch` (the patch text is in `tool_input.command`; the adapter parses added lines and target paths) | Git floor only (at commit time) |
+| Block `git push` / remote changes | Native `PreToolUse` on `Bash` and `PowerShell` (the only shell tool on Windows without Git Bash), plus the Git floor | Native `PreToolUse` on `Bash` plus the Git floor | Git floor (`pre-push`) and `doctor` (remote check) |
+| A hook that fails (crash, missing Bun, timeout) | Non-blocking by default: any exit other than 0 and 2 lets the call through. The adapter sets `onFailure: "block"` on both `PreToolUse` handlers (Claude Code ≥ 2.1.295), so a failure blocks. Older versions fail open; the Git floor still holds | To verify | n/a |
+| Contract validation | Git floor (`pre-commit`) plus `post-write` feedback (`PostToolUse` `decision: "block"` with the reason next to the tool result) | Git floor plus `post-write` feedback | Git floor |
+| Auto-commit at end of turn | Native `Stop`: top-level `decision: "block"` and `reason` continue the turn; `stop_hook_active` marks a retry. Claude Code caps continuations at 8; Lares stops at 2 retries. `onFailure` has no effect on `Stop`, so a failing turn-end never loops. Files changed only through the shell are not recorded and stay uncommitted | Native `Stop` hook (`decision: "block"` continues the turn) | **Gap:** the agent must commit as instructed by `AGENTS.md`. `doctor` warns about uncommitted changes older than N minutes |
+| Session context | `SessionStart` (`hookSpecificOutput.additionalContext`) | `SessionStart` | `AGENTS.md` only |
+| Never weakens the user's own permissions | The adapter never returns `permissionDecision: "allow"` (which would skip permission prompts); it returns nothing on allow | To verify | n/a |
+| Activation | Project `.claude/settings.json` in the vault. Claude Code runs project hooks **without** a folder-trust step (only `permissions.allow` and `additionalDirectories` wait for trust) | Project `.codex/hooks.json`. **Codex requires the user to review and trust project hooks** before they run, and `/setup` must walk the user through it | n/a |
+| Windows | Hook commands run `bun "$CLAUDE_PROJECT_DIR/…/main.ts"` until the `lares` shim exists (LARES-031). The Windows hook shell is not covered by CI (LARES-090) | Uses `command_windows` override where needed | n/a |
 
 Agents without a native adapter remain protected by the Git floor. More adapters can be added later as modules.
 

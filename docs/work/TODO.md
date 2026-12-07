@@ -4,31 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M2: Ready
 
-LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan) and LARES-014 (Git floor) are done. LARES-011 and LARES-012 stay Proposed.
-
-### [LARES-020] [P1] [feat] Claude Code adapter
-
-- **Status:** Ready (since LARES-013 landed)
-- **Origin:** design (ADR 0009)
-- **Goal:** Claude Code in a vault runs the `lares hook` commands natively.
-- **Why now:** Earlier feedback than the Git floor, and the turn-end auto-commit (ADR 0017).
-- **Scope:**
-  - `template/.lares/adapters/claude-code/`: a `settings.json` template mapping `PreToolUse` (`Write`/`Edit`/`MultiEdit` → pre-write, `Bash` → pre-bash), `PostToolUse` → post-write, `Stop` → turn-end (`stop_hook_active` → `continued`), and `SessionStart` → session-start;
-  - a thin translator that reshapes payloads only, holds no logic, and treats exit 2 as a denial;
-  - re-verifying the capability table against the official docs;
-  - Q-002 for Claude Code skills discovery.
-- **Non-goals:** `/setup` installation (LARES-031).
-- **Acceptance criteria:**
-  - recorded Claude Code payloads (fixtures) map to the expected normalized events, and decisions map back to the documented outputs;
-  - an end-to-end test with a stub agent payload denies a push and a secret.
-- **Verification:** `bun run test`; a manual session on a temp vault.
-- **Affected areas:** `template/.lares/adapters/claude-code/`, cli, docs.
-- **Dependencies:** LARES-013 (done), Q-002.
-- **Risks:** Hook payload changes upstream. Mitigated by recorded fixtures and the dated capability table.
-- **Blocker or question:** None
-- **Next action:** Re-read the official hooks reference and record payload fixtures.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan), LARES-014 (Git floor) and LARES-020 (Claude Code adapter) are done. LARES-011 and LARES-012 stay Proposed.
 
 ### [LARES-021] [P1] [feat] Codex adapter
 
