@@ -53,20 +53,20 @@ compliance:
     - { id: DOC-010, status: compliant, evidence: "README.md concise; detail under docs/", priority: low, next_action: None }
     - { id: DOC-011, status: compliant, evidence: docs/work/TODO.md, priority: high, next_action: None }
     # Testing
-    - { id: TEST-001, status: gap, evidence: docs/quality/testing.md (design only), priority: high, next_action: LARES-001..005 }
+    - { id: TEST-001, status: partial, evidence: "Unit, property and fixture tests in core and scripts", priority: high, next_action: CLI integration in LARES-005; e2e in M4 }
     - { id: TEST-002, status: not_applicable, evidence: "No code yet", priority: medium, next_action: Applies from the first bug fix }
-    - { id: TEST-003, status: gap, evidence: "Injected Clock/Platform/VaultReader designed", priority: high, next_action: LARES-003 }
+    - { id: TEST-003, status: compliant, evidence: "No wall clock or network in tests; temp dirs; property tests seeded by fast-check", priority: high, next_action: None }
     - { id: TEST-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
     - { id: TEST-005, status: gap, evidence: design, priority: high, next_action: "Security tests listed in docs/security/threat-model.md" }
     - { id: TEST-006, status: compliant, evidence: "bun run test (documented in docs/AGENTS.md; in CI workflow)", priority: high, next_action: None }
     - { id: TEST-007, status: gap, evidence: design, priority: medium, next_action: LARES-005 }
-    - { id: TEST-008, status: gap, evidence: design, priority: high, next_action: LARES-005 }
+    - { id: TEST-008, status: compliant, evidence: "bun run test (103 tests incl. contract fixtures)", priority: high, next_action: None }
     # TypeScript
     - { id: TS-001, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
     - { id: TS-002, status: compliant, evidence: "biome.json (noExplicitAny: error)", priority: high, next_action: None }
-    - { id: TS-003, status: gap, evidence: "Core API sketched in docs/architecture/core-cli-hooks.md", priority: medium, next_action: LARES-003 }
-    - { id: TS-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
-    - { id: TS-005, status: gap, evidence: "All vault input validated by the contract", priority: high, next_action: LARES-004 }
+    - { id: TS-003, status: partial, evidence: "core public API exported with explicit types (core/src/index.ts)", priority: medium, next_action: Keep for new modules }
+    - { id: TS-004, status: partial, evidence: "CellValue, PathResult, CompileResult are discriminated unions", priority: medium, next_action: Keep for new modules }
+    - { id: TS-005, status: compliant, evidence: "core validates all vault input (validate.ts, schemas.ts); fixtures in fixtures/", priority: high, next_action: None }
     - id: TS-006
       status: exception
       evidence: ADR 0016
@@ -97,7 +97,7 @@ compliance:
     - { id: DEP-002, status: compliant, evidence: "CI uses bun install --frozen-lockfile; mismatch verified to fail locally", priority: high, next_action: None }
     - { id: DEP-003, status: compliant, evidence: "package.json packageManager bun@1.4.4; CI reads it via setup-bun", priority: high, next_action: Add rust-toolchain.toml in LARES-040 }
     - { id: DEP-004, status: compliant, evidence: "trustedDependencies: [] in package.json", priority: high, next_action: None }
-    - { id: DEP-005, status: compliant, evidence: docs/architecture/dependencies.md, priority: high, next_action: Keep current per addition }
+    - { id: DEP-005, status: compliant, evidence: "docs/architecture/dependencies.md incl. 14-day release-age control (bunfig.toml minimumReleaseAge)", priority: high, next_action: Keep current per addition }
     - { id: DEP-006, status: gap, evidence: none, priority: medium, next_action: Q-010 }
     - { id: DEP-007, status: compliant, evidence: "Bun chosen (ADR 0007)", priority: low, next_action: None }
     - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
@@ -110,9 +110,9 @@ compliance:
     - { id: CI-006, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: medium, next_action: Observe the first run after the maintainer creates the remote }
     - { id: CI-007, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: low, next_action: Observe the first run after the maintainer creates the remote }
     # Data
-    - { id: DATA-001, status: gap, evidence: docs/architecture/vault-and-contract.md, priority: high, next_action: "spec/contract.md in LARES-004" }
+    - { id: DATA-001, status: partial, evidence: "spec/contract.md; schemas in .lares/schemas", priority: high, next_action: Ownership and lifecycle per module in LARES-030 }
     - { id: DATA-002, status: gap, evidence: "migrations/ per release (ADR 0010)", priority: high, next_action: LARES-060 }
-    - { id: DATA-003, status: gap, evidence: "Contract validation + pre-commit floor", priority: high, next_action: LARES-004/014 }
+    - { id: DATA-003, status: partial, evidence: "Contract validation in core (LARES-004); pre-commit floor pending", priority: high, next_action: LARES-014 }
     - { id: DATA-004, status: gap, evidence: "Turn-level commits of recorded paths only (ADR 0017)", priority: medium, next_action: LARES-013 }
     - { id: DATA-005, status: gap, evidence: "Budget: 50k rows / 5k notes, doctor --staged < 2 s (docs/quality/testing.md)", priority: medium, next_action: LARES-005 }
     - { id: DATA-006, status: gap, evidence: "derived/ is a regenerable cache (ADR 0011)", priority: low, next_action: LARES-012 }
@@ -164,7 +164,7 @@ exceptions:
     follow_up: LARES-092
   - id: TS-006
     rules: [TS-006]
-    decision: ADR 0016 (Accepted)
+    decision: ADR 0016 (Accepted); Q-012 chose @cfworker/json-schema 4.1.6
     summary: JSON Schema with an eval-free validator instead of Zod.
 
 deferred_work:

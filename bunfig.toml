@@ -1,3 +1,6 @@
 [install]
 # Exact versions only: every dependency is copied into every user's vault.
 exact = true
+# Supply-chain rule: only install releases at least 14 days old (1,209,600 s).
+# See docs/architecture/dependencies.md ("Release age").
+minimumReleaseAge = 1209600

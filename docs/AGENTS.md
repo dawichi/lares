@@ -20,7 +20,7 @@ The project is in the **design stage**. Everything under `docs/architecture/`, `
 |---|---|
 | Product scope, principles, critical journeys | [`product/vision.md`](product/vision.md) |
 | System overview, components, technology | [`architecture/overview.md`](architecture/overview.md) |
-| Vault layout, contract, modules, manifest | [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md) |
+| Vault layout, contract, modules, manifest | [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md); normative contract in [`../spec/contract.md`](../spec/contract.md) |
 | Core library, CLI, hooks, agent adapters | [`architecture/core-cli-hooks.md`](architecture/core-cli-hooks.md) |
 | Dashboard and web mode | [`architecture/dashboard.md`](architecture/dashboard.md) |
 | Setup, upgrade, reset, propose, releases | [`architecture/distribution.md`](architecture/distribution.md) |
@@ -39,7 +39,7 @@ The project is in the **design stage**. Everything under `docs/architecture/`, `
 2. **No real personal data, ever.** The only development and test data is `demo-vault/`, with an invented persona and an invented bank. Never read, import or model anything on a real vault.
 3. **Never push, add a remote, create a release or tag without explicit approval** from the maintainer. Commit only when asked.
 4. **The core is runtime-agnostic.** `template/.lares/app/core/` MUST NOT import Bun, Node, Deno, `fs`, `path` or any browser/Tauri API. All I/O stays at the edges (CLI with Bun; desktop through Rust commands).
-5. **Every dependency is copied into every user's vault.** Add a direct dependency only with a justification in [`architecture/dependencies.md`](architecture/dependencies.md) and, if significant, an ADR.
+5. **Every dependency is copied into every user's vault.** Add a direct dependency only with a justification in [`architecture/dependencies.md`](architecture/dependencies.md) and, if significant, an ADR. Releases must be at least 14 days old (enforced by `bunfig.toml`; manual for GitHub Actions and the Bun version).
 6. **The dashboard never writes to the vault** and has no network access. Do not add a write path, a network permission or a CDN asset to it.
 7. **Hook logic lives only in `lares hook <event>` commands.** Agent adapters (Claude Code, Codex) are thin mappings. Anything that must always hold is enforced by Git hooks (the security floor).
 8. **Tests are deterministic.** Inject the clock (`today`), the platform (path style, OS checks) and the filesystem. No network in unit tests.

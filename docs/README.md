@@ -22,6 +22,7 @@ How to read the labels: **Decided** means it is in an accepted ADR. **Proposed**
   - [`architecture/dashboard.md`](architecture/dashboard.md): Tauri app, Rust boundary, views, web mode
   - [`architecture/distribution.md`](architecture/distribution.md): `/setup`, `/upgrade`, `/reset-app`, `/propose`, releases
   - [`architecture/dependencies.md`](architecture/dependencies.md): dependency budget and justifications
+- Specification: [`../spec/contract.md`](../spec/contract.md) (vault contract)
 - Security: [`security/threat-model.md`](security/threat-model.md)
 - Operations: [`operations/backup.md`](operations/backup.md)
 - Quality: [`quality/testing.md`](quality/testing.md)

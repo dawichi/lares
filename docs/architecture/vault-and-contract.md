@@ -70,7 +70,7 @@ backup:
 | **Registry** | Human-readable lists: loops, reminders, decisions | Markdown file with frontmatter `type: registry`, `schema: <name>` and one GFM table | Columns are matched **by header name**. Required columns must exist, users may add extra columns, and each row is validated as an object against the registry schema |
 | **Dataset** | Ledgers: transactions, accounts, games | CSV (RFC 4180, UTF-8, LF, header row). Declared by a Tabular Data Resource in `.lares/schemas/datasets/<module>.<name>.resource.json` with `name`, vault-relative `path` and a Table Schema under `schema` | Frictionless Table Schema subset: field types, `constraints` (required, enum, pattern, min/max), `primaryKey`, `foreignKeys` across datasets |
 
-**Supported Table Schema subset (proposed, to be fixed in `spec/`):** field types `string`, `integer`, `number`, `boolean`, `date`, `datetime`, `year`, `yearmonth`; constraints `required`, `unique`, `enum`, `pattern`, `minimum`, `maximum`, `minLength`, `maxLength`; `primaryKey` (single and composite); `foreignKeys` to another dataset in the vault (`reference.resource` = dataset name); `missingValues`. Decimal handling: `number` fields are parsed as decimal strings and compared exactly. Money is never a binary float in core logic.
+**Supported Table Schema subset:** specified in [`spec/contract.md`](../../spec/contract.md) (implemented; subset pending maintainer approval, Q-004).
 
 **Conventions fixed in LARES-002:**
 

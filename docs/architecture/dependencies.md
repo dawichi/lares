@@ -7,11 +7,11 @@ Every runtime dependency is copied into every user's vault and run on their mach
 | Package | Purpose | Why not hand-written | Status |
 |---|---|---|---|
 | `yaml` 2.9.1 | Frontmatter, manifest, views, mappings (parsed with the YAML 1.2 core schema, so dates stay strings) | YAML 1.2 is too intricate to hand-roll safely | **Installed** (LARES-003) |
-| JSON Schema validator **without code generation** (candidates: `@cfworker/json-schema`, `@hyperjump/json-schema`) | Typed notes, registry rows, framework files | Must run under a strict CSP with no `eval` ([0016](../decisions/0016-eval-free-validation.md)) | Proposed, pick in LARES-004 |
+| `@cfworker/json-schema` 4.1.6 | Typed notes, registry rows, dataset descriptors | Must run under a strict CSP with no `eval` ([0016](../decisions/0016-eval-free-validation.md)). Chosen in Q-012: 672/672 on the official 2020-12 test cases for the keywords Lares uses, asserts calendar dates, sync API, zero dependencies, 6.4 KB min+gz, about 100 ms for 50k rows. Wrapped by `core/src/json-schema.ts`, the only module allowed to import it (Biome rule), so it can be swapped without touching callers | **Installed** (LARES-004) |
 | Registry table parser | Parse registry tables | **Hand-written** in `core/src/registry-table.ts`: registries need only GFM table rules (optional outer pipes, `\|` escapes, padding and truncating cells, skipping fenced code), covered by unit and property tests. The three mdast packages are not needed | Decided (LARES-003) |
 | CSV parser | Datasets | **Hand-written** strict RFC 4180 parser in `core/src/csv.ts`, with a property-based round-trip test | Decided (LARES-003) |
-| Frictionless validation | Datasets | **Implemented in core** for the supported subset; no maintained eval-free TS implementation is known ([Q-004](../questions.md)) | Proposed |
-| Decimal arithmetic | Money | Proposed: an integer minor-units representation, no dependency | Proposed |
+| Frictionless validation | Datasets | **Implemented in core** for the subset in [`spec/contract.md`](../../spec/contract.md) (`table-schema.ts`, `validate.ts`) | Decided (LARES-004) |
+| Decimal arithmetic | Money | **Implemented in core** (`decimal.ts`): exact decimal strings compared digit by digit, no dependency | Decided (LARES-004) |
 
 ## Runtime: UI
 
@@ -28,13 +28,15 @@ Installed (LARES-001), exact versions in `package.json` and `bun.lock`:
 | Package | Version | Purpose |
 |---|---|---|
 | `typescript` | 7.0.2 | Type-checking only (`noEmit`; Bun runs the sources) |
-| `@biomejs/biome` | 2.6.10 | Formatter and linter (TS-008), including the core runtime-import ban |
+| `@biomejs/biome` | 2.6.8 | Formatter and linter (TS-008), including the core runtime-import ban |
 | `@types/bun` | 1.4.4 | Bun types for the CLI, scripts and tests, matched to the pinned runtime. Never visible to core |
 | `fast-check` | 4.11.0 | Property-based tests for parsers and path normalization (LARES-003) |
 
 Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
 
 ## Controls
+
+- **Release age (supply chain):** every new or upgraded dependency (runtime **and** dev) MUST be a release at least **14 days old**, unless a security fix requires a newer version; record that exception here. Enforced for npm packages by `minimumReleaseAge = 1209600` in `bunfig.toml`. For **GitHub Actions** (pinned by commit SHA) and the **Bun runtime** version it is a **manual check**: confirm the release date before changing a pin.
 
 - `bun.lock` and `Cargo.lock` committed. CI and `/setup` install with `--frozen-lockfile` (DEP-001/002).
 - Bun pinned via `manifest.yaml` and `package.json` `packageManager`. Rust pinned via `rust-toolchain.toml` (DEP-003).

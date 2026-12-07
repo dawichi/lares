@@ -6,10 +6,29 @@
  */
 
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
+export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
+export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
+export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
+export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
+export {
+  type CellValue,
+  castValue,
+  checkConstraints,
+  compareValues,
+  type DatasetResource,
+  FIELD_TYPES,
+  type FieldDescriptor,
+  type FieldType,
+  type ForeignKey,
+  parseResourceDescriptor,
+  RESOURCE_DESCRIPTOR_SCHEMA,
+  type TableSchema,
+} from "./table-schema.ts";
 export { normalizeText } from "./text.ts";
+export { checkVault, isContentFile, type VaultCheck, validateMarkdown } from "./validate.ts";
 export {
   type PathResult,
   type PathStyle,

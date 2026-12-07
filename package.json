@@ -18,7 +18,7 @@
     "sync:demo": "bun scripts/sync-demo-vault.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.8",
     "@types/bun": "1.4.4",
     "fast-check": "4.11.0",
     "typescript": "7.0.2"

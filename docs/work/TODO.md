@@ -4,7 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## First implementation slice (M1): Ready
 
-The first slice is **LARES-001 → LARES-005** (LARES-002 and LARES-003 are done), done in order. When finished: `bun install --frozen-lockfile && bun run check && bun run typecheck && bun test && bun run lares doctor --vault demo-vault` passes locally and in Linux CI, and `fixtures/invalid/` produces exactly the expected issue codes.
+The first slice is **LARES-001 → LARES-005** (LARES-002 to LARES-004 are done), done in order. When finished: `bun install --frozen-lockfile && bun run check && bun run typecheck && bun test && bun run lares doctor --vault demo-vault` passes locally and in Linux CI, and `fixtures/invalid/` produces exactly the expected issue codes.
 
 ### [LARES-001] [P1] [chore] Repository scaffold and Linux CI
 
@@ -24,23 +24,6 @@ The first slice is **LARES-001 → LARES-005** (LARES-002 and LARES-003 are done
 - **Risks:** Over-configuring early. Keep it minimal.
 - **Blocker or question:** None
 - **Next action:** Create `package.json` and the `tsconfig`.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
-
-### [LARES-004] [P1] [feature] Schema validation: JSON Schema (eval-free) and Frictionless subset
-
-- **Status:** Ready
-- **Origin:** design
-- **Goal:** Validate typed notes, registry rows and datasets against in-vault schemas.
-- **Scope:** choose the eval-free validator (Q-012, ADR 0016) and record it; implement the Frictionless subset (Q-004), including composite primary keys and cross-dataset foreign keys; exact decimal handling; write `spec/contract.md` with the supported subset.
-- **Non-goals:** module namespacing (LARES-030).
-- **Acceptance criteria:** each fixture yields the expected issue code; no `eval`/`new Function` in the bundle (test scans the code); the subset is documented.
-- **Verification:** `bun test`
-- **Affected areas:** core, `spec/contract.md`, `docs/architecture/dependencies.md`, ADR 0016 (propose acceptance)
-- **Dependencies:** LARES-003
-- **Risks:** Validator spec coverage gaps.
-- **Blocker or question:** Q-012 is resolved inside this item and needs maintainer approval of the chosen library.
-- **Next action:** Compare the candidate validators.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 

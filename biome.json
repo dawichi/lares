@@ -33,12 +33,44 @@
       "preset": "recommended",
       "suspicious": {
         "noExplicitAny": "error"
+      },
+      "complexity": {
+        "useLiteralKeys": "off"
       }
     }
   },
   "overrides": [
     {
-      "includes": ["template/.lares/app/core/src/**"],
+      "includes": ["template/.lares/app/core/src/**", "!template/.lares/app/core/src/json-schema.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "bun": "Core must not use Bun APIs (ADR 0007). Do I/O in the CLI or app edge.",
+                  "fs": "Core must not do I/O (ADR 0007).",
+                  "fs/promises": "Core must not do I/O (ADR 0007).",
+                  "path": "Use VaultPath helpers in core, not the runtime path module (ADR 0007).",
+                  "os": "Core must not use OS APIs (ADR 0007).",
+                  "child_process": "Core must not spawn processes (ADR 0007).",
+                  "@cfworker/json-schema": "Use compileJsonSchema from core/src/json-schema.ts; only that module may import the validator library (Q-012)."
+                },
+                "patterns": [
+                  {
+                    "group": ["node:*", "node:*/**", "bun:*", "bun:*/**", "@tauri-apps/**"],
+                    "message": "Core must stay runtime-agnostic (ADR 0007)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["template/.lares/app/core/src/json-schema.ts"],
       "linter": {
         "rules": {
           "style": {
@@ -55,10 +87,27 @@
                 },
                 "patterns": [
                   {
-                    "group": ["node:*", "bun:*", "@tauri-apps/*"],
+                    "group": ["node:*", "node:*/**", "bun:*", "bun:*/**", "@tauri-apps/**"],
                     "message": "Core must stay runtime-agnostic (ADR 0007)."
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**", "!template/.lares/app/core/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@cfworker/json-schema": "Use compileJsonSchema from core/src/json-schema.ts; only that module may import the validator library (Q-012)."
+                }
               }
             }
           }
