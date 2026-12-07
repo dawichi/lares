@@ -21,6 +21,7 @@ import {
   SYNC_MARKERS,
   safetyFinding,
 } from "@lares/core";
+import { integrityFindings } from "./lock.ts";
 import type { Runner } from "./process.ts";
 
 export const HOOKS_PATH = ".lares/hooks";
@@ -262,6 +263,7 @@ export async function checkSafety(ctx: SafetyContext): Promise<SafetyFinding[]> 
   const vault = realpath(ctx.vault);
   const findmnt = ctx.platform === "linux" ? await linuxMount(ctx, vault) : null;
   const findings = await gitFindings(ctx);
+  findings.push(...integrityFindings(ctx.vault));
   if (ctx.manifestBun !== null && ctx.manifestBun !== ctx.bunVersion) {
     findings.push(
       safetyFinding(

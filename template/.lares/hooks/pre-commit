@@ -1,9 +1,6 @@
 #!/bin/sh
 # Lares Git floor (ADR 0009): contract, safety and secret checks on every commit, for every agent
 # and for the user. Thin on purpose: the logic is `lares hook git-pre-commit`.
+# The vault's shim fails loudly when Bun is missing or not the pinned version; any failure blocks the commit.
 root=$(git rev-parse --show-toplevel) || exit 1
-if ! command -v bun >/dev/null 2>&1; then
-  echo "lares: Bun is not on PATH, so the pre-commit checks can't run. Install the Bun version pinned in .lares/manifest.yaml, then commit again." >&2
-  exit 1
-fi
-exec bun "$root/.lares/app/cli/src/main.ts" hook git-pre-commit --vault "$root"
+exec "$root/.lares/bin/lares" hook git-pre-commit --vault "$root"

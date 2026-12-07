@@ -4,6 +4,8 @@ adapters/claude-code/settings.json
 adapters/codex/README.md
 adapters/codex/hook.sh
 adapters/codex/hooks.json
+bin/lares
+bin/lares.cmd
 hooks/pre-commit
 hooks/pre-push
 modules/media-log/README.md

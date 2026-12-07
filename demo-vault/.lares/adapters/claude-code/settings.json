@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR/.lares/app/cli/src/main.ts\" hook session-start --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.lares/bin/lares\" hook session-start --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 30
           }
         ]
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR/.lares/app/cli/src/main.ts\" hook pre-write --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.lares/bin/lares\" hook pre-write --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 30,
             "onFailure": "block"
           }
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR/.lares/app/cli/src/main.ts\" hook pre-bash --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.lares/bin/lares\" hook pre-bash --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 30,
             "onFailure": "block"
           }
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR/.lares/app/cli/src/main.ts\" hook post-write --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.lares/bin/lares\" hook post-write --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 60
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"$CLAUDE_PROJECT_DIR/.lares/app/cli/src/main.ts\" hook turn-end --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
+            "command": "\"$CLAUDE_PROJECT_DIR/.lares/bin/lares\" hook turn-end --agent claude-code --vault \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 120
           }
         ]

@@ -13,7 +13,7 @@ fail() {
 }
 root=$(git rev-parse --show-toplevel 2>/dev/null) || fail "not inside the vault's Git repository."
 command -v bun >/dev/null 2>&1 || fail "Bun is not on PATH. Install the Bun version pinned in .lares/manifest.yaml."
-out=$(bun "$root/.lares/app/cli/src/main.ts" hook "$event" --agent codex --vault "$root")
+out=$("$root/.lares/bin/lares" hook "$event" --agent codex --vault "$root")
 code=$?
 [ "$code" -eq 2 ] && { [ -n "$out" ] && echo "$out" >&2; fail "lares rejected the hook input."; }
 [ "$code" -eq 0 ] || fail "lares exited with code $code."

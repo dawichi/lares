@@ -83,6 +83,10 @@ function preWrite(input: HookInput, vault: string): HookDecision {
       problems.push(`${rel}: the Git directory is managed by Git, not written directly.`);
       continue;
     }
+    if (rel === ".lares/upstream.lock") {
+      problems.push(`${rel}: written only by /setup, /upgrade and /reset-app.`);
+      continue;
+    }
     if (rel === ".lares/app" || rel.startsWith(".lares/app/")) {
       // Framework code is excluded from the secret scan, so agents must not write it: only `lares upgrade` does.
       problems.push(

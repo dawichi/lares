@@ -1,7 +1,20 @@
 /** Self-contained helpers for CLI tests that need a real Git vault in a temporary directory. */
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { writeUpstreamLock } from "../src/lock.ts";
 
 // Tests never depend on the host's Git configuration (TEST-003).
 const EMPTY_CONFIG = join(mkdtempSync(join(tmpdir(), "lares-gitconfig-")), "config");
@@ -46,7 +59,26 @@ export function tempVault(options: { git?: boolean; hooks?: boolean } = {}): { d
       git(dir, "config", "core.hooksPath", ".lares/hooks");
     }
   }
+  // Installed vaults have an upstream.lock (written by /setup).
+  writeUpstreamLock(dir, { repository: "local", tag: "v0.0.0-test", commit: "0".repeat(40) }, frameworkFiles(dir));
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Every file under .lares/ except vault-local ones and installed dependencies (follows the app symlink). */
+export function frameworkFiles(vault: string): Map<string, string> {
+  const files = new Map<string, string>();
+  const walk = (rel: string) => {
+    for (const entry of readdirSync(join(vault, rel), { withFileTypes: true })) {
+      const path = `${rel}/${entry.name}`;
+      const isDir = entry.isDirectory() || (entry.isSymbolicLink() && statSync(join(vault, path)).isDirectory());
+      if (entry.name === "node_modules" || path === ".lares/state") continue;
+      if (isDir) walk(path);
+      else if (!["/manifest.yaml", "/upstream.lock"].some((s) => path === `.lares${s}`))
+        files.set(path, readFileSync(join(vault, path), "utf8"));
+    }
+  };
+  walk(".lares");
+  return files;
 }
 
 /** The framework folder this test runs from (`template/.lares` upstream, `.lares` in a vault). */
@@ -60,6 +92,8 @@ export function fullVault(): { dir: string; cleanup: () => void } {
   const v = tempVault({ hooks: false });
   cpSync(join(LARES_DIR, "schemas"), join(v.dir, ".lares/schemas"), { recursive: true });
   cpSync(join(LARES_DIR, "hooks"), join(v.dir, ".lares/hooks"), { recursive: true });
+  cpSync(join(LARES_DIR, "bin"), join(v.dir, ".lares/bin"), { recursive: true });
+  cpSync(join(LARES_DIR, "adapters"), join(v.dir, ".lares/adapters"), { recursive: true });
   symlinkSync(join(LARES_DIR, "app"), join(v.dir, ".lares/app"), "dir");
   write(
     v.dir,
@@ -67,6 +101,8 @@ export function fullVault(): { dir: string; cleanup: () => void } {
     `lares: 0.0.0\nbun: ${Bun.version}\nvault:\n  name: test\n  timezone: UTC\nmodules: []\n`,
   );
   write(v.dir, ".gitignore", ".lares/app\n");
+  // As /setup will: lock the installed framework files (their content here is the upstream content).
+  writeUpstreamLock(v.dir, { repository: "local", tag: "v0.0.0-test", commit: "0".repeat(40) }, frameworkFiles(v.dir));
   git(v.dir, "config", "core.hooksPath", ".lares/hooks");
   git(v.dir, "add", "-A");
   git(v.dir, "commit", "-q", "-m", "init");

@@ -4,37 +4,11 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M3: Ready (in this order)
 
-LARES-030 (module format and media-log) is done, and ADR 0015 is accepted. LARES-033 is next, then LARES-031. LARES-032 becomes Ready once LARES-031 lands.
-
-### [LARES-033] [P1] [feat] `upstream.lock` and the `lares` shim
-
-- **Status:** Active
-- **Origin:** design (ADR 0010), split out of LARES-031
-- **Goal:** Know exactly which framework files differ from upstream, and run `lares` from `PATH` with a Bun version check.
-- **Why now:** It closes the gap where shell edits to `.lares/app/` go unnoticed, and hooks can call `lares` instead of `bun …/main.ts`.
-- **Scope:**
-  - a core lock model: LF-normalized SHA-256 per framework file; parse, write and compare;
-  - the lock writer, reachable only from `/setup`, `/upgrade` and `/reset-app` code paths;
-  - `doctor` integrity: framework files modified, missing or added relative to the lock (a warning for locally modified files listed in `CUSTOM.md`, an error otherwise);
-  - the `lares` shim (POSIX `sh` and a Windows `.cmd`), checking Bun against `manifest.yaml` and failing loudly;
-  - hooks and adapter configs switched to `lares`.
-- **Non-goals:** fetching tags (LARES-031), 3-way merge (LARES-060).
-- **Acceptance criteria:**
-  - a CRLF checkout hashes like an LF one;
-  - an edit to `.lares/app/` made through the shell is reported by `doctor`;
-  - the shim fails with an install hint when Bun is missing or the wrong version.
-- **Verification:** `bun run test`.
-- **Affected areas:** core, cli, `template/.lares/`, adapters, docs.
-- **Dependencies:** LARES-030.
-- **Risks:** Lock churn from line endings. Mitigated by normalization and fixtures.
-- **Blocker or question:** None
-- **Next action:** Start after the maintainer's ADR 0015 review.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-030 (module format and media-log) and LARES-033 (`upstream.lock`, the `lares` shim) are done, and ADR 0015 is accepted. LARES-031 is next. LARES-032 becomes Ready once LARES-031 lands.
 
 ### [LARES-031] [P1] [feat] Template assembly and `/setup`
 
-- **Status:** Ready (after LARES-033)
+- **Status:** Ready
 - **Origin:** design (journey J1)
 - **Goal:** An agent following `setup/SETUP.md` turns a tagged release into a working vault.
 - **Why now:** It is the M3 exit criterion.
@@ -46,7 +20,7 @@ LARES-030 (module format and media-log) is done, and ADR 0015 is accepted. LARES
   - agent adapter install (`.claude/settings.json`, `.codex/hooks.json` with the hook-trust walkthrough);
   - skill links (Q-002);
   - `upstream.lock` and `manifest.yaml` writing;
-  - the shim install;
+  - a forwarder to `.lares/bin/lares` on the user's `PATH`;
   - the first commit.
 - **Non-goals:** backup (LARES-032), the desktop app build (M4).
 - **Acceptance criteria:** an end-to-end script sets up a vault into a temporary home directory from a local tag, and the result is doctor-clean with hooks and adapters installed.
@@ -77,7 +51,7 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-050 | P1 | finance-ledger: mapping engine, demo-bank mapping, reconciliation, shared balances, budget view | M5 | LARES-030, LARES-042 |
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/` | M6 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
-| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper under Windows) and the iCloud Desktop & Documents "on" state; `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
+| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
 
 ## Deferred
 

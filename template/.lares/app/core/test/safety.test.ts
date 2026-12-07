@@ -45,7 +45,12 @@ describe("FDE", () => {
   });
 });
 
-test("severity follows the catalog: only the three uncertain/advisory codes are warnings", () => {
+test("severity follows the catalog: only the uncertain or advisory codes are warnings", () => {
   const warnings = Object.keys(SAFETY_CODES).filter((code) => safetyFinding(code as never, "").severity === "warning");
-  expect(warnings).toEqual(["safety.sync-unknown", "safety.fde-off", "safety.fde-unknown"]);
+  expect(warnings).toEqual([
+    "safety.sync-unknown",
+    "safety.fde-off",
+    "safety.fde-unknown",
+    "safety.framework-customized",
+  ]);
 });

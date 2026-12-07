@@ -29,7 +29,7 @@ A vault stores **references** to secrets, never the secrets: "card ending in 123
 
 | Path | Rules |
 |---|---|
-| `.lares/app/**` | None: framework code is pinned by `upstream.lock`, and its tests describe secrets. To keep this exclusion from becoming a hiding place, `lares hook pre-write` denies agent writes under `.lares/app/`, which only `lares upgrade` changes. Before `upstream.lock` exists (LARES-031), a write made through the shell or by a user is not caught |
+| `.lares/app/**` | None: framework code is pinned by `upstream.lock`, and its tests describe secrets. To keep this exclusion from becoming a hiding place, `lares hook pre-write` denies agent writes under `.lares/app/`, which only `lares upgrade` changes. A write made through the shell or by a user is caught by `lares doctor` and the pre-commit hook as `safety.framework-modified` or `safety.framework-added` (integrity against `upstream.lock`, LARES-033), unless declared in `.lares/app/CUSTOM.md` |
 | `sources/**` | `secret.private-key` and `secret.token` only. Raw bank exports legitimately contain account numbers and are protected like the rest of the vault (FDE, no remote, Restic) |
 | Everything else | All rules |
 

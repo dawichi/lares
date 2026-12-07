@@ -45,6 +45,8 @@ describe("pre-write", () => {
   test("denies writes to framework code, which the secret scan does not cover", async () => {
     const dir = vault();
     const iban = ["DE44", "5001", "0517", "5407", "3249", "31"].join("");
+    const lock = await call(dir, "pre-write", { writes: [{ path: ".lares/upstream.lock", content: "files: {}" }] });
+    expect(lock.decision === "deny" && lock.reason).toContain("written only by /setup");
     for (const path of [".lares/app/cli/src/main.ts", ".lares/app/new-file.ts", ".lares/app"]) {
       const decision = await call(dir, "pre-write", { writes: [{ path, content: `const x = "${iban}";` }] });
       expect(decision.decision).toBe("deny");

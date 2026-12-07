@@ -3,7 +3,9 @@
  * `lares` CLI entry point. Runs from source with Bun (ADR 0007).
  * Exit codes: 0 success, 1 data errors found, 2 usage or environment error.
  */
-import { CORE_VERSION } from "@lares/core";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
@@ -86,13 +88,40 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
   return parsed;
 }
 
+/**
+ * Started through the vault's shim (`.lares/bin/lares` sets LARES_SHIM and LARES_VAULT), the CLI refuses to
+ * run under a Bun version other than the one `manifest.yaml` pins, with an install hint (fail loudly).
+ */
+export function shimBunCheck(
+  vault: string,
+  env: Readonly<Record<string, string | undefined>>,
+  running: string,
+): string | null {
+  if (env["LARES_SHIM"] !== "1") return null;
+  let pinned: unknown;
+  try {
+    const parsed = parseYamlMapping(readFileSync(join(vault, MANIFEST_PATH), "utf8"));
+    pinned = parsed.ok ? parsed.value["bun"] : undefined;
+  } catch {
+    return null; // not a vault, or no manifest: the command itself reports that
+  }
+  if (typeof pinned !== "string" || pinned === running) return null;
+  return `lares: this vault pins Bun ${pinned}, but Bun ${running} is running. Install Bun ${pinned} (https://bun.sh/docs/installation) and retry.`;
+}
+
 export async function run(
   argv: readonly string[],
   cwd: string = process.cwd(),
   readStdin: () => Promise<string> = () => Bun.stdin.text(),
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CommandResult> {
-  const args = parseArgs(argv, cwd);
+  // The shim knows its vault; an explicit --vault still wins.
+  const args = parseArgs(argv, env["LARES_VAULT"] ?? cwd);
   if (args.error !== undefined) return { code: 2, out: `${args.error}\n\n${USAGE}` };
+  if (args.command !== "--help" && args.command !== undefined) {
+    const problem = shimBunCheck(args.vault, env, Bun.version);
+    if (problem !== null) return { code: 2, out: problem };
+  }
   switch (args.command) {
     case "--version":
       return { code: 0, out: CORE_VERSION };

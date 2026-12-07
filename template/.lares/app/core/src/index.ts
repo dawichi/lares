@@ -14,6 +14,24 @@ export { type AddedLines, parseAddedLines, unquoteGitPath } from "./diff.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
+export {
+  buildLock,
+  CUSTOM_PATH,
+  checkIntegrity,
+  customizedPaths,
+  EXECUTABLE_ROOTS,
+  hashFile,
+  type IntegrityInput,
+  isExecutablePath,
+  isLockable,
+  LOCK_PATH,
+  normalizeForHash,
+  parseLock,
+  type Sha256,
+  serializeLock,
+  type UpstreamLock,
+  type UpstreamRef,
+} from "./lock.ts";
 export { type InstallPlan, type PlannedFile, type PlanResult, planModuleInstall } from "./module-install.ts";
 export {
   checkInstalledModules,

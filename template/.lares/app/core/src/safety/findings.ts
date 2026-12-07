@@ -13,6 +13,12 @@ export const SAFETY_CODES = {
   "safety.sync-unknown": "The vault may be in a synced location that can't be confirmed (warning)",
   "safety.fde-off": "Full-disk encryption is off, suspended or not yet active (warning)",
   "safety.fde-unknown": "Full-disk encryption status can't be determined (warning)",
+  "safety.lock-missing": "The vault has no .lares/upstream.lock (it was not installed by /setup)",
+  "safety.lock-invalid": ".lares/upstream.lock can't be read",
+  "safety.framework-modified": "Framework code differs from upstream.lock and is not declared in CUSTOM.md",
+  "safety.framework-missing": "A framework code file listed in upstream.lock is missing",
+  "safety.framework-added": "A file was added to framework code but is in neither upstream.lock nor CUSTOM.md",
+  "safety.framework-customized": "A declared local customization, or a removed upstream file (warning)",
 } as const;
 
 export type SafetyCode = keyof typeof SAFETY_CODES;
@@ -25,7 +31,12 @@ export interface SafetyFinding {
   readonly path?: string;
 }
 
-const WARNINGS: ReadonlySet<SafetyCode> = new Set(["safety.sync-unknown", "safety.fde-off", "safety.fde-unknown"]);
+const WARNINGS: ReadonlySet<SafetyCode> = new Set([
+  "safety.sync-unknown",
+  "safety.fde-off",
+  "safety.fde-unknown",
+  "safety.framework-customized",
+]);
 
 export function safetyFinding(code: SafetyCode, message: string, path?: string): SafetyFinding {
   return {

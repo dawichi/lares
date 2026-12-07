@@ -28,9 +28,7 @@ afterEach(() => {
 function vault(): string {
   const v = fullVault();
   cleanups.push(v.cleanup);
-  // hooks.json and the wrapper come from the vault's own framework copy.
-  mkdirSync(join(v.dir, ".lares/adapters"), { recursive: true });
-  Bun.spawnSync(["cp", "-R", join(LARES_DIR, "adapters/codex"), join(v.dir, ".lares/adapters/codex")]);
+  // fullVault installs .lares/adapters/ (hooks.json and the wrapper), as /setup will.
   return v.dir;
 }
 

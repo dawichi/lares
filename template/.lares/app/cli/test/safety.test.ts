@@ -35,7 +35,7 @@ describe("lares doctor safety checks", () => {
   test("a vault inside another repository fails", async () => {
     const outer = vault();
     write(outer, "inner/.lares/manifest.yaml", "lares: 0.0.0\n");
-    expect(await errors(join(outer, "inner"))).toEqual(["safety.not-git-root"]);
+    expect(await errors(join(outer, "inner"))).toEqual(["safety.not-git-root", "safety.lock-missing"]);
   });
 
   test("hooks must be installed", async () => {

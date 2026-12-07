@@ -14,7 +14,7 @@ Upstream code is fetched into a **cache outside the vault's Git repository** (pr
 
 ## `upstream.lock`
 
-Written only by `/setup`, `/upgrade` and `/reset-app`:
+**Implemented (LARES-033):** the model and rules in `core/src/lock.ts`, and the writer and integrity probe in `cli/src/lock.ts`. SHA-256 comes from platform crypto (Bun). Written only by `/setup`, `/upgrade` and `/reset-app`; a test rejects any other caller of the writer. Agents can't write it (`pre-write` denies it):
 
 ```yaml
 upstream: { repository: <url>, tag: v0.3.0, commit: <sha> }
@@ -23,7 +23,20 @@ files:
   .lares/schemas/types/status.schema.json: sha256:…
 ```
 
-A file is **locally modified** when its LF-normalized hash differs from the lock. Hashes always describe upstream content, never local edits.
+A file is **locally modified** when its LF-normalized hash differs from the lock. Hashes always describe upstream content, never local edits. Vault-local files are never locked: `manifest.yaml`, `upstream.lock`, `CHANGES.md`, `.lares/app/CUSTOM.md`, `.lares/state/` and `node_modules/`.
+
+`lares doctor` (safety part) checks integrity:
+
+| Files | Modified | Missing | Added |
+|---|---|---|---|
+| Code that runs: `.lares/app/`, `.lares/hooks/`, `.lares/bin/`, `.lares/adapters/` | error `safety.framework-modified`, or warning `safety.framework-customized` when `.lares/app/CUSTOM.md` declares the path | error `safety.framework-missing` | error `safety.framework-added`, or the same warning when declared |
+| Other upstream files: schemas, module `module.yaml`, `README.md`, area `AGENTS.md` | no finding: editing them is legitimate, and the upgrade merges them (ADR 0015) | warning `safety.framework-customized` | not checked: vault-local schemas are allowed |
+
+A missing lock is `safety.lock-missing` and an unreadable one is `safety.lock-invalid`, both errors. `CUSTOM.md` declares a customization by naming the path in backticks, e.g. `` `.lares/app/ui/budget.tsx` ``.
+
+## The `lares` command
+
+`.lares/bin/lares` (POSIX `sh`) and `.lares/bin/lares.cmd` (Windows, not yet verified) are framework files. Each finds its vault from its own location and runs the vault's CLI with Bun. Started this way, the CLI refuses to run under a Bun other than the version `manifest.yaml` pins, and exits 2 with an install hint. Git hooks and agent adapters call `.lares/bin/lares` by path, so they don't depend on `PATH`. `/setup` puts a one-line forwarder to it on the user's `PATH` (LARES-031).
 
 ## Change summary gate (all flows that apply upstream code)
 

@@ -91,14 +91,14 @@ describe("Claude Code settings.json", () => {
     expect(JSON.parse(start.stdout).hookSpecificOutput.additionalContext).toStartWith('Lares vault "test"');
   }, 60_000);
 
-  test("without Bun the hook exits non-zero, which onFailure: block turns into a block", () => {
+  test("without Bun the shim exits 2, which Claude Code treats as a block (onFailure covers any other failure)", () => {
     const v = fullVault();
     cleanups.push(v.cleanup);
     const result = runHook(v.dir, handler("PreToolUse", "Bash"), pre(v.dir, "Bash", { command: "ls" }), {
       PATH: "/usr/bin:/bin",
     });
-    expect(result.code).not.toBe(0);
-    expect(result.code).not.toBe(2);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("Bun is not on PATH");
   });
 
   test("a malformed payload blocks a PreToolUse with exit 2", () => {
