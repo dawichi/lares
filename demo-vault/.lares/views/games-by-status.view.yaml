@@ -1,0 +1,11 @@
+# Demo view (fictional data): how many games are in each status.
+title: Games by status
+description: Count of games in the media log, by status.
+placement: page
+source:
+  dataset: media-log.games
+chart:
+  mark: bar
+  encoding:
+    x: { field: status, type: nominal, sort: "-y", title: Status }
+    y: { aggregate: count, type: quantitative, title: Games }

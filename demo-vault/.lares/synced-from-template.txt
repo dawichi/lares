@@ -15,6 +15,7 @@ schemas/datasets/media-log.games.resource.json
 schemas/datasets/media-log.platforms.resource.json
 schemas/framework/manifest.schema.json
 schemas/framework/module.schema.json
+schemas/framework/view.schema.json
 schemas/registries/decisions.schema.json
 schemas/registries/loops.schema.json
 schemas/registries/reminders.schema.json

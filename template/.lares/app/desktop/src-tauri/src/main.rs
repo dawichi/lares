@@ -2,6 +2,9 @@
 //! holds all path and allow-list rules; this file only maps them to Tauri commands.
 //!
 //! Usage: lares-dashboard --vault <path> [--allow <prefix>]... [--self-test]
+//!        lares-dashboard --web-self-test http://127.0.0.1:<port>/#token=<64 hex>
+//! The second form is only for scripts/selftest-web.ts: it shows a local `lares serve` page in a window that
+//! has no IPC at all (no capability covers it), so the web mode is tested in a real browser engine.
 //! `lares dashboard` starts it with the allow-list from manifest.yaml (`dashboard.allow`, default ".").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -10,10 +13,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewUrl, WebviewWindowBuilder};
 
 /// Exit code of a self-test that never reported (the UI did not load or crashed).
-const SELF_TEST_TIMEOUT: Duration = Duration::from_secs(60);
+const SELF_TEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct Launch {
     vault: Vault,
@@ -100,6 +103,23 @@ struct Args {
     self_test: bool,
 }
 
+/// `--web-self-test`: only a loopback `lares serve` address with its token is accepted.
+fn web_self_test_url(url: &str) -> Result<String, String> {
+    let rest = url
+        .strip_prefix("http://127.0.0.1:")
+        .ok_or("--web-self-test needs http://127.0.0.1:<port>/#token=…")?;
+    let (port, token) = rest
+        .split_once("/#token=")
+        .ok_or("--web-self-test needs …/#token=<token>")?;
+    let port_ok = !port.is_empty() && port.len() <= 5 && port.chars().all(|c| c.is_ascii_digit());
+    let token_ok = token.len() == 64 && token.chars().all(|c| c.is_ascii_hexdigit());
+    if port_ok && token_ok {
+        Ok(url.to_string())
+    } else {
+        Err("--web-self-test: not a lares serve address".into())
+    }
+}
+
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     let mut vault = None;
     let mut allow = Vec::new();
@@ -125,8 +145,56 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
     })
 }
 
+fn self_test_timer() {
+    std::thread::spawn(|| {
+        std::thread::sleep(SELF_TEST_TIMEOUT);
+        eprintln!("lares-dashboard: self-test timed out (the UI never reported)");
+        std::process::exit(1);
+    });
+}
+
+fn run_web_self_test(url: &str) -> ExitCode {
+    let url = match web_self_test_url(url)
+        .and_then(|u| u.parse::<tauri::Url>().map_err(|e| e.to_string()))
+    {
+        Ok(url) => url,
+        Err(message) => {
+            eprintln!("lares-dashboard: {message}");
+            return ExitCode::from(2);
+        }
+    };
+    self_test_timer();
+    // No invoke handler and no capability for this window: the page is exactly what a browser would get.
+    let result = tauri::Builder::default()
+        .setup(move |app| {
+            WebviewWindowBuilder::new(app, "web-self-test", WebviewUrl::External(url.clone()))
+                .title("Lares web self-test")
+                .incognito(true)
+                .build()?;
+            Ok(())
+        })
+        .run(tauri::generate_context!());
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("lares-dashboard: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn main() -> ExitCode {
-    let args = match parse_args(std::env::args().skip(1)) {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().map(String::as_str) == Some("--web-self-test") {
+        return match raw.get(1) {
+            Some(url) if raw.len() == 2 => run_web_self_test(url),
+            _ => {
+                eprintln!("lares-dashboard: --web-self-test <url>");
+                ExitCode::from(2)
+            }
+        };
+    }
+    let args = match parse_args(raw) {
         Ok(args) => args,
         Err(message) => {
             eprintln!("lares-dashboard: {message}");
@@ -141,11 +209,7 @@ fn main() -> ExitCode {
         }
     };
     if args.self_test {
-        std::thread::spawn(|| {
-            std::thread::sleep(SELF_TEST_TIMEOUT);
-            eprintln!("lares-dashboard: self-test timed out (the UI never reported)");
-            std::process::exit(1);
-        });
+        self_test_timer();
     }
     let launch = Launch {
         vault,
@@ -153,6 +217,15 @@ fn main() -> ExitCode {
         self_test: args.self_test,
     };
     let result = tauri::Builder::default()
+        .setup(|app| {
+            // The one dashboard window: the embedded UI, no persistent web data (incognito).
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("Lares")
+                .inner_size(1100.0, 760.0)
+                .incognito(true)
+                .build()?;
+            Ok(())
+        })
         .manage(launch)
         .invoke_handler(tauri::generate_handler![
             vault_list,
@@ -202,6 +275,18 @@ mod tests {
         assert!(parse(&[]).is_err());
         assert!(parse(&["--vault"]).is_err());
         assert!(parse(&["--vault", "/v", "--write"]).is_err());
+        let token = "a".repeat(64);
+        assert!(web_self_test_url(&format!("http://127.0.0.1:4321/#token={token}")).is_ok());
+        for bad in [
+            format!("http://localhost:4321/#token={token}"),
+            format!("https://127.0.0.1:4321/#token={token}"),
+            format!("http://127.0.0.1:4321/#token={}", "a".repeat(63)),
+            format!("http://127.0.0.1:43a1/#token={token}"),
+            format!("http://127.0.0.1.evil.example:4321/#token={token}"),
+            "file:///etc/passwd".to_string(),
+        ] {
+            assert!(web_self_test_url(&bad).is_err(), "{bad}");
+        }
     }
 
     /// What `tauri build` would produce, checked on the compiled context of this `cargo build`:
@@ -239,7 +324,26 @@ mod tests {
             "{csp}"
         );
         assert!(config.app.with_global_tauri);
-        assert!(config.app.security.freeze_prototype);
+        // Lares freezes the intrinsics itself (ui/public/harden.js, with SES override taming), first of all
+        // scripts; Tauri's freezePrototype would break d3/Vega through the override mistake.
+        assert!(!config.app.security.freeze_prototype);
+        assert!(
+            config.app.windows.is_empty(),
+            "windows are created in code (main.rs)"
+        );
+        let index = String::from_utf8(
+            context
+                .assets()
+                .get(&"index.html".into())
+                .unwrap()
+                .into_owned(),
+        )
+        .unwrap();
+        let harden = index.find("harden.js").expect("index.html loads harden.js");
+        let module = index
+            .find("type=\"module\"")
+            .expect("index.html has the app module");
+        assert!(harden < module, "harden.js comes before every other script");
         assert!(config.plugins.0.is_empty(), "no plugin configuration");
     }
 }

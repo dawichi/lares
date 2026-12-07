@@ -79,33 +79,140 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       (r) => (r.querySelector("table") === null && r.textContent?.includes("No rows") !== true ? "no table" : null),
     ],
     ["#/issues", "Data issues", () => null],
+    ["#/views", "Views", (r) => (r.querySelector('a[href^="#/views/"]') === null ? "no views listed" : null)],
   ];
+  // Any CSP violation from here on (for example eval inside Vega) fails the chart checks below.
+  const violations: string[] = [];
+  document.addEventListener("securitypolicyviolation", (e) =>
+    violations.push(`${e.effectiveDirective} ${e.blockedURI}`),
+  );
+  // chart.tsx announces its own evaluation; resource timing doesn't record the tauri:// protocol.
+  let chartModuleLoaded = false;
+  document.addEventListener("lares:chart-module-loaded", () => {
+    chartModuleLoaded = true;
+  });
+  const chartChunkLoaded = () => chartModuleLoaded;
   window.location.hash = "#/agenda";
   mount();
+  await settled(root);
+  checks.push({
+    name: "the Vega chunk is not loaded before a chart opens",
+    ok: !chartChunkLoaded(),
+    detail: chartChunkLoaded() ? "loaded at startup" : "not loaded",
+  });
   for (const [hash, title, check] of views) {
     window.location.hash = hash;
     const page = await settled(root);
     const problem = page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : check(root));
     checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
   }
+  // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
+  for (const [hash, title] of [
+    ["#/views/games-by-status", "Games by status"],
+    ["#/areas/media-log", "media-log"],
+  ] as const) {
+    window.location.hash = hash;
+    const page = await settled(root);
+    let marks = 0;
+    for (let i = 0; i < 100 && marks === 0; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      marks = root.querySelectorAll("[data-chart] svg path, [data-chart] svg rect").length;
+    }
+    const failed =
+      page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : marks === 0 ? "no chart marks drawn" : null);
+    checks.push({ name: `chart renders on ${hash}`, ok: failed === null, detail: failed ?? `${marks} SVG marks` });
+  }
+  checks.push({
+    name: "the Vega chunk loads on demand",
+    ok: chartChunkLoaded(),
+    detail: chartChunkLoaded() ? "loaded" : "never loaded",
+  });
+  // The Vega-Lite compile worker can't make any request and has no access to the token's storage.
+  const { probeCompiler } = await import("./chart.tsx");
+  const reach = await probeCompiler().catch((e: unknown) => ({ error: String(e) }) as Record<string, string>);
+  const allowed = Object.entries(reach).filter(([k, v]) => k !== "sessionStorage" && !v.startsWith("refused"));
+  checks.push({
+    name: "the compile worker can't make requests or read the token",
+    ok: allowed.length === 0 && reach["sessionStorage"] === "undefined" && Object.keys(reach).length > 1,
+    detail: JSON.stringify(reach),
+  });
+  checks.push({
+    name: "charts cause no CSP violation (no eval, no loading)",
+    ok: violations.length === 0,
+    detail: violations.length === 0 ? "none" : violations.join("; "),
+  });
+
   const nav = root.querySelector('nav[aria-label="Main"]');
   checks.push({
-    name: "navigation landmark with the four views",
-    ok: nav?.querySelectorAll("a").length === 4,
+    name: "navigation landmark with the five sections",
+    ok: nav?.querySelectorAll("a").length === 5,
     detail: `${nav?.querySelectorAll("a").length ?? 0} links`,
   });
   return checks;
 }
 
-export async function runSelfTest(): Promise<Check[]> {
+/** The intrinsics are frozen by harden.js before any other script, overrides still work, pollution fails. */
+function hardenChecks(): Check[] {
   const checks: Check[] = [];
+  const first = document.scripts[0]?.getAttribute("src") ?? "";
+  checks.push({ name: "harden.js is the first script", ok: first.endsWith("harden.js"), detail: first || "none" });
+  const intrinsics: [string, object][] = [
+    ["Object.prototype", Object.prototype],
+    ["Array.prototype", Array.prototype],
+    ["Function.prototype", Function.prototype],
+    ["String.prototype", String.prototype],
+    ["Promise.prototype", Promise.prototype],
+    ["Map.prototype", Map.prototype],
+    ["Set.prototype", Set.prototype],
+    ["Object", Object],
+    ["JSON", JSON],
+  ];
+  const thawed = intrinsics.filter(([, o]) => !Object.isFrozen(o)).map(([n]) => n);
+  checks.push({
+    name: "intrinsics are frozen",
+    ok: thawed.length === 0,
+    detail: thawed.join(", ") || `${intrinsics.length} frozen`,
+  });
+  const attempts: [string, () => void][] = [
+    ["Object.prototype.polluted", () => Object.defineProperty(Object.prototype, "polluted", { value: 1 })],
+    ["Array.prototype.map", () => Object.defineProperty(Array.prototype, "map", { value: () => [] })],
+    ["Set.prototype.toJSON", () => Object.defineProperty(Set.prototype, "toJSON", { value: () => [] })],
+    ["JSON.parse", () => Object.defineProperty(JSON, "parse", { value: () => ({}) })],
+  ];
+  const succeeded = attempts.filter(([, attempt]) => {
+    try {
+      attempt();
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  checks.push({
+    name: "prototype pollution attempts fail",
+    ok: succeeded.length === 0 && ({} as Record<string, unknown>)["polluted"] === undefined,
+    detail: succeeded.length === 0 ? `${attempts.length} refused` : `allowed: ${succeeded.map(([n]) => n).join(", ")}`,
+  });
+  const own = { toString: () => "" } as { toString: () => string };
+  own.toString = () => "own";
+  checks.push({
+    name: "overrides on derived objects still work (SES taming)",
+    ok: String(own) === "own",
+    detail: String(own),
+  });
+  return checks;
+}
+
+export async function runSelfTest(mode: "desktop" | "web"): Promise<Check[]> {
+  const checks: Check[] = [...hardenChecks()];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
 
-  // 1. Embedded assets, not a dev server.
+  // 1. The UI comes from the app bundle: the custom protocol (desktop) or the loopback server (web).
   const { protocol, host } = window.location;
   add(
-    "embedded UI over the custom protocol (no devUrl)",
-    (protocol === "tauri:" && host === "localhost") || (protocol === "http:" && host === "tauri.localhost"),
+    mode === "desktop" ? "embedded UI over the custom protocol (no devUrl)" : "UI served by lares serve on loopback",
+    mode === "desktop"
+      ? (protocol === "tauri:" && host === "localhost") || (protocol === "http:" && host === "tauri.localhost")
+      : protocol === "http:" && host.startsWith("127.0.0.1:"),
     `${protocol}//${host}`,
   );
 
@@ -143,7 +250,13 @@ export async function runSelfTest(): Promise<Check[]> {
   add("vault_read_text refuses .git", git !== null, git ?? "read .git/config");
   const outside = await rejects(invoke("vault_read_text", { path: "../outside.md" }));
   add("vault_read_text refuses ..", outside !== null, outside ?? "read outside the vault");
-  for (const command of ["plugin:app|version", "plugin:window|close", "plugin:event|listen", "plugin:webview|print"]) {
+  if (mode === "web") {
+    const status = await fetch("/api/launch").then((r) => r.status);
+    add("the read API refuses a request without the token", status === 401, `HTTP ${status}`);
+  }
+  for (const command of mode === "web"
+    ? []
+    : ["plugin:app|version", "plugin:window|close", "plugin:event|listen", "plugin:webview|print"]) {
     const denied = await rejects(invoke(command, { event: "x", handler: 0, target: { kind: "Any" } }));
     add(`${command} is denied`, denied !== null, denied ?? "allowed");
   }
@@ -153,9 +266,14 @@ export async function runSelfTest(): Promise<Check[]> {
     readVaultFiles(new TauriVaultReader()).then((files) => {
       const s = buildSnapshot(files);
       if (files.size === 0) throw new Error("no files read");
-      add("core builds the snapshot through the Rust reader", true, `${files.size} files, ${s.issues.length} issues`);
+      add(
+        `core builds the snapshot through the ${mode === "desktop" ? "Rust reader" : "read API"}`,
+        true,
+        `${files.size} files, ${s.issues.length} issues`,
+      );
     }),
   );
-  if (snapshot !== null) add("core builds the snapshot through the Rust reader", false, snapshot);
+  if (snapshot !== null)
+    add(`core builds the snapshot through the ${mode === "desktop" ? "Rust reader" : "read API"}`, false, snapshot);
   return checks;
 }

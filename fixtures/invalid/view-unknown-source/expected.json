@@ -1,0 +1,4 @@
+{
+  "description": "A view whose source registry does not exist.",
+  "issues": [{ "code": "view.unknown-source", "path": ".lares/views/ghost.view.yaml" }]
+}

@@ -6,7 +6,9 @@ import { type Entry, invoke } from "./ipc.ts";
 function worthWalking(dir: string): boolean {
   if (dir === "derived" || dir === "sources" || dir.startsWith("sources/")) return false;
   if (dir === ".lares") return true;
-  if (dir.startsWith(".lares/")) return dir.startsWith(".lares/schemas") || dir.startsWith(".lares/modules");
+  if (dir.startsWith(".lares/")) {
+    return dir.startsWith(".lares/schemas") || dir.startsWith(".lares/modules") || dir.startsWith(".lares/views");
+  }
   return true;
 }
 

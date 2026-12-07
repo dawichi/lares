@@ -8,7 +8,7 @@ LARES-030 (module format and media-log), LARES-033 (`upstream.lock`, the `lares`
 
 ## M4: in progress
 
-LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. LARES-045 (`lares serve` and the shared conformance suite) is done. LARES-042 is next, per the maintainer (2026-12-07).
+LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. LARES-045 (`lares serve` and the shared conformance suite) and LARES-042 (declarative Vega-Lite views) are done. LARES-043 and LARES-044 stay Proposed until the maintainer marks them Ready.
 
 ## Later milestones: Proposed
 
@@ -16,14 +16,13 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-042 | P2 | Declarative Vega-Lite views (CSP-safe interpreter) | M4 | LARES-041 |
 | LARES-043 | P2 | Changes view (git log/show via Rust) | M4 | LARES-040 |
 | LARES-044 | P2 | Customization prompts | M4 | LARES-041 |
 | LARES-050 | P1 | finance-ledger: mapping engine, demo-bank mapping, reconciliation, shared balances, budget view | M5 | LARES-030, LARES-042 |
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md) | M6 | LARES-033 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
-| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux, including Tailwind's oxide binary resolving and building on Windows (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); `SECURITY.md`; `CONTRIBUTING.md`; the README's requirements section lists **supported** (should work, Q-014) and **verified** (tested) OS versions separately, and states that the dashboard is built from source with Rust (ADR 0002, 0005) and that `lares serve` is an opt-in fallback whose risks are explained | Gate | all |
+| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux, including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); `SECURITY.md`; `CONTRIBUTING.md`; the README's requirements section lists **supported** (should work, Q-014) and **verified** (tested) OS versions separately, and states that the dashboard is built from source with Rust (ADR 0002, 0005) and that `lares serve` is an opt-in fallback whose risks are explained | Gate | all |
 
 ## Deferred
 

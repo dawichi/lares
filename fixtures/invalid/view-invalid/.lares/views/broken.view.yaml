@@ -1,0 +1,4 @@
+placement: sidebar
+source:
+  dataset: media-log.games
+chart: {}

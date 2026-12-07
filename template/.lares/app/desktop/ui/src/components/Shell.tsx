@@ -1,6 +1,7 @@
 /** The shell: a navigation rail and the main column (spec/ui.md, Layout). */
 
 import CalendarDays from "lucide-react/icons/calendar-days";
+import ChartColumn from "lucide-react/icons/chart-column";
 import Database from "lucide-react/icons/database";
 import FolderOpen from "lucide-react/icons/folder-open";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
@@ -11,6 +12,7 @@ import { useVault } from "../vault.tsx";
 const ITEMS = [
   { view: "agenda", label: "Agenda", icon: CalendarDays, to: { view: "agenda", mode: "list" } },
   { view: "areas", label: "Areas", icon: FolderOpen, to: { view: "areas" } },
+  { view: "views", label: "Views", icon: ChartColumn, to: { view: "views" } },
   { view: "data", label: "Data", icon: Database, to: { view: "data" } },
   { view: "issues", label: "Data issues", icon: TriangleAlert, to: { view: "issues" } },
 ] as const satisfies readonly { view: Route["view"]; label: string; icon: unknown; to: Route }[];

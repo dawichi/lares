@@ -13,5 +13,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     target: "es2022",
+    // Vega (about 800 kB) is its own chunk, loaded only when a chart view opens (LARES-042).
+    chunkSizeWarningLimit: 900,
   },
 });

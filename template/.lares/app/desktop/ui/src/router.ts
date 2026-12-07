@@ -5,6 +5,7 @@ export type Route =
   | { readonly view: "agenda"; readonly mode: "list" | "board" }
   | { readonly view: "areas"; readonly area?: string }
   | { readonly view: "data"; readonly kind?: "registry" | "dataset"; readonly name?: string }
+  | { readonly view: "views"; readonly name?: string }
   | { readonly view: "issues" };
 
 export function parseRoute(hash: string): Route {
@@ -18,6 +19,8 @@ export function parseRoute(hash: string): Route {
         : { view: "data" };
     case "issues":
       return { view: "issues" };
+    case "views":
+      return parts[1] ? { view: "views", name: parts[1] } : { view: "views" };
     default:
       return { view: "agenda", mode: parts[1] === "board" ? "board" : "list" };
   }
@@ -33,6 +36,8 @@ export function href(route: Route): string {
       return route.kind === undefined || route.name === undefined
         ? "#/data"
         : `#/data/${route.kind}/${encodeURIComponent(route.name)}`;
+    case "views":
+      return route.name === undefined ? "#/views" : `#/views/${encodeURIComponent(route.name)}`;
     case "issues":
       return "#/issues";
   }

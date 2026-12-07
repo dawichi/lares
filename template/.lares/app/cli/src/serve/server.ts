@@ -53,12 +53,24 @@ export interface ServeOptions {
   /** Tests only: a fixed token and size limit. */
   readonly token?: string;
   readonly maxBytes?: number;
+  /** Self-test (scripts/selftest-web.ts): the UI runs its checks and reports them to /api/self-test-report. */
+  readonly selfTest?: boolean;
+  /** Tests only: called with "METHOD path status" for every request (no query string, so no secrets). */
+  readonly log?: (line: string) => void;
+}
+
+export interface SelfTestCheck {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly detail: string;
 }
 
 export interface RunningServer {
   readonly url: string;
   readonly port: number;
   readonly token: string;
+  /** Self-test only: resolves with the UI's checks. */
+  readonly report: Promise<readonly SelfTestCheck[]>;
   stop(): void;
 }
 
@@ -81,46 +93,62 @@ export function startServer(options: ServeOptions): RunningServer {
   const vault = Vault.open(options.vault, options.allow, options.maxBytes);
   const token = options.token ?? randomBytes(32).toString("hex");
   let port = 0;
+  let deliver: (checks: readonly SelfTestCheck[]) => void = () => {};
+  const report = new Promise<readonly SelfTestCheck[]>((resolve) => {
+    deliver = resolve;
+  });
+
+  function handle(request: Request): Response {
+    const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+    if (!hosts.includes(request.headers.get("host") ?? "")) return refuse(421, "Unknown Host");
+    const origin = request.headers.get("origin");
+    if (origin !== null && !hosts.some((h) => origin === `http://${h}`)) return refuse(403, "Cross-origin request");
+    if (request.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Cross-site request");
+    if (request.method !== "GET") {
+      return new Response(null, { status: 405, headers: { ...SECURITY_HEADERS, Allow: "GET" } });
+    }
+    const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/api/")) {
+      if (!sameToken(request.headers.get(TOKEN_HEADER), token)) return refuse(401, "Missing or wrong token");
+      const path = url.searchParams.get("path") ?? "";
+      try {
+        switch (url.pathname) {
+          case "/api/launch":
+            return json(200, { mode: options.selfTest === true ? "self-test" : "normal", allow: options.allow });
+          case "/api/self-test-report": {
+            if (options.selfTest !== true) return refuse(404, "Unknown API");
+            const checks = JSON.parse(url.searchParams.get("checks") ?? "[]") as SelfTestCheck[];
+            deliver(checks);
+            return json(200, { received: checks.length });
+          }
+          case "/api/list":
+            return json(200, vault.list(path));
+          case "/api/read":
+            return json(200, { text: vault.readText(path) });
+          default:
+            return refuse(404, "Unknown API");
+        }
+      } catch (error) {
+        const e = error as AccessError;
+        const kind = (e.kind ?? "io") as AccessErrorKind;
+        return json(STATUS[kind], { error: kind, message: e.message });
+      }
+    }
+
+    const asset = options.assets.get(url.pathname === "/" ? "/index.html" : url.pathname);
+    return asset === undefined
+      ? respond(404, "Not found", "text/plain; charset=utf-8")
+      : respond(200, asset.body, asset.type);
+  }
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(request) {
-      const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
-      if (!hosts.includes(request.headers.get("host") ?? "")) return refuse(421, "Unknown Host");
-      const origin = request.headers.get("origin");
-      if (origin !== null && !hosts.some((h) => origin === `http://${h}`)) return refuse(403, "Cross-origin request");
-      if (request.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Cross-site request");
-      if (request.method !== "GET") {
-        return new Response(null, { status: 405, headers: { ...SECURITY_HEADERS, Allow: "GET" } });
-      }
-      const url = new URL(request.url);
-
-      if (url.pathname.startsWith("/api/")) {
-        if (!sameToken(request.headers.get(TOKEN_HEADER), token)) return refuse(401, "Missing or wrong token");
-        const path = url.searchParams.get("path") ?? "";
-        try {
-          switch (url.pathname) {
-            case "/api/launch":
-              return json(200, { mode: "normal", allow: options.allow });
-            case "/api/list":
-              return json(200, vault.list(path));
-            case "/api/read":
-              return json(200, { text: vault.readText(path) });
-            default:
-              return refuse(404, "Unknown API");
-          }
-        } catch (error) {
-          const e = error as AccessError;
-          const kind = (e.kind ?? "io") as AccessErrorKind;
-          return json(STATUS[kind], { error: kind, message: e.message });
-        }
-      }
-
-      const asset = options.assets.get(url.pathname === "/" ? "/index.html" : url.pathname);
-      return asset === undefined
-        ? respond(404, "Not found", "text/plain; charset=utf-8")
-        : respond(200, asset.body, asset.type);
+      const response = handle(request);
+      options.log?.(`${request.method} ${new URL(request.url).pathname} ${response.status}`);
+      return response;
     },
   });
   port = server.port ?? 0;
@@ -128,6 +156,7 @@ export function startServer(options: ServeOptions): RunningServer {
     url: `http://127.0.0.1:${port}/#token=${token}`,
     port,
     token,
+    report,
     stop: () => server.stop(true),
   };
 }

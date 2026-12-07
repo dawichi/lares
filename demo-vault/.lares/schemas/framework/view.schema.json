@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lares:framework/view",
+  "title": "Dashboard view",
+  "description": ".lares/views/<name>.view.yaml (LARES-042): a chart over one dataset or registry. The chart is a Vega-Lite spec without data; Lares supplies the rows. Rendered under the strict CSP with Vega's expression interpreter (no eval).",
+  "type": "object",
+  "required": ["title", "placement", "source", "chart"],
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "placement": {
+      "description": "\"page\": its own page under Views. { area: <name> }: shown on that area's page.",
+      "oneOf": [
+        { "const": "page" },
+        {
+          "type": "object",
+          "required": ["area"],
+          "additionalProperties": false,
+          "properties": { "area": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } }
+        }
+      ]
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["dataset"],
+          "additionalProperties": false,
+          "properties": { "dataset": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object",
+          "required": ["registry"],
+          "additionalProperties": false,
+          "properties": { "registry": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "chart": { "type": "object", "minProperties": 1 }
+  }
+}

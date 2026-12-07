@@ -1,0 +1,8 @@
+{
+  "description": "A chart that loads data (data, url) or navigates (href) is refused: Lares supplies the data, and views never load or link.",
+  "issues": [
+    { "code": "view.invalid", "path": ".lares/views/remote.view.yaml" },
+    { "code": "view.invalid", "path": ".lares/views/remote.view.yaml" },
+    { "code": "view.invalid", "path": ".lares/views/remote.view.yaml" }
+  ]
+}

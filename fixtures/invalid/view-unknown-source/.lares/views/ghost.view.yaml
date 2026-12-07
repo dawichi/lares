@@ -1,0 +1,6 @@
+title: Ghost
+placement: page
+source:
+  registry: nonexistent
+chart:
+  mark: bar

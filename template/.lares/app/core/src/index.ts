@@ -156,6 +156,17 @@ export {
   vaultPath,
 } from "./vault-path.ts";
 export { isRelevantFile, readVaultFiles, type VaultReader } from "./vault-reader.ts";
+export {
+  type ChartRow,
+  FORBIDDEN_CHART_KEYS,
+  isViewFile,
+  readViews,
+  VIEWS_ROOT,
+  type ViewPlacement,
+  type ViewRecord,
+  type ViewSource,
+  viewRows,
+} from "./views.ts";
 export { parseYamlMapping, type YamlMappingResult } from "./yaml-file.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */

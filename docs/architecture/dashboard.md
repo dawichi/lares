@@ -41,7 +41,9 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 - **`lares dashboard --build`** runs `vite build` in `desktop/ui` and `cargo build --release --locked` in `desktop/`. There is no Tauri CLI: `custom-protocol` is always on in `Cargo.toml`, `tauri.conf.json` has no `devUrl`, and the UI in `ui/dist` is embedded at compile time.
 - **`lares dashboard`** starts `desktop/target/release/lares-dashboard --vault <root> --allow <prefix>…`, with the allow-list read from `manifest.yaml` `dashboard.allow` (default `.`).
-- **The window is `incognito`**, so the webview keeps no cache or storage of vault data on disk.
+- **The window is `incognito`**, so the webview keeps no cache or storage of vault data on disk. Windows are created in `main.rs`.
+- **Frozen intrinsics:** `ui/public/harden.js` is the first script, in the desktop app and in `lares serve`. It freezes the JavaScript intrinsics with SES-style override taming ([`spec/views.md`](../../spec/views.md)). Tauri's `freezePrototype` is off: it froze only `Object.prototype` and, without taming, broke d3 and Vega.
+- **`--web-self-test <url>`** shows a loopback `lares serve` page in a window that no capability covers (no IPC), for `bun run selftest:web`. The UI picks desktop or web by its origin (`tauri:`), never by the presence of `window.__TAURI__`.
 - **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, `launch_info` and `self_test_report`, and no `core:` permission.
 - **`--self-test`** runs checks inside the built app's webview and exits 0 only if all pass:
   - embedded UI over the custom protocol;
@@ -61,7 +63,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
    - **Data issues**.
 
    **Changes** (agent commits from `git log`, with diffs) is LARES-043.
-2. **Declarative views:** `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
+2. **Declarative views** (**Implemented in LARES-042**, [`spec/views.md`](../../spec/views.md), with frozen intrinsics and a compile worker): `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
 3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
 
 ## Customization prompts (J5)

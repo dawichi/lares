@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { buildCommand, dateInZone, todayCommand } from "../src/today.ts";
-import { fullVault, git, tempVault, write } from "./git-vault.ts";
+import { fullVault, GIT_ENV, git, tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -28,7 +28,17 @@ function vault(): string {
   write(v.dir, "reminders.md", REMINDERS);
   write(v.dir, ".gitignore", ".lares/app\nderived/\n");
   git(v.dir, "add", "-A");
-  git(v.dir, "commit", "-q", "-m", "lares: update reminders.md");
+  // A fixed commit date: the report date below is fixed too, and must not depend on the real clock.
+  const dated = Bun.spawnSync(["git", "commit", "-q", "-m", "lares: update reminders.md"], {
+    cwd: v.dir,
+    env: {
+      ...process.env,
+      ...GIT_ENV,
+      GIT_AUTHOR_DATE: "2026-12-07T10:00:00Z",
+      GIT_COMMITTER_DATE: "2026-12-07T10:00:00Z",
+    },
+  });
+  if (dated.exitCode !== 0) throw new Error(dated.stderr.toString());
   return v.dir;
 }
 

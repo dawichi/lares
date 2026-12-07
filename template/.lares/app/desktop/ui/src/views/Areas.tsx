@@ -3,6 +3,7 @@ import type { NoteRecord, VaultPath, VaultSnapshot } from "@lares/core";
 import { Empty, PageHeader, Panel, SourceRef } from "../components/ui.tsx";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
+import { ViewChart } from "./Views.tsx";
 
 const STATUS = /^areas\/([^/]+)\/status\.md$/;
 
@@ -72,6 +73,13 @@ export function AreasPage(props: {
           </Panel>
         )}
         {body.trim() === "" ? <Empty>This status note has no text yet.</Empty> : <Markdown text={body} />}
+        {props.snapshot.views
+          .filter((v) => typeof v.placement === "object" && v.placement.area === selected.name)
+          .map((v) => (
+            <section key={v.name} className="mt-6" aria-label={v.title}>
+              <ViewChart view={v} snapshot={props.snapshot} heading />
+            </section>
+          ))}
       </>
     );
   }

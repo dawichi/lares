@@ -13,6 +13,7 @@ import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
 import type { VaultPath } from "./vault-path.ts";
+import { readViews, type ViewRecord } from "./views.ts";
 import { parseYamlMapping } from "./yaml-file.ts";
 
 export const MANIFEST_PATH = ".lares/manifest.yaml" as VaultPath;
@@ -64,6 +65,8 @@ export interface VaultSnapshot {
   readonly notes: readonly NoteRecord[];
   readonly registries: readonly RegistryRecord[];
   readonly datasets: ReadonlyMap<string, DatasetRecord>;
+  /** Valid dashboard views (`.lares/views/`, LARES-042). */
+  readonly views: readonly ViewRecord[];
   readonly issues: readonly DataIssue[];
 }
 
@@ -383,5 +386,6 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   checkForeignKeys(datasets, issues);
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
-  return { files: paths, manifest, schemas, modules, notes, registries, datasets, issues };
+  const views = readViews(files, schemas, { datasets, registries }, issues);
+  return { files: paths, manifest, schemas, modules, notes, registries, datasets, views, issues };
 }

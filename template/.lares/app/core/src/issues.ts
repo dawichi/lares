@@ -37,6 +37,9 @@ export const ISSUE_CODES = {
   "framework.module-mismatch":
     "manifest.yaml and .lares/modules/ disagree: a module listed but not installed, installed but not listed, or a different version",
   "framework.module-incompatible": "A module's `lares` range does not include the vault's Lares version",
+  "view.invalid":
+    "A dashboard view file is not valid YAML, breaks view.schema.json, or uses a forbidden chart key (url, href, loader, data, datasets)",
+  "view.unknown-source": "A dashboard view's source dataset or registry does not exist",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 

@@ -1,0 +1,11 @@
+# Demo view (fictional data): money spent on games per platform, shown on the media-log area page.
+title: Spend by platform
+placement:
+  area: media-log
+source:
+  dataset: media-log.games
+chart:
+  mark: bar
+  encoding:
+    y: { field: platform, type: nominal, sort: "-x", title: Platform }
+    x: { aggregate: sum, field: price_eur, type: quantitative, title: Spent (EUR) }

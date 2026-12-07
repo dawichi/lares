@@ -19,6 +19,7 @@ export function isRelevantFile(path: VaultPath): boolean {
     return (
       path === ".lares/manifest.yaml" ||
       (path.startsWith(".lares/schemas/") && path.endsWith(".json")) ||
+      /^\.lares\/views\/[^/]+\.view\.yaml$/.test(path) ||
       /^\.lares\/modules\/[^/]+\/module\.yaml$/.test(path)
     );
   }

@@ -20,9 +20,15 @@ Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `ve
 | Package | Version | Purpose | Status |
 |---|---|---|---|
 | `react`, `react-dom` | 19.3.1 | The dashboard UI ([0006](../decisions/0006-react-vite-frontend.md)) | **Installed** (LARES-040) |
+| `vega` | 6.4.0 | Renders declarative views (LARES-042): interpreter mode, SVG, a loader that refuses every request | **Installed** (LARES-042, approved 2026-12-07) |
+| `vega-lite` | 6.5.0 | Compiles view charts to Vega, in a locked-down worker (it patches `Set.prototype` at import) | **Installed** (LARES-042, approved 2026-12-07) |
+| `vega-interpreter` | 2.3.2 | CSP-safe expression evaluation for Vega (no `eval`) | **Installed** (LARES-042, approved 2026-12-07) |
 | `lucide-react` | 1.78.0 | Icons (STYLE-005). Each icon is imported on its own (`lucide-react/icons/<name>`); a Biome rule rejects the barrel, dynamic and dist imports, so only used icons are bundled | **Installed** (LARES-041, approved 2026-12-07) |
 
 The UI calls Tauri through `window.__TAURI__` (`withGlobalTauri`), so `@tauri-apps/api` is not used.
+
+- **Vega's bundle:** about 800 kB in total, split into the chart chunk and the worker chunk, both loaded on demand; adding them installed 79 packages (Vega's own modules and d3).
+- **Not a dependency:** `ui/public/harden.js` adapts the override-taming technique and enablement list from SES 2.3.0 (`ses/src/enable-property-overrides.js` and `enablements.js`, Apache-2.0, © Agoric); SES itself is not installed.
 
 ## Runtime: desktop (Rust)
 

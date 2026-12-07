@@ -18,7 +18,8 @@
     "lares": "bun template/.lares/app/cli/src/main.ts",
     "sync:demo": "bun scripts/sync-demo-vault.ts",
     "bench:doctor": "bun scripts/bench-doctor.ts",
-    "e2e:setup": "bun scripts/e2e-setup.ts"
+    "e2e:setup": "bun scripts/e2e-setup.ts",
+    "selftest:web": "bun scripts/selftest-web.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

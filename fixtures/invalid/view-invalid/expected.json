@@ -1,0 +1,8 @@
+{
+  "description": "Missing title, unknown placement, empty chart: view.invalid for each schema violation.",
+  "issues": [
+    { "code": "view.invalid", "path": ".lares/views/broken.view.yaml" },
+    { "code": "view.invalid", "path": ".lares/views/broken.view.yaml" },
+    { "code": "view.invalid", "path": ".lares/views/broken.view.yaml" }
+  ]
+}

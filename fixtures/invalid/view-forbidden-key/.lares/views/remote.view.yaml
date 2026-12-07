@@ -1,0 +1,12 @@
+title: Remote data
+placement: page
+source:
+  dataset: media-log.games
+chart:
+  mark: point
+  layer:
+    - data: { url: "https://example.invalid/data.json" }
+      mark: line
+  encoding:
+    x: { field: title, type: nominal }
+    href: { field: title }
