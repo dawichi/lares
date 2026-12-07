@@ -6,10 +6,10 @@ Every runtime dependency is copied into every user's vault and run on their mach
 
 | Package | Purpose | Why not hand-written | Status |
 |---|---|---|---|
-| `yaml` | Frontmatter, manifest, views, mappings | YAML 1.2 is too intricate to hand-roll safely | Proposed |
+| `yaml` 2.9.1 | Frontmatter, manifest, views, mappings (parsed with the YAML 1.2 core schema, so dates stay strings) | YAML 1.2 is too intricate to hand-roll safely | **Installed** (LARES-003) |
 | JSON Schema validator **without code generation** (candidates: `@cfworker/json-schema`, `@hyperjump/json-schema`) | Typed notes, registry rows, framework files | Must run under a strict CSP with no `eval` ([0016](../decisions/0016-eval-free-validation.md)) | Proposed, pick in LARES-004 |
-| `mdast-util-from-markdown` + `micromark-extension-gfm-table` + `mdast-util-gfm-table` | Parse registry tables | GFM table edge cases (escaped pipes, inline code) | Proposed (alternative: a tested minimal parser) |
-| CSV parser | Datasets | **Hand-written RFC 4180 parser preferred** (small, with property-based tests); add a dependency only if the tests show gaps | Proposed |
+| Registry table parser | Parse registry tables | **Hand-written** in `core/src/registry-table.ts`: registries need only GFM table rules (optional outer pipes, `\|` escapes, padding and truncating cells, skipping fenced code), covered by unit and property tests. The three mdast packages are not needed | Decided (LARES-003) |
+| CSV parser | Datasets | **Hand-written** strict RFC 4180 parser in `core/src/csv.ts`, with a property-based round-trip test | Decided (LARES-003) |
 | Frictionless validation | Datasets | **Implemented in core** for the supported subset; no maintained eval-free TS implementation is known ([Q-004](../questions.md)) | Proposed |
 | Decimal arithmetic | Money | Proposed: an integer minor-units representation, no dependency | Proposed |
 
@@ -30,8 +30,9 @@ Installed (LARES-001), exact versions in `package.json` and `bun.lock`:
 | `typescript` | 7.0.2 | Type-checking only (`noEmit`; Bun runs the sources) |
 | `@biomejs/biome` | 2.6.10 | Formatter and linter (TS-008), including the core runtime-import ban |
 | `@types/bun` | 1.4.4 | Bun types for the CLI, scripts and tests, matched to the pinned runtime. Never visible to core |
+| `fast-check` | 4.11.0 | Property-based tests for parsers and path normalization (LARES-003) |
 
-Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, `fast-check` (property tests), Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
+Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
 
 ## Controls
 

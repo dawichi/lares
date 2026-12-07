@@ -1,0 +1,61 @@
+import type { VaultPath } from "./vault-path.ts";
+
+/**
+ * The catalog of data-issue codes. Single source of truth: fixtures, docs and the dashboard
+ * refer to these codes. Codes are stable; never rename or reuse one.
+ */
+export const ISSUE_CODES = {
+  "frontmatter.invalid-yaml": "Frontmatter is not valid YAML",
+  "frontmatter.not-mapping": "Frontmatter is valid YAML but not a key/value mapping",
+  "note.unknown-type": "`type:` names no schema",
+  "note.schema-violation": "A typed note fails its JSON Schema",
+  "registry.unknown-schema": "`schema:` names no registry schema",
+  "registry.no-table": "A registry file has no table",
+  "registry.duplicate-column": "Two registry columns have the same header name",
+  "registry.missing-column": "A required column is absent (the rows are then not validated)",
+  "registry.row-invalid": "A row fails its schema (type, enum, format, pattern)",
+  "csv.malformed": "The CSV cannot be parsed (the dataset is then not validated)",
+  "csv.ragged-row": "A record has a different field count than the header (only that record is skipped)",
+  "csv.duplicate-column": "Two CSV header fields have the same name",
+  "dataset.missing-file": "A declared dataset's CSV file does not exist",
+  "dataset.header-mismatch": "The CSV header does not match the dataset's declared fields",
+  "dataset.type-mismatch": "A value cannot be read as its field type",
+  "dataset.constraint-violation": "A value breaks a constraint (required, enum, pattern, min/max, length, unique)",
+  "dataset.duplicate-primary-key": "A primary key repeats (reported on the later row)",
+  "dataset.foreign-key-violation": "A foreign key references no row in its target dataset",
+  "schema.invalid": "A schema or dataset descriptor file is itself invalid",
+} as const;
+
+export type IssueCode = keyof typeof ISSUE_CODES;
+
+export type IssueSeverity = "error" | "warning";
+
+export interface DataIssue {
+  readonly code: IssueCode;
+  readonly severity: IssueSeverity;
+  /** File the issue is about, vault-relative. */
+  readonly path: VaultPath;
+  /** 1-based line in the file (for a CSV record, the line where it starts). */
+  readonly line?: number;
+  /** Column, field or property the issue is about, when there is one. */
+  readonly field?: string;
+  /** Human-readable explanation. Never contains secret values from the vault beyond the offending cell. */
+  readonly message: string;
+}
+
+export function issue(
+  code: IssueCode,
+  path: VaultPath,
+  message: string,
+  location: { line?: number | undefined; field?: string | undefined } = {},
+  severity: IssueSeverity = "error",
+): DataIssue {
+  return {
+    code,
+    severity,
+    path,
+    message,
+    ...(location.line !== undefined ? { line: location.line } : {}),
+    ...(location.field !== undefined ? { field: location.field } : {}),
+  };
+}

@@ -78,7 +78,8 @@ backup:
 - A registry's frontmatter is `type: registry` plus `schema: <name>`, which resolves to `.lares/schemas/registries/<name>.schema.json`. The registry is the first GFM table in the file.
 - Empty registry cells and empty CSV fields mean "absent", not an empty string.
 - Dataset names are namespaced `<module>.<name>`. Foreign keys reference the target by that name.
-- Issue codes and the fixture format are in [`fixtures/README.md`](../../fixtures/README.md) (they move into core with LARES-003).
+- Issue codes live in core ([`issues.ts`](../../template/.lares/app/core/src/issues.ts)); the fixture format is in [`fixtures/README.md`](../../fixtures/README.md).
+- CSV is strict RFC 4180. Blank lines are not records, and a quote inside an unquoted field is malformed. Frontmatter is YAML 1.2 (core schema) with unique keys.
 
 **Data issues:** validation never throws away data. The core returns a snapshot plus a list of `DataIssue { severity, code, file, location (line/row/column), message, rule }`. `lares doctor` exits non-zero on `error` severity. The dashboard lists all issues.
 

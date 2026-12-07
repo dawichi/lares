@@ -4,7 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## First implementation slice (M1): Ready
 
-The first slice is **LARES-001 → LARES-005**, done in order. When finished: `bun install --frozen-lockfile && bun run check && bun run typecheck && bun test && bun run lares doctor --vault demo-vault` passes locally and in Linux CI, and `fixtures/invalid/` produces exactly the expected issue codes.
+The first slice is **LARES-001 → LARES-005** (LARES-002 and LARES-003 are done), done in order. When finished: `bun install --frozen-lockfile && bun run check && bun run typecheck && bun test && bun run lares doctor --vault demo-vault` passes locally and in Linux CI, and `fixtures/invalid/` produces exactly the expected issue codes.
 
 ### [LARES-001] [P1] [chore] Repository scaffold and Linux CI
 
@@ -24,23 +24,6 @@ The first slice is **LARES-001 → LARES-005**, done in order. When finished: `b
 - **Risks:** Over-configuring early. Keep it minimal.
 - **Blocker or question:** None
 - **Next action:** Create `package.json` and the `tsconfig`.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
-
-### [LARES-003] [P1] [feature] Core parsers: frontmatter, registries, CSV
-
-- **Status:** Ready
-- **Origin:** design
-- **Goal:** Pure functions that turn file text into typed structures with located issues.
-- **Scope:** `VaultPath` type and normalization (POSIX and Windows inputs), frontmatter parsing (`yaml`), GFM registry table parsing with header-name matching, an RFC 4180 CSV parser, the `DataIssue` model with stable codes and locations. Property-based tests for CSV and path normalization.
-- **Non-goals:** schema validation (LARES-004).
-- **Acceptance criteria:** core imports no runtime APIs; parsers never throw on malformed input (they return issues); Windows-path tests pass on Linux.
-- **Verification:** `bun test`, `bun run check`
-- **Affected areas:** `template/.lares/app/core/`, `docs/architecture/dependencies.md`
-- **Dependencies:** LARES-001
-- **Risks:** GFM table edge cases. Decide between a dependency and a hand-written parser with tests, and record the choice in the dependency budget.
-- **Blocker or question:** None
-- **Next action:** Define `DataIssue` and the codes.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 
