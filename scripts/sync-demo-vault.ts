@@ -10,6 +10,7 @@
  * Usage: bun scripts/sync-demo-vault.ts          # write
  *        bun scripts/sync-demo-vault.ts --check  # fail if out of sync (used by `bun run check`)
  */
+import { chmodSync, statSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Glob } from "bun";
@@ -33,9 +34,14 @@ async function readOrNull(path: string): Promise<string | null> {
   return (await file.exists()) ? await file.text() : null;
 }
 
+/** Git tracks only the executable bit (hook scripts need it). */
+function executable(path: string): boolean {
+  return (statSync(path).mode & 0o111) !== 0;
+}
+
 export interface SyncProblem {
   path: string;
-  problem: "missing" | "different" | "orphan" | "list-outdated";
+  problem: "missing" | "different" | "mode" | "orphan" | "list-outdated";
 }
 
 export async function findProblems(templateDir: string, demoDir: string): Promise<SyncProblem[]> {
@@ -45,6 +51,8 @@ export async function findProblems(templateDir: string, demoDir: string): Promis
     const demo = await readOrNull(join(demoDir, path));
     if (demo === null) problems.push({ path, problem: "missing" });
     else if (demo !== (await Bun.file(join(templateDir, path)).text())) problems.push({ path, problem: "different" });
+    else if (executable(join(demoDir, path)) !== executable(join(templateDir, path)))
+      problems.push({ path, problem: "mode" });
   }
   const listed = ((await readOrNull(join(demoDir, LIST_FILE))) ?? "").split("\n").filter(Boolean);
   for (const path of listed) {
@@ -63,6 +71,7 @@ export async function sync(templateDir: string, demoDir: string): Promise<void> 
   for (const path of expected) {
     await mkdir(dirname(join(demoDir, path)), { recursive: true });
     await Bun.write(join(demoDir, path), Bun.file(join(templateDir, path)));
+    chmodSync(join(demoDir, path), statSync(join(templateDir, path)).mode & 0o777);
   }
   await Bun.write(join(demoDir, LIST_FILE), `${expected.join("\n")}\n`);
 }

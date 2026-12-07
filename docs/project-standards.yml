@@ -8,7 +8,7 @@ standards_source:
 project:
   name: Lares
   lifecycle: greenfield
-  maturity: m1 # contract core and lares doctor implemented; hooks, setup, dashboard not yet
+  maturity: m1 # contract core, doctor (contract + safety), hook commands and the Git floor implemented; adapters, setup, dashboard not yet
 
 standards:
   - documentation
@@ -86,10 +86,10 @@ compliance:
     - { id: SEC-002, status: gap, evidence: "No secrets in the repo; Restic passwords in the OS credential store (decided)", priority: high, next_action: LARES-032 }
     - { id: SEC-003, status: gap, evidence: "Only web mode has a caller boundary (per-run token)", priority: high, next_action: LARES-045 }
     - { id: SEC-004, status: gap, evidence: "Path canonicalization, fixed-arg git, CSP", priority: high, next_action: LARES-040/045 }
-    - { id: SEC-005, status: gap, evidence: "FDE, no remote, synced-folder check, sources/ excluded from the dashboard by default", priority: high, next_action: LARES-010/040 }
-    - { id: SEC-006, status: gap, evidence: "CLI must not echo matched secrets", priority: medium, next_action: LARES-013 }
+    - { id: SEC-005, status: partial, evidence: "doctor safety checks (FDE, no remote, synced folders; docs/security/platform-checks.md); Git floor blocks pushes", priority: high, next_action: "LARES-040 (sources/ excluded from the dashboard); verify Windows rules before the publish gate" }
+    - { id: SEC-006, status: compliant, evidence: "Secret findings carry a redacted hint only (core/src/secrets.ts, tested in tests/secret-fixtures.test.ts)", priority: medium, next_action: None }
     - { id: SEC-007, status: gap, evidence: "Tauri capabilities minimal; CI read-only token", priority: high, next_action: LARES-040 }
-    - { id: SEC-008, status: gap, evidence: "Test list in threat model", priority: high, next_action: LARES-013/040/045 }
+    - { id: SEC-008, status: partial, evidence: "Secret-scan true/false positives, push and remote blocking, synced-folder detectors (fixtures/secrets, fixtures/platform, cli/test)", priority: high, next_action: LARES-040/045 (allow-list escapes, web-mode token, capability config) }
     - { id: SEC-009, status: gap, evidence: none, priority: medium, next_action: Q-010 / LARES-080 }
     - { id: SEC-010, status: gap, evidence: "Tokens via platform CSPRNG; hashes via platform crypto; encryption delegated to Restic and the OS", priority: medium, next_action: LARES-045 }
     # Dependencies

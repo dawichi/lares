@@ -9,6 +9,7 @@ export { analyzeBash, type BashContext, type BashDecision, tokenize } from "./ba
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
 export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
 export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
+export { type AddedLines, parseAddedLines, unquoteGitPath } from "./diff.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";

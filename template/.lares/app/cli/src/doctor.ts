@@ -11,8 +11,10 @@ import {
   parseYamlMapping,
   readVaultFiles,
   type SafetyFinding,
+  type VaultPath,
 } from "@lares/core";
 import { BunVaultReader } from "./fs-reader.ts";
+import { GitIndexReader } from "./git-index-reader.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext, type SafetyContext } from "./safety.ts";
 
@@ -28,6 +30,8 @@ export interface DoctorOptions {
   readonly json: boolean;
   /** Run only one part (default: both). */
   readonly only?: DoctorPart | undefined;
+  /** Check the contract on the Git index (what will be committed) instead of the working tree. */
+  readonly staged?: boolean | undefined;
   /** Injected for deterministic tests. */
   readonly now?: () => number;
   readonly run?: Runner;
@@ -97,7 +101,14 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
   let fileCount: number | null = null;
   let bun: string | null;
   if (options.only !== "safety") {
-    const files = await readVaultFiles(new BunVaultReader(root));
+    let files: Map<VaultPath, string>;
+    try {
+      files = await readVaultFiles(
+        options.staged === true ? new GitIndexReader(root, options.run ?? runProcess) : new BunVaultReader(root),
+      );
+    } catch (error) {
+      return { code: 2, out: `Can't read the Git index: ${error instanceof Error ? error.message : String(error)}` };
+    }
     const snapshot = buildSnapshot(files);
     issues = snapshot.issues;
     fileCount = files.size;
@@ -118,6 +129,7 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
     const out = JSON.stringify(
       {
         vault: root,
+        ...(options.staged === true ? { staged: true } : {}),
         ok: code === 0,
         summary: { files: fileCount, errors, warnings: all.length - errors, elapsedMs },
         safety,

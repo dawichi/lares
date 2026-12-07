@@ -1,0 +1,5 @@
+#!/bin/sh
+# Lares Git floor (ADR 0004, ADR 0009): a vault is never pushed. It has no remote by design;
+# data leaves the machine only through encrypted Restic backups.
+echo "lares: push refused. A Lares vault is never pushed; backups go through Restic (lares backup)." >&2
+exit 1

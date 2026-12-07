@@ -1,5 +1,5 @@
 /** Self-contained helpers for CLI tests that need a real Git vault in a temporary directory. */
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -47,4 +47,28 @@ export function tempVault(options: { git?: boolean; hooks?: boolean } = {}): { d
     }
   }
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** The framework folder this test runs from (`template/.lares` upstream, `.lares` in a vault). */
+export const LARES_DIR = join(import.meta.dir, "../../..");
+
+/**
+ * A complete temp vault: real schemas and hook scripts, `.lares/app` linked to this app, Bun pinned to the
+ * running version, hooks installed, one initial commit. Commits in it run the real Git floor.
+ */
+export function fullVault(): { dir: string; cleanup: () => void } {
+  const v = tempVault({ hooks: false });
+  cpSync(join(LARES_DIR, "schemas"), join(v.dir, ".lares/schemas"), { recursive: true });
+  cpSync(join(LARES_DIR, "hooks"), join(v.dir, ".lares/hooks"), { recursive: true });
+  symlinkSync(join(LARES_DIR, "app"), join(v.dir, ".lares/app"), "dir");
+  write(
+    v.dir,
+    ".lares/manifest.yaml",
+    `lares: 0.0.0\nbun: ${Bun.version}\nvault:\n  name: test\n  timezone: UTC\nmodules: []\n`,
+  );
+  write(v.dir, ".gitignore", ".lares/app\n");
+  git(v.dir, "config", "core.hooksPath", ".lares/hooks");
+  git(v.dir, "add", "-A");
+  git(v.dir, "commit", "-q", "-m", "init");
+  return v;
 }

@@ -5,14 +5,18 @@
  */
 import { CORE_VERSION } from "@lares/core";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
+import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
 
 const USAGE = `Usage: lares <command> [options]
 
 Commands:
-  doctor [--only contract|safety]    Check the vault contract and safety (exit 1 on errors)
+  doctor [--only contract|safety] [--staged]
+                                     Check the vault contract and safety (exit 1 on errors);
+                                     --staged checks the Git index instead of the working tree
+  hooks install                      Point Git at the vault's hooks (.lares/hooks)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
-                                     (events: ${HOOK_EVENTS.join(", ")})
+                                     (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
   --version                          Print the core version
   --help                             Show this help
 
@@ -26,6 +30,7 @@ interface ParsedArgs {
   vault: string;
   json: boolean;
   only?: DoctorPart;
+  staged?: boolean;
   /** Positional argument after the command (the hook event). */
   target?: string;
   error?: string;
@@ -36,6 +41,7 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--json") parsed.json = true;
+    else if (arg === "--staged") parsed.staged = true;
     else if (arg === "--vault") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) return { ...parsed, error: "--vault needs a path" };
@@ -47,7 +53,12 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
       if (value !== "contract" && value !== "safety") return { ...parsed, error: "--only needs contract or safety" };
       parsed.only = value;
     } else if (parsed.command === undefined) parsed.command = arg;
-    else if (parsed.command === "hook" && parsed.target === undefined && arg !== undefined) parsed.target = arg;
+    else if (
+      (parsed.command === "hook" || parsed.command === "hooks") &&
+      parsed.target === undefined &&
+      arg !== undefined
+    )
+      parsed.target = arg;
     else return { ...parsed, error: `Unexpected argument: ${arg}` };
   }
   return parsed;
@@ -67,9 +78,13 @@ export async function run(
     case "--help":
       return { code: 0, out: USAGE };
     case "doctor":
-      return doctor({ vault: args.vault, json: args.json, only: args.only });
+      return doctor({ vault: args.vault, json: args.json, only: args.only, staged: args.staged });
+    case "hooks":
+      if (args.target !== "install") return { code: 2, out: `Usage: lares hooks install [--vault <path>]` };
+      return installHooks(args.vault);
     case "hook":
       if (args.target === undefined) return { code: 2, out: `hook needs an event\n\n${USAGE}` };
+      if (args.target === "git-pre-commit") return gitPreCommit({ vault: args.vault });
       return hook(args.target, await readStdin(), { vault: args.vault });
     default:
       return { code: 2, out: `Unknown command: ${args.command}\n\n${USAGE}` };
@@ -78,6 +93,6 @@ export async function run(
 
 if (import.meta.main) {
   const { code, out } = await run(Bun.argv.slice(2));
-  (code === 2 ? console.error : console.log)(out);
+  if (out !== "") (code === 2 ? console.error : console.log)(out);
   process.exit(code);
 }

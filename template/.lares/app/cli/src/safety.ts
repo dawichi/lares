@@ -126,7 +126,9 @@ async function gitFindings(ctx: SafetyContext): Promise<SafetyFinding[]> {
       "sources",
     ]);
     const worktree = await git(ctx, ["diff", "--no-renames", "--name-status", "-z", "HEAD", "--", "sources"]);
-    for (const path of changedSources(`${history?.stdout ?? ""}\0${worktree?.stdout ?? ""}`)) {
+    const staged = await git(ctx, ["diff", "--cached", "--no-renames", "--name-status", "-z", "HEAD", "--", "sources"]);
+    const outputs = [history, worktree, staged].map((r) => r?.stdout ?? "").join("\0");
+    for (const path of changedSources(outputs)) {
       findings.push(
         safetyFinding(
           "safety.source-modified",

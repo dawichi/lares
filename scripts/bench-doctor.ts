@@ -32,19 +32,33 @@ try {
       `---\ntype: status\narea: bench\nupdated: 2026-01-${String((i % 28) + 1).padStart(2, "0")}\nsummary: Bench note ${i}.\n---\n\n# Note ${i}\n\nSome body text.\n`,
     );
   }
-  const runs: number[] = [];
-  let summary = "";
-  for (let run = 0; run < 3; run++) {
-    const started = performance.now();
-    const proc = Bun.spawn(["bun", CLI, "doctor", "--only", "contract", "--json", "--vault", dir], { stdout: "pipe" });
-    const out = await new Response(proc.stdout).text();
-    const code = await proc.exited;
-    runs.push(performance.now() - started);
-    const parsed = JSON.parse(out) as { summary: { files: number; errors: number; elapsedMs: number } };
-    summary = `exit ${code}, ${parsed.summary.files} files, ${parsed.summary.errors} errors, in-process ${parsed.summary.elapsedMs} ms`;
-  }
-  console.log(`${ROWS} rows + ${NOTES} notes: ${summary}`);
-  console.log(`wall clock per run (incl. Bun startup): ${runs.map((r) => `${Math.round(r)} ms`).join(", ")}`);
+  const measure = async (label: string, args: string[]) => {
+    const runs: number[] = [];
+    let summary = "";
+    for (let run = 0; run < 3; run++) {
+      const started = performance.now();
+      const proc = Bun.spawn(["bun", CLI, "doctor", ...args, "--json", "--vault", dir], { stdout: "pipe" });
+      const out = await new Response(proc.stdout).text();
+      const code = await proc.exited;
+      runs.push(performance.now() - started);
+      const parsed = JSON.parse(out) as { summary: { files: number; errors: number; elapsedMs: number } };
+      summary = `exit ${code}, ${parsed.summary.files} files, ${parsed.summary.errors} errors, in-process ${parsed.summary.elapsedMs} ms`;
+    }
+    console.log(`${label}: ${summary}`);
+    console.log(`  wall clock per run (incl. Bun startup): ${runs.map((r) => `${Math.round(r)} ms`).join(", ")}`);
+  };
+  console.log(`${ROWS} rows + ${NOTES} notes`);
+  await measure("doctor --only contract (working tree)", ["--only", "contract"]);
+  // The pre-commit path: contract on the index plus every safety check. Hook errors are expected
+  // (the bench vault has no hooks installed); only the time matters here.
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", "-c", "init.defaultBranch=main", ...args], {
+      cwd: dir,
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    });
+  git("init", "-q");
+  git("add", "-A");
+  await measure("doctor --staged (index, contract + safety)", ["--staged"]);
 } finally {
   await rm(dir, { recursive: true, force: true });
 }

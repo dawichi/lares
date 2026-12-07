@@ -10,14 +10,15 @@
 
 Design scale: about 50k dataset rows (for example ten years of transactions) and about 5k notes per vault. Budget: `lares doctor --staged` under 2 s at that scale on a recent laptop.
 
-Measured 2026-12-07 on an Apple M4 laptop (Bun 1.4.4, full `doctor`, not just staged files):
+Measured 2026-12-07 on an Apple M4 laptop (Bun 1.4.4):
 
-| Vault | Files | In-process | Wall clock incl. Bun startup |
+| Vault and check | Files | In-process | Wall clock incl. Bun startup |
 |---|---|---|---|
-| `demo-vault/` | 21 | 8 ms | about 30 ms |
-| Generated design-scale vault (`bun run bench:doctor`: 50k dataset rows, 5k typed notes) | 5,021 | 268 ms | 290–310 ms |
+| `demo-vault/`, contract | 22 | 8 ms | about 30 ms |
+| Design-scale vault (`bun run bench:doctor`: 50k dataset rows, 5k typed notes), `doctor --only contract` on the working tree | 5,022 | 276 ms | 295–320 ms |
+| Same vault, `doctor --staged` (the pre-commit path: contract on the Git index plus every safety check) | 5,022 | 562 ms | 580–640 ms |
 
-A full check at design scale is about 7× under the budget for the staged-only check. Re-measure with `bun run bench:doctor` after changes to parsing or validation.
+The pre-commit check at design scale is about 3× under the budget. Re-measure with `bun run bench:doctor` after changes to parsing or validation.
 
 ## Where tests live
 
@@ -33,6 +34,7 @@ A full check at design scale is about 7× under the budget for the staged-only c
 | Contract fixtures | `fixtures/invalid/*`: each file produces exactly the expected `DataIssue` codes | `bun test` |
 | CLI integration | `doctor` on every composed fixture vault and the demo vault (`tests/cli-doctor.test.ts`); safety checks on temporary Git vaults (`cli/test/safety.test.ts`); `today`, `build`, `hook *` including commit and push blocking (M2) | `bun test` with temp dirs |
 | Secret-scan fixtures | True and false positives per rule (`fixtures/secrets/`, rules in [`../security/secret-scan.md`](../security/secret-scan.md)) | `bun test` |
+| Git floor | Real commits in temporary vaults with the real hook scripts: a valid commit passes; an invalid registry row, an IBAN and a staged source deletion are blocked; a push to an explicit URL fails; a missing Bun fails loudly; turn-end through the real floor (`cli/test/git-floor.test.ts`) | `bun test` |
 | Hook commands | pre-write, pre-bash policy table, post-write, turn-end in temporary Git vaults (success, blocked with continue, give-up after 2 retries, user edits kept out), session-start (`cli/test/hook.test.ts`, `core/test/bash-policy.test.ts`) | `bun test` |
 | Platform fixtures | Recorded probe output for synced folders, FDE and source history (`fixtures/platform/`, rules in [`../security/platform-checks.md`](../security/platform-checks.md)) | `bun test` on Linux for all three OSes |
 | Allow-list conformance | One case table run against both the Rust commands and the `lares serve` API | `cargo test` + `bun test` |

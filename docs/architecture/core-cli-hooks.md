@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), and the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013). Everything else is proposed design. Decided items cite their ADR.
+**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013), and the Git floor (LARES-014). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -34,10 +34,11 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 
 | Command | Purpose | Notes |
 |---|---|---|
-| `lares doctor [--vault p] [--json] [--only contract\|safety] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. **Planned:** `upstream.lock` integrity (LARES-031), backup freshness per target (LARES-032) | `--staged` (LARES-014) validates the index for pre-commit |
+| `lares doctor [--vault p] [--json] [--only contract\|safety] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. **Planned:** `upstream.lock` integrity (LARES-031), backup freshness per target (LARES-032) | **Implemented:** `--staged` checks the contract on the Git index (honoring `GIT_INDEX_FILE`, so `git commit --only` is checked as committed) |
 | `lares today [--date d]` | Overdue loops and reminders, upcoming items | Deterministic, with an injectable date |
 | `lares build` | Regenerate `derived/` | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)) |
 | `lares hook <event>` | **Implemented:** agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin, writes a JSON decision on stdout |
+| `lares hooks install` | **Implemented:** sets `core.hooksPath` to `.lares/hooks` and makes the scripts executable | Run by `/setup`; `doctor` reports `safety.hooks-not-installed` until then |
 | `lares serve` | Opt-in web mode | See [`dashboard.md`](dashboard.md) |
 | `lares backup run\|status\|check` | Restic wrapper | See [`../operations/backup.md`](../operations/backup.md) |
 | `lares import <module> <mapping> <file>` | Run a deterministic importer | Writes only to module data paths |
@@ -79,10 +80,10 @@ Exit code 2 means malformed input, an unknown event, or not a vault. **Adapters 
 
 ### Git hooks: the security floor
 
-Installed under `.lares/hooks/` with `core.hooksPath` pointing there (set by `/setup`; `doctor` verifies it):
+**Implemented (LARES-014).** Installed under `.lares/hooks/` with `core.hooksPath` pointing there (`lares hooks install`, run by `/setup`; `doctor` verifies it). The scripts are POSIX `sh`, so Git for Windows runs them too:
 
-- `pre-commit`: `lares doctor --staged` (contract plus safety) and a secret scan of the staged diff. Blocks on errors.
-- `pre-push`: always fails ("this vault never has a remote").
+- `pre-commit`: runs `lares hook git-pre-commit`, which is `doctor --staged` (contract on the index plus every safety check) and a secret scan of the lines the staged diff adds. It blocks on errors. Without Bun on `PATH` it fails with an install hint instead of skipping.
+- `pre-push`: always fails ("a Lares vault is never pushed"), even for a push to an explicit URL.
 - `commit-msg`: none planned.
 
 These hold for **any** agent, including ones without an adapter. They protect against accidents, not against a malicious agent that deliberately bypasses Git (see the threat model).

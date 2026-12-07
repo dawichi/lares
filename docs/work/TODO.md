@@ -2,35 +2,9 @@
 
 Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
-## M2: Ready (in this order)
+## M2: Ready
 
-LARES-010 (doctor safety checks) and LARES-013 (hook commands, secret scan) are done. The safety floor comes before any real vault migrates. LARES-011 and LARES-012 stay Proposed.
-
-### [LARES-014] [P1] [feat] Git floor: `pre-commit`, `pre-push`, install helper
-
-- **Status:** Ready
-- **Origin:** design (ADR 0009)
-- **Goal:** Protections that hold for any agent and for the user: a commit with contract errors or secrets is blocked, and a push always fails.
-- **Why now:** It is the security floor for agents without an adapter.
-- **Scope:**
-  - `lares doctor --staged`: contract checks on the index snapshot, plus the safety checks;
-  - `lares hook git-pre-commit`: `doctor --staged` plus a secret scan of the lines the staged diff adds;
-  - `template/.lares/hooks/pre-commit` and `pre-push` (thin `sh` scripts that fail loudly without Bun);
-  - `lares hooks install`, which sets `core.hooksPath` to `.lares/hooks`.
-- **Non-goals:** the `lares` shim on `PATH` (LARES-031).
-- **Acceptance criteria:** in a temp Git vault,
-  - a commit adding an invalid registry row or a fake IBAN is blocked;
-  - a valid commit passes;
-  - `git push` fails;
-  - `doctor --staged` at design scale is under 2 s (benchmark recorded).
-- **Verification:** `bun run test`, `bun run bench:doctor`.
-- **Affected areas:** cli, `template/.lares/hooks/`, docs.
-- **Dependencies:** LARES-013.
-- **Risks:** Windows Git runs hook scripts through its bundled `sh`; covered by keeping scripts POSIX `sh`.
-- **Blocker or question:** None
-- **Next action:** Start after LARES-013.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan) and LARES-014 (Git floor) are done. LARES-011 and LARES-012 stay Proposed.
 
 ### [LARES-020] [P1] [feat] Claude Code adapter
 

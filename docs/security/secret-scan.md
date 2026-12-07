@@ -1,6 +1,6 @@
 # Secret Scan (Q-017)
 
-**Status:** Rule set proposed by the implementer for [Q-017](../questions.md) and implemented in LARES-013 (`core/src/secrets.ts`, used by `lares hook pre-write`; the commit-time scan arrives with the Git floor in LARES-014). The fixtures in [`fixtures/secrets/`](../../fixtures/secrets/) are its executable form: every true positive must be found, and no false positive may be. A change to a rule starts with a fixture.
+**Status:** Rule set proposed by the implementer for [Q-017](../questions.md) and implemented in LARES-013 (`core/src/secrets.ts`, used by `lares hook pre-write` and by the Git `pre-commit` hook). The fixtures in [`fixtures/secrets/`](../../fixtures/secrets/) are its executable form: every true positive must be found, and no false positive may be. A change to a rule starts with a fixture.
 
 The scan stops **secrets and full financial identifiers** from being written into a vault by accident. It runs in two places with the same rules:
 
