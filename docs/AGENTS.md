@@ -37,7 +37,7 @@ Milestone **M1 (contract core)** is implemented: core parsers and validation, th
 
 1. **Open source from the first commit.** Code, docs, comments, commit messages, fixtures and screenshots MUST read as impersonal technical material. Justify decisions on technical grounds. Never reference real people, employers, private projects or the origin story of the project.
 2. **No real personal data, ever.** The only development and test data is `demo-vault/`, with an invented persona and an invented bank. Never read, import or model anything on a real vault.
-3. **Never push, add a remote, create a release or tag without explicit approval** from the maintainer. Commit only when asked.
+3. **Commits and pushes follow the maintainer's grant.** A work item may be committed once its acceptance criteria and the full local suite pass (frozen install, check, typecheck, test, audit, privacy scan). After that, only `main` may be pushed to `origin`: never other refs, never `--mirror`, never a force push. Adding a remote, creating a release or a tag, or changing repository settings needs explicit approval.
 4. **The core is runtime-agnostic.** `template/.lares/app/core/` MUST NOT import Bun, Node, Deno, `fs`, `path` or any browser/Tauri API. All I/O stays at the edges (CLI with Bun; desktop through Rust commands).
 5. **Every dependency is copied into every user's vault.** Add a direct dependency only with a justification in [`architecture/dependencies.md`](architecture/dependencies.md) and, if significant, an ADR. Releases must be at least 14 days old (enforced by `bunfig.toml`; manual for GitHub Actions and the Bun version).
 6. **The dashboard never writes to the vault** and has no network access. Do not add a write path, a network permission or a CDN asset to it.

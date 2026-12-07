@@ -1,6 +1,6 @@
 # Testing and CI Strategy
 
-**Status:** M1 implemented: unit, property, contract-fixture and CLI integration tests run with `bun run test`; Linux CI is configured (not yet run). E2E and install tests are still proposed.
+**Status:** M1 implemented: unit, property, contract-fixture and CLI integration tests run with `bun run test`; Linux CI runs on every push (first run green on 2026-12-07). E2E and install tests are still proposed.
 
 ## Demo vault
 
@@ -40,6 +40,6 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 
 ## CI (Decided scope: Linux-only while private)
 
-GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --vault demo-vault`. Configured in `.github/workflows/ci.yml`; it has not run yet because no remote exists. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
+GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
 
 **Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.

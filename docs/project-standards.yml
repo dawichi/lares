@@ -102,13 +102,13 @@ compliance:
     - { id: DEP-007, status: compliant, evidence: "Bun chosen (ADR 0007)", priority: low, next_action: None }
     - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
     # CI/CD
-    - { id: CI-001, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
+    - { id: CI-001, status: compliant, evidence: ".github/workflows/ci.yml runs on every push and PR; first run on the private remote green (2026-12-07)", priority: high, next_action: None }
     - { id: CI-002, status: partial, evidence: "CI runs install, check, typecheck, test, audit and doctor on the demo vault; desktop build pending", priority: high, next_action: LARES-040 (desktop build) }
-    - { id: CI-003, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
-    - { id: CI-004, status: gap, evidence: none, priority: medium, next_action: Configure branch protection when the remote is created (maintainer) }
-    - { id: CI-005, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
-    - { id: CI-006, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: medium, next_action: Observe the first run after the maintainer creates the remote }
-    - { id: CI-007, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: low, next_action: Observe the first run after the maintainer creates the remote }
+    - { id: CI-003, status: compliant, evidence: "Frozen lockfile, Bun pinned via packageManager, pinned action SHAs; first run from a clean runner green", priority: high, next_action: None }
+    - { id: CI-004, status: deferred, evidence: "Branch protection is not available for private repositories on the current plan", priority: medium, next_action: "Configure required checks on main when the repository goes public (publish gate, LARES-080)" }
+    - { id: CI-005, status: compliant, evidence: "permissions: contents: read, persist-credentials: false, no secrets used; ran green", priority: high, next_action: None }
+    - { id: CI-006, status: partial, evidence: "Concurrency group, 10-minute job timeout; first run green", priority: medium, next_action: Record queue/setup/execution timings once a few runs exist }
+    - { id: CI-007, status: partial, evidence: "Step logs on GitHub Actions; no retained test report artifacts", priority: low, next_action: Revisit when E2E tests produce artifacts (M4) }
     # Data
     - { id: DATA-001, status: partial, evidence: "spec/contract.md; schemas in .lares/schemas", priority: high, next_action: Ownership and lifecycle per module in LARES-030 }
     - { id: DATA-002, status: gap, evidence: "migrations/ per release (ADR 0010)", priority: high, next_action: LARES-060 }
@@ -168,6 +168,11 @@ exceptions:
     summary: JSON Schema with an eval-free validator instead of Zod.
 
 deferred_work:
+  - id: CI-004
+    rules: [CI-004]
+    summary: Required CI checks on main (branch protection)
+    rationale: Not available for private repositories on the current plan. Until then, the maintainer reviews pushes and the full local suite runs before every push.
+    trigger: Repository becomes public (publish gate, LARES-080)
   - id: LARES-090
     rules: [CI-002, CI-006]
     summary: macOS and Windows CI matrix including Tauri builds

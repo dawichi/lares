@@ -2,28 +2,91 @@
 
 Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
-## First implementation slice (M1): done except the first CI run
+## M2: Ready (in this order)
 
-LARES-002 to LARES-005 are committed. `bun install --frozen-lockfile && bun run check && bun run typecheck && bun run test && bun run lares doctor --vault demo-vault` passes locally. LARES-001 stays Active until CI has passed once on the remote.
+The safety floor comes before any real vault migrates. LARES-020 and LARES-021 become Ready once LARES-013 lands. LARES-011 and LARES-012 stay Proposed.
 
-### [LARES-001] [P1] [chore] Repository scaffold and Linux CI
+### [LARES-010] [P1] [feat] `lares doctor` safety checks
 
-- **Status:** Active: committed and verified locally. CI has not run yet (no remote). Remove this item once CI has passed once.
-- **Origin:** design
-- **Goal:** A Bun workspace that later code drops into, with the standards' strictness and CI from the first commit.
-- **Why now:** Everything else depends on it.
-- **Scope:** root `package.json` (`packageManager` pins Bun), workspaces for `template/.lares/app/core` and `template/.lares/app/cli`, a shared `tsconfig` (strict + TS-009 + TS-010 + `exactOptionalPropertyTypes`), `biome.json` (including the restricted-import rule that keeps core free of Bun, Node and `fs`), `bun test` setup, scripts `check`, `typecheck`, `test`, `lares`. GitHub Actions on Linux: frozen install, check, typecheck, test, doctor on the demo vault (doctor added in LARES-005), `permissions: contents: read`, job timeout. Lifecycle scripts disabled (`trustedDependencies` empty). Update `docs/AGENTS.md` verification commands.
-- **Non-goals:** Tauri, React, macOS or Windows CI.
+- **Status:** Ready
+- **Origin:** design (ADR 0004)
+- **Goal:** `lares doctor` refuses an unsafe vault: a Git remote, a cloud-synced location, a wrong Bun version, unset hooks, or modified sources. It warns when full-disk encryption is off or can't be confirmed.
+- **Why now:** The ADR 0004 guarantees must hold before any real vault is migrated.
+- **Scope:** The Q-013 rule set (`docs/security/platform-checks.md`, to be written), with pure classifiers in core (`core/src/safety/`) and probes at the CLI edge (`git`, `fdesetup`, `findmnt`/`lsblk`, PowerShell). Checks:
+  - the vault is a Git work-tree root;
+  - no remote and no remote-related config;
+  - not inside a synced folder (path and marker signatures, Linux mount types);
+  - FDE on, off or unknown;
+  - `core.hooksPath` is `.lares/hooks`;
+  - the running Bun matches `manifest.yaml`;
+  - no committed file under `sources/` (outside `_drop/`) has been modified, deleted or renamed, in history or in the working tree.
+
+  `doctor --only contract|safety` selects a part. Human and JSON output gain a safety section. Exit 1 on safety errors.
+- **Non-goals:** backup freshness (LARES-032), `upstream.lock` integrity (LARES-031), installing hooks (LARES-014).
 - **Acceptance criteria:**
-  - A clean clone runs all scripts successfully with zero tests.
-  - Importing `node:fs` or `bun` from core fails `bun run check`.
-  - CI runs on push and PR and fails on lockfile mismatch.
-- **Verification:** run the scripts locally; push only with maintainer approval, then observe CI.
-- **Affected areas:** repo root, `.github/workflows/`, `template/.lares/app/`, `docs/AGENTS.md`
-- **Dependencies:** None
-- **Risks:** Over-configuring early. Keep it minimal.
+  - every case in `fixtures/platform/` gives the expected result;
+  - a temp Git vault with a remote, or inside a synthetic synced folder, fails;
+  - a temp Git vault with hooks set passes with at most FDE warnings;
+  - CI runs `doctor --only contract` on the demo vault (it is not its own Git repository).
+- **Verification:** `bun run test`; manual `lares doctor` on a temp vault on macOS.
+- **Affected areas:** core `safety/`, cli `doctor.ts` and probes, `fixtures/platform/`, `.github/workflows/ci.yml`, docs.
+- **Dependencies:** LARES-005; Q-013 (rule set proposed in `platform-checks.md`).
+- **Risks:** Platform probes that can't be run in CI (Windows). Mitigated by testing parsers on recorded outputs and warning when unknown.
 - **Blocker or question:** None
-- **Next action:** Create `package.json` and the `tsconfig`.
+- **Next action:** Write the Q-013 rule set and fixtures.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-07
+
+### [LARES-013] [P1] [feat] `lares hook` commands and the secret scan
+
+- **Status:** Ready
+- **Origin:** design (ADR 0009, ADR 0017)
+- **Goal:** Agent-agnostic hook logic that adapters call with a normalized JSON event on stdin and that answers with a normalized JSON decision on stdout.
+- **Why now:** Adapters (LARES-020/021) and the Git floor (LARES-014) depend on it.
+- **Scope:**
+  - the Q-017 secret-scan rule set in core (`docs/security/secret-scan.md`, to be written);
+  - `lares hook pre-write`: secret scan, refuse `sources/` outside `_drop/`, refuse paths outside the vault;
+  - `lares hook pre-bash`: deny push, remote changes, `--no-verify`, hooks-path changes, history rewriting, and removing or overwriting committed sources;
+  - `lares hook post-write`: record touched paths in `.lares/state/` (self-ignored) and give contract feedback for them;
+  - `lares hook turn-end`: stage only the recorded paths, commit, at most 2 retries, then leave the changes staged and report (ADR 0017);
+  - `lares hook session-start`: a context line.
+- **Non-goals:** agent adapters, overdue counts (LARES-011), Git hook scripts (LARES-014).
+- **Acceptance criteria:**
+  - all `fixtures/secrets/` true positives are found and no false positive is;
+  - pre-bash table tests pass;
+  - turn-end tests in temp Git repos cover: success, failure with continue, give-up after 2 retries, and the user's own unrelated edits not staged.
+- **Verification:** `bun run test`.
+- **Affected areas:** core `secrets.ts`, cli `hook/`, `fixtures/secrets/`, docs.
+- **Dependencies:** Q-017 (rule set proposed in `secret-scan.md`).
+- **Risks:** False positives blocking legitimate writes. Mitigated by checksums, issuer prefixes and the fixtures.
+- **Blocker or question:** None
+- **Next action:** Write the Q-017 rule set and fixtures.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-07
+
+### [LARES-014] [P1] [feat] Git floor: `pre-commit`, `pre-push`, install helper
+
+- **Status:** Ready
+- **Origin:** design (ADR 0009)
+- **Goal:** Protections that hold for any agent and for the user: a commit with contract errors or secrets is blocked, and a push always fails.
+- **Why now:** It is the security floor for agents without an adapter.
+- **Scope:**
+  - `lares doctor --staged`: contract checks on the index snapshot, plus the safety checks;
+  - `lares hook git-pre-commit`: `doctor --staged` plus a secret scan of the lines the staged diff adds;
+  - `template/.lares/hooks/pre-commit` and `pre-push` (thin `sh` scripts that fail loudly without Bun);
+  - `lares hooks install`, which sets `core.hooksPath` to `.lares/hooks`.
+- **Non-goals:** the `lares` shim on `PATH` (LARES-031).
+- **Acceptance criteria:** in a temp Git vault,
+  - a commit adding an invalid registry row or a fake IBAN is blocked;
+  - a valid commit passes;
+  - `git push` fails;
+  - `doctor --staged` at design scale is under 2 s (benchmark recorded).
+- **Verification:** `bun run test`, `bun run bench:doctor`.
+- **Affected areas:** cli, `template/.lares/hooks/`, docs.
+- **Dependencies:** LARES-013.
+- **Risks:** Windows Git runs hook scripts through its bundled `sh`; covered by keeping scripts POSIX `sh`.
+- **Blocker or question:** None
+- **Next action:** Start after LARES-013.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 
@@ -33,13 +96,10 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-010 | P1 | `doctor` safety checks: no remote, synced-folder detection, FDE detection, hooks path, Bun version, immutable `sources/` (platform adapters with tests) | M2 | LARES-005, Q-013 |
 | LARES-011 | P2 | `lares today` with an injected clock | M2 | LARES-005 |
 | LARES-012 | P2 | `lares build` → `derived/` | M2 | LARES-005 |
-| LARES-013 | P1 | `lares hook` commands: pre-write, pre-bash, post-write, turn-end, session-start; the secret-scan rule set | M2 | Q-017 |
-| LARES-014 | P1 | Git floor: `pre-commit` (`doctor --staged` plus scan), `pre-push` block, install helper | M2 | LARES-013 |
-| LARES-020 | P1 | Claude Code adapter; re-verify the capability table | M2 | LARES-013, Q-002 |
-| LARES-021 | P1 | Codex adapter, including the hook-trust walkthrough; re-verify the capability table | M2 | LARES-013, Q-002 |
+| LARES-020 | P1 | Claude Code adapter; re-verify the capability table (Ready once LARES-013 lands) | M2 | LARES-013, Q-002 |
+| LARES-021 | P1 | Codex adapter, including the hook-trust walkthrough; re-verify the capability table (Ready once LARES-013 lands) | M2 | LARES-013, Q-002 |
 | LARES-030 | P1 | Module format and the media-log module; `spec/` | M3 | Q-011 |
 | LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install | M3 | LARES-030 |
 | LARES-032 | P1 | Backup: Restic wrapper, schedulers (3 OS), status file, notifications, test restore | M3 | LARES-031 |
@@ -53,7 +113,7 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/` | M6 | LARES-031 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
-| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
+| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
 
 ## Deferred
 
