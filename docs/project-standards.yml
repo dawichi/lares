@@ -62,7 +62,7 @@ compliance:
     - { id: TEST-007, status: gap, evidence: design, priority: medium, next_action: LARES-005 }
     - { id: TEST-008, status: compliant, evidence: "bun run test (103 tests incl. contract fixtures)", priority: high, next_action: None }
     # TypeScript
-    - { id: TS-001, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-001, status: compliant, evidence: "template/.lares/app/tsconfig.base.json", priority: high, next_action: None }
     - { id: TS-002, status: compliant, evidence: "biome.json (noExplicitAny: error)", priority: high, next_action: None }
     - { id: TS-003, status: partial, evidence: "core public API exported with explicit types (core/src/index.ts)", priority: medium, next_action: Keep for new modules }
     - { id: TS-004, status: partial, evidence: "CellValue, PathResult, CompileResult are discriminated unions", priority: medium, next_action: Keep for new modules }
@@ -78,9 +78,9 @@ compliance:
       next_action: Confirm in LARES-004
     - { id: TS-007, status: compliant, evidence: "tsconfig*.json, biome.json, bunfig.toml", priority: high, next_action: None }
     - { id: TS-008, status: compliant, evidence: "biome.json; bun run check", priority: medium, next_action: None }
-    - { id: TS-009, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
-    - { id: TS-010, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
-    - { id: TS-011, status: compliant, evidence: "tsconfig.base.json", priority: low, next_action: None }
+    - { id: TS-009, status: compliant, evidence: "template/.lares/app/tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-010, status: compliant, evidence: "template/.lares/app/tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-011, status: compliant, evidence: "template/.lares/app/tsconfig.base.json", priority: low, next_action: None }
     # Security
     - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
     - { id: SEC-002, status: gap, evidence: "No secrets in the repo; Restic passwords in the OS credential store (decided)", priority: high, next_action: LARES-032 }

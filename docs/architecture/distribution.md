@@ -49,6 +49,15 @@ Before applying anything, the agent shows and the user confirms:
 
 ## `/setup` (J1)
 
+**Implemented (LARES-031):** [`setup/SETUP.md`](../../setup/SETUP.md) is the agent's guide (interview, plan, checks, fetch, install, Codex trust). `lares setup` (`cli/src/setup.ts`) is the scripted part. It checks everything before writing anything:
+
+- the source is at an exact semver tag;
+- the running Bun is the pinned one;
+- the folder is new and not in a synced location (FDE is reported);
+- Git has an identity.
+
+It never deletes anything. `bun run e2e:setup` runs it end to end in CI: a throwaway clone with a local tag and a temporary `HOME`. Not yet included: Restic targets and the backup test (LARES-032), and the desktop build (M4). The design below is the full target.
+
 Interview (vault name and location, agents used, modules, backup targets) → plan → checks (OS, FDE, the location is not in a synced folder, Git, Bun at the pinned version, Rust and the platform webview dependencies, e.g. `webkit2gtk` on Linux) → fetch the tag into the cache → copy `template/` and the chosen modules → `git init` (no remote) → set `core.hooksPath` → install agent adapters (and guide the user through Codex hook trust) → `bun install --frozen-lockfile` → build the desktop app → write `upstream.lock` and `manifest.yaml` → configure Restic targets and the scheduler → **run a backup and a test restore** → `lares doctor` clean → first commit.
 
 ## `/upgrade` (J6)

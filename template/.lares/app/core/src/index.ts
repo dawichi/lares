@@ -32,7 +32,14 @@ export {
   type UpstreamLock,
   type UpstreamRef,
 } from "./lock.ts";
-export { type InstallPlan, type PlannedFile, type PlanResult, planModuleInstall } from "./module-install.ts";
+export {
+  fillTemplate,
+  type InstallPlan,
+  type PlannedFile,
+  type PlanResult,
+  planModuleInstall,
+  skillName,
+} from "./module-install.ts";
 export {
   checkInstalledModules,
   loadModules,

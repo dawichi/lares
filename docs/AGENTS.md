@@ -64,6 +64,7 @@ Run from the repository root. CI runs the same commands on Linux (`.github/workf
 - Dependency audit: `bun audit --audit-level=high`
 - Demo vault framework files: `bun run sync:demo` after changing anything in `template/.lares/` outside `app/` (`bun run check` fails on drift)
 - CLI: `bun run lares --help`
+- End-to-end setup (network; temporary HOME and a throwaway clone only): `bun run e2e:setup`
 - Contract check: `bun run lares doctor --only contract --vault demo-vault` (exit 0 clean, 1 errors, 2 usage/environment; `--json` for machine output). The demo vault is a folder in this repository, not its own Git repository, so the safety checks are run on temporary vaults in tests instead
 - Performance check: `bun run bench:doctor` (design-scale vault; budget in `docs/quality/testing.md`)
 - Tests in `template/.lares/app/*/test/` ship to users' vaults and must be self-contained; upstream-only tests go in `tests/`.

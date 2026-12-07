@@ -40,9 +40,12 @@ test("installing media-log into an empty template vault gives a doctor-clean vau
     vaultPath(".lares/manifest.yaml"),
     "lares: 0.0.0\nbun: 1.4.4\nvault:\n  name: fresh\n  timezone: UTC\nmodules:\n  - name: media-log\n    version: 0.1.0\n    source: upstream\n",
   );
-  const result = planModuleInstall(await packageFiles("media-log"), MODULE_SCHEMA, new Set(vault.keys()));
+  const result = planModuleInstall(await packageFiles("media-log"), MODULE_SCHEMA, new Set(vault.keys()), "upstream", {
+    "install-date": "2026-12-07",
+  });
   if (!result.ok) throw new Error(result.problems.join("\n"));
   for (const f of result.plan.files) vault.set(f.path, f.text);
+  expect(vault.get(vaultPath("areas/media-log/status.md"))).toContain("updated: 2026-12-07");
   expect(result.plan.files.filter((f) => f.kind === "scaffold").length).toBe(3);
   expect(buildSnapshot(vault).issues).toEqual([]);
 });

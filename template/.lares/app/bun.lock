@@ -1,0 +1,34 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "lares-app",
+    },
+    "cli": {
+      "name": "@lares/cli",
+      "version": "0.0.0",
+      "dependencies": {
+        "@lares/core": "workspace:*",
+      },
+    },
+    "core": {
+      "name": "@lares/core",
+      "version": "0.0.0",
+      "dependencies": {
+        "@cfworker/json-schema": "4.1.6",
+        "yaml": "2.9.1",
+      },
+    },
+  },
+  "trustedDependencies": [],
+  "packages": {
+    "@cfworker/json-schema": ["@cfworker/json-schema@4.1.6", "", {}, "sha512-YzVGTHXf4bzlyAL5KAvHYCdNbbt6zM5cYkAgxqxQPDQM6aZ4ShIIN5yJ+6q7YeonnevxT8k/LmD2tJi/jOiKkg=="],
+
+    "@lares/cli": ["@lares/cli@workspace:cli"],
+
+    "@lares/core": ["@lares/core@workspace:core"],
+
+    "yaml": ["yaml@2.9.1", "", { "bin": { "yaml": "bin.mjs" } }, "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="],
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "lares-app",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "core",
+    "cli"
+  ],
+  "trustedDependencies": []
+}

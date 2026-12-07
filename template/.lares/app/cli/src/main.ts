@@ -10,7 +10,12 @@ import { agentHook } from "./adapters/index.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
+import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
+
+const SETUP_USAGE = `Usage: lares setup --source <release checkout> --vault <path> --name <name> --timezone <IANA zone>
+                   [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
+Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.`;
 
 const USAGE = `Usage: lares <command> [options]
 
@@ -21,6 +26,7 @@ Commands:
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
+  setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
                                      (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
   --version                          Print the core version
@@ -115,6 +121,10 @@ export async function run(
   readStdin: () => Promise<string> = () => Bun.stdin.text(),
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CommandResult> {
+  if (argv[0] === "setup") {
+    const options = parseSetupArgs(argv.slice(1));
+    return "error" in options ? { code: 2, out: `${options.error}\n\n${SETUP_USAGE}` } : setup(options);
+  }
   // The shim knows its vault; an explicit --vault still wins.
   const args = parseArgs(argv, env["LARES_VAULT"] ?? cwd);
   if (args.error !== undefined) return { code: 2, out: `${args.error}\n\n${USAGE}` };

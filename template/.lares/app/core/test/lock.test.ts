@@ -113,8 +113,10 @@ describe("checkIntegrity", () => {
   });
 
   test("CUSTOM.md declares paths in backticks", () => {
-    expect([...customizedPaths("## Budget view\n- `.lares/app/ui/budget.tsx`\n- not a path: `foo`\n")]).toEqual([
-      ".lares/app/ui/budget.tsx",
-    ]);
+    expect([
+      ...customizedPaths(
+        "## Budget view\n- `.lares/app/ui/budget.tsx`\n- not a path: `foo`, a folder: `.lares/app/`\n",
+      ),
+    ]).toEqual([".lares/app/ui/budget.tsx"]);
   });
 });

@@ -4,35 +4,37 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M3: Ready (in this order)
 
-LARES-030 (module format and media-log) and LARES-033 (`upstream.lock`, the `lares` shim) are done, and ADR 0015 is accepted. LARES-031 is next. LARES-032 becomes Ready once LARES-031 lands.
+LARES-030 (module format and media-log), LARES-033 (`upstream.lock`, the `lares` shim) and LARES-031 (`/setup`) are done, and ADR 0015 is accepted. LARES-032 (backup) is Ready. LARES-032 becomes Ready once LARES-031 lands.
 
-### [LARES-031] [P1] [feat] Template assembly and `/setup`
+### [LARES-032] [P1] [feat] Backup with Restic
 
-- **Status:** Ready
-- **Origin:** design (journey J1)
-- **Goal:** An agent following `setup/SETUP.md` turns a tagged release into a working vault.
-- **Why now:** It is the M3 exit criterion.
+- **Status:** Ready (since LARES-031 landed)
+- **Origin:** design (ADR 0004, `operations/backup.md`)
+- **Goal:** Encrypted backups to the user's targets, on a schedule, verified by a test restore, with freshness checked by `doctor`.
+- **Why now:** The M3 exit criterion includes a backup and a test restore; no real data goes in before backups work.
 - **Scope:**
-  - assembling `template/` plus chosen modules into a vault, filling the install date into scaffold dates;
-  - `setup/SETUP.md` (interview, plan, checks);
-  - `git init` without a remote, the vault `.gitignore` (`derived/`, `.lares/state/`, `node_modules/`);
-  - `lares hooks install`;
-  - agent adapter install (`.claude/settings.json`, `.codex/hooks.json` with the hook-trust walkthrough);
-  - skill links (Q-002);
-  - `upstream.lock` and `manifest.yaml` writing;
-  - a forwarder to `.lares/bin/lares` on the user's `PATH`;
-  - the first commit.
-- **Non-goals:** backup (LARES-032), the desktop app build (M4).
-- **Acceptance criteria:** an end-to-end script sets up a vault into a temporary home directory from a local tag, and the result is doctor-clean with hooks and adapters installed.
-  - The tag is created only inside a throwaway clone of this repository.
-  - The clone is deleted at the end.
-  - Nothing reaches this repository or `origin`.
-- **Verification:** `bun run test` (end-to-end script).
-- **Affected areas:** `setup/`, `template/`, cli, docs.
-- **Dependencies:** LARES-030, LARES-033.
-- **Risks:** An agent-driven guide is hard to test fully. The scripted part is tested; the interview is reviewed by reading.
-- **Blocker or question:** None
-- **Next action:** Start after LARES-033.
+  - `lares backup run|status|check`, a thin Restic wrapper;
+  - the password via the OS credential store (`RESTIC_PASSWORD_COMMAND`, Q-006);
+  - targets by name in `manifest.yaml`;
+  - the excludes: `derived/`, `node_modules/` and `.lares/state/`;
+  - a status file;
+  - schedulers on three OSes (launchd, systemd user timer, Task Scheduler);
+  - a failure notification;
+  - backup freshness in `doctor`;
+  - a test restore into a temporary directory;
+  - `/setup` integration.
+- **CI:** Restic from a pinned official GitHub release binary, with its SHA-256 verified in the workflow (no apt; 14-day age rule).
+- **Non-goals:** cloud-provider-specific credentials beyond what Restic supports natively.
+- **Acceptance criteria:**
+  - an end-to-end backup to a local repository in a temporary directory, followed by a test restore that matches the vault byte for byte;
+  - `doctor` reports a stale or missing backup;
+  - the scheduler definitions are generated and tested as text on Linux.
+- **Verification:** `bun run test`, the e2e script.
+- **Affected areas:** cli, `template/`, `setup/SETUP.md`, CI, docs.
+- **Dependencies:** LARES-031 (done).
+- **Risks:** The credential store differs per OS; Windows is not verifiable before the publish gate.
+- **Blocker or question:** Anything touching a real credential store, scheduler or home directory stops for the maintainer first.
+- **Next action:** Pin the Restic release (14 days old or more) and its checksum.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 
@@ -42,7 +44,6 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-032 | P1 | Backup: Restic wrapper, schedulers (3 OS), status file, notifications, test restore | M3 | LARES-040 | P1 | Tauri app skeleton: Rust allow-list commands, CSP, capability config test | M4 | Q-014 |
 | LARES-041 | P1 | UI design reference (`spec/ui.md`, STYLE-007) and core views | M4 | LARES-040 |
 | LARES-042 | P2 | Declarative Vega-Lite views (CSP-safe interpreter) | M4 | LARES-041 |
 | LARES-043 | P2 | Changes view (git log/show via Rust) | M4 | LARES-040 |

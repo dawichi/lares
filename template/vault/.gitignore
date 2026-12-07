@@ -1,0 +1,6 @@
+# Lares vault (written by /setup)
+derived/
+.lares/state/
+node_modules/
+.DS_Store
+Thumbs.db

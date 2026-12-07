@@ -35,6 +35,46 @@ describe("planModuleInstall", () => {
     ]);
   });
 
+  test("installs skills as <module>-<skill> and fills scaffold placeholders", () => {
+    const result = planModuleInstall(
+      new Map(
+        Object.entries({
+          "module.yaml": YAML(),
+          "schemas/datasets/things.resource.json": DATASET(),
+          "skills/log/SKILL.md": "---\nname: demo-mod-log\ndescription: Log a thing.\n---\nBody",
+          "skills/log/reference.md": "ref",
+          "scaffold/status.md": "updated: {{install-date}} {{unknown}}",
+        }),
+      ),
+      SCHEMA,
+      new Set(),
+      "upstream",
+      { "install-date": "2026-12-07" },
+    );
+    if (!result.ok) throw new Error(result.problems.join());
+    const byPath = new Map(result.plan.files.map((f) => [f.path as string, f]));
+    expect(byPath.get(".lares/skills/demo-mod-log/SKILL.md")?.kind).toBe("framework");
+    expect(byPath.has(".lares/skills/demo-mod-log/reference.md")).toBe(true);
+    expect(byPath.get("areas/demo-mod/status.md")?.text).toBe("updated: 2026-12-07 {{unknown}}");
+  });
+
+  test("a skill must name itself <module>-<skill> and have a SKILL.md", () => {
+    const r1 = plan({
+      "module.yaml": YAML(),
+      "schemas/datasets/things.resource.json": DATASET(),
+      "skills/log/SKILL.md": "---\nname: log\n---\n",
+    });
+    expect(r1.ok ? [] : r1.problems).toEqual([
+      'skills/log/SKILL.md: frontmatter name must be "demo-mod-log" (got log)',
+    ]);
+    const r2 = plan({
+      "module.yaml": YAML(),
+      "schemas/datasets/things.resource.json": DATASET(),
+      "skills/log/notes.md": "x",
+    });
+    expect(r2.ok ? [] : r2.problems).toEqual(["skills/log: SKILL.md is missing"]);
+  });
+
   test("never overwrites existing scaffold files", () => {
     const result = plan(
       { "module.yaml": YAML(), "schemas/datasets/things.resource.json": DATASET(), "scaffold/things.csv": "id\n" },
@@ -58,7 +98,7 @@ describe("planModuleInstall", () => {
       problems({
         "module.yaml": YAML(),
         "schemas/datasets/things.resource.json": DATASET(),
-        "skills/x/SKILL.md": "",
+        "views/x.view.yaml": "",
       })[0],
     ).toContain("not part of the supported module layout");
     expect(

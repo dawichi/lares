@@ -8,7 +8,9 @@
  *   schemas/types/<n>.schema.json           → .lares/schemas/types/<name>.<n>.schema.json
  *   schemas/registries/<n>.schema.json      → .lares/schemas/registries/<name>.<n>.schema.json
  *   AGENTS.md                               → areas/<name>/AGENTS.md             framework (upstream-owned, merged on upgrade)
- *   scaffold/**                             → areas/<name>/…                    scaffold (user-owned once created)
+ *   skills/<s>/**                           → .lares/skills/<name>-<s>/…         framework
+ *   scaffold/**                             → areas/<name>/…                    scaffold (user-owned once created;
+ *                                                                               `{{install-date}}`-style placeholders filled)
  */
 import { compileJsonSchema } from "./json-schema.ts";
 import { type ModuleManifest, moduleFromYaml, moduleManifestPath } from "./modules.ts";
@@ -39,6 +41,20 @@ export type PlanResult =
   | { readonly ok: true; readonly plan: InstallPlan }
   | { readonly ok: false; readonly problems: readonly string[] };
 
+const SKILL_FILE = /^skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(.+)$/;
+
+/** Replaces `{{key}}` placeholders; unknown keys are left as they are. */
+export function fillTemplate(text: string, vars: Readonly<Record<string, string>>): string {
+  return text.replace(/\{\{([a-z0-9-]+)\}\}/g, (whole, key: string) => vars[key] ?? whole);
+}
+
+/** The `name:` in a SKILL.md frontmatter, if any. */
+export function skillName(text: string): string | null {
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
+  const match = front === undefined ? null : /^name:\s*["']?([^"'\s]+)["']?\s*$/m.exec(front);
+  return match?.[1] ?? null;
+}
+
 const SCHEMA_FILE = /^schemas\/(types|registries)\/([a-z0-9]+(?:-[a-z0-9]+)*)\.schema\.json$/;
 const DATASET_FILE = /^schemas\/datasets\/([a-z0-9]+(?:-[a-z0-9]+)*)\.resource\.json$/;
 
@@ -51,6 +67,8 @@ export function planModuleInstall(
   moduleSchema: unknown,
   existing: ReadonlySet<string>,
   source: "upstream" | "local" = "upstream",
+  /** Values for `{{name}}` placeholders in scaffold files (e.g. `install-date`). */
+  vars: Readonly<Record<string, string>> = {},
 ): PlanResult {
   const problems: string[] = [];
   const yaml = packageFiles.get("module.yaml");
@@ -69,6 +87,7 @@ export function planModuleInstall(
   const files: PlannedFile[] = [];
   const kept: VaultPath[] = [];
   const installed = { types: new Set<string>(), registries: new Set<string>(), datasets: new Set<string>() };
+  const skillFolders = new Set<string>();
 
   for (const [rel, text] of [...packageFiles].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (rel === "module.yaml" || rel === "README.md") {
@@ -125,10 +144,29 @@ export function planModuleInstall(
         continue;
       }
       if (existing.has(path)) kept.push(path);
-      else files.push({ path, text, kind: "scaffold" });
+      else files.push({ path, text: fillTemplate(text, vars), kind: "scaffold" });
+      continue;
+    }
+    const skill = SKILL_FILE.exec(rel);
+    if (skill !== null) {
+      // Module skills install as `.lares/skills/<module>-<skill>/`, linked for each agent by /setup (Q-002).
+      const folder = `${name}-${skill[1]}`;
+      if (skill[2] === "SKILL.md") {
+        const declared = skillName(text);
+        if (declared !== folder)
+          problems.push(`${rel}: frontmatter name must be "${folder}" (got ${declared ?? "none"})`);
+        skillFolders.add(folder);
+      }
+      files.push({ path: vaultPath(`.lares/skills/${folder}/${skill[2]}`), text, kind: "framework" });
       continue;
     }
     problems.push(`${rel}: not part of the supported module layout (spec/modules.md)`);
+  }
+
+  for (const file of files) {
+    const folder = /^\.lares\/skills\/([^/]+)\//.exec(file.path)?.[1];
+    if (folder !== undefined && !skillFolders.has(folder))
+      problems.push(`skills/${folder.slice(name.length + 1)}: SKILL.md is missing`);
   }
 
   for (const kind of ["types", "registries", "datasets"] as const) {

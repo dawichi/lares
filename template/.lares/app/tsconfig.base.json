@@ -1,5 +1,5 @@
 {
-  "$comment": "Shared strictness for all Lares TypeScript (TS-001, TS-009, TS-010, TS-011).",
+  "$comment": "Shared strictness for all Lares TypeScript (TS-001, TS-009, TS-010, TS-011). Lives in the app so a vault is self-contained; the repository's scripts and tests extend it too.",
   "compilerOptions": {
     "target": "ES2023",
     "module": "Preserve",

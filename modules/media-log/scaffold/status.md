@@ -1,7 +1,7 @@
 ---
 type: status
 area: media-log
-updated: 2026-01-01
+updated: {{install-date}}
 summary: New area. Nothing recorded yet.
 ---
 

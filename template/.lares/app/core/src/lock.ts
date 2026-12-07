@@ -94,10 +94,13 @@ export function parseLock(text: string): { ok: true; lock: UpstreamLock } | { ok
   return { ok: true, lock: { upstream: { repository, tag, commit }, files: new Map(entries) } };
 }
 
-/** Paths declared as local customizations: every backtick-quoted `.lares/…` path in CUSTOM.md. */
+/** Paths declared as local customizations: every backtick-quoted `.lares/…` file path in CUSTOM.md. */
 export function customizedPaths(customMd: string | null): Set<string> {
   const out = new Set<string>();
-  for (const match of (customMd ?? "").matchAll(/`(\.lares\/[^`\s]+)`/g)) out.add(match[1] as string);
+  for (const match of (customMd ?? "").matchAll(/`(\.lares\/[^`\s]+)`/g)) {
+    const path = match[1] as string;
+    if (!path.endsWith("/")) out.add(path); // folders name a scope, not a file
+  }
   return out;
 }
 

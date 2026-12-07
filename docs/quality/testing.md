@@ -43,7 +43,7 @@ The pre-commit check at design scale is about 3× under the budget. Re-measure w
 | Platform fixtures | Recorded probe output for synced folders, FDE and source history (`fixtures/platform/`, rules in [`../security/platform-checks.md`](../security/platform-checks.md)) | `bun test` on Linux for all three OSes |
 | Allow-list conformance | One case table run against both the Rust commands and the `lares serve` API | `cargo test` + `bun test` |
 | E2E (M4) | Dashboard critical views on the demo vault | Playwright against web mode, Tauri smoke test on macOS |
-| Install (M3) | `/setup` steps scripted end to end into a temp home: install, build, backup to a local Restic repository, test restore | CI script |
+| Install (M3) | **Implemented (LARES-031):** `bun run e2e:setup` (CI): a throwaway clone of the repository (working tree included, `origin` removed) with a local tag; `lares setup` into a temporary `HOME` with isolated Git config, XDG dirs and Bun cache; then 19 checks (doctor clean through the `lares` forwarder, no remote, one commit, adapters, skill links, lock, push refused, refusals). The temporary directory is deleted at the end. Backup to a local Restic repository and a test restore join it in LARES-032. Refusals that need no network are in `tests/setup.test.ts` | Script (network) |
 
 Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no dependence on the host's Git config (tests set `user.name`, `core.hooksPath` and `init.defaultBranch` explicitly).
 

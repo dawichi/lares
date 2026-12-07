@@ -258,6 +258,21 @@ async function fdeProbe(ctx: SafetyContext, vault: string, findmnt: string | nul
   }
 }
 
+/**
+ * Synced-folder and FDE findings for a location (used by /setup before the vault exists: pass the folder
+ * that will contain it). Nothing is written.
+ */
+export async function locationFindings(ctx: SafetyContext, path: string): Promise<SafetyFinding[]> {
+  const location = realpath(path);
+  const findmnt = ctx.platform === "linux" ? await linuxMount(ctx, location) : null;
+  const findings: SafetyFinding[] = [];
+  const sync = await syncFinding(ctx, location, findmnt);
+  if (sync !== null) findings.push(sync);
+  const fde = fdeFinding(classifyFde(await fdeProbe(ctx, location, findmnt)));
+  if (fde !== null) findings.push(fde);
+  return findings;
+}
+
 /** Runs every safety check. Never throws; probes that can't run give warnings, never a pass. */
 export async function checkSafety(ctx: SafetyContext): Promise<SafetyFinding[]> {
   const vault = realpath(ctx.vault);

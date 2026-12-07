@@ -42,3 +42,6 @@ jobs:
 
       - name: Contract check (demo vault)
         run: bun run lares doctor --only contract --vault demo-vault
+
+      - name: End-to-end setup (throwaway clone, local tag, temporary HOME)
+        run: bun run e2e:setup
