@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
-## First implementation slice (M1): Ready
+## First implementation slice (M1): done except the first CI run
 
-The first slice is **LARES-001 → LARES-005** (LARES-002 to LARES-004 are done), done in order. When finished: `bun install --frozen-lockfile && bun run check && bun run typecheck && bun test && bun run lares doctor --vault demo-vault` passes locally and in Linux CI, and `fixtures/invalid/` produces exactly the expected issue codes.
+LARES-002 to LARES-005 are committed. `bun install --frozen-lockfile && bun run check && bun run typecheck && bun run test && bun run lares doctor --vault demo-vault` passes locally. LARES-001 stays Active until CI has passed once on the remote.
 
 ### [LARES-001] [P1] [chore] Repository scaffold and Linux CI
 
@@ -24,23 +24,6 @@ The first slice is **LARES-001 → LARES-005** (LARES-002 to LARES-004 are done)
 - **Risks:** Over-configuring early. Keep it minimal.
 - **Blocker or question:** None
 - **Next action:** Create `package.json` and the `tsconfig`.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
-
-### [LARES-005] [P1] [feature] Snapshot and `lares doctor` (contract checks)
-
-- **Status:** Ready
-- **Origin:** design
-- **Goal:** The first usable command: validate a whole vault.
-- **Scope:** `buildSnapshot`, `validate`; CLI with a Bun `VaultReader`, the `lares` script, `doctor [--vault] [--json]` exit codes (0 clean, 1 errors), human output grouped by file; CI step on the demo vault.
-- **Non-goals:** safety checks (LARES-010), `--staged` (LARES-014), the global shim install (M3).
-- **Acceptance criteria:** the demo vault is clean; each invalid fixture vault fails with the expected codes; runtime measured on the demo vault and recorded against the performance budget in `docs/quality/testing.md`.
-- **Verification:** `bun run lares doctor --vault demo-vault`, `bun test`, CI
-- **Affected areas:** core, cli, CI
-- **Dependencies:** LARES-002, LARES-004
-- **Risks:** None notable
-- **Blocker or question:** None
-- **Next action:** Implement the snapshot.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 

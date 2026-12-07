@@ -1,3 +1,4 @@
+schemas/framework/manifest.schema.json
 schemas/registries/decisions.schema.json
 schemas/registries/loops.schema.json
 schemas/registries/reminders.schema.json

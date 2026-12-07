@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Proposed design. Decided items cite their ADR.
+**Status:** Core (parse, validate, snapshot) and `lares doctor` contract checks are **implemented** (M1). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -34,7 +34,7 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 
 | Command | Purpose | Notes |
 |---|---|---|
-| `lares doctor [--vault p] [--staged]` | Validate the contract; check vault safety (no remote, not in a synced folder, FDE, hooks installed, Bun version, lockfile integrity, immutable `sources/`) and backup freshness per target | `--staged` validates the index for pre-commit. Output is human text or `--json` |
+| `lares doctor [--vault p] [--json] [--staged]` | **Implemented:** validate the contract and the manifest (exit 0 clean, 1 errors, 2 usage or not a vault). **Planned:** vault safety (no remote, not in a synced folder, FDE, hooks installed, Bun version, lockfile integrity, immutable `sources/`) and backup freshness per target (LARES-010) | `--staged` (LARES-014) validates the index for pre-commit |
 | `lares today [--date d]` | Overdue loops and reminders, upcoming items | Deterministic, with an injectable date |
 | `lares build` | Regenerate `derived/` | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)) |
 | `lares hook <event>` | Agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin |

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { ISSUE_CODES } from "../src/issues.ts";
+import { ISSUE_CODES } from "../template/.lares/app/core/src/index.ts";
 
-const FIXTURES = new URL("../../../../../fixtures/", import.meta.url).pathname;
+const FIXTURES = new URL("../fixtures/", import.meta.url).pathname;
 
 test("every code used by a fixture exists in the catalog", async () => {
   const { Glob } = await import("bun");

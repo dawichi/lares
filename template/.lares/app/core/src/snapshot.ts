@@ -1,0 +1,357 @@
+/**
+ * Builds the immutable VaultSnapshot (pure). CLI commands, hooks and the dashboard all read the
+ * same snapshot, so a file that is valid for one is valid for all (ADR 0008).
+ * Validation never drops data: invalid rows are kept as raw values next to the issues.
+ */
+import { isMap, parseDocument } from "yaml";
+import { readCsvTable } from "./csv.ts";
+import { parseMarkdown } from "./frontmatter.ts";
+import { type DataIssue, issue } from "./issues.ts";
+import type { CompiledSchema } from "./json-schema.ts";
+import { parseFirstTable, type TableRow } from "./registry-table.ts";
+import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
+import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
+import { normalizeText } from "./text.ts";
+import type { VaultPath } from "./vault-path.ts";
+
+export const MANIFEST_PATH = ".lares/manifest.yaml" as VaultPath;
+const MANIFEST_SCHEMA = "manifest";
+
+/** Directories never validated as vault content. */
+const SKIPPED_PREFIXES = [".git/", ".lares/", "node_modules/", "derived/", "sources/"];
+
+export function isContentFile(path: VaultPath): boolean {
+  return !SKIPPED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !path.includes("/node_modules/");
+}
+
+export interface NoteRecord {
+  readonly path: VaultPath;
+  readonly type: string;
+  readonly frontmatter: Readonly<Record<string, unknown>>;
+  readonly bodyStartLine: number;
+}
+
+export interface RegistryRecord {
+  readonly path: VaultPath;
+  readonly schema: string;
+  readonly headers: readonly string[];
+  /** All rows, valid or not. */
+  readonly rows: readonly TableRow[];
+}
+
+export interface DatasetRow {
+  readonly line: number;
+  readonly values: ReadonlyMap<string, CellValue>;
+}
+
+export interface DatasetRecord {
+  readonly name: string;
+  readonly path: VaultPath;
+  readonly resource: DatasetResource;
+  /** Rows that passed every check, typed. `null` when the dataset could not be read at all. */
+  readonly rows: readonly DatasetRow[] | null;
+  /** Rows with at least one error, as raw strings, so nothing is silently dropped. */
+  readonly invalidRows: readonly { readonly line: number; readonly values: Readonly<Record<string, string>> }[];
+}
+
+export interface VaultSnapshot {
+  readonly files: readonly VaultPath[];
+  readonly manifest: Readonly<Record<string, unknown>> | null;
+  readonly schemas: SchemaSet;
+  readonly notes: readonly NoteRecord[];
+  readonly registries: readonly RegistryRecord[];
+  readonly datasets: ReadonlyMap<string, DatasetRecord>;
+  readonly issues: readonly DataIssue[];
+}
+
+function sortedPaths(files: ReadonlyMap<VaultPath, string>): VaultPath[] {
+  return [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function readManifest(
+  files: ReadonlyMap<VaultPath, string>,
+  schemas: SchemaSet,
+  issues: DataIssue[],
+): Record<string, unknown> | null {
+  const text = files.get(MANIFEST_PATH);
+  if (text === undefined) {
+    issues.push(
+      issue(
+        "framework.manifest-missing",
+        MANIFEST_PATH,
+        "No .lares/manifest.yaml: this vault was not installed by /setup",
+        {},
+        "warning",
+      ),
+    );
+    return null;
+  }
+  const doc = parseDocument(normalizeText(text), { schema: "core", uniqueKeys: true, prettyErrors: true });
+  const error = doc.errors[0];
+  if (error !== undefined || !isMap(doc.contents)) {
+    const line = error?.linePos?.[0].line;
+    issues.push(
+      issue(
+        "framework.manifest-invalid",
+        MANIFEST_PATH,
+        error !== undefined ? `Invalid YAML (${error.code})` : "Manifest must be a mapping",
+        { line },
+      ),
+    );
+    return null;
+  }
+  const manifest = doc.toJS() as Record<string, unknown>;
+  const schema = schemas.framework.get(MANIFEST_SCHEMA);
+  if (schema === undefined) {
+    issues.push(
+      issue(
+        "framework.manifest-invalid",
+        MANIFEST_PATH,
+        "Framework schema .lares/schemas/framework/manifest.schema.json is missing",
+      ),
+    );
+    return null;
+  }
+  const violations = schema.validate(manifest);
+  for (const v of violations) {
+    issues.push(
+      issue("framework.manifest-invalid", MANIFEST_PATH, `${v.pointer || "/"}: ${v.message}`, { field: v.field }),
+    );
+  }
+  return violations.length === 0 ? manifest : null;
+}
+
+function requiredColumns(schema: CompiledSchema): string[] {
+  const required = schema.source["required"];
+  return Array.isArray(required) ? required.filter((c): c is string => typeof c === "string") : [];
+}
+
+interface MarkdownResult {
+  note?: NoteRecord;
+  registry?: RegistryRecord;
+  issues: DataIssue[];
+}
+
+function readMarkdown(path: VaultPath, text: string, schemas: SchemaSet): MarkdownResult {
+  const parsed = parseMarkdown(path, text);
+  if (parsed.issues.length > 0 || parsed.frontmatter === null) return { issues: [...parsed.issues] };
+  const type = parsed.frontmatter["type"];
+  if (type === undefined) return { issues: [] };
+
+  if (type === "registry") {
+    const schemaName = parsed.frontmatter["schema"];
+    const schema = typeof schemaName === "string" ? schemas.registries.get(schemaName) : undefined;
+    if (schema === undefined) {
+      return {
+        issues: [
+          issue("registry.unknown-schema", path, `No registry schema named "${String(schemaName)}"`, { line: 3 }),
+        ],
+      };
+    }
+    const { table, issues } = parseFirstTable(path, parsed.body, parsed.bodyStartLine);
+    if (table === null) return { issues };
+    const registry: RegistryRecord = { path, schema: String(schemaName), headers: table.headers, rows: table.rows };
+    const missing = requiredColumns(schema).filter((column) => !table.headers.includes(column));
+    if (missing.length > 0) {
+      for (const column of missing) {
+        issues.push(
+          issue("registry.missing-column", path, `Required column "${column}" is missing`, {
+            line: table.headerLine,
+            field: column,
+          }),
+        );
+      }
+      return { registry, issues };
+    }
+    for (const row of table.rows) {
+      for (const v of schema.validate(row.cells)) {
+        issues.push(
+          issue("registry.row-invalid", path, v.field !== undefined ? `${v.field}: ${v.message}` : v.message, {
+            line: row.line,
+            field: v.field,
+          }),
+        );
+      }
+    }
+    return { registry, issues };
+  }
+
+  if (typeof type !== "string" || !schemas.types.has(type)) {
+    return { issues: [issue("note.unknown-type", path, `No schema for note type "${String(type)}"`, { line: 2 })] };
+  }
+  const schema = schemas.types.get(type) as CompiledSchema;
+  const issues = schema.validate(parsed.frontmatter).map((v) =>
+    issue("note.schema-violation", path, v.field !== undefined ? `${v.field}: ${v.message}` : v.message, {
+      field: v.field,
+    }),
+  );
+  return { note: { path, type, frontmatter: parsed.frontmatter, bodyStartLine: parsed.bodyStartLine }, issues };
+}
+
+function keyOf(values: ReadonlyMap<string, CellValue>, fields: readonly string[]): string | null {
+  const parts: string[] = [];
+  for (const field of fields) {
+    const value = values.get(field);
+    if (value === undefined) return null;
+    parts.push(value.key);
+  }
+  return JSON.stringify(parts);
+}
+
+function readDataset(declaration: DatasetDeclaration, text: string | undefined, issues: DataIssue[]): DatasetRecord {
+  const { resource, csvPath, declaredIn } = declaration;
+  const empty: DatasetRecord = { name: resource.name, path: csvPath, resource, rows: null, invalidRows: [] };
+  if (text === undefined) {
+    issues.push(
+      issue("dataset.missing-file", declaredIn, `Dataset "${resource.name}" declares ${csvPath}, which does not exist`),
+    );
+    return empty;
+  }
+  const { table, issues: csvIssues } = readCsvTable(csvPath, text);
+  issues.push(...csvIssues);
+  if (table === null) return empty;
+
+  const fields = resource.schema.fields;
+  const declared = fields.map((f) => f.name);
+  const missing = declared.filter((name) => !table.header.includes(name));
+  const extra = table.header.filter((name) => !declared.includes(name));
+  if (missing.length > 0 || extra.length > 0) {
+    const detail = [
+      missing.length > 0 ? `missing: ${missing.join(", ")}` : "",
+      extra.length > 0 ? `undeclared: ${extra.join(", ")}` : "",
+    ]
+      .filter(Boolean)
+      .join("; ");
+    issues.push(
+      issue("dataset.header-mismatch", csvPath, `Header does not match "${resource.name}" (${detail})`, { line: 1 }),
+    );
+    return empty;
+  }
+
+  const missingValues = new Set(resource.schema.missingValues);
+  const primaryKey = new Set(resource.schema.primaryKey);
+  const rows: DatasetRow[] = [];
+  const invalidRows: { line: number; values: Readonly<Record<string, string>> }[] = [];
+  const seenUnique = new Map<string, Set<string>>();
+  const seenKeys = new Set<string>();
+
+  for (const row of table.rows) {
+    const values = new Map<string, CellValue>();
+    let rowValid = true;
+    const fail = (code: "dataset.constraint-violation" | "dataset.type-mismatch", field: string, message: string) => {
+      issues.push(issue(code, csvPath, `${field}: ${message}`, { line: row.line, field }));
+      rowValid = false;
+    };
+    for (const field of fields) {
+      const raw = row.values[field.name];
+      if (raw === undefined || missingValues.has(raw)) {
+        if (field.constraints?.required === true || primaryKey.has(field.name))
+          fail("dataset.constraint-violation", field.name, "a value is required");
+        continue;
+      }
+      const value = castValue(field.type, raw);
+      if (value === null) {
+        fail("dataset.type-mismatch", field.name, `"${raw}" is not a valid ${field.type}`);
+        continue;
+      }
+      for (const problem of checkConstraints(field, raw, value))
+        fail("dataset.constraint-violation", field.name, problem);
+      if (field.constraints?.unique === true) {
+        const seen = seenUnique.get(field.name) ?? new Set<string>();
+        if (seen.has(value.key)) fail("dataset.constraint-violation", field.name, `"${raw}" must be unique`);
+        seen.add(value.key);
+        seenUnique.set(field.name, seen);
+      }
+      values.set(field.name, value);
+    }
+    if (resource.schema.primaryKey.length > 0) {
+      const key = keyOf(values, resource.schema.primaryKey);
+      if (key !== null) {
+        if (seenKeys.has(key)) {
+          issues.push(
+            issue(
+              "dataset.duplicate-primary-key",
+              csvPath,
+              `Primary key (${resource.schema.primaryKey.join(", ")}) repeats an earlier row`,
+              { line: row.line },
+            ),
+          );
+          rowValid = false;
+        }
+        seenKeys.add(key);
+      }
+    }
+    if (rowValid) rows.push({ line: row.line, values });
+    else invalidRows.push({ line: row.line, values: row.values });
+  }
+  return { name: resource.name, path: csvPath, resource, rows, invalidRows };
+}
+
+function checkForeignKeys(datasets: ReadonlyMap<string, DatasetRecord>, issues: DataIssue[]): void {
+  const keyCache = new Map<string, Set<string>>();
+  for (const dataset of datasets.values()) {
+    if (dataset.rows === null) continue;
+    for (const fk of dataset.resource.schema.foreignKeys) {
+      const targetName = fk.reference.resource === "" ? dataset.name : fk.reference.resource;
+      const target = datasets.get(targetName);
+      if (target?.rows == null) continue; // unreadable target: reported elsewhere, FK check skipped
+      const cacheKey = `${targetName}|${fk.reference.fields.join(",")}`;
+      let targetKeys = keyCache.get(cacheKey);
+      if (targetKeys === undefined) {
+        targetKeys = new Set(
+          target.rows.map((r) => keyOf(r.values, fk.reference.fields)).filter((k): k is string => k !== null),
+        );
+        keyCache.set(cacheKey, targetKeys);
+      }
+      for (const row of dataset.rows) {
+        const key = keyOf(row.values, fk.fields);
+        if (key !== null && !targetKeys.has(key)) {
+          const shown = fk.fields.map((f) => row.values.get(f)?.key ?? "").join(", ");
+          issues.push(
+            issue(
+              "dataset.foreign-key-violation",
+              dataset.path,
+              `(${fk.fields.join(", ")}) = (${shown}) has no match in ${targetName}`,
+              {
+                line: row.line,
+                field: fk.fields[0],
+              },
+            ),
+          );
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Builds the snapshot from vault files (vault-relative path → text): Markdown, CSV,
+ * `.lares/schemas/**.json` and `.lares/manifest.yaml`. Never throws.
+ */
+export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnapshot {
+  const schemas = loadSchemas(files);
+  const issues: DataIssue[] = [...schemas.issues];
+  const manifest = readManifest(files, schemas, issues);
+  const notes: NoteRecord[] = [];
+  const registries: RegistryRecord[] = [];
+  const paths = sortedPaths(files);
+
+  for (const path of paths) {
+    if (!path.endsWith(".md") || !isContentFile(path)) continue;
+    const result = readMarkdown(path, files.get(path) ?? "", schemas);
+    if (result.note !== undefined) notes.push(result.note);
+    if (result.registry !== undefined) registries.push(result.registry);
+    issues.push(...result.issues);
+  }
+
+  const datasets = new Map<string, DatasetRecord>();
+  for (const declaration of [...schemas.datasets.values()].sort((a, b) =>
+    a.resource.name < b.resource.name ? -1 : 1,
+  )) {
+    datasets.set(declaration.resource.name, readDataset(declaration, files.get(declaration.csvPath), issues));
+  }
+  checkForeignKeys(datasets, issues);
+
+  issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
+  return { files: paths, manifest, schemas, notes, registries, datasets, issues };
+}

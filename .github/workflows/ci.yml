@@ -40,4 +40,5 @@ jobs:
       - name: Dependency audit (high and critical block; response policy in Q-010)
         run: bun audit --audit-level=high
 
-      # Added by LARES-005: bun run lares doctor --vault demo-vault
+      - name: Contract check (demo vault)
+        run: bun run lares doctor --vault demo-vault

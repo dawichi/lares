@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { compileJsonSchema } from "../src/json-schema.ts";
+import { buildSnapshot } from "../src/snapshot.ts";
 import { parseResourceDescriptor } from "../src/table-schema.ts";
-import { checkVault } from "../src/validate.ts";
 import { vaultPath } from "../src/vault-path.ts";
 
 /**
@@ -61,6 +61,6 @@ test("schema compilation and validation never generate code", () => {
       ],
       [vaultPath("r.md"), "---\ntype: registry\nschema: r\n---\n| id |\n|---|\n| x |\n"],
     ]);
-    expect(checkVault(files).issues).toEqual([]);
+    expect(buildSnapshot(files).issues.filter((i) => i.severity === "error")).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@
 
 Lares is a framework for a personal knowledge and records vault: one plain-text folder that AI agents write and maintain, that a person reads, and that a local, read-only dashboard visualizes. It is distributed as source code plus a setup guide. Each user's own agent installs it, adapts it and keeps it evolving inside the user's vault.
 
-> **Status: early implementation.** The design is complete and the repository scaffold exists (workspace, strict TypeScript, Biome, tests, Linux CI). No contract logic, dashboard, template content, module or demo vault has been implemented yet. See [`docs/README.md`](docs/README.md) for the design and [`docs/work/TODO.md`](docs/work/TODO.md) for the implementation plan.
+> **Status: milestone M1 (contract core) implemented.** Core parsing and validation, `lares doctor`, the fictional demo vault and contract fixtures exist. Hooks, setup, backups, modules, the dashboard and the landing page are designed but not implemented yet. See [`docs/README.md`](docs/README.md) for the design and [`docs/work/TODO.md`](docs/work/TODO.md) for the implementation plan.
 
 ## What it is (by design)
 
@@ -37,6 +37,7 @@ bun run check       # format, lint, links
 bun run typecheck
 bun run test
 bun run lares --help
+bun run lares doctor --vault demo-vault
 ```
 
 ## License

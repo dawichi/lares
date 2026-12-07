@@ -1,6 +1,6 @@
 # Testing and CI Strategy
 
-**Status:** Proposed design. No tests or CI exist yet.
+**Status:** M1 implemented: unit, property, contract-fixture and CLI integration tests run with `bun run test`; Linux CI is configured (not yet run). E2E and install tests are still proposed.
 
 ## Demo vault
 
@@ -8,7 +8,22 @@
 
 ## Performance budgets (Decided)
 
-Design scale: about 50k dataset rows (for example ten years of transactions) and about 5k notes per vault. Budget: `lares doctor --staged` under 2 s at that scale on a recent laptop. LARES-005 measures the demo vault; a generated large fixture checks the budget before M2 closes.
+Design scale: about 50k dataset rows (for example ten years of transactions) and about 5k notes per vault. Budget: `lares doctor --staged` under 2 s at that scale on a recent laptop.
+
+Measured 2026-12-07 on an Apple M4 laptop (Bun 1.4.4, full `doctor`, not just staged files):
+
+| Vault | Files | In-process | Wall clock incl. Bun startup |
+|---|---|---|---|
+| `demo-vault/` | 21 | 8 ms | about 30 ms |
+| Generated design-scale vault (`bun run bench:doctor`: 50k dataset rows, 5k typed notes) | 5,021 | 268 ms | 290–310 ms |
+
+A full check at design scale is about 7× under the budget for the staged-only check. Re-measure with `bun run bench:doctor` after changes to parsing or validation.
+
+## Where tests live
+
+- `template/.lares/app/*/test/`: **self-contained** unit tests. They are copied into every user's vault with the app, so they must not reference `fixtures/`, `demo-vault/` or anything else that only exists upstream.
+- `tests/`: **upstream-only** tests: contract fixtures, the demo vault, the issue catalog, and CLI integration (spawning `lares doctor` on composed fixture vaults in temp dirs). Shared helpers are in `tests/helpers.ts`.
+- `scripts/*.test.ts`: tests for repository scripts and the Biome architecture rules.
 
 ## Test layers (TEST-001)
 
@@ -16,7 +31,7 @@ Design scale: about 50k dataset rows (for example ten years of transactions) and
 |---|---|---|
 | Unit | Core parsers, schema subset, snapshot, `today` (injected clock), secret rules, path adapters (POSIX and Windows inputs on Linux), CSV mapping engine | `bun test`, `fast-check` for parsers |
 | Contract fixtures | `fixtures/invalid/*`: each file produces exactly the expected `DataIssue` codes | `bun test` |
-| CLI integration | `doctor`, `today`, `build`, `hook *` against a temporary copy of the demo vault (Git initialized), including commit blocking and push blocking | `bun test` with temp dirs |
+| CLI integration | `doctor` on every composed fixture vault and the demo vault (implemented, `tests/cli-doctor.test.ts`); `today`, `build`, `hook *` including commit and push blocking (M2) | `bun test` with temp dirs |
 | Allow-list conformance | One case table run against both the Rust commands and the `lares serve` API | `cargo test` + `bun test` |
 | E2E (M4) | Dashboard critical views on the demo vault | Playwright against web mode, Tauri smoke test on macOS |
 | Install (M3) | `/setup` steps scripted end to end into a temp home: install, build, backup to a local Restic repository, test restore | CI script |
@@ -25,6 +40,6 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 
 ## CI (Decided scope: Linux-only while private)
 
-GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, Biome check, typecheck, `bun test`, `lares doctor --vault demo-vault`, dependency audit. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
+GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --vault demo-vault`. Configured in `.github/workflows/ci.yml`; it has not run yet because no remote exists. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
 
 **Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.

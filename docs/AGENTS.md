@@ -4,7 +4,7 @@ This file is the canonical instruction entry point for AI agents working on the 
 
 ## Current state
 
-The project is in the **design stage**. Everything under `docs/architecture/`, `docs/security/`, `docs/operations/` and `docs/quality/` describes **proposed design**, not implemented behavior. Do not describe any component as existing until it is merged and verified. When you implement something, update the relevant document from "proposed" to "implemented" and note any deviation.
+Milestone **M1 (contract core)** is implemented: core parsers and validation, the snapshot, `lares doctor` (contract and manifest checks), the demo vault and contract fixtures. Everything else under `docs/architecture/`, `docs/security/`, `docs/operations/` and `docs/quality/` is still **proposed design** unless a section says it is implemented. Do not describe any component as existing until it is merged and verified. When you implement something, update the relevant document from "proposed" to "implemented" and note any deviation.
 
 ## Read first
 
@@ -64,7 +64,9 @@ Run from the repository root. CI runs the same commands on Linux (`.github/workf
 - Dependency audit: `bun audit --audit-level=high`
 - Demo vault framework files: `bun run sync:demo` after changing anything in `template/.lares/` outside `app/` (`bun run check` fails on drift)
 - CLI: `bun run lares --help`
-- Contract check: `bun run lares doctor --vault demo-vault` (from LARES-005)
+- Contract check: `bun run lares doctor --vault demo-vault` (exit 0 clean, 1 data errors, 2 usage/environment; `--json` for machine output)
+- Performance check: `bun run bench:doctor` (design-scale vault; budget in `docs/quality/testing.md`)
+- Tests in `template/.lares/app/*/test/` ship to users' vaults and must be self-contained; upstream-only tests go in `tests/`.
 - Desktop build: defined in LARES-040
 
 ## Keeping documentation current

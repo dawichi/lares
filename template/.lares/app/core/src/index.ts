@@ -14,6 +14,16 @@ export { type CompiledSchema, type CompileResult, compileJsonSchema, type Schema
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
 export {
+  buildSnapshot,
+  type DatasetRecord,
+  type DatasetRow,
+  isContentFile,
+  MANIFEST_PATH,
+  type NoteRecord,
+  type RegistryRecord,
+  type VaultSnapshot,
+} from "./snapshot.ts";
+export {
   type CellValue,
   castValue,
   checkConstraints,
@@ -28,7 +38,6 @@ export {
   type TableSchema,
 } from "./table-schema.ts";
 export { normalizeText } from "./text.ts";
-export { checkVault, isContentFile, type VaultCheck, validateMarkdown } from "./validate.ts";
 export {
   type PathResult,
   type PathStyle,
@@ -37,6 +46,7 @@ export {
   type VaultPath,
   vaultPath,
 } from "./vault-path.ts";
+export { isRelevantFile, readVaultFiles, type VaultReader } from "./vault-reader.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";

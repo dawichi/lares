@@ -24,6 +24,8 @@ export const ISSUE_CODES = {
   "dataset.duplicate-primary-key": "A primary key repeats (reported on the later row)",
   "dataset.foreign-key-violation": "A foreign key references no row in its target dataset",
   "schema.invalid": "A schema or dataset descriptor file is itself invalid",
+  "framework.manifest-missing": "The vault has no .lares/manifest.yaml (warning)",
+  "framework.manifest-invalid": "The manifest is not valid YAML or breaks its framework schema",
 } as const;
 
 export type IssueCode = keyof typeof ISSUE_CODES;

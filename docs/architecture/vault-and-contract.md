@@ -44,7 +44,7 @@
 └── app/                                  LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/
 ```
 
-`manifest.yaml` is validated against a JSON Schema shipped in `.lares/schemas/framework/`. Its sketch (proposed):
+`manifest.yaml` is validated by `lares doctor` against `.lares/schemas/framework/manifest.schema.json` (implemented in M1 for `lares`, `bun`, `vault`, `modules`; `dashboard` and `backup` are accepted as objects until their milestones define them). A missing manifest is a warning; an invalid one is an error. Full sketch:
 
 ```yaml
 lares: 0.1.0            # upstream release installed
@@ -85,7 +85,7 @@ backup:
 
 ## Snapshot
 
-The core turns a set of files (path → text) into an immutable `VaultSnapshot`: notes by type, registries (rows), datasets (typed rows with resolved foreign keys), issues and an index by area. CLI commands, hooks and the dashboard all use the same snapshot, so a file that is valid for one is valid for all (Decided, [0008](../decisions/0008-vault-contract-shapes.md)).
+**Implemented (M1).** The core turns a set of files (path → text) into an immutable `VaultSnapshot`: notes by type, registries (rows), datasets (typed rows with resolved foreign keys), issues and an index by area. CLI commands, hooks and the dashboard all use the same snapshot, so a file that is valid for one is valid for all (Decided, [0008](../decisions/0008-vault-contract-shapes.md)).
 
 ## Modules ([0013](../decisions/0013-modules-first-class-and-v1-catalog.md), format proposed in [0015](../decisions/0015-module-package-format.md))
 

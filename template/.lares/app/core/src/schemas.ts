@@ -2,6 +2,7 @@
  * Loads the vault's schemas from `.lares/schemas/` (ADR 0008):
  *   types/<name>.schema.json            typed notes
  *   registries/<name>.schema.json       registry rows
+ *   framework/<name>.schema.json        Lares' own files (manifest)
  *   datasets/<name>.resource.json       Tabular Data Resources (Lares subset)
  */
 import { type DataIssue, issue } from "./issues.ts";
@@ -22,12 +23,13 @@ export interface DatasetDeclaration {
 export interface SchemaSet {
   readonly types: ReadonlyMap<string, CompiledSchema>;
   readonly registries: ReadonlyMap<string, CompiledSchema>;
+  readonly framework: ReadonlyMap<string, CompiledSchema>;
   readonly datasets: ReadonlyMap<string, DatasetDeclaration>;
   readonly issues: readonly DataIssue[];
 }
 
 const LAYOUT =
-  /^\.lares\/schemas\/(types|registries)\/([a-z0-9][a-z0-9.-]*)\.schema\.json$|^\.lares\/schemas\/datasets\/([a-z0-9][a-z0-9.-]*)\.resource\.json$/;
+  /^\.lares\/schemas\/(types|registries|framework)\/([a-z0-9][a-z0-9.-]*)\.schema\.json$|^\.lares\/schemas\/datasets\/([a-z0-9][a-z0-9.-]*)\.resource\.json$/;
 
 function parseJson(path: VaultPath, text: string, issues: DataIssue[]): unknown {
   try {
@@ -44,6 +46,7 @@ function parseJson(path: VaultPath, text: string, issues: DataIssue[]): unknown 
 export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
   const types = new Map<string, CompiledSchema>();
   const registries = new Map<string, CompiledSchema>();
+  const framework = new Map<string, CompiledSchema>();
   const datasets = new Map<string, DatasetDeclaration>();
   const issues: DataIssue[] = [];
 
@@ -83,7 +86,7 @@ export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
       issues.push(issue("schema.invalid", path, compiled.message));
       continue;
     }
-    (kind === "types" ? types : registries).set(schemaName ?? "", compiled.schema);
+    (kind === "types" ? types : kind === "framework" ? framework : registries).set(schemaName ?? "", compiled.schema);
   }
 
   // Foreign keys must reference declared datasets and fields.
@@ -112,5 +115,5 @@ export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
     }
   }
 
-  return { types, registries, datasets, issues };
+  return { types, registries, framework, datasets, issues };
 }

@@ -8,7 +8,7 @@ standards_source:
 project:
   name: Lares
   lifecycle: greenfield
-  maturity: scaffold # design complete; LARES-001 scaffold in place, no contract logic yet
+  maturity: m1 # contract core and lares doctor implemented; hooks, setup, dashboard not yet
 
 standards:
   - documentation
@@ -53,7 +53,7 @@ compliance:
     - { id: DOC-010, status: compliant, evidence: "README.md concise; detail under docs/", priority: low, next_action: None }
     - { id: DOC-011, status: compliant, evidence: docs/work/TODO.md, priority: high, next_action: None }
     # Testing
-    - { id: TEST-001, status: partial, evidence: "Unit, property and fixture tests in core and scripts", priority: high, next_action: CLI integration in LARES-005; e2e in M4 }
+    - { id: TEST-001, status: partial, evidence: "Unit, property, contract-fixture and CLI integration tests (tests/, template/.lares/app/*/test)", priority: high, next_action: E2E in M4; install test in M3 }
     - { id: TEST-002, status: not_applicable, evidence: "No code yet", priority: medium, next_action: Applies from the first bug fix }
     - { id: TEST-003, status: compliant, evidence: "No wall clock or network in tests; temp dirs; property tests seeded by fast-check", priority: high, next_action: None }
     - { id: TEST-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
@@ -103,7 +103,7 @@ compliance:
     - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
     # CI/CD
     - { id: CI-001, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
-    - { id: CI-002, status: partial, evidence: "CI runs install, check, typecheck, test, audit; doctor and desktop build pending", priority: high, next_action: "LARES-005 (doctor), LARES-040 (desktop build)" }
+    - { id: CI-002, status: partial, evidence: "CI runs install, check, typecheck, test, audit and doctor on the demo vault; desktop build pending", priority: high, next_action: LARES-040 (desktop build) }
     - { id: CI-003, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
     - { id: CI-004, status: gap, evidence: none, priority: medium, next_action: Configure branch protection when the remote is created (maintainer) }
     - { id: CI-005, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
@@ -114,11 +114,11 @@ compliance:
     - { id: DATA-002, status: gap, evidence: "migrations/ per release (ADR 0010)", priority: high, next_action: LARES-060 }
     - { id: DATA-003, status: partial, evidence: "Contract validation in core (LARES-004); pre-commit floor pending", priority: high, next_action: LARES-014 }
     - { id: DATA-004, status: gap, evidence: "Turn-level commits of recorded paths only (ADR 0017)", priority: medium, next_action: LARES-013 }
-    - { id: DATA-005, status: gap, evidence: "Budget: 50k rows / 5k notes, doctor --staged < 2 s (docs/quality/testing.md)", priority: medium, next_action: LARES-005 }
+    - { id: DATA-005, status: compliant, evidence: "Measured: full doctor 268 ms at 50k rows + 5k notes (docs/quality/testing.md); bun run bench:doctor", priority: medium, next_action: Re-measure after parser or validation changes }
     - { id: DATA-006, status: gap, evidence: "derived/ is a regenerable cache (ADR 0011)", priority: low, next_action: LARES-012 }
     - { id: DATA-007, status: gap, evidence: docs/operations/backup.md, priority: high, next_action: LARES-032 }
     # Operations (local tool: service-oriented rules mostly N/A)
-    - { id: OPS-001, status: gap, evidence: "manifest.yaml validated before any command", priority: medium, next_action: LARES-005 }
+    - { id: OPS-001, status: partial, evidence: "doctor validates .lares/manifest.yaml against framework/manifest.schema.json", priority: medium, next_action: Validate the manifest before every command as commands are added (M2) }
     - { id: OPS-002, status: not_applicable, evidence: "Single local environment per vault", priority: low, next_action: None }
     - { id: OPS-003, status: gap, evidence: "Timeouts for git, restic and upstream fetch", priority: medium, next_action: LARES-032/060 }
     - { id: OPS-004, status: gap, evidence: "Backup retries bounded by the scheduler", priority: low, next_action: LARES-032 }
