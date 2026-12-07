@@ -7,7 +7,8 @@
  *   schemas/datasets/<n>.resource.json      → .lares/schemas/datasets/<name>.<n>.resource.json
  *   schemas/types/<n>.schema.json           → .lares/schemas/types/<name>.<n>.schema.json
  *   schemas/registries/<n>.schema.json      → .lares/schemas/registries/<name>.<n>.schema.json
- *   AGENTS.md, scaffold/**                  → areas/<name>/…                    scaffold (user-owned once created)
+ *   AGENTS.md                               → areas/<name>/AGENTS.md             framework (upstream-owned, merged on upgrade)
+ *   scaffold/**                             → areas/<name>/…                    scaffold (user-owned once created)
  */
 import { compileJsonSchema } from "./json-schema.ts";
 import { type ModuleManifest, moduleFromYaml, moduleManifestPath } from "./modules.ts";
@@ -18,7 +19,10 @@ import { parseYamlMapping } from "./yaml-file.ts";
 export interface PlannedFile {
   readonly path: VaultPath;
   readonly text: string;
-  /** framework: replaced on install and upgrade. scaffold: created only when missing, then the user's. */
+  /**
+   * framework: upstream-owned; written on install, merged on upgrade (3-way, LARES-060), tracked in upstream.lock.
+   * scaffold: created only when missing, then the user's.
+   */
   readonly kind: "framework" | "scaffold";
 }
 
@@ -108,8 +112,18 @@ export function planModuleInstall(
       });
       continue;
     }
-    if (rel === "AGENTS.md" || rel.startsWith("scaffold/")) {
-      const path = vaultPath(`${area}${rel === "AGENTS.md" ? rel : rel.slice("scaffold/".length)}`);
+    if (rel === "AGENTS.md") {
+      // Agent instructions must track the module's schemas, so they are upstream-owned (ADR 0015):
+      // user edits survive through the upgrade's 3-way merge, and conflicts are surfaced.
+      files.push({ path: vaultPath(`${area}AGENTS.md`), text, kind: "framework" });
+      continue;
+    }
+    if (rel.startsWith("scaffold/")) {
+      const path = vaultPath(`${area}${rel.slice("scaffold/".length)}`);
+      if (rel === "scaffold/AGENTS.md") {
+        problems.push(`${rel}: AGENTS.md belongs at the package root (it is an upstream file)`);
+        continue;
+      }
       if (existing.has(path)) kept.push(path);
       else files.push({ path, text, kind: "scaffold" });
       continue;

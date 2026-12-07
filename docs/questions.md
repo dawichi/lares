@@ -6,7 +6,6 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
-| Q-011 | Accept ADR 0015 (module package format) | LARES-033 | Maintainer | **Ready for review (2026-12-07):** media-log is built (`modules/media-log/`, [`spec/modules.md`](../spec/modules.md)). Accept, or request changes, before LARES-033 starts |
 | Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 
@@ -25,4 +24,5 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-013 | Implementer rule set: synced-folder signatures, FDE probes per OS (unknown is a warning), and the documented detection limits | [security/platform-checks.md](security/platform-checks.md) |
 | Q-017 | Implementer rule set: private keys, issuer-prefixed tokens, checksum-verified IBANs and cards, password assignments; masked references never match; no inline suppression; `sources/` gets credential rules only | [security/secret-scan.md](security/secret-scan.md) |
 | Q-002 | Skills stay in `.lares/skills/<name>/`. Claude Code reads `.claude/skills/<name>/SKILL.md` and Codex reads `.agents/skills/<name>/SKILL.md` (scanned from the working directory up to the repo root); both follow a symlinked skill folder. `/setup` creates per-skill symlinks, or pointer folders where symlinks are unavailable (LARES-031) | [architecture/core-cli-hooks.md](architecture/core-cli-hooks.md) |
+| Q-011 | ADR 0015 accepted after review of media-log. The area `AGENTS.md` is an upstream file (lock and 3-way merge); scaffold data stays user-owned; skills, views, UI and importers are deferred with named milestones | [decisions/0015](decisions/0015-module-package-format.md) |
 | Q-016 | One repository version plus a per-module version | [architecture/distribution.md](architecture/distribution.md) |

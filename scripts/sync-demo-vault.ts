@@ -9,7 +9,8 @@
  *
  * Modules listed in demo-vault/.lares/manifest.yaml are installed from modules/<name>/ with core's
  * install planner, the same code a real install uses: their framework files are synced and recorded in the
- * same list. Their scaffold files are not: the demo vault's area content is its own.
+ * same list, including the area AGENTS.md (an upstream file, ADR 0015). Their scaffold files are not:
+ * the demo vault's area data is its own.
  *
  * Usage: bun scripts/sync-demo-vault.ts          # write
  *        bun scripts/sync-demo-vault.ts --check  # fail if out of sync (used by `bun run check`)
@@ -36,7 +37,10 @@ export async function templateFiles(templateDir: string): Promise<string[]> {
 
 export const MODULES_DIR = "modules";
 
-/** Framework files of the modules the demo manifest lists, keyed by path relative to `.lares/`. */
+/**
+ * Framework files of the modules the demo manifest lists, keyed by path relative to `.lares/`
+ * (the area AGENTS.md, outside `.lares/`, is keyed `../areas/<name>/AGENTS.md`).
+ */
 export async function moduleFiles(
   templateDir: string,
   demoDir: string,
@@ -55,7 +59,10 @@ export async function moduleFiles(
     }
     const result = planModuleInstall(packageFiles, schema, new Set());
     if (!result.ok) throw new Error(`modules/${entry.name}: ${result.problems.join("; ")}`);
-    for (const f of result.plan.files) if (f.kind === "framework") out.set(f.path.slice(".lares/".length), f.text);
+    for (const f of result.plan.files) {
+      if (f.kind !== "framework") continue;
+      out.set(f.path.startsWith(".lares/") ? f.path.slice(".lares/".length) : `../${f.path}`, f.text);
+    }
   }
   return out;
 }

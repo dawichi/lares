@@ -4,11 +4,11 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M3: Ready (in this order)
 
-LARES-030 (module format and media-log) is done. **LARES-033 waits for the maintainer's review of ADR 0015 (Q-011).** Then LARES-031. LARES-032 becomes Ready once LARES-031 lands.
+LARES-030 (module format and media-log) is done, and ADR 0015 is accepted. LARES-033 is next, then LARES-031. LARES-032 becomes Ready once LARES-031 lands.
 
 ### [LARES-033] [P1] [feat] `upstream.lock` and the `lares` shim
 
-- **Status:** Ready (starts after the ADR 0015 review)
+- **Status:** Active
 - **Origin:** design (ADR 0010), split out of LARES-031
 - **Goal:** Know exactly which framework files differ from upstream, and run `lares` from `PATH` with a Bun version check.
 - **Why now:** It closes the gap where shell edits to `.lares/app/` go unnoticed, and hooks can call `lares` instead of `bun …/main.ts`.
@@ -39,7 +39,7 @@ LARES-030 (module format and media-log) is done. **LARES-033 waits for the maint
 - **Goal:** An agent following `setup/SETUP.md` turns a tagged release into a working vault.
 - **Why now:** It is the M3 exit criterion.
 - **Scope:**
-  - assembling `template/` plus chosen modules into a vault;
+  - assembling `template/` plus chosen modules into a vault, filling the install date into scaffold dates;
   - `setup/SETUP.md` (interview, plan, checks);
   - `git init` without a remote, the vault `.gitignore` (`derived/`, `.lares/state/`, `node_modules/`);
   - `lares hooks install`;

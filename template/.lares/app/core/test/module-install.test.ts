@@ -27,7 +27,7 @@ describe("planModuleInstall", () => {
     });
     if (!result.ok) throw new Error(result.problems.join());
     expect(result.plan.files.map((f) => [f.path as string, f.kind])).toEqual([
-      ["areas/demo-mod/AGENTS.md", "scaffold"] as const,
+      ["areas/demo-mod/AGENTS.md", "framework"] as const,
       [".lares/modules/demo-mod/README.md", "framework"],
       [".lares/modules/demo-mod/module.yaml", "framework"],
       ["areas/demo-mod/things.csv", "scaffold"],

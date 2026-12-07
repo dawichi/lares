@@ -10,7 +10,7 @@ async function packageFiles(name: string): Promise<Map<string, string>> {
   return new Map([...(await readTree(join(REPO, "modules", name)))].map(([p, t]) => [p as string, t]));
 }
 
-test("media-log installs into the demo vault's exact framework files; its own content is kept", async () => {
+test("media-log installs into the demo vault's exact framework files (area AGENTS.md included); its data is kept", async () => {
   const demo = await readTree(DEMO_VAULT);
   const result = planModuleInstall(await packageFiles("media-log"), MODULE_SCHEMA, new Set(demo.keys()));
   if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -20,11 +20,11 @@ test("media-log installs into the demo vault's exact framework files; its own co
     ".lares/modules/media-log/module.yaml",
     ".lares/schemas/datasets/media-log.games.resource.json",
     ".lares/schemas/datasets/media-log.platforms.resource.json",
+    "areas/media-log/AGENTS.md",
   ] as never);
   for (const f of framework) expect(demo.get(f.path)).toBe(f.text);
   expect(result.plan.files.filter((f) => f.kind === "scaffold")).toEqual([]);
   expect([...result.plan.kept].sort()).toEqual([
-    "areas/media-log/AGENTS.md",
     "areas/media-log/data/games.csv",
     "areas/media-log/data/platforms.csv",
     "areas/media-log/status.md",
@@ -43,6 +43,6 @@ test("installing media-log into an empty template vault gives a doctor-clean vau
   const result = planModuleInstall(await packageFiles("media-log"), MODULE_SCHEMA, new Set(vault.keys()));
   if (!result.ok) throw new Error(result.problems.join("\n"));
   for (const f of result.plan.files) vault.set(f.path, f.text);
-  expect(result.plan.files.filter((f) => f.kind === "scaffold").length).toBe(4);
+  expect(result.plan.files.filter((f) => f.kind === "scaffold").length).toBe(3);
   expect(buildSnapshot(vault).issues).toEqual([]);
 });

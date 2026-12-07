@@ -1,6 +1,6 @@
 # Vault, Contract and Modules
 
-**Status:** Proposed design. Decided items cite their ADR. Module packaging details are Proposed ([0015](../decisions/0015-module-package-format.md)).
+**Status:** Proposed design. Decided items cite their ADR. Module packaging is decided ([0015](../decisions/0015-module-package-format.md)).
 
 ## Vault location and layout
 
@@ -87,7 +87,7 @@ backup:
 
 **Implemented (M1).** The core turns a set of files (path → text) into an immutable `VaultSnapshot`: notes by type, registries (rows), datasets (typed rows with resolved foreign keys), issues and an index by area. CLI commands, hooks and the dashboard all use the same snapshot, so a file that is valid for one is valid for all (Decided, [0008](../decisions/0008-vault-contract-shapes.md)).
 
-## Modules ([0013](../decisions/0013-modules-first-class-and-v1-catalog.md), format proposed in [0015](../decisions/0015-module-package-format.md))
+## Modules ([0013](../decisions/0013-modules-first-class-and-v1-catalog.md), format decided in [0015](../decisions/0015-module-package-format.md))
 
 A module is a domain package. **Implemented (LARES-030):** the package layout, `module.yaml`, the install planner and the `doctor` checks are specified in [`spec/modules.md`](../../spec/modules.md). The first package is [`modules/media-log/`](../../modules/media-log/), and the demo vault has it installed: `scripts/sync-demo-vault.ts` installs it with the same planner, and `bun run check` fails on drift. Skills, views, UI components and importers in modules come with later milestones.
 

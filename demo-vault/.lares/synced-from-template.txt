@@ -1,3 +1,4 @@
+../areas/media-log/AGENTS.md
 adapters/claude-code/README.md
 adapters/claude-code/settings.json
 adapters/codex/README.md

@@ -18,6 +18,6 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0012](0012-mit-license.md) | MIT license, shipped inside every vault | Accepted |
 | [0013](0013-modules-first-class-and-v1-catalog.md) | Modules are first-class; v1 catalog | Accepted |
 | [0014](0014-landing-static-on-vercel.md) | Landing page: static Astro on Vercel, no tracking | Accepted |
-| [0015](0015-module-package-format.md) | Module package format and installation | Proposed |
+| [0015](0015-module-package-format.md) | Module package format and installation | Accepted |
 | [0016](0016-eval-free-validation.md) | Eval-free schema validation under a strict CSP | Accepted |
 | [0017](0017-turn-end-auto-commit.md) | Auto-commit once per agent turn | Accepted |
