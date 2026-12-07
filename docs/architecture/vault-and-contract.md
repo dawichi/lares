@@ -40,7 +40,6 @@
 ├── views/<view>.view.yaml                declarative dashboard views
 ├── hooks/                                Git hook scripts (thin: call `lares hook …`)
 ├── adapters/claude-code/, adapters/codex/  agent hook config templates
-├── backup/                               restic wrapper, scheduler units, install scripts
 └── app/                                  LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/
 ```
 

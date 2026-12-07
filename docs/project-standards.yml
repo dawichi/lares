@@ -83,7 +83,7 @@ compliance:
     - { id: TS-011, status: compliant, evidence: "template/.lares/app/tsconfig.base.json", priority: low, next_action: None }
     # Security
     - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
-    - { id: SEC-002, status: gap, evidence: "No secrets in the repo; Restic passwords in the OS credential store (decided)", priority: high, next_action: LARES-032 }
+    - { id: SEC-002, status: partial, evidence: "No secrets in the repo; Restic passwords in the OS credential store, never in argv, env, logs or vault files (cli/src/credentials.ts, cli/test/backup.test.ts, e2e leak check)", priority: high, next_action: "LARES-080: maintainer verifies Keychain, Secret Service and Credential Manager on each OS" }
     - { id: SEC-003, status: gap, evidence: "Only web mode has a caller boundary (per-run token)", priority: high, next_action: LARES-045 }
     - { id: SEC-004, status: gap, evidence: "Path canonicalization, fixed-arg git, CSP", priority: high, next_action: LARES-040/045 }
     - { id: SEC-005, status: partial, evidence: "doctor safety checks (FDE, no remote, synced folders; docs/security/platform-checks.md); Git floor blocks pushes", priority: high, next_action: "LARES-040 (sources/ excluded from the dashboard); verify Windows rules before the publish gate" }
@@ -116,17 +116,17 @@ compliance:
     - { id: DATA-004, status: gap, evidence: "Turn-level commits of recorded paths only (ADR 0017)", priority: medium, next_action: LARES-013 }
     - { id: DATA-005, status: compliant, evidence: "Measured: full doctor 268 ms at 50k rows + 5k notes (docs/quality/testing.md); bun run bench:doctor", priority: medium, next_action: Re-measure after parser or validation changes }
     - { id: DATA-006, status: gap, evidence: "derived/ is a regenerable cache (ADR 0011)", priority: low, next_action: LARES-012 }
-    - { id: DATA-007, status: gap, evidence: docs/operations/backup.md, priority: high, next_action: LARES-032 }
+    - { id: DATA-007, status: partial, evidence: "docs/operations/backup.md; lares backup (LARES-032); e2e backup and byte-for-byte restore in CI", priority: high, next_action: "LARES-080: scheduled runs verified on each OS" }
     # Operations (local tool: service-oriented rules mostly N/A)
     - { id: OPS-001, status: partial, evidence: "doctor validates .lares/manifest.yaml against framework/manifest.schema.json", priority: medium, next_action: Validate the manifest before every command as commands are added (M2) }
     - { id: OPS-002, status: not_applicable, evidence: "Single local environment per vault", priority: low, next_action: None }
-    - { id: OPS-003, status: gap, evidence: "Timeouts for git, restic and upstream fetch", priority: medium, next_action: LARES-032/060 }
-    - { id: OPS-004, status: gap, evidence: "Backup retries bounded by the scheduler", priority: low, next_action: LARES-032 }
+    - { id: OPS-003, status: partial, evidence: "Explicit timeouts for git probes and every restic call (cli/src/backup.ts); upstream fetch pending", priority: medium, next_action: LARES-060 }
+    - { id: OPS-004, status: compliant, evidence: "One scheduled run a day; one bounded retry of a mismatched test restore (cli/src/backup.ts)", priority: low, next_action: none }
     - { id: OPS-005, status: not_applicable, evidence: "No long-running service; web mode is foreground", priority: low, next_action: None }
     - { id: OPS-006, status: gap, evidence: "lares serve stops on terminal close", priority: low, next_action: LARES-045 }
-    - { id: OPS-007, status: gap, evidence: "Backup job logs to .lares/state without sensitive data", priority: low, next_action: LARES-032 }
+    - { id: OPS-007, status: compliant, evidence: "launchd logs to .lares/state/backup.log, systemd to the user journal; the status file holds times and short errors only; no password in any output (e2e leak check)", priority: low, next_action: none }
     - { id: OPS-008, status: not_applicable, evidence: "No production service; backup status file plus notifications instead", priority: low, next_action: None }
-    - { id: OPS-009, status: gap, evidence: docs/operations/backup.md, priority: high, next_action: LARES-032 }
+    - { id: OPS-009, status: compliant, evidence: "Test restore compared with the vault on the first run, monthly and on lares backup check; doctor errors until one succeeds (docs/operations/backup.md)", priority: high, next_action: none }
     # API (internal read API)
     - { id: API-001, status: gap, evidence: "Tauri command and serve API contract", priority: medium, next_action: "Typed shared contract in LARES-040/045" }
     - { id: API-002, status: gap, evidence: design, priority: high, next_action: LARES-040/045 }

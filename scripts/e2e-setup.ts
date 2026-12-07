@@ -1,12 +1,17 @@
 /**
- * End-to-end test of `lares setup` (LARES-031). Network: it runs `bun install --frozen-lockfile`, so it is
- * not part of `bun run test`. Usage: bun run e2e:setup
+ * End-to-end test of `lares setup` (LARES-031) and `lares backup` (LARES-032). Network: it runs
+ * `bun install --frozen-lockfile`, so it is not part of `bun run test`.
+ * Usage: LARES_E2E_RESTIC=<path to a restic binary> bun run e2e:setup
  *
  * Isolation (maintainer rule): everything happens under one new temporary directory, deleted at the end.
  * - The release is a throwaway clone of this repository (working tree included), with its `origin` removed
  *   and a local tag. Nothing is pushed or written to this repository.
  * - HOME, the Git config, XDG dirs and the Bun cache point inside the temporary directory, so the real home
  *   directory, ~/.claude and ~/.codex are never read or written.
+ * - Backups (maintainer rule): the Restic repository, its cache and a throwaway password live in the temporary
+ *   directory. The password is kept by a test file store (0600, outside the vault), never by the OS credential
+ *   store; nothing is scheduled or notified. Other RESTIC_* variables are ignored. A backup counts only after
+ *   an independent restore matches the vault byte for byte.
  */
 import {
   cpSync,
@@ -14,15 +19,27 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { type BackupDeps, backup } from "../template/.lares/app/cli/src/backup.ts";
+import { runProcess } from "../template/.lares/app/cli/src/process.ts";
+import { hostPlatform } from "../template/.lares/app/cli/src/safety.ts";
+import { fileStore } from "../template/.lares/app/cli/test/fake-backup.ts";
+import { BACKUP_STATUS_PATH, isBackupExcluded } from "../template/.lares/app/core/src/index.ts";
 
 const REPO = realpathSync(new URL("../", import.meta.url).pathname);
+const RESTIC = process.env["LARES_E2E_RESTIC"];
+if (RESTIC === undefined || !existsSync(RESTIC)) {
+  console.error("Set LARES_E2E_RESTIC to a Restic binary (the pinned release; see .github/workflows/ci.yml).");
+  process.exit(2);
+}
 const TAG = "v0.0.1-e2e";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-e2e-")));
 const clone = join(root, "clone");
@@ -42,6 +59,7 @@ const env: Record<string, string> = {
   GIT_CONFIG_NOSYSTEM: "1",
   PATH: [bin, bunDir, "/usr/local/bin", "/usr/bin", "/bin"].join(":"),
   TMPDIR: tmpdir(),
+  RESTIC_CACHE_DIR: join(root, "restic-cache"),
 };
 
 function sh(cmd: string[], cwd: string): { code: number; out: string } {
@@ -57,6 +75,139 @@ const checks: string[] = [];
 function check(name: string, ok: boolean, detail = ""): void {
   if (!ok) throw new Error(`✗ ${name}${detail ? `\n${detail}` : ""}`);
   checks.push(`✓ ${name}`);
+}
+
+/** Files and symlinks of a tree, skipping what backups exclude: path → bytes, link target or mode. */
+function snapshotTree(dir: string, rel = "", out = new Map<string, string>()): Map<string, string> {
+  for (const name of readdirSync(join(dir, rel))) {
+    const path = rel === "" ? name : `${rel}/${name}`;
+    if (isBackupExcluded(path)) continue;
+    const stat = lstatSync(join(dir, path));
+    if (stat.isSymbolicLink()) out.set(path, `link:${readlinkSync(join(dir, path))}`);
+    else if (stat.isDirectory()) snapshotTree(dir, path, out);
+    else out.set(path, `${stat.mode & 0o100 ? "x" : "-"}:${readFileSync(join(dir, path)).toString("base64")}`);
+  }
+  return out;
+}
+
+/** Every file in the vault as text, excluded paths included (node_modules aside), for the leak check. */
+function rawFiles(dir: string, rel = ""): [string, string][] {
+  return readdirSync(join(dir, rel)).flatMap((name): [string, string][] => {
+    const path = rel === "" ? name : `${rel}/${name}`;
+    const stat = lstatSync(join(dir, path));
+    if (name === "node_modules" || stat.isSymbolicLink()) return [];
+    return stat.isDirectory() ? rawFiles(dir, path) : [[path, readFileSync(join(dir, path), "latin1")]];
+  });
+}
+
+async function backupPhase(): Promise<void> {
+  const password = `e2e-${crypto.randomUUID()}`;
+  const repo = join(root, "restic-repo");
+  const outputs: string[] = [];
+  const notifications: string[] = [];
+  const deps: BackupDeps = {
+    run: runProcess,
+    restic: RESTIC as string,
+    store: fileStore(join(root, "secrets")),
+    notify: async (_t, message) => {
+      notifications.push(message);
+    },
+    now: () => Date.now(),
+    makeTempDir: () => mkdtempSync(join(root, "restore-")),
+    // Decoys: a Restic setup elsewhere on the machine must never be used.
+    env: { ...env, RESTIC_PASSWORD: "decoy-password", RESTIC_REPOSITORY: join(root, "decoy-repo") },
+    readPassword: async () => password,
+    platform: hostPlatform(),
+    home,
+    pathDirs: [bunDir],
+  };
+  const lares = async (sub: string, extra: Record<string, unknown> = {}) => {
+    const r = await backup(vault, { sub, ...extra }, deps, vault);
+    outputs.push(r.out);
+    return r;
+  };
+  const doctorBackup = () => {
+    const r = sh([join(bin, "lares"), "doctor", "--only", "backup", "--json"], home);
+    outputs.push(r.out);
+    const codes = (JSON.parse(r.out) as { backup: { code: string; severity: string }[] }).backup.map(
+      (f) => `${f.severity}:${f.code}`,
+    );
+    return { code: r.code, codes };
+  };
+
+  check(
+    "backup: doctor warns that no target is configured",
+    doctorBackup().codes.join() === "warning:backup.unconfigured",
+  );
+  const init = await lares("init", { target: "local", repository: repo });
+  check("backup: init creates the repository", init.code === 0 && existsSync(join(repo, "config")), init.out);
+  check("backup: doctor reports the missing backup", doctorBackup().codes.join() === "error:backup.missing");
+
+  const run = await lares("run");
+  check(
+    "backup: run backs up and verifies a test restore",
+    run.code === 0 && run.out.includes("test restore matches"),
+    run.out,
+  );
+
+  // Independent of `lares backup`: restore the latest snapshot with Restic and compare byte for byte.
+  const restored = join(root, "independent-restore");
+  const restore = Bun.spawnSync([RESTIC as string, "-r", repo, "restore", "latest", "--target", restored], {
+    env: { ...env, RESTIC_PASSWORD_COMMAND: deps.store.passwordCommand("lares/brain/local") },
+  });
+  check("backup: independent restore succeeds", restore.exitCode === 0, restore.stderr.toString());
+  const source = snapshotTree(vault);
+  const copy = snapshotTree(restored);
+  const differ = [...new Set([...source.keys(), ...copy.keys()])].filter((p) => source.get(p) !== copy.get(p));
+  check(
+    `backup: the restore matches the vault byte for byte (${source.size} files, .git included)`,
+    differ.length === 0 && source.size > 50 && source.has(".git/HEAD"),
+    differ.slice(0, 10).join("\n"),
+  );
+  check(
+    "backup: excluded paths are not in the backup",
+    !existsSync(join(restored, ".lares/state")) &&
+      !existsSync(join(restored, ".lares/app/node_modules")) &&
+      !existsSync(join(restored, "derived")),
+  );
+  rmSync(restored, { recursive: true, force: true });
+
+  check("backup: doctor is clean after a verified backup", doctorBackup().codes.length === 0);
+  must(["git", "add", ".lares/manifest.yaml"], vault);
+  must(["git", "commit", "-q", "-m", "backup: add the local target"], vault);
+  check(
+    "backup: the target commits through the Git hooks",
+    must(["git", "status", "--porcelain"], vault).trim() === "",
+  );
+
+  const statusPath = join(vault, BACKUP_STATUS_PATH);
+  const status = readFileSync(statusPath, "utf8");
+  const old = new Date(Date.now() - 20 * 86_400_000).toISOString();
+  writeFileSync(statusPath, status.replace(/"lastSuccess": "[^"]+"/, `"lastSuccess": "${old}"`));
+  const stale = doctorBackup();
+  check("backup: doctor fails on a 20-day-old backup", stale.code === 1 && stale.codes.includes("error:backup.stale"));
+  writeFileSync(statusPath, status);
+
+  const schedule = await lares("schedule");
+  const written = schedule.out
+    .split("\n")
+    .filter((l) => l.startsWith(`  ${home}`))
+    .map((l) => l.trim());
+  check(
+    "backup: the schedule is written under the temporary HOME and not activated",
+    schedule.code === 0 && written.length > 0 && written.every((p) => readFileSync(p, "utf8").includes("backup")),
+    schedule.out,
+  );
+
+  const leaks = [...rawFiles(vault), ...outputs.map((o, i) => [`output ${i}`, o] as const)].filter(([, value]) =>
+    value.includes(password),
+  );
+  check(
+    "backup: the password is in no vault file (status and .git included) and no output",
+    leaks.length === 0 && rawFiles(vault).some(([p]) => p === BACKUP_STATUS_PATH),
+    leaks.map(([p]) => p).join(),
+  );
+  check("backup: no notification on success", notifications.length === 0);
 }
 
 try {
@@ -153,7 +304,8 @@ try {
       return sh(["bun", main, "setup", "--vault", join(home, "other"), ...args], root).code === 2;
     })(),
   );
-  console.log(`\n${checks.join("\n")}\nE2E setup: ${checks.length} checks passed.`);
+  await backupPhase();
+  console.log(`\n${checks.join("\n")}\nE2E setup and backup: ${checks.length} checks passed.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

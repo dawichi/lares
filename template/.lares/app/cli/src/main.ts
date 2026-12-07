@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
+import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
+import { defaultBackupDeps } from "./backup-platform.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
@@ -20,12 +22,14 @@ Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; 
 const USAGE = `Usage: lares <command> [options]
 
 Commands:
-  doctor [--only contract|safety] [--staged]
-                                     Check the vault contract and safety (exit 1 on errors);
-                                     --staged checks the Git index instead of the working tree
+  doctor [--only contract|safety|backup] [--staged]
+                                     Check the vault contract, safety and backup freshness (exit 1 on
+                                     errors); --staged checks the Git index (contract and safety only)
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
+  backup init|run|check|status|schedule
+                                     Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
                                      (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
@@ -35,7 +39,7 @@ Commands:
 Options:
   --vault <path>   Vault root (default: current directory)
   --json           Machine-readable output
-  --only <part>    doctor: run only the contract or the safety checks
+  --only <part>    doctor: run only the contract, safety or backup checks
   --agent <name>   hook: read and answer in that agent's native hook format (claude-code, codex)`;
 
 interface ParsedArgs {
@@ -80,7 +84,8 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
     } else if (arg?.startsWith("--vault=")) parsed.vault = arg.slice("--vault=".length);
     else if (arg === "--only" || arg?.startsWith("--only=")) {
       const value = arg === "--only" ? argv[++i] : arg.slice("--only=".length);
-      if (value !== "contract" && value !== "safety") return { ...parsed, error: "--only needs contract or safety" };
+      if (value !== "contract" && value !== "safety" && value !== "backup")
+        return { ...parsed, error: "--only needs contract, safety or backup" };
       parsed.only = value;
     } else if (parsed.command === undefined) parsed.command = arg;
     else if (
@@ -115,6 +120,40 @@ export function shimBunCheck(
   return `lares: this vault pins Bun ${pinned}, but Bun ${running} is running. Install Bun ${pinned} (https://bun.sh/docs/installation) and retry.`;
 }
 
+/** `lares backup <sub> [target] [--repository r] [--notify] [--at HH:MM] [--json] [--vault v]`. */
+export function parseBackupArgs(
+  argv: readonly string[],
+  cwd: string,
+): (BackupArgs & { vault: string }) | { error: string } {
+  const parsed: { -readonly [K in keyof BackupArgs]: BackupArgs[K] } & { vault: string } = {
+    sub: undefined,
+    vault: cwd,
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] as string;
+    const value = () => {
+      const v = argv[++i];
+      return v === undefined || v.startsWith("--") ? null : v;
+    };
+    if (arg === "--help") return { ...parsed, sub: "--help" };
+    if (arg === "--notify") parsed.notify = true;
+    else if (arg === "--json") parsed.json = true;
+    else if (arg === "--repository" || arg === "--at" || arg === "--vault") {
+      const v = value();
+      if (v === null) return { error: `${arg} needs a value` };
+      if (arg === "--repository") parsed.repository = v;
+      else if (arg === "--at") parsed.at = v;
+      else parsed.vault = v;
+    } else if (arg === "--password" || arg.startsWith("--password=")) {
+      return { error: "Never pass a password as an argument: it is asked on the terminal, or read from stdin." };
+    } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
+    else if (parsed.sub === undefined) parsed.sub = arg;
+    else if (parsed.target === undefined) parsed.target = arg;
+    else return { error: `Unexpected argument: ${arg}` };
+  }
+  return parsed;
+}
+
 export async function run(
   argv: readonly string[],
   cwd: string = process.cwd(),
@@ -124,6 +163,15 @@ export async function run(
   if (argv[0] === "setup") {
     const options = parseSetupArgs(argv.slice(1));
     return "error" in options ? { code: 2, out: `${options.error}\n\n${SETUP_USAGE}` } : setup(options);
+  }
+  if (argv[0] === "backup") {
+    const options = parseBackupArgs(argv.slice(1), env["LARES_VAULT"] ?? cwd);
+    if ("error" in options) return { code: 2, out: `${options.error}\n\n${BACKUP_USAGE}` };
+    if (options.sub === undefined || options.sub === "--help")
+      return { code: options.sub === undefined ? 2 : 0, out: BACKUP_USAGE };
+    const problem = shimBunCheck(options.vault, env, Bun.version);
+    if (problem !== null) return { code: 2, out: problem };
+    return backup(options.vault, options, defaultBackupDeps(env), cwd);
   }
   // The shim knows its vault; an explicit --vault still wins.
   const args = parseArgs(argv, env["LARES_VAULT"] ?? cwd);

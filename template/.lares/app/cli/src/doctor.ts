@@ -5,14 +5,18 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  type BackupFinding,
+  backupFindings,
   buildSnapshot,
   type DataIssue,
   MANIFEST_PATH,
+  parseBackupConfig,
   parseYamlMapping,
   readVaultFiles,
   type SafetyFinding,
   type VaultPath,
 } from "@lares/core";
+import { readStatus } from "./backup.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { GitIndexReader } from "./git-index-reader.ts";
 import { type Runner, runProcess } from "./process.ts";
@@ -23,17 +27,21 @@ export interface CommandResult {
   readonly out: string;
 }
 
-export type DoctorPart = "contract" | "safety";
+export type DoctorPart = "contract" | "safety" | "backup";
 
 export interface DoctorOptions {
   readonly vault: string;
   readonly json: boolean;
   /** Run only one part (default: both). */
   readonly only?: DoctorPart | undefined;
-  /** Check the contract on the Git index (what will be committed) instead of the working tree. */
+  /**
+   * Check the contract on the Git index (what will be committed) instead of the working tree. Backup
+   * freshness is skipped: an old backup never blocks a commit.
+   */
   readonly staged?: boolean | undefined;
-  /** Injected for deterministic tests. */
+  /** Injected for deterministic tests: the elapsed-time clock, and the wall clock for backup freshness. */
   readonly now?: () => number;
+  readonly wallClock?: () => number;
   readonly run?: Runner;
   readonly safetyContext?: (vault: string, manifestBun: string | null) => SafetyContext;
 }
@@ -42,27 +50,28 @@ export function isVault(dir: string): boolean {
   return existsSync(dir) && statSync(dir).isDirectory() && existsSync(join(dir, ".lares"));
 }
 
-function manifestBun(manifest: Readonly<Record<string, unknown>> | null): string | null {
-  const bun = manifest?.["bun"];
-  return typeof bun === "string" ? bun : null;
-}
-
-function readManifestBun(root: string): string | null {
+function readManifest(root: string): Record<string, unknown> | null {
   try {
     const parsed = parseYamlMapping(readFileSync(join(root, MANIFEST_PATH), "utf8"));
-    return parsed.ok ? manifestBun(parsed.value) : null;
+    return parsed.ok ? parsed.value : null;
   } catch {
     return null;
   }
 }
 
+function manifestBun(manifest: Readonly<Record<string, unknown>> | null): string | null {
+  const bun = manifest?.["bun"];
+  return typeof bun === "string" ? bun : null;
+}
+
 function formatHuman(
   issues: readonly DataIssue[],
   safety: readonly SafetyFinding[],
+  backup: readonly BackupFinding[],
   fileCount: number | null,
   elapsedMs: number,
 ): string {
-  const all = [...safety, ...issues];
+  const all = [...safety, ...backup, ...issues];
   const errors = all.filter((i) => i.severity === "error").length;
   const warnings = all.length - errors;
   const lines: string[] = [];
@@ -73,6 +82,10 @@ function formatHuman(
       lines.push(`         ${label(f.severity)}  ${f.code}  ${f.path !== undefined ? `${f.path}: ` : ""}${f.message}`);
     }
   }
+  if (backup.length > 0) {
+    lines.push("", "Backup");
+    for (const f of backup) lines.push(`         ${label(f.severity)}  ${f.code}  ${f.message}`);
+  }
   let current = "";
   for (const issue of issues) {
     if (issue.path !== current) {
@@ -82,7 +95,7 @@ function formatHuman(
     const where = issue.line !== undefined ? `${issue.line}`.padStart(5) : "     ";
     lines.push(`  ${where}  ${label(issue.severity)}  ${issue.code}  ${issue.message}`);
   }
-  const checked = fileCount === null ? "safety checked" : `${fileCount} files checked`;
+  const checked = fileCount === null ? "vault checked" : `${fileCount} files checked`;
   const summary =
     all.length === 0
       ? `✓ No issues${fileCount === null ? "" : ` in ${fileCount} files`} (${elapsedMs} ms).`
@@ -99,8 +112,9 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
   const started = now();
   let issues: readonly DataIssue[] = [];
   let fileCount: number | null = null;
-  let bun: string | null;
-  if (options.only !== "safety") {
+  let manifest: Readonly<Record<string, unknown>> | null;
+  const contract = options.only === undefined || options.only === "contract";
+  if (contract) {
     let files: Map<VaultPath, string>;
     try {
       files = await readVaultFiles(
@@ -112,17 +126,23 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
     const snapshot = buildSnapshot(files);
     issues = snapshot.issues;
     fileCount = files.size;
-    bun = manifestBun(snapshot.manifest);
+    manifest = snapshot.manifest;
   } else {
-    bun = readManifestBun(root);
+    manifest = readManifest(root);
   }
   let safety: SafetyFinding[] = [];
-  if (options.only !== "contract") {
+  if (options.only === undefined || options.only === "safety") {
     const context = options.safetyContext ?? ((v, b) => defaultSafetyContext(v, b, options.run ?? runProcess));
-    safety = await checkSafety(context(root, bun));
+    safety = await checkSafety(context(root, manifestBun(manifest)));
+  }
+  let backup: BackupFinding[] = [];
+  if ((options.only === undefined && options.staged !== true) || options.only === "backup") {
+    // The working tree's manifest: the backup configuration is a property of this machine's vault.
+    const current = options.staged === true || !contract ? readManifest(root) : manifest;
+    backup = backupFindings(parseBackupConfig(current), readStatus(root), (options.wallClock ?? Date.now)());
   }
   const elapsedMs = Math.round(now() - started);
-  const all = [...safety, ...issues];
+  const all = [...safety, ...backup, ...issues];
   const errors = all.filter((i) => i.severity === "error").length;
   const code = errors > 0 ? 1 : 0;
   if (options.json) {
@@ -133,6 +153,7 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
         ok: code === 0,
         summary: { files: fileCount, errors, warnings: all.length - errors, elapsedMs },
         safety,
+        backup,
         issues,
       },
       null,
@@ -140,5 +161,5 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
     );
     return { code, out };
   }
-  return { code, out: formatHuman(issues, safety, fileCount, elapsedMs) };
+  return { code, out: formatHuman(issues, safety, backup, fileCount, elapsedMs) };
 }

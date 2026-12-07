@@ -1,0 +1,450 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BACKUP_STATUS_PATH, parseBackupStatus } from "@lares/core";
+import { type BackupArgs, type BackupDeps, backup, normalizeRepository, resticEnv, utf16le } from "../src/backup.ts";
+import { notifyCommand } from "../src/backup-platform.ts";
+import {
+  credentialManagerStore,
+  encodePowerShell,
+  keychainStore,
+  secretServiceStore,
+  windowsReadScript,
+  windowsWriteScript,
+} from "../src/credentials.ts";
+import { doctor } from "../src/doctor.ts";
+import { parseBackupArgs, run } from "../src/main.ts";
+import type { Runner } from "../src/process.ts";
+import { type Call, fakeRestic, fakeStore } from "./fake-backup.ts";
+import { tempVault, write } from "./git-vault.ts";
+
+const PASSWORD = "Throwaway-Test-Pass-7";
+const DAY = 86_400_000;
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const c of cleanups.splice(0)) c();
+});
+
+function setup(options: { password?: string | null; platform?: BackupDeps["platform"] } = {}) {
+  const vault = tempVault({ git: false });
+  cleanups.push(vault.cleanup);
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), "lares-backup-test-")));
+  cleanups.push(() => rmSync(outside, { recursive: true, force: true }));
+  write(vault.dir, "notes/a.md", "# A\n");
+  write(vault.dir, ".git/HEAD", "ref: refs/heads/main\n");
+  write(vault.dir, "derived/x.json", "{}");
+  write(vault.dir, ".lares/state/turn.json", "{}");
+  write(vault.dir, ".lares/app/node_modules/yaml/index.js", "x");
+  let clock = Date.UTC(2026, 11, 7, 12);
+  const store = fakeStore();
+  const restic = fakeRestic(store, () => clock);
+  const notifications: string[] = [];
+  const temps: string[] = [];
+  const deps: BackupDeps = {
+    run: restic.run,
+    restic: "/opt/restic/restic",
+    store,
+    notify: async (title, message) => {
+      notifications.push(`${title}: ${message}`);
+    },
+    now: () => clock,
+    makeTempDir: () => {
+      const dir = mkdtempSync(join(outside, "restore-"));
+      temps.push(dir);
+      return dir;
+    },
+    env: {
+      PATH: "/usr/bin",
+      HOME: outside,
+      RESTIC_PASSWORD: "leaked-from-another-setup",
+      RESTIC_REPOSITORY: "/somewhere/else",
+      RESTIC_PASSWORD_FILE: "/somewhere/pw",
+      RESTIC_CACHE_DIR: join(outside, "cache"),
+    },
+    readPassword: async () => (options.password === undefined ? PASSWORD : options.password),
+    platform: options.platform ?? "linux",
+    home: join(outside, "home"),
+    pathDirs: ["/opt/bun/bin"],
+  };
+  const repo = join(outside, "repo");
+  const cmd = (sub: string, extra: Partial<BackupArgs> = {}) => backup(vault.dir, { sub, ...extra }, deps, vault.dir);
+  return {
+    vault: vault.dir,
+    outside,
+    repo,
+    deps,
+    store,
+    restic,
+    notifications,
+    temps,
+    cmd,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+    status: () => parseBackupStatus(readFileSync(join(vault.dir, BACKUP_STATUS_PATH), "utf8")),
+  };
+}
+
+/** The password must never appear in argv or in any environment value passed to a process. */
+function expectNoPasswordLeak(calls: readonly Call[]) {
+  for (const call of calls) {
+    expect(call.cmd.join(" ")).not.toContain(PASSWORD);
+    expect(Object.values(call.env ?? {}).join(" ")).not.toContain(PASSWORD);
+    expect(Object.keys(call.env ?? {}).filter((k) => k.startsWith("RESTIC_") && k !== "RESTIC_CACHE_DIR")).toEqual(
+      call.env?.["RESTIC_PASSWORD_COMMAND"] !== undefined ? ["RESTIC_PASSWORD_COMMAND"] : [],
+    );
+  }
+}
+
+describe("lares backup init", () => {
+  test("creates the repository with the password on stdin, stores it, and records the target", async () => {
+    const t = setup();
+    const result = await t.cmd("init", { target: "usb", repository: t.repo });
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('Created the "usb" backup target');
+    expect(result.out).not.toContain(PASSWORD);
+    expect(t.store.saved.get("lares/test/usb")).toBe(PASSWORD);
+    expect(t.restic.repos.get(t.repo)?.password).toBe(PASSWORD);
+    const manifest = readFileSync(join(t.vault, ".lares/manifest.yaml"), "utf8");
+    expect(manifest).toContain(`repository: ${t.repo}`);
+    expect(manifest).not.toContain(PASSWORD);
+    // The probe and init get the password on stdin; the round trip uses the store's command.
+    const verbs = t.restic.calls.map((c) => c.cmd.slice(3, 5).join(" "));
+    expect(verbs).toEqual(["", "cat config", "init", "cat config"]);
+    expect(t.restic.calls[1]?.stdin).toBe(PASSWORD);
+    expect(t.restic.calls[3]?.env?.["RESTIC_PASSWORD_COMMAND"]).toBe("fake-store lares/test/usb");
+    expectNoPasswordLeak(t.restic.calls);
+  });
+
+  test("connects an existing repository, and refuses a wrong password without storing it", async () => {
+    const t = setup();
+    t.restic.repos.set(t.repo, { password: PASSWORD, snapshots: [] });
+    expect((await t.cmd("init", { target: "usb", repository: t.repo })).out).toContain("Connected");
+
+    const u = setup({ password: "not-the-right-one" });
+    u.restic.repos.set(u.repo, { password: PASSWORD, snapshots: [] });
+    const refused = await u.cmd("init", { target: "usb", repository: u.repo });
+    expect(refused.code).toBe(1);
+    expect(u.store.saved.size).toBe(0);
+    expect(readFileSync(join(u.vault, ".lares/manifest.yaml"), "utf8")).not.toContain("backup:");
+  });
+
+  test("refuses a short password for a new repository, a repository inside the vault, and duplicates", async () => {
+    const t = setup({ password: "short" });
+    expect((await t.cmd("init", { target: "usb", repository: t.repo })).code).toBe(2);
+    expect(t.restic.repos.size).toBe(0);
+
+    const u = setup();
+    const inside = await u.cmd("init", { target: "usb", repository: join(u.vault, "backups") });
+    expect(inside.out).toContain("can't be inside the vault");
+    expect((await u.cmd("init", { target: "usb", repository: u.repo })).code).toBe(0);
+    expect((await u.cmd("init", { target: "usb", repository: `${u.repo}2` })).out).toContain("already exists");
+    expect((await u.cmd("init", { target: "Bad Name", repository: u.repo })).code).toBe(2);
+  });
+
+  test("Restic missing or too old stops before asking for a password", async () => {
+    const t = setup();
+    t.restic.version = "0.16.4";
+    const old = await t.cmd("init", { target: "usb", repository: t.repo });
+    expect(old.code).toBe(2);
+    expect(old.out).toContain("too old");
+    const none = await backup(
+      t.vault,
+      { sub: "init", target: "usb", repository: t.repo },
+      { ...t.deps, restic: null },
+      t.vault,
+    );
+    expect(none.out).toContain("Restic 0.20.0 or later is needed");
+  });
+
+  test("usage: bare `backup` is an error, --help is not, unknown options are refused", async () => {
+    expect((await run(["backup"], "/nowhere", async () => "", {})).code).toBe(2);
+    const help = await run(["backup", "--help"], "/nowhere", async () => "", {});
+    expect(help.code).toBe(0);
+    expect(help.out).toContain("lares backup <command>");
+    expect((await run(["backup", "run", "--force"], "/nowhere", async () => "", {})).out).toContain("Unknown option");
+  });
+
+  test("a password is never accepted as an argument", () => {
+    expect(parseBackupArgs(["init", "usb", "--password", "x"], "/v")).toHaveProperty("error");
+    expect(parseBackupArgs(["init", "usb", "--password=x"], "/v")).toHaveProperty("error");
+    expect(parseBackupArgs(["init", "usb", "--repository", "/r"], "/v")).toEqual({
+      sub: "init",
+      target: "usb",
+      repository: "/r",
+      vault: "/v",
+    });
+  });
+});
+
+describe("lares backup run and check", () => {
+  test("first run: backup with excludes, prune, check and a verified test restore; the temp folder is removed", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    t.restic.calls.length = 0;
+    const result = await t.cmd("run");
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("test restore matches the vault (4 files)");
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual([
+      "version",
+      "backup",
+      "forget",
+      "check",
+      "restore",
+    ]);
+    const backupCall = t.restic.calls[1]?.cmd ?? [];
+    expect(backupCall).toContain(join(t.vault, "derived"));
+    expect(backupCall).toContain(join(t.vault, ".lares/state"));
+    expect(backupCall).toContain("node_modules");
+    expect(backupCall.at(-1)).toBe(".");
+    expect(t.restic.calls[2]?.cmd).toEqual(
+      expect.arrayContaining(["--keep-daily", "7", "--keep-weekly", "8", "--keep-monthly", "24", "--prune"]),
+    );
+    const snapshot = t.restic.repos.get(t.repo)?.snapshots[0];
+    expect([...(snapshot?.files.keys() ?? [])].sort()).toEqual([
+      ".git/HEAD",
+      ".lares/manifest.yaml",
+      ".lares/upstream.lock",
+      "notes/a.md",
+    ]);
+    const status = t.status()?.targets["usb"];
+    expect(status?.lastSuccess).toBeDefined();
+    expect(status?.lastVerified).toBeDefined();
+    expect(status?.lastMaintenance).toBeDefined();
+    expect(t.temps.every((d) => !existsSync(d))).toBe(true);
+    expectNoPasswordLeak(t.restic.calls);
+  });
+
+  test("later runs only back up until maintenance is due again", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    await t.cmd("run");
+    t.advance(DAY);
+    t.restic.calls.length = 0;
+    await t.cmd("run");
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "backup"]);
+    t.advance(31 * DAY);
+    t.restic.calls.length = 0;
+    await t.cmd("run");
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual([
+      "version",
+      "backup",
+      "forget",
+      "check",
+      "restore",
+    ]);
+  });
+
+  test("a restore that differs from the vault fails verification, is recorded and notifies", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    t.restic.corrupt = "notes/a.md";
+    t.restic.corruptTimes = 2;
+    const result = await t.cmd("run", { notify: true });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("test restore failed: the restore differs from the vault: notes/a.md");
+    const status = t.status()?.targets["usb"];
+    expect(status?.lastVerified).toBeUndefined();
+    expect(status?.lastError?.step).toBe("test restore");
+    expect(t.notifications).toEqual(["Lares backup: Backup of test failed for usb. Run lares doctor."]);
+    const report = await doctor({ vault: t.vault, json: true, only: "backup", wallClock: t.deps.now });
+    const codes = JSON.parse(report.out).backup.map((f: { code: string }) => f.code);
+    expect(codes).toEqual(["backup.unverified", "backup.failing"]);
+    expect(report.code).toBe(1);
+  });
+
+  test("one bad comparison is retried with a fresh backup", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    t.restic.corrupt = "notes/a.md";
+    t.restic.corruptTimes = 1;
+    expect((await t.cmd("run")).code).toBe(0);
+    expect(t.restic.repos.get(t.repo)?.snapshots.length).toBe(2);
+  });
+
+  test("a failed backup is recorded, notifies, and keeps the last success", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    await t.cmd("run");
+    const before = t.status()?.targets["usb"]?.lastSuccess;
+    t.advance(DAY);
+    t.restic.failBackup = "unable to open repository";
+    const result = await t.cmd("run", { notify: true });
+    expect(result.code).toBe(1);
+    expect(t.status()?.targets["usb"]?.lastSuccess).toBe(before);
+    expect(t.status()?.targets["usb"]?.lastError?.message).toBe("Fatal: unable to open repository");
+    expect(t.notifications).toHaveLength(1);
+  });
+
+  test("check forces a repository check and a test restore", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    await t.cmd("run");
+    t.restic.calls.length = 0;
+    const result = await t.cmd("check", { target: "usb" });
+    expect(result.code).toBe(0);
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "backup", "check", "restore"]);
+    expect(t.restic.calls[2]?.cmd).toContain("--read-data-subset=5%");
+  });
+
+  test("no target, an unknown target, or no Restic", async () => {
+    const t = setup();
+    expect((await t.cmd("run")).out).toContain("No backup target is configured");
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    expect((await t.cmd("run", { target: "cloud" })).out).toContain('No backup target named "cloud"');
+    const none = await backup(t.vault, { sub: "run", notify: true }, { ...t.deps, restic: null }, t.vault);
+    expect(none.code).toBe(2);
+    expect(t.notifications).toEqual(["Lares backup: Backup of test failed: Restic is not available."]);
+  });
+});
+
+describe("doctor and status", () => {
+  test("missing, then fresh, then stale; --staged never checks backups", async () => {
+    const t = setup();
+    const at = (ms: number) => () => ms;
+    const now = t.deps.now();
+    const codes = async (clock: () => number) =>
+      JSON.parse((await doctor({ vault: t.vault, json: true, only: "backup", wallClock: clock })).out).backup.map(
+        (f: { code: string; severity: string }) => `${f.severity}:${f.code}`,
+      );
+    expect(await codes(at(now))).toEqual(["warning:backup.unconfigured"]);
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    expect(await codes(at(now))).toEqual(["error:backup.missing"]);
+    await t.cmd("run");
+    expect(await codes(at(now))).toEqual([]);
+    expect(await codes(at(now + 4 * DAY))).toEqual(["warning:backup.stale"]);
+    expect(await codes(at(now + 15 * DAY))).toEqual(["error:backup.stale"]);
+    const status = await t.cmd("status");
+    expect(status.out).toContain("last backup: 2026-12-07T12:00:00.000Z");
+
+    writeFileSync(join(t.vault, BACKUP_STATUS_PATH), "{ not json");
+    expect(await codes(at(now))).toEqual(["error:backup.status-invalid"]);
+  });
+});
+
+describe("lares backup schedule", () => {
+  test("writes the definition under the home folder and prints the activation command without running it", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    t.restic.calls.length = 0;
+    const result = await t.cmd("schedule", { at: "07:30" });
+    expect(result.code).toBe(0);
+    expect(result.out).toContain(
+      "systemctl --user daemon-reload && systemctl --user enable --now lares-backup-test.timer",
+    );
+    const service = readFileSync(join(t.deps.home, ".config/systemd/user/lares-backup-test.service"), "utf8");
+    expect(service).toContain(`ExecStart="${join(t.vault, ".lares/bin/lares")}" "backup" "run" "--notify"`);
+    expect(service).toContain("/opt/bun/bin:/opt/restic:");
+    expect(readFileSync(join(t.deps.home, ".config/systemd/user/lares-backup-test.timer"), "utf8")).toContain(
+      "07:30:00",
+    );
+    // Only `restic version` ran: no scheduler command.
+    expect(t.restic.calls.map((c) => c.cmd[1])).toEqual(["version"]);
+    expect((await t.cmd("schedule", { at: "25:00" })).code).toBe(2);
+  });
+
+  test("macOS and Windows definitions land in their folders; Windows XML is UTF-16 with a BOM", async () => {
+    const mac = setup({ platform: "darwin" });
+    await mac.cmd("init", { target: "usb", repository: mac.repo });
+    expect((await mac.cmd("schedule")).out).toContain("launchctl bootstrap gui/$(id -u)");
+    expect(existsSync(join(mac.deps.home, "Library/LaunchAgents/lares.backup.test.plist"))).toBe(true);
+
+    const win = setup({ platform: "win32" });
+    await win.cmd("init", { target: "usb", repository: win.repo });
+    const local = join(win.outside, "LocalAppData");
+    const result = await backup(
+      win.vault,
+      { sub: "schedule" },
+      { ...win.deps, env: { ...win.deps.env, LOCALAPPDATA: local } },
+      win.vault,
+    );
+    expect(result.out).toContain('schtasks /Create /TN "Lares\\backup-test"');
+    const bytes = readFileSync(join(local, "lares", "backup-test.xml"));
+    expect([bytes[0], bytes[1]]).toEqual([0xff, 0xfe]);
+    expect(new TextDecoder("utf-16le").decode(bytes.subarray(2))).toContain("lares.cmd</Command>");
+    expect(utf16le("A")).toEqual(new Uint8Array([0xff, 0xfe, 0x41, 0]));
+  });
+});
+
+describe("edges (text only: no real credential store, scheduler or notification is used)", () => {
+  function recorder(): { run: Runner; calls: { cmd: readonly string[]; stdin?: string }[] } {
+    const calls: { cmd: readonly string[]; stdin?: string }[] = [];
+    return {
+      calls,
+      run: async (cmd, options = {}) => {
+        calls.push({ cmd, ...(options.stdin !== undefined ? { stdin: options.stdin } : {}) });
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    };
+  }
+
+  test("Keychain: the password goes to `security -i` on stdin, as hex, never in argv", async () => {
+    const r = recorder();
+    const store = keychainStore(r.run);
+    expect(await store.store("lares/brain/usb", PASSWORD)).toEqual({ ok: true });
+    expect(r.calls[0]?.cmd).toEqual(["security", "-i"]);
+    expect(r.calls[0]?.stdin).toContain(`-X ${Buffer.from(PASSWORD).toString("hex")}`);
+    expect(r.calls[0]?.stdin).not.toContain(PASSWORD);
+    expect(store.passwordCommand("lares/brain/usb")).toBe(
+      "security find-generic-password -s lares-restic -a lares/brain/usb -w",
+    );
+  });
+
+  test("Secret Service: secret-tool reads the password from stdin", async () => {
+    const r = recorder();
+    const store = secretServiceStore(r.run);
+    await store.store("lares/brain/usb", PASSWORD);
+    expect(r.calls[0]?.cmd.join(" ")).not.toContain(PASSWORD);
+    expect(r.calls[0]?.stdin).toBe(PASSWORD);
+    expect(store.passwordCommand("lares/brain/usb")).toBe(
+      "secret-tool lookup service lares-restic account lares/brain/usb",
+    );
+  });
+
+  test("Credential Manager: encoded PowerShell, the password on stdin", async () => {
+    const r = recorder();
+    const store = credentialManagerStore(r.run);
+    await store.store("lares/brain/usb", PASSWORD);
+    expect(r.calls[0]?.cmd.join(" ")).not.toContain(PASSWORD);
+    expect(r.calls[0]?.stdin).toBe(PASSWORD);
+    expect(r.calls[0]?.cmd.at(-1)).toBe(encodePowerShell(windowsWriteScript("lares/brain/usb")));
+    expect(windowsReadScript("o'brien")).toContain("'lares-restic:o''brien'");
+    expect(windowsWriteScript("lares/brain/usb")).toContain("[Console]::In.ReadToEnd()");
+    expect(Buffer.from(encodePowerShell("ab"), "base64")).toEqual(Buffer.from([0x61, 0, 0x62, 0]));
+    expect(store.passwordCommand("lares/brain/usb")).toStartWith(
+      "powershell.exe -NoProfile -NonInteractive -EncodedCommand ",
+    );
+  });
+
+  test("notifications are fixed commands with plain text", () => {
+    expect(notifyCommand("darwin", "Lares backup", 'Backup "x" failed')).toEqual([
+      "osascript",
+      "-e",
+      'display notification "Backup x failed" with title "Lares backup"',
+    ]);
+    expect(notifyCommand("linux", "Lares backup", "Backup failed")).toEqual([
+      "notify-send",
+      "--urgency=critical",
+      "Lares backup",
+      "Backup failed",
+    ]);
+    expect(notifyCommand("win32", "t", "m")[3]).toBe("-EncodedCommand");
+  });
+
+  test("Restic's environment drops other RESTIC_* settings", () => {
+    expect(
+      resticEnv(
+        { PATH: "/bin", RESTIC_PASSWORD: "x", RESTIC_REPOSITORY: "y", RESTIC_CACHE_DIR: "/c", AWS_PROFILE: "p" },
+        "cmd",
+      ),
+    ).toEqual({ PATH: "/bin", RESTIC_CACHE_DIR: "/c", AWS_PROFILE: "p", RESTIC_PASSWORD_COMMAND: "cmd" });
+  });
+
+  test("repository locations", () => {
+    expect(normalizeRepository("../backups/brain", "/home/robin/x")).toBe("/home/robin/backups/brain");
+    expect(normalizeRepository("local:/mnt/usb", "/x")).toBe("/mnt/usb");
+    expect(normalizeRepository("sftp:host:/srv/brain", "/x")).toBe("sftp:host:/srv/brain");
+    expect(normalizeRepository("rclone:remote:brain", "/x")).toBe("rclone:remote:brain");
+  });
+});

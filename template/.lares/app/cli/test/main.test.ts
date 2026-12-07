@@ -28,5 +28,5 @@ test("doctor on a folder that is not a vault exits with code 2", async () => {
 test("parseArgs reads --only and rejects unknown parts", () => {
   expect(parseArgs(["doctor", "--only", "safety"], "/v")).toMatchObject({ only: "safety" });
   expect(parseArgs(["doctor", "--only=contract"], "/v")).toMatchObject({ only: "contract" });
-  expect(parseArgs(["doctor", "--only", "all"], "/v").error).toBe("--only needs contract or safety");
+  expect(parseArgs(["doctor", "--only", "all"], "/v").error).toBe("--only needs contract, safety or backup");
 });

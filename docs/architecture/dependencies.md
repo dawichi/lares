@@ -45,4 +45,4 @@ Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4)
 
 ## External tools in CI
 
-- **Restic (LARES-032, decided 2026-12-07):** CI downloads a pinned release binary from Restic's official GitHub releases and verifies its SHA-256 in the workflow. No distribution packages (apt). The 14-day release-age rule applies to upgrades of the pin.
+- **Restic (LARES-032, decided 2026-12-07):** CI downloads a pinned release binary from Restic's official GitHub releases and verifies its SHA-256 in the workflow. No distribution packages (apt). The 14-day release-age rule applies to upgrades of the pin. Pinned: **v0.20.0** (published 2026-11-19), `restic_0.20.0_linux_amd64.bz2`, SHA-256 `0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7` from the release's `SHA256SUMS`. Restic is not bundled: users install it themselves, and `lares backup` requires 0.20.0 or later (the version CI tests).

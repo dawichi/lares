@@ -43,5 +43,23 @@ jobs:
       - name: Contract check (demo vault)
         run: bun run lares doctor --only contract --vault demo-vault
 
-      - name: End-to-end setup (throwaway clone, local tag, temporary HOME)
+      # Restic for the backup end-to-end test: the official release binary, pinned and checksum-verified
+      # (no apt). v0.20.0 was published 2026-11-19 (14-day rule). Checksum from the release's SHA256SUMS.
+      - name: Install Restic (pinned release, SHA-256 verified)
+        env:
+          RESTIC_VERSION: 0.20.0
+          RESTIC_SHA256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/restic"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/restic.bz2" \
+            "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2"
+          echo "${RESTIC_SHA256}  $dir/restic.bz2" | sha256sum -c -
+          bunzip2 "$dir/restic.bz2"
+          chmod +x "$dir/restic"
+          "$dir/restic" version
+          echo "LARES_E2E_RESTIC=$dir/restic" >> "$GITHUB_ENV"
+
+      - name: End-to-end setup and backup (throwaway clone, local tag, temporary HOME, real Restic)
         run: bun run e2e:setup

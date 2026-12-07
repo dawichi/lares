@@ -56,7 +56,7 @@ Before applying anything, the agent shows and the user confirms:
 - the folder is new and not in a synced location (FDE is reported);
 - Git has an identity.
 
-It never deletes anything. `bun run e2e:setup` runs it end to end in CI: a throwaway clone with a local tag and a temporary `HOME`. Not yet included: Restic targets and the backup test (LARES-032), and the desktop build (M4). The design below is the full target.
+It never deletes anything. `bun run e2e:setup` runs it end to end in CI: a throwaway clone with a local tag and a temporary `HOME`. Backups are configured right after it, with `lares backup` (LARES-032; the e2e script covers both: a backup to a local Restic repository and a byte-for-byte test restore). Not yet included: the desktop build (M4). The design below is the full target.
 
 Interview (vault name and location, agents used, modules, backup targets) → plan → checks (OS, FDE, the location is not in a synced folder, Git, Bun at the pinned version, Rust and the platform webview dependencies, e.g. `webkit2gtk` on Linux) → fetch the tag into the cache → copy `template/` and the chosen modules → `git init` (no remote) → set `core.hooksPath` → install agent adapters (and guide the user through Codex hook trust) → `bun install --frozen-lockfile` → build the desktop app → write `upstream.lock` and `manifest.yaml` → configure Restic targets and the scheduler → **run a backup and a test restore** → `lares doctor` clean → first commit.
 

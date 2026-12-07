@@ -8,7 +8,15 @@ export interface RunResult {
 
 export type Runner = (
   cmd: readonly string[],
-  options?: { readonly cwd?: string; readonly stdin?: string; readonly env?: Readonly<Record<string, string>> },
+  options?: {
+    readonly cwd?: string;
+    readonly stdin?: string;
+    /** Added to the inherited environment, or the whole environment with `replaceEnv`. */
+    readonly env?: Readonly<Record<string, string>>;
+    readonly replaceEnv?: boolean;
+    /** Default: PROBE_TIMEOUT_MS. */
+    readonly timeoutMs?: number;
+  },
 ) => Promise<RunResult | null>;
 
 export const PROBE_TIMEOUT_MS = 5_000;
@@ -17,11 +25,13 @@ export const runProcess: Runner = async (cmd, options = {}) => {
   try {
     const proc = Bun.spawn([...cmd], {
       ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-      ...(options.env !== undefined ? { env: { ...process.env, ...options.env } } : {}),
+      ...(options.env !== undefined
+        ? { env: options.replaceEnv === true ? { ...options.env } : { ...process.env, ...options.env } }
+        : {}),
       stdin: options.stdin !== undefined ? new TextEncoder().encode(options.stdin) : "ignore",
       stdout: "pipe",
       stderr: "pipe",
-      timeout: PROBE_TIMEOUT_MS,
+      timeout: options.timeoutMs ?? PROBE_TIMEOUT_MS,
     });
     const [stdout, stderr, code] = await Promise.all([
       new Response(proc.stdout).text(),

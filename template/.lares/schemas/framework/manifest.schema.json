@@ -32,6 +32,24 @@
       }
     },
     "dashboard": { "type": "object" },
-    "backup": { "type": "object" }
+    "backup": {
+      "type": "object",
+      "description": "Restic backup targets (LARES-032). Written by `lares backup init`; passwords live in the OS credential store, never here.",
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "repository"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+              "repository": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
   }
 }

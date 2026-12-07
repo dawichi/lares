@@ -1,35 +1,120 @@
 # Backup and Recovery
 
-**Status:** Decided policy ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). The mechanics are proposed design and not implemented.
+**Status:** Policy decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). Mechanics implemented in LARES-032 (`lares backup`, `core/src/backup.ts`, `core/src/backup-schedule.ts`). The real OS credential stores, scheduler activation and notifications are verified by the maintainer on each OS at the publish gate (LARES-080); tests use fakes and check those parts as text.
 
 ## Policy
 
 - Backups use **Restic** to every configured target (any number, for example a local disk and one or more cloud storages reached through a synced folder or rclone). This includes the local copy: no unencrypted copy exists anywhere.
-- The vault itself is never inside a synced folder. A Restic repository may be, because it holds only ciphertext.
-- Each target's password lives in a **password manager and on paper**, never in the same account that hosts that backup.
-- Excluded from backups: `node_modules/`, build output (`dist/`, `target/`), `derived/`, `.lares/state/`. Included: everything else, including `.git/`.
+- The vault itself is never inside a synced folder. A Restic repository may be, because it holds only ciphertext. A repository inside the vault is refused.
+- Each target's password lives in a **password manager and on paper**, never in the same account that hosts that backup. The OS credential store keeps a third copy for unattended runs.
+- Excluded from backups: `derived/` and `.lares/state/` at the vault root, and every `node_modules/`. Included: everything else, including `.git/`. Build output (`dist/`, `target/`) joins the list with the desktop app (M4).
+- **A backup counts only once a test restore has matched the vault.**
 
-## Mechanics (proposed)
+## Commands
 
-- `.lares/backup/` contains the `lares backup` wrapper configuration, an exclude file, and scheduler templates: launchd (macOS), a systemd user timer (Linux) and Task Scheduler (Windows). `/setup` installs them with an install script.
-- **Unattended password access:** `RESTIC_PASSWORD_COMMAND` reads from the OS credential store (macOS Keychain, Secret Service, Windows Credential Manager). This is local device storage, not a backup account (Decided).
-- Schedule: daily `backup`, monthly `forget --prune` with a documented retention policy (proposed: 7 daily, 8 weekly, 24 monthly) and monthly `check --read-data-subset=5%`.
-- Every run writes `.lares/state/backup-status.json` (per target: last success, last error). `lares doctor` reads it, **without network or passwords**, and warns or fails on stale backups (proposed thresholds: warn > 3 days, fail > 14 days).
-- On failure, an OS notification (osascript, notify-send, PowerShell toast).
+| Command | What it does |
+|---|---|
+| `lares backup init <target> --repository <repo>` | Asks for the password (twice, echo off), or reads the first line of stdin when piped, for example from a password manager's CLI. Opens the repository if it exists (a wrong password changes nothing) or creates it (at least 12 characters). Then saves the password in the OS credential store, checks that Restic can read it back, and adds the target to `manifest.yaml` |
+| `lares backup run [target] [--notify]` | Backs up every target (or one). Monthly, or when never done: `forget --prune` (7 daily, 8 weekly, 24 monthly), `check --read-data-subset=5%` and a test restore. `--notify` shows an OS notification on failure; the scheduler uses it |
+| `lares backup check [target]` | Backs up, runs `restic check --read-data-subset=5%`, then restores into a temporary folder and compares it with the vault |
+| `lares backup status [--json]` | The last backup and last verified restore of each target, plus doctor's backup findings. No network, no password |
+| `lares backup schedule [--at HH:MM]` | Writes the daily scheduler definition (default 13:00) and prints the command that activates it. Lares never runs that command itself |
+
+Targets live in `manifest.yaml`:
+
+```yaml
+backup:
+  targets:
+    - name: usb-disk
+      repository: /Volumes/BackupDisk/brain
+    - name: cloud
+      repository: rclone:remote:brain
+```
+
+Remote backends use Restic's own credentials (environment variables or rclone configuration). Cloud-provider setup beyond what Restic supports natively is out of scope.
+
+## Password handling
+
+The password never appears in argv, in an environment variable, in a log or in a file inside the vault:
+
+- **During `init`**, Restic receives it on stdin. The credential store receives it on stdin too:
+  - macOS: `security -i`, with the password as hex;
+  - Linux: `secret-tool store`;
+  - Windows: an encoded PowerShell script that calls `CredWrite`.
+- **Afterwards**, Restic reads it through `RESTIC_PASSWORD_COMMAND`, which holds only the lookup command:
+
+  | OS | Lookup command |
+  |---|---|
+  | macOS | `security find-generic-password -s lares-restic -a lares/<vault>/<target> -w` |
+  | Linux | `secret-tool lookup service lares-restic account lares/<vault>/<target>` |
+  | Windows | Encoded PowerShell calling `CredRead` on the generic credential `lares-restic:lares/<vault>/<target>` |
+
+- **Every Restic run gets a scrubbed environment.** All `RESTIC_*` variables except `RESTIC_CACHE_DIR` are removed, so another Restic setup on the same machine (its repository, password or password file) is never used.
+- **`lares backup` refuses a `--password` argument.**
+
+## Test restore
+
+Lares restores the snapshot it just made into a new private temporary folder outside the vault. It compares every file (bytes and executable bit) and symlink with the vault, then deletes the folder.
+
+- **Files changed after the snapshot started** (vault modification time) can't be compared. They are counted and reported, not treated as failures, so a backup made while the user or an agent is working still verifies.
+- **A file deleted since the snapshot** is not a failure.
+- **A mismatch is retried once** with a fresh backup, in case a file was renamed during the run. If the retry also mismatches, the verification fails: it is recorded, and with `--notify` it notifies.
+
+## Status and `doctor`
+
+Each run writes `.lares/state/backup-status.json` with these times per target:
+
+- the last success and its snapshot;
+- the last verified restore;
+- the last maintenance;
+- the last error, with its step and message.
+
+`lares doctor` reads the status file without network or passwords; `--only backup` runs just this part. Backup findings never block a commit: `doctor --staged`, which the Git pre-commit hook runs, skips them.
+
+| Code | Severity | When |
+|---|---|---|
+| `backup.unconfigured` | warning | No target in `manifest.yaml` |
+| `backup.config-invalid` | error | The `backup:` section is invalid |
+| `backup.status-invalid` | error | The status file can't be read |
+| `backup.missing` | error | A target has no successful backup on this machine |
+| `backup.stale` | warning after 3 days, error after 14 | Age of the last successful backup |
+| `backup.unverified` | error if never verified, warning after 45 days | No test restore has matched the vault (recently) |
+| `backup.failing` | warning | The last backup, maintenance or verification failed after the last success |
+
+## Scheduler
+
+`lares backup schedule` writes one definition. Each runs the vault's shim with `backup run --notify` daily, and runs a missed run at the next start.
+
+| OS | Files | Activation (run by the user) |
+|---|---|---|
+| macOS | `~/Library/LaunchAgents/lares.backup.<vault>.plist` (output to `.lares/state/backup.log`) | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/lares.backup.<vault>.plist` |
+| Linux | `~/.config/systemd/user/lares-backup-<vault>.service` and `.timer` (`Persistent=true`) | `systemctl --user daemon-reload && systemctl --user enable --now lares-backup-<vault>.timer` |
+| Windows | `%LOCALAPPDATA%\lares\backup-<vault>.xml` (UTF-16, `StartWhenAvailable`) | `schtasks /Create /TN "Lares\backup-<vault>" /XML "%LOCALAPPDATA%\lares\backup-<vault>.xml" /F` |
+
+The job's PATH holds the folders of Bun and Restic. On failure, the OS notification is sent with `osascript` (macOS), `notify-send` (Linux) or a PowerShell toast (Windows).
 
 ## Recovery (J7)
 
 1. Install Restic and Git on the new machine.
-2. `restic -r <target> restore latest --target ~/<vault>` using the paper or password-manager password.
-3. Run `/setup --restore`: reinstall Bun at the pinned version, `bun install --frozen-lockfile`, rebuild the app, reinstall hooks, schedulers and adapters, then `lares doctor`.
-
-`/setup` runs a **test restore** to a temporary directory and compares it with the source before declaring setup complete (DATA-007, OPS-009).
+2. `restic -r <target> restore latest --target ~/<vault>` using the paper or password-manager password. Snapshots hold the vault's contents at their root.
+3. Run `/setup --restore`: reinstall Bun at the pinned version, `bun install --frozen-lockfile`, rebuild the app, reinstall hooks, schedulers and adapters, then `lares doctor`. (`--restore` is not implemented yet; until then, run `bun install --frozen-lockfile` in `.lares/app`, `lares hooks install`, `lares backup init` for each target, which connects the existing repository, and `lares backup schedule`.)
 
 ## Failure modes
 
 | Failure | Detection | Response |
 |---|---|---|
-| Target unreachable | Run error and notification; `doctor` staleness | Fix the target; the other targets still provide coverage |
-| Repository corruption | Monthly `check` | Restore from another target; re-initialize the target |
+| Target unreachable | Run error and notification; `backup.failing`, then `backup.stale` | Fix the target; the other targets still provide coverage |
+| Repository corruption | Monthly `check` and test restore | Restore from another target; re-initialize the target |
 | Lost password | Can't open the repository | That target is unrecoverable. This is why paper copies and several targets exist |
-| Scheduler not running | `doctor` staleness | Reinstall via `/setup` |
+| Scheduler not running | `backup.stale` | Run `lares backup schedule` and activate it again |
+
+## Verification
+
+- **`bun run test`:**
+  - unit tests with a fake Restic, a fake credential store and a fake notifier, which check that the password never reaches argv or any environment value;
+  - the scheduler definitions and the credential-store and notification commands, as text.
+- **`bun run e2e:setup` (CI, Linux):**
+  - the pinned Restic release in a temporary `HOME`, with the repository and its cache in the temporary directory and a throwaway password in a 0600 test store outside the vault;
+  - `init`, `run`, then an independent `restic restore` compared with the vault byte for byte;
+  - doctor's missing and stale findings, the schedule written but never activated, and no password in any vault file or output.
+- **Not verified by tests (publish gate, LARES-080):** the real Keychain, Secret Service and Credential Manager, scheduler activation, and notifications on each OS. Only the maintainer runs those, on their machines.

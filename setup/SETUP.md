@@ -10,7 +10,7 @@ Ask the user, one topic at a time, and wait for each answer:
 2. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
 3. **Agents.** Which they use: `claude-code`, `codex`, or both.
 4. **Modules.** What to track first. Available: `media-log` (games owned or played). More modules can be added later.
-5. **Backups.** Where encrypted backups should go. Backups are configured after setup and before any real data goes in.
+5. **Backups.** Where encrypted backups should go: at least one target, for example an external disk (`/Volumes/<disk>/<name>`), and ideally a second one off the machine (any Restic backend, such as `sftp:` or `rclone:`). Backups are configured right after setup, before any real data goes in.
 
 ## 2. Plan
 
@@ -28,6 +28,7 @@ All of these must pass before anything is installed:
 - **Full-disk encryption** is on: FileVault (macOS), BitLocker or Device Encryption (Windows), LUKS (Linux). If it is off, tell the user and let them decide. The setup reports it as a warning.
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
+- **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager.
 
 ## 4. Fetch the release
 
@@ -68,8 +69,23 @@ If it stops, show the user the message. It never deletes anything: a partially c
   2. Run `/hooks`, review each Lares hook (they call `.lares/adapters/codex/hook.sh`), and trust them.
   3. After every Lares upgrade that changes `.codex/hooks.json`, Codex asks for this review again.
 
-## 7. Afterwards
+## 7. Backups
+
+Do this before any real data goes in. For each target:
+
+1. **The user creates the password, never the agent.** Ask them to generate it in their password manager and to write it on paper. The agent must not see it, type it or store it anywhere.
+2. **The user runs the init command in their own terminal**, where the password is asked with echo off. Alternatively they pipe it from their password manager's CLI. Lares saves it in the OS credential store; it never goes into the vault, a command line or a log.
+
+   ```sh
+   lares backup init usb-disk --repository /Volumes/BackupDisk/brain
+   ```
+
+3. **Back up and verify:** `lares backup run`. The first run makes a backup, checks the repository and restores it into a temporary folder to compare it with the vault byte for byte. Only a verified restore counts.
+4. **Schedule it:** `lares backup schedule` writes the daily job and prints one activation command. Show it to the user; they run it.
+5. **Check:** `lares backup status` shows the last backup and the last verified restore of each target, and `lares doctor` reports no `backup.*` errors.
+
+## 8. Afterwards
 
 1. Make sure `~/.local/bin` is on `PATH`, then run `lares doctor` from the vault. It must report no errors.
 2. Delete the release checkout from the cache.
-3. **Configure backups before adding real data.** Do not move real data in until a backup and a test restore have succeeded.
+3. **Real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore.

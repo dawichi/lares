@@ -33,7 +33,7 @@
 | 4 | Agent operation | Skills, hook commands, agent adapters, Git hooks, auto-commit | `.lares/skills/`, `.lares/hooks/`, CLI |
 | 5 | Ingestion | Deterministic importers plus agent judgement | `modules/<m>/importers/` |
 | 6 | Dashboard | Read-only views: core, declarative (Vega-Lite), module | `.lares/app/desktop/` |
-| 7 | Security and backup | No remote, allow-list, secret scan, FDE and sync checks, Restic | CLI checks, `.lares/backup/` |
+| 7 | Security and backup | No remote, allow-list, secret scan, FDE and sync checks, Restic | CLI checks, `lares backup` |
 | 8 | Evolution | Tagged releases, lockfile, `/upgrade`, `/reset-app`, `/propose` | `upstream.lock`, `migrations/` |
 
 ## Components and dependency direction

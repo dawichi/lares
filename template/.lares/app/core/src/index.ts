@@ -5,6 +5,49 @@
  * Tauri APIs. I/O is provided by the edges through ports.
  */
 
+export {
+  addBackupTarget,
+  BACKUP_CODES,
+  BACKUP_EXCLUDES,
+  BACKUP_STATUS_PATH,
+  BACKUP_THRESHOLDS,
+  type BackupCode,
+  type BackupConfigResult,
+  type BackupFinding,
+  type BackupStatus,
+  type BackupTarget,
+  backupFindings,
+  CHECK_SUBSET,
+  compareRestore,
+  credentialAccount,
+  EMPTY_STATUS,
+  isBackupExcluded,
+  isTargetName,
+  MIN_RESTIC_VERSION,
+  maintenanceDue,
+  parseBackupConfig,
+  parseBackupStatus,
+  RETENTION,
+  type RestoreComparison,
+  resticExcludeArgs,
+  serializeBackupStatus,
+  type TargetStatus,
+  type TreeEntry,
+  updateTargetStatus,
+  verifyDue,
+} from "./backup.ts";
+export {
+  launchdDefinition,
+  launchdLabel,
+  parseTimeOfDay,
+  RUN_ARGS,
+  type ScheduleDefinition,
+  type ScheduleFile,
+  type ScheduleInput,
+  systemdDefinition,
+  taskSchedulerDefinition,
+  taskSchedulerName,
+} from "./backup-schedule.ts";
 export { analyzeBash, type BashContext, type BashDecision, tokenize } from "./bash-policy.ts";
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
 export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";

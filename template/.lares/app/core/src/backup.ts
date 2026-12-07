@@ -1,0 +1,344 @@
+/**
+ * Backups (ADR 0004, LARES-032): pure rules behind `lares backup` and the backup part of `lares doctor`.
+ * Restic does the work; this module holds the configuration, the status file, the freshness rules, the
+ * exclusions and the restore comparison. Times are passed in as epoch milliseconds (no wall clock here).
+ * Policy and mechanics: docs/operations/backup.md.
+ */
+import { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import { normalizeText } from "./text.ts";
+
+export const BACKUP_STATUS_PATH = ".lares/state/backup-status.json";
+/** The oldest Restic release the backup commands are tested with (CI pins this release). */
+export const MIN_RESTIC_VERSION = "0.20.0";
+/** Retention for the monthly `forget --prune`. */
+export const RETENTION = { daily: 7, weekly: 8, monthly: 24 } as const;
+export const BACKUP_THRESHOLDS = {
+  /** A last successful backup older than this is a warning. */
+  warnDays: 3,
+  /** A last successful backup older than this is an error. */
+  failDays: 14,
+  /** `lares backup run` prunes, checks and test-restores when the last time is older than this. */
+  maintenanceDays: 30,
+  /** A last verified restore older than this is a warning (one maintenance cycle missed). */
+  verifyWarnDays: 45,
+} as const;
+/** `restic check --read-data-subset` during maintenance. */
+export const CHECK_SUBSET = "5%";
+
+/** Vault-relative paths never backed up. `anchored` paths are at the vault root; others match any folder. */
+export const BACKUP_EXCLUDES = [
+  { path: "derived", anchored: true },
+  { path: ".lares/state", anchored: true },
+  { path: "node_modules", anchored: false },
+] as const;
+
+const DAY_MS = 86_400_000;
+const TARGET_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export interface BackupTarget {
+  readonly name: string;
+  /** A Restic repository location (local path, `sftp:`, `rclone:`, `s3:`, …). */
+  readonly repository: string;
+}
+
+export type BackupConfigResult =
+  | { readonly ok: true; readonly targets: readonly BackupTarget[] }
+  | { readonly ok: false; readonly message: string };
+
+/** The `backup:` section of manifest.yaml. A missing section means no targets. */
+export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | null): BackupConfigResult {
+  const section = manifest?.["backup"];
+  if (section === undefined || section === null) return { ok: true, targets: [] };
+  if (typeof section !== "object" || Array.isArray(section)) return { ok: false, message: "backup must be a mapping" };
+  const raw = (section as Record<string, unknown>)["targets"];
+  if (raw === undefined) return { ok: true, targets: [] };
+  if (!Array.isArray(raw)) return { ok: false, message: "backup.targets must be a list" };
+  const targets: BackupTarget[] = [];
+  for (const item of raw) {
+    const name = (item as Record<string, unknown> | null)?.["name"];
+    const repository = (item as Record<string, unknown> | null)?.["repository"];
+    if (typeof name !== "string" || !TARGET_NAME.test(name)) {
+      return { ok: false, message: "Each backup target needs a name in lowercase-with-dashes" };
+    }
+    if (typeof repository !== "string" || repository.trim() === "") {
+      return { ok: false, message: `Backup target "${name}" needs a repository` };
+    }
+    if (targets.some((t) => t.name === name)) return { ok: false, message: `Duplicate backup target "${name}"` };
+    targets.push({ name, repository });
+  }
+  return { ok: true, targets };
+}
+
+export function isTargetName(name: string): boolean {
+  return TARGET_NAME.test(name);
+}
+
+/** Adds a target to manifest.yaml's text, keeping its comments and layout. */
+export function addBackupTarget(
+  manifestText: string,
+  target: BackupTarget,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string } {
+  const doc = parseDocument(normalizeText(manifestText), { schema: "core", uniqueKeys: true });
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return { ok: false, message: "manifest.yaml can't be read" };
+  const current = parseBackupConfig(doc.toJS() as Record<string, unknown>);
+  if (!current.ok) return current;
+  if (current.targets.some((t) => t.name === target.name)) {
+    return { ok: false, message: `A backup target named "${target.name}" already exists` };
+  }
+  const root = doc.contents as YAMLMap;
+  if (!isMap(root.get("backup", true))) root.set("backup", doc.createNode({ targets: [] }));
+  const backup = root.get("backup", true);
+  if (!isMap(backup)) return { ok: false, message: "backup must be a mapping" };
+  if (!isSeq(backup.get("targets", true))) backup.set("targets", doc.createNode([]));
+  const list = backup.get("targets", true);
+  if (!isSeq(list)) return { ok: false, message: "backup.targets must be a list" };
+  list.add(doc.createNode({ name: target.name, repository: target.repository }));
+  return { ok: true, text: doc.toString({ lineWidth: 0 }) };
+}
+
+/** The credential-store account that holds a target's Restic password. */
+export function credentialAccount(vaultName: string, target: string): string {
+  return `lares/${vaultName}/${target}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Status file (.lares/state/backup-status.json): written by every run, read by `doctor` without network access.
+
+export interface TargetStatus {
+  /** ISO time of the last successful backup. */
+  readonly lastSuccess?: string;
+  readonly lastSnapshot?: string;
+  /** The last failure (backup, maintenance or verification), cleared by nothing: compare times. */
+  readonly lastError?: { readonly at: string; readonly step: string; readonly message: string };
+  /** ISO time of the last test restore that matched the vault. */
+  readonly lastVerified?: string;
+  /** ISO time of the last `forget --prune` and `check`. */
+  readonly lastMaintenance?: string;
+}
+
+export interface BackupStatus {
+  readonly version: 1;
+  readonly targets: Readonly<Record<string, TargetStatus>>;
+}
+
+export const EMPTY_STATUS: BackupStatus = { version: 1, targets: {} };
+
+const isIso = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
+
+/** Parses the status file; a missing file is an empty status, an unreadable one is null. */
+export function parseBackupStatus(text: string | null): BackupStatus | null {
+  if (text === null) return EMPTY_STATUS;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const obj = raw as { version?: unknown; targets?: unknown } | null;
+  if (obj === null || typeof obj !== "object" || obj.version !== 1) return null;
+  if (obj.targets === null || typeof obj.targets !== "object" || Array.isArray(obj.targets)) return null;
+  const targets: Record<string, TargetStatus> = {};
+  for (const [name, value] of Object.entries(obj.targets as Record<string, unknown>)) {
+    if (value === null || typeof value !== "object") return null;
+    const v = value as Record<string, unknown>;
+    for (const key of ["lastSuccess", "lastVerified", "lastMaintenance"]) {
+      if (v[key] !== undefined && !isIso(v[key])) return null;
+    }
+    const error = v["lastError"] as Record<string, unknown> | undefined;
+    if (
+      error !== undefined &&
+      (error === null ||
+        !isIso(error["at"]) ||
+        typeof error["step"] !== "string" ||
+        typeof error["message"] !== "string")
+    ) {
+      return null;
+    }
+    targets[name] = v as TargetStatus;
+  }
+  return { version: 1, targets };
+}
+
+export function updateTargetStatus(status: BackupStatus, target: string, change: Partial<TargetStatus>): BackupStatus {
+  return { version: 1, targets: { ...status.targets, [target]: { ...status.targets[target], ...change } } };
+}
+
+export function serializeBackupStatus(status: BackupStatus): string {
+  return `${JSON.stringify(status, null, 2)}\n`;
+}
+
+const olderThan = (iso: string | undefined, days: number, nowMs: number) =>
+  iso === undefined || nowMs - Date.parse(iso) > days * DAY_MS;
+
+/** Prune, check and a test restore are due (monthly, or never done). */
+export function maintenanceDue(status: TargetStatus | undefined, nowMs: number): boolean {
+  return olderThan(status?.lastMaintenance, BACKUP_THRESHOLDS.maintenanceDays, nowMs);
+}
+export function verifyDue(status: TargetStatus | undefined, nowMs: number): boolean {
+  return olderThan(status?.lastVerified, BACKUP_THRESHOLDS.maintenanceDays, nowMs);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Doctor findings. Codes are stable; never rename or reuse one.
+
+export const BACKUP_CODES = {
+  "backup.unconfigured": "No backup target is configured (warning)",
+  "backup.config-invalid": "The backup section of manifest.yaml is invalid",
+  "backup.status-invalid": ".lares/state/backup-status.json can't be read",
+  "backup.missing": "A target has no successful backup",
+  "backup.stale": "A target's last successful backup is old (warning after 3 days, error after 14)",
+  "backup.unverified": "A target has no test restore that matched the vault (error), or none recently (warning)",
+  "backup.failing": "The last backup, maintenance or verification of a target failed (warning)",
+} as const;
+
+export type BackupCode = keyof typeof BACKUP_CODES;
+
+export interface BackupFinding {
+  readonly code: BackupCode;
+  readonly severity: "error" | "warning";
+  readonly message: string;
+  /** The target the finding is about. */
+  readonly target?: string;
+}
+
+const days = (ms: number) => Math.floor(ms / DAY_MS);
+
+/** Backup findings from the configuration and the status file. No network, no passwords. */
+export function backupFindings(
+  config: BackupConfigResult,
+  status: BackupStatus | null,
+  nowMs: number,
+): BackupFinding[] {
+  if (!config.ok) return [{ code: "backup.config-invalid", severity: "error", message: config.message }];
+  if (config.targets.length === 0) {
+    return [
+      {
+        code: "backup.unconfigured",
+        severity: "warning",
+        message: "No backup target is configured. Add one with `lares backup init` before adding real data.",
+      },
+    ];
+  }
+  if (status === null) {
+    return [
+      {
+        code: "backup.status-invalid",
+        severity: "error",
+        message: `${BACKUP_STATUS_PATH} can't be read. Run \`lares backup run\` to rewrite it.`,
+      },
+    ];
+  }
+  const findings: BackupFinding[] = [];
+  for (const { name } of config.targets) {
+    const s = status.targets[name];
+    if (s?.lastSuccess === undefined) {
+      findings.push({
+        code: "backup.missing",
+        severity: "error",
+        target: name,
+        message: `No successful backup to "${name}" on this machine. Run \`lares backup run\`.`,
+      });
+    } else {
+      const age = nowMs - Date.parse(s.lastSuccess);
+      if (age > BACKUP_THRESHOLDS.warnDays * DAY_MS) {
+        const error = age > BACKUP_THRESHOLDS.failDays * DAY_MS;
+        findings.push({
+          code: "backup.stale",
+          severity: error ? "error" : "warning",
+          target: name,
+          message: `The last backup to "${name}" is ${days(age)} days old. Check the schedule and run \`lares backup run\`.`,
+        });
+      }
+    }
+    if (s?.lastSuccess !== undefined) {
+      if (s.lastVerified === undefined) {
+        findings.push({
+          code: "backup.unverified",
+          severity: "error",
+          target: name,
+          message: `No test restore from "${name}" has matched the vault yet; a backup without a verified restore doesn't count. Run \`lares backup check ${name}\`.`,
+        });
+      } else if (nowMs - Date.parse(s.lastVerified) > BACKUP_THRESHOLDS.verifyWarnDays * DAY_MS) {
+        findings.push({
+          code: "backup.unverified",
+          severity: "warning",
+          target: name,
+          message: `The last verified restore from "${name}" is ${days(nowMs - Date.parse(s.lastVerified))} days old. Run \`lares backup check ${name}\`.`,
+        });
+      }
+    }
+    const error = s?.lastError;
+    if (error !== undefined && (s?.lastSuccess === undefined || Date.parse(error.at) >= Date.parse(s.lastSuccess))) {
+      findings.push({
+        code: "backup.failing",
+        severity: "warning",
+        target: name,
+        message: `The last ${error.step} for "${name}" failed: ${error.message}`,
+      });
+    }
+  }
+  return findings;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Exclusions and the restore comparison.
+
+/** Is a vault-relative path (forward slashes) excluded from backups? */
+export function isBackupExcluded(path: string): boolean {
+  const parts = path.split("/");
+  return BACKUP_EXCLUDES.some((e) =>
+    e.anchored ? path === e.path || path.startsWith(`${e.path}/`) : parts.includes(e.path),
+  );
+}
+
+/** Restic `--exclude` arguments for a vault at an absolute path (`sep` is the platform separator). */
+export function resticExcludeArgs(vault: string, sep: "/" | "\\"): string[] {
+  const root = vault.endsWith(sep) ? vault.slice(0, -1) : vault;
+  return BACKUP_EXCLUDES.flatMap((e) => ["--exclude", e.anchored ? [root, ...e.path.split("/")].join(sep) : e.path]);
+}
+
+export type TreeEntry =
+  | { readonly kind: "file"; readonly digest: string; readonly executable: boolean; readonly mtimeMs: number }
+  | { readonly kind: "symlink"; readonly target: string; readonly mtimeMs: number };
+
+export interface RestoreComparison {
+  /** Paths whose restored copy is missing or differs, although the vault copy predates the snapshot. */
+  readonly mismatches: readonly string[];
+  /** Paths that differ because the vault changed after the snapshot started (not a failure). */
+  readonly changedSince: readonly string[];
+  /** Restored paths no longer in the vault (deleted after the snapshot; not a failure). */
+  readonly extra: readonly string[];
+  readonly compared: number;
+}
+
+const sameEntry = (a: TreeEntry, b: TreeEntry) =>
+  a.kind === "file" && b.kind === "file"
+    ? a.digest === b.digest && a.executable === b.executable
+    : a.kind === "symlink" && b.kind === "symlink" && a.target === b.target;
+
+/**
+ * Compares the vault with a restore of a snapshot taken at `snapshotStartMs`. A vault file changed after the
+ * snapshot started can't be compared and is reported apart, so that a backup made while the user or an agent
+ * is working is still verified. Excluded paths are ignored on both sides.
+ */
+export function compareRestore(
+  vault: ReadonlyMap<string, TreeEntry>,
+  restored: ReadonlyMap<string, TreeEntry>,
+  snapshotStartMs: number,
+): RestoreComparison {
+  const mismatches: string[] = [];
+  const changedSince: string[] = [];
+  const extra: string[] = [];
+  let compared = 0;
+  for (const [path, entry] of [...vault].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (isBackupExcluded(path)) continue;
+    compared++;
+    const copy = restored.get(path);
+    if (copy !== undefined && sameEntry(entry, copy)) continue;
+    (entry.mtimeMs >= snapshotStartMs ? changedSince : mismatches).push(path);
+  }
+  for (const path of [...restored.keys()].sort()) {
+    if (!isBackupExcluded(path) && !vault.has(path)) extra.push(path);
+  }
+  return { mismatches, changedSince, extra, compared };
+}
