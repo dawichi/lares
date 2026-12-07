@@ -17,8 +17,8 @@ import { dirname, join } from "node:path";
 import { writeUpstreamLock } from "../src/lock.ts";
 
 // Tests never depend on the host's Git configuration (TEST-003).
-const EMPTY_CONFIG = join(mkdtempSync(join(tmpdir(), "lares-gitconfig-")), "config");
-writeFileSync(EMPTY_CONFIG, "");
+// An empty global config without a temporary file (nothing to clean up).
+const EMPTY_CONFIG = process.platform === "win32" ? "NUL" : "/dev/null";
 export const GIT_ENV: Record<string, string> = {
   GIT_CONFIG_GLOBAL: EMPTY_CONFIG,
   GIT_CONFIG_NOSYSTEM: "1",

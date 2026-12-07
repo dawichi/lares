@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   analyzeBash,
+  BACKUP_STATUS_PATH,
   buildSnapshot,
   MANIFEST_PATH,
   parseYamlMapping,
@@ -92,6 +93,11 @@ function preWrite(input: HookInput, vault: string): HookDecision {
       problems.push(
         `${rel}: .lares/app/ is framework code, changed only by \`lares upgrade\`. Record local changes in .lares/CHANGES.md.`,
       );
+      continue;
+    }
+    if (rel === BACKUP_STATUS_PATH) {
+      // doctor trusts this file for backup freshness: only `lares backup` writes it.
+      problems.push(`${rel}: written only by \`lares backup\`.`);
       continue;
     }
     if (rel.startsWith("sources/") && !rel.startsWith("sources/_drop/")) {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fullVault, GIT_ENV, git, LARES_DIR, write } from "./git-vault.ts";
@@ -59,6 +59,7 @@ const denied = (r: { stdout: string }) => JSON.parse(r.stdout).hookSpecificOutpu
 /** A fake `bun` first on PATH, to simulate lares crashing or printing nothing. */
 function fakeBun(script: string): string {
   const dir = mkdtempSync(join(tmpdir(), "lares-fakebun-"));
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, "bun"), `#!/bin/sh\n${script}\n`);
   chmodSync(join(dir, "bun"), 0o755);
   return `${dir}:/usr/bin:/bin`;
@@ -128,6 +129,7 @@ describe("the wrapper fails closed", () => {
 
   test("outside a Git repository the hook blocks instead of passing", () => {
     const outside = mkdtempSync(join(tmpdir(), "lares-outside-"));
+    cleanups.push(() => rmSync(outside, { recursive: true, force: true }));
     const r = runHook(outside, handler("PreToolUse", "Bash"), bash(outside, "git push"));
     expect(r.code).toBe(2);
     expect(r.stderr).toContain("fail closed");

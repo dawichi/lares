@@ -42,6 +42,17 @@ describe("pre-write", () => {
     expect(reason).not.toContain(IBAN.slice(2));
   });
 
+  test("denies writes to the backup status file, which doctor trusts; other state files stay writable", async () => {
+    const dir = vault();
+    const status = await call(dir, "pre-write", {
+      writes: [{ path: ".lares/state/backup-status.json", content: '{"version":1,"targets":{}}' }],
+    });
+    expect(status.decision === "deny" && status.reason).toContain("written only by `lares backup`");
+    expect(
+      (await call(dir, "pre-write", { writes: [{ path: ".lares/state/notes.json", content: "{}" }] })).decision,
+    ).toBe("allow");
+  });
+
   test("denies writes to framework code, which the secret scan does not cover", async () => {
     const dir = vault();
     const iban = ["DE44", "5001", "0517", "5407", "3249", "31"].join("");

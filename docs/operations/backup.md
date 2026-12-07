@@ -69,7 +69,7 @@ Each run writes `.lares/state/backup-status.json` with these times per target:
 - the last maintenance;
 - the last error, with its step and message.
 
-`lares doctor` reads the status file without network or passwords; `--only backup` runs just this part. Backup findings never block a commit: `doctor --staged`, which the Git pre-commit hook runs, skips them.
+Agents can't write the status file: `lares hook pre-write` denies it, as it does `.lares/app/`, so an agent can't silence a stale backup by accident. Like every hook, this is accident protection, not a sandbox: a shell write is not caught. `lares doctor` reads the status file without network or passwords; `--only backup` runs just this part. Backup findings never block a commit: `doctor --staged`, which the Git pre-commit hook runs, skips them.
 
 | Code | Severity | When |
 |---|---|---|
