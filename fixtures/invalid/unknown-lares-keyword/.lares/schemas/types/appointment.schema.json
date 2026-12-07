@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["type", "when", "title"],
+  "properties": {
+    "type": {
+      "const": "appointment"
+    },
+    "title": {
+      "type": "string"
+    },
+    "when": {
+      "type": "string",
+      "format": "date",
+      "lares:agnda": {
+        "label": "title"
+      }
+    }
+  }
+}

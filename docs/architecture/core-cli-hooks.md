@@ -21,7 +21,8 @@ parseCsv(path, text, tableSchema): DatasetRows
 loadSchemas(files): SchemaSet
 buildSnapshot(files: Map<VaultPath, string>, schemas: SchemaSet): VaultSnapshot
 validate(snapshot): DataIssue[]
-today(snapshot, clock): TodayReport                  // overdue loops/reminders, upcoming milestones
+agenda(snapshot, { today, from, to }): Agenda        // every lares:agenda source (Q-018); kanban(snapshot)
+today(snapshot, date): TodayReport                   // the "today" slice of agenda()
 derive(snapshot): Map<VaultPath, string>             // derived datasets (written by the CLI)
 scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 ```
@@ -35,7 +36,10 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 | Command | Purpose | Notes |
 |---|---|---|
 | `lares doctor [--vault p] [--json] [--only contract\|safety\|backup] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. framework integrity against `upstream.lock` (LARES-033), and backup freshness per target from the status file, without network or passwords (LARES-032) | **Implemented:** `--staged` checks the contract on the Git index (honoring `GIT_INDEX_FILE`, so `git commit --only` is checked as committed) |
-| `lares today [--date d] [--days n] [--json]` | **Implemented (LARES-011):** overdue, due-today and upcoming (default 14 days) open/waiting loops (by `review`) and pending reminders (by `date`), recent `lares:` commits (7 days), data-issue counts | Core `today(snapshot, date)` is pure; the CLI picks the date in the vault's timezone (`manifest.yaml`), or `--date`. Rows with invalid data are skipped (doctor reports them). Milestones arrive with modules |
+| `lares today [--date d] [--days n] [--json]` | **Implemented (LARES-011; since LARES-041, the "today" slice of the agenda, Q-018):**
+  - overdue, due-today and upcoming (default 14 days) open items from every `lares:agenda` source: loops, reminders, core events (with recurrence) and annotated module or user fields;
+  - recent `lares:` commits (7 days);
+  - data-issue counts | Core `today(snapshot, date)` is pure and built on `agenda()`, the query the dashboard uses too ([spec](../../spec/contract.md)). The CLI picks the date in the vault's timezone (`manifest.yaml`), or `--date`. Records with invalid data are skipped (doctor reports them) |
 | `lares build [--date d]` | **Implemented (LARES-012):** regenerate `derived/` from scratch: `today.json`, `issues.json`, `index.json`, `datasets/<name>.json` (exact decimal strings) and a README | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)): refuses unless Git ignores `derived/`, and refuses a symlinked `derived`. Core `derive()` takes a list of derivations, so modules can add their own. Byte-identical on rebuild |
 | `lares hook <event>` | **Implemented:** agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin, writes a JSON decision on stdout |
 | `lares hooks install` | **Implemented:** sets `core.hooksPath` to `.lares/hooks` and makes the scripts executable | Run by `/setup`; `doctor` reports `safety.hooks-not-installed` until then |

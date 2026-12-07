@@ -3,6 +3,7 @@
  * same snapshot, so a file that is valid for one is valid for all (ADR 0008).
  * Validation never drops data: invalid rows are kept as raw values next to the issues.
  */
+import { RESERVED_SCHEMA_NAMES } from "./agenda-annotation.ts";
 import { readCsvTable } from "./csv.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
@@ -195,6 +196,10 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
   const { resource, csvPath, declaredIn } = declaration;
   const empty: DatasetRecord = { name: resource.name, path: csvPath, resource, rows: null, invalidRows: [] };
   if (text === undefined) {
+    // A core dataset (events) is optional data: no file means no rows. Module and user datasets must exist.
+    if ((RESERVED_SCHEMA_NAMES.datasets as readonly string[]).includes(resource.name)) {
+      return { ...empty, rows: [] };
+    }
     issues.push(
       issue("dataset.missing-file", declaredIn, `Dataset "${resource.name}" declares ${csvPath}, which does not exist`),
     );
@@ -293,6 +298,8 @@ function checkModuleDependencies(
     const owner = moduleOf(declaration.resource.name);
     for (const fk of declaration.resource.schema.foreignKeys) {
       if (fk.reference.resource === "") continue;
+      // Vault-owned datasets (no prefix) belong to no module: no dependency to declare, either way.
+      if (!declaration.resource.name.includes(".") || !fk.reference.resource.includes(".")) continue;
       const target = moduleOf(fk.reference.resource);
       if (target === owner || modules.get(owner)?.depends.has(target) === true) continue;
       issues.push(

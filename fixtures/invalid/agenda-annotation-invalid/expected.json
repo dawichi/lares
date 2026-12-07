@@ -1,0 +1,17 @@
+{
+  "description": "lares:agenda naming an unknown field, with an unknown key, and on a non-date field: schema.invalid on the descriptor (the dataset is then not loaded).",
+  "issues": [
+    {
+      "code": "schema.invalid",
+      "path": ".lares/schemas/datasets/trips.resource.json"
+    },
+    {
+      "code": "schema.invalid",
+      "path": ".lares/schemas/datasets/trips.resource.json"
+    },
+    {
+      "code": "schema.invalid",
+      "path": ".lares/schemas/datasets/trips.resource.json"
+    }
+  ]
+}

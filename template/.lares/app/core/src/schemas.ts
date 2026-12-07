@@ -5,6 +5,7 @@
  *   framework/<name>.schema.json        Lares' own files (manifest)
  *   datasets/<name>.resource.json       Tabular Data Resources (Lares subset)
  */
+import { type AgendaSource, jsonSchemaAgenda } from "./agenda-annotation.ts";
 import { type DataIssue, issue } from "./issues.ts";
 import { type CompiledSchema, compileJsonSchema } from "./json-schema.ts";
 import { type DatasetResource, parseResourceDescriptor } from "./table-schema.ts";
@@ -25,6 +26,11 @@ export interface SchemaSet {
   readonly registries: ReadonlyMap<string, CompiledSchema>;
   readonly framework: ReadonlyMap<string, CompiledSchema>;
   readonly datasets: ReadonlyMap<string, DatasetDeclaration>;
+  /** Agenda sources of typed notes and registries, by schema name (datasets carry theirs in the resource). */
+  readonly agenda: {
+    readonly types: ReadonlyMap<string, readonly AgendaSource[]>;
+    readonly registries: ReadonlyMap<string, readonly AgendaSource[]>;
+  };
   readonly issues: readonly DataIssue[];
 }
 
@@ -48,6 +54,8 @@ export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
   const registries = new Map<string, CompiledSchema>();
   const framework = new Map<string, CompiledSchema>();
   const datasets = new Map<string, DatasetDeclaration>();
+  const agendaTypes = new Map<string, readonly AgendaSource[]>();
+  const agendaRegistries = new Map<string, readonly AgendaSource[]>();
   const issues: DataIssue[] = [];
 
   for (const [path, text] of [...files].sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -86,6 +94,11 @@ export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
       issues.push(issue("schema.invalid", path, compiled.message));
       continue;
     }
+    // JSON Schema ignores unknown keywords, so Lares checks its own (`lares:*`) here.
+    const agenda = jsonSchemaAgenda(json);
+    for (const problem of agenda.problems) issues.push(issue("schema.invalid", path, problem));
+    if (kind === "types" && agenda.sources.length > 0) agendaTypes.set(schemaName ?? "", agenda.sources);
+    if (kind === "registries" && agenda.sources.length > 0) agendaRegistries.set(schemaName ?? "", agenda.sources);
     (kind === "types" ? types : kind === "framework" ? framework : registries).set(schemaName ?? "", compiled.schema);
   }
 
@@ -115,5 +128,12 @@ export function loadSchemas(files: ReadonlyMap<VaultPath, string>): SchemaSet {
     }
   }
 
-  return { types, registries, framework, datasets, issues };
+  return {
+    types,
+    registries,
+    framework,
+    datasets,
+    agenda: { types: agendaTypes, registries: agendaRegistries },
+    issues,
+  };
 }

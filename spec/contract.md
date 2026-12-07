@@ -42,7 +42,20 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
 }
 ```
 
-- **Descriptor keys:** `name` (must equal the file name and be namespaced `<module>.<name>`; the prefix is the owning module), `path` (vault-relative `.csv`), optional `title` and `description`, and `schema`. **Unknown keys are rejected** (`schema.invalid`) rather than silently ignored.
+- **Descriptor keys:** `name` (must equal the file name), `path` (vault-relative `.csv`), optional `title` and `description`, and `schema`. **Unknown keys are rejected** (`schema.invalid`) rather than silently ignored.
+- **Names and ownership** (Q-018, 2026-12-07):
+  - `<module>.<name>` is a module's dataset ([ADR 0015](../docs/decisions/0015-module-package-format.md)); the prefix is the owning module.
+  - A name **without a prefix** is **vault-owned**, like the core registries (`loops`, `reminders`, `decisions`). It is shipped by core or created by the user without a module. A vault-owned dataset belongs to no module, so any dataset may reference it with a foreign key without declaring a dependency.
+  - **Reserved names.** Core's un-prefixed schema names are reserved:
+
+    | Kind | Reserved names |
+    |---|---|
+    | Datasets | `events` |
+    | Registries | `loops`, `reminders`, `decisions` |
+    | Typed notes | `status` |
+
+    A reserved schema file that is not core's (not listed in `.lares/upstream.lock`) is a `schema.reserved-name` error in `lares doctor`.
+  - **A release that adds a reserved name is a breaking change.** `/upgrade` (LARES-060) must detect a vault schema with that name before applying anything, stop, and point to a migration guide for renaming the user's dataset.
 - **Field types:** `string`, `integer`, `number`, `boolean`, `date`, `datetime`, `year`, `yearmonth`.
   - `number` is an exact decimal: optional sign, digits, optional fraction. **No exponent, `NaN` or infinity, and no thousands or decimal-comma variants** (importers normalize those). Values are compared digit by digit, never as binary floats.
   - `integer` is an optional sign followed by digits.
@@ -54,6 +67,7 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
 - **`foreignKeys`:** single or composite. The target is another dataset in the same vault (by name) or the dataset itself (`"resource": ""`). Rows with an absent foreign-key value are not checked.
   - **Cross-module foreign keys** are allowed only when the referencing module lists the target module in the `depends` list of its manifest, `.lares/modules/<module>/module.yaml`. Otherwise `schema.undeclared-dependency` is reported on the descriptor (an error). The rows are still checked against the target.
   - A `module.yaml` that is not valid YAML, breaks `.lares/schemas/framework/module.schema.json`, or whose `name` differs from its folder is reported as `framework.module-invalid` and ignored.
+- **Field keys:** `name`, `type`, `title`, `description`, `constraints` and `lares:agenda` (below). Any other key is rejected, so any other `lares:*` key is an error too.
 - **Header:** must contain exactly the declared fields, in any order. Missing or undeclared columns are a `dataset.header-mismatch` and the rows are not validated.
 - **Failure isolation:**
   - A malformed CSV is not validated further, and foreign keys pointing at it are not checked.
@@ -61,3 +75,52 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
   - A row with any error is excluded from the foreign-key targets.
 
 Not supported in v1: other field types (`object`, `array`, `geopoint`, `duration`, …), field `format`, `trueValues`/`falseValues`, `decimalChar`/`groupChar`, `bareNumber`, `jsonSchema` constraints, inline `data`, remote paths, and dialects other than RFC 4180 comma CSV.
+
+## Agenda annotation (`lares:agenda`, Q-018)
+
+A date field joins the agenda (the dashboard's agenda and `lares today`) when its schema carries a `lares:agenda` object. The annotation lives in the schema, not in `module.yaml`, so vault-owned datasets without a module can feed the agenda too. The core registries and the core `events` dataset use the same annotation.
+
+| Where | How |
+|---|---|
+| Dataset field (Table Schema) | A field key: `{ "name": "due", "type": "date", "lares:agenda": { … } }` |
+| Typed note or registry (JSON Schema) | A keyword on a top-level property: `"properties": { "review": { "type": "string", "format": "date", "lares:agenda": { … } } }` |
+
+The object:
+
+| Key | Required | Meaning |
+|---|---|---|
+| `label` | yes | The field whose value titles the item (a string field) |
+| `status` | no | A status field (a string with an `enum`). Items with a status can be shown on a kanban |
+| `open` | with `status` | The status values that still need attention, for example `["open", "waiting"]`. Only open items are overdue or due. Every other value is done |
+| `recurrence` | no | A field holding `yearly`, `monthly` or `weekly` (or empty). No other rule (no RRULE) |
+| `time` | no | A field holding a local time `HH:MM` (24-hour) |
+
+**Validation.** `lares doctor` reports `schema.invalid` on the schema file when:
+
+- an annotated field is not a `date` or `datetime` field (`format: "date"` or `"date-time"` in JSON Schema);
+- a referenced field does not exist, or has the wrong type (`label` and `time` must be strings; `status` a string with an `enum`; `recurrence` a string);
+- an `open` value is not in the status `enum`;
+- the object has unknown keys;
+- any **unknown `lares:*` keyword** appears anywhere in a JSON Schema. JSON Schema would otherwise ignore a typo silently.
+
+The agenda skips a record whose date, `time` or `recurrence` value is invalid. To have doctor report such values, constrain those fields in the schema (an `enum` for recurrence, a `pattern` for time), as the core `events` dataset does.
+
+**Core sources.** Core annotates its own schemas the same way:
+
+- `loops.review`: status open while `open` or `waiting`;
+- `reminders.date`: open while `pending`;
+- `events.date`: with `time` and `recurrence` (`repeat`).
+
+`events.csv` lives at the vault root. A vault without it simply has no events: it is not a `dataset.missing-file` error, unlike a module's or a user's dataset.
+
+**Dates and times.**
+
+- Dates are required and times optional, in local time with **no time zone**. A `datetime` field contributes its date and time as written; any offset is ignored.
+- **Recurrence** repeats from the item's date:
+  - `weekly`: every 7 days;
+  - `monthly`: the same day of the month, or the month's last day when it is shorter;
+  - `yearly`: the same month and day, with 29 February falling on 28 February in common years.
+
+  A recurring item is never overdue; its next occurrence is shown.
+- **Presentation:** a chronological list by default, and a kanban for status-bearing items. A month grid comes after v1.
+

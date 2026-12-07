@@ -19,6 +19,7 @@ import {
 import { readStatus } from "./backup.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { GitIndexReader } from "./git-index-reader.ts";
+import { reservedNameIssues } from "./lock.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext, type SafetyContext } from "./safety.ts";
 
@@ -124,7 +125,7 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
       return { code: 2, out: `Can't read the Git index: ${error instanceof Error ? error.message : String(error)}` };
     }
     const snapshot = buildSnapshot(files);
-    issues = snapshot.issues;
+    issues = [...snapshot.issues, ...(reservedNameIssues(root, files.keys()) ?? [])];
     fileCount = files.size;
     manifest = snapshot.manifest;
   } else {

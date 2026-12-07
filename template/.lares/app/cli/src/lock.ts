@@ -11,16 +11,20 @@ import {
   CUSTOM_PATH,
   checkIntegrity,
   customizedPaths,
+  type DataIssue,
   EXECUTABLE_ROOTS,
   hashFile,
   isLockable,
+  issue,
   LOCK_PATH,
   parseLock,
+  reservedNameCollisions,
   type SafetyFinding,
   type Sha256,
   safetyFinding,
   serializeLock,
   type UpstreamRef,
+  type VaultPath,
 } from "@lares/core";
 
 export const sha256: Sha256 = (text) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
@@ -61,6 +65,23 @@ function listFiles(vault: string, root: string): string[] {
   };
   walk(root);
   return out;
+}
+
+/**
+ * `schema.reserved-name` issues: reserved schema files that are not core's. Null without a readable lock
+ * (`safety.lock-missing` or `lock-invalid` reports that).
+ */
+export function reservedNameIssues(vault: string, paths: Iterable<string>): DataIssue[] | null {
+  const text = readOrNull(join(vault, LOCK_PATH));
+  const parsed = text === null ? null : parseLock(text);
+  if (parsed === null || !parsed.ok) return null;
+  return reservedNameCollisions(paths, new Set(parsed.lock.files.keys())).map((path) =>
+    issue(
+      "schema.reserved-name",
+      path as VaultPath,
+      "This name is reserved by core. Rename your schema (and its dataset or registry) to another name or a module prefix.",
+    ),
+  );
 }
 
 /** Integrity findings for a vault: missing or unreadable lock, and changes to framework code. */

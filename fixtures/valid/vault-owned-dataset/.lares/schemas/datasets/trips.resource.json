@@ -1,0 +1,46 @@
+{
+  "name": "trips",
+  "path": "trips/trips.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "start",
+        "type": "date",
+        "lares:agenda": {
+          "label": "title",
+          "status": "state",
+          "open": ["planned"]
+        }
+      },
+      {
+        "name": "title",
+        "type": "string"
+      },
+      {
+        "name": "state",
+        "type": "string",
+        "constraints": {
+          "enum": ["planned", "done"]
+        }
+      },
+      {
+        "name": "game",
+        "type": "string"
+      }
+    ],
+    "primaryKey": "id",
+    "foreignKeys": [
+      {
+        "fields": "game",
+        "reference": {
+          "resource": "media-log.games",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

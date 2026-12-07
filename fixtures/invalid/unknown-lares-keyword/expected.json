@@ -1,0 +1,9 @@
+{
+  "description": "An unknown lares:* keyword (a typo of lares:agenda) is an error, because JSON Schema would silently ignore it.",
+  "issues": [
+    {
+      "code": "schema.invalid",
+      "path": ".lares/schemas/types/appointment.schema.json"
+    }
+  ]
+}

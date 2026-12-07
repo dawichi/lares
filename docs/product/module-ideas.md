@@ -77,7 +77,7 @@ A catalog of the books, albums and audiobooks the user owns, with reading or lis
   - **Ebooks may live inside the vault, never in Git.** They go in a git-ignored files folder, for example `areas/library/files/`. Git versions only the catalog (metadata, reading status, notes).
   - **Relocatable.** The files folder can be moved outside the vault, and catalog paths are relative to the folder, not the vault. The same design covers music, whose files usually start outside the vault (a music library on another disk).
 - **Backups (verified):** `lares backup` includes git-ignored files. Restic doesn't read `.gitignore`; it skips only Lares' own exclusions (`derived/`, `.lares/state/`, `node_modules/`, desktop build output). A files folder inside the vault is therefore backed up and not committed, with no extra mechanism. A relocated folder outside the vault is not backed up by Lares.
-- **Proposal: how a module declares a files folder** (needs an ADR 0015 amendment before any module uses it):
+- **How a module declares a files folder.** The maintainer approved this design on 2026-12-07. ADR 0015 is amended only when a module actually uses it:
 
   ```yaml
   files:

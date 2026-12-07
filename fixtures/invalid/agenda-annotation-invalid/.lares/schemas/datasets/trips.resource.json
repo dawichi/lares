@@ -1,0 +1,23 @@
+{
+  "name": "trips",
+  "path": "trips/trips.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "start",
+        "type": "date",
+        "lares:agenda": {
+          "label": "missing",
+          "colour": "red"
+        }
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "lares:agenda": {
+          "label": "title"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "description": "A dataset without a module prefix is vault-owned: it may feed the agenda and reference a module's dataset without declaring a dependency. Core events rows are valid.",
+  "issues": []
+}

@@ -6,6 +6,25 @@
  */
 
 export {
+  type Agenda,
+  type AgendaItem,
+  type AgendaQuery,
+  agenda,
+  agendaRecords,
+  kanban,
+  occurrences,
+} from "./agenda.ts";
+export {
+  AGENDA_KEY,
+  type AgendaSource,
+  jsonSchemaAgenda,
+  RECURRENCES,
+  RESERVED_SCHEMA_NAMES,
+  type Recurrence,
+  readAnnotation,
+  reservedNameCollisions,
+} from "./agenda-annotation.ts";
+export {
   addBackupTarget,
   BACKUP_CODES,
   BACKUP_EXCLUDES,

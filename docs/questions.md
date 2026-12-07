@@ -6,13 +6,13 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
-| Q-018 | Agenda: calendar and reminders as a **core** feature that aggregates dated fields from every module (see [module ideas](product/module-ideas.md)), not a module. How does a module declare which date fields feed the agenda (a `module.yaml` declaration, a schema annotation, or both)? Does core own an events dataset next to the `loops` and `reminders` registries, and how does `lares today` relate to it? List or kanban presentation | LARES-041 | Maintainer (implementer proposes) | Decide before LARES-041 (core views) |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 
 ## Resolved (2026-12-07)
 
 | ID | Outcome | Recorded in |
 |---|---|---|
+| Q-018 | Agenda decided 2026-12-07. (1) Sources are declared by the schema annotation `lares:agenda` on date fields, not `module.yaml`. Doctor validates it, and an unknown `lares:*` keyword is an error. (2) Core owns an `events` dataset; `reminders` and `loops` are unchanged. (3) `lares today` is the "today" slice of the one core agenda query. (4) A chronological list by default, a kanban for status-bearing items, and a month grid after v1. (5) Yearly, monthly and weekly recurrence only, with required dates and optional local times. Conflicts resolved: un-prefixed datasets are vault-owned, like the core registries; core's reserved names are listed in the spec; `schema.reserved-name` covers collisions; a new reserved name is a breaking change that `/upgrade` stops on | [spec/contract.md](../spec/contract.md) |
 | Q-014 | Desktop build targets: macOS 13+, Windows 10 22H2 and 11 (WebView2), Ubuntu 22.04+, Debian 12+, Fedora 40+ (webkit2gtk 4.1, required by Tauri v2) | [architecture/dashboard.md](architecture/dashboard.md) |
 | Q-003 | Demo persona "Robin Vale" | [quality/testing.md](quality/testing.md) |
 | Q-006 | Restic password via the OS credential store (`RESTIC_PASSWORD_COMMAND`) | [operations/backup.md](operations/backup.md) |

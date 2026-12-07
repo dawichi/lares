@@ -4,12 +4,24 @@ import { buildSnapshot, daysBetween, derive, today, type VaultPath, vaultPath } 
 const LOOPS = JSON.stringify({
   type: "object",
   required: ["id", "title", "status", "review"],
-  properties: { status: { enum: ["open", "waiting", "done", "dropped"] }, review: { type: "string", format: "date" } },
+  properties: {
+    title: { type: "string" },
+    status: { enum: ["open", "waiting", "done", "dropped"] },
+    review: {
+      type: "string",
+      format: "date",
+      "lares:agenda": { label: "title", status: "status", open: ["open", "waiting"] },
+    },
+  },
 });
 const REMINDERS = JSON.stringify({
   type: "object",
   required: ["id", "date", "title", "status"],
-  properties: { status: { enum: ["pending", "done", "dismissed"] }, date: { type: "string", format: "date" } },
+  properties: {
+    title: { type: "string" },
+    status: { enum: ["pending", "done", "dismissed"] },
+    date: { type: "string", format: "date", "lares:agenda": { label: "title", status: "status", open: ["pending"] } },
+  },
 });
 
 function vault(): Map<VaultPath, string> {

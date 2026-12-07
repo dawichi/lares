@@ -1,0 +1,62 @@
+{
+  "name": "events",
+  "path": "events.csv",
+  "title": "Events",
+  "description": "Standalone dated items: appointments, birthdays, trips (core, Q-018). One row per event; repeat is yearly, monthly or weekly. Local times, no time zone.",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "unique": true,
+          "pattern": "E-[0-9]{3,}"
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        },
+        "lares:agenda": {
+          "label": "title",
+          "time": "time",
+          "recurrence": "repeat"
+        }
+      },
+      {
+        "name": "time",
+        "type": "string",
+        "constraints": {
+          "pattern": "([01][0-9]|2[0-3]):[0-5][0-9]"
+        }
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "minLength": 1
+        }
+      },
+      {
+        "name": "repeat",
+        "type": "string",
+        "constraints": {
+          "enum": ["yearly", "monthly", "weekly"]
+        }
+      },
+      {
+        "name": "area",
+        "type": "string"
+      },
+      {
+        "name": "source",
+        "type": "string"
+      }
+    ],
+    "primaryKey": "id"
+  }
+}

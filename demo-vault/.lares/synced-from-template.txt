@@ -10,6 +10,7 @@ hooks/pre-commit
 hooks/pre-push
 modules/media-log/README.md
 modules/media-log/module.yaml
+schemas/datasets/events.resource.json
 schemas/datasets/media-log.games.resource.json
 schemas/datasets/media-log.platforms.resource.json
 schemas/framework/manifest.schema.json

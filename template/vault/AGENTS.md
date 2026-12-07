@@ -11,7 +11,7 @@ Start every first response with `✅ vault router loaded`.
 - **Structured facts follow the contract** in `.lares/schemas/`. Run `lares doctor` after changes; `lares today` shows what is due.
 - **Store references, never secrets:** "card ending in 1234", "in the password manager". Hooks block full account numbers, card numbers, tokens and passwords.
 - **Never push and never add a remote.** Backups go through Restic only.
-- Registries: [`loops.md`](loops.md) (open things), [`reminders.md`](reminders.md) (dated items), [`decisions.md`](decisions.md).
+- Registries: [`loops.md`](loops.md) (open things), [`reminders.md`](reminders.md) (dated items to act on), [`events.csv`](events.csv) (appointments, birthdays, trips; `repeat` is yearly, monthly or weekly), [`decisions.md`](decisions.md).
 - Profile: [`about/`](about/profile.md). Synthesized knowledge: [`knowledge/`](knowledge/).
 - Framework: `.lares/` (do not edit `.lares/app/`; record structural changes in `.lares/CHANGES.md`).
 

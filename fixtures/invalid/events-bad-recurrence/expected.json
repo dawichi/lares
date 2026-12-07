@@ -1,0 +1,15 @@
+{
+  "description": "Core events: repeat must be yearly, monthly or weekly, and time HH:MM; each bad value is a constraint violation on the row.",
+  "issues": [
+    {
+      "code": "dataset.constraint-violation",
+      "path": "events.csv",
+      "line": 2
+    },
+    {
+      "code": "dataset.constraint-violation",
+      "path": "events.csv",
+      "line": 2
+    }
+  ]
+}

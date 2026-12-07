@@ -4,6 +4,7 @@
  * rather than silently ignored.
  */
 
+import { AGENDA_KEY, type AgendaSource, type FieldShape, readAnnotation } from "./agenda-annotation.ts";
 import { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
 import { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
 import { type CompiledSchema, compileJsonSchema } from "./json-schema.ts";
@@ -28,6 +29,8 @@ export interface FieldDescriptor {
   readonly title?: string;
   readonly description?: string;
   readonly constraints?: FieldConstraints;
+  /** The agenda annotation (spec/contract.md), validated into `DatasetResource.agenda`. */
+  readonly "lares:agenda"?: unknown;
 }
 
 export interface ForeignKey {
@@ -49,10 +52,12 @@ export interface DatasetResource {
   readonly title?: string;
   readonly description?: string;
   readonly schema: TableSchema;
+  /** Annotated agenda fields (empty when none). */
+  readonly agenda: readonly AgendaSource[];
 }
 
-/** `<module>.<name>`: the module prefix is required (it decides cross-module dependency checks). */
-const NAME = "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$";
+/** `<module>.<name>` for a module's dataset, or `<name>` for a vault-owned one (core's or the user's). */
+const NAME = "^([a-z0-9]+(-[a-z0-9]+)*\\.)?[a-z0-9]+(-[a-z0-9]+)*$";
 const stringOrList = {
   oneOf: [
     { type: "string", minLength: 1 },
@@ -88,6 +93,7 @@ export const RESOURCE_DESCRIPTOR_SCHEMA = {
               type: { enum: FIELD_TYPES },
               title: { type: "string" },
               description: { type: "string" },
+              [AGENDA_KEY]: {},
               constraints: {
                 type: "object",
                 additionalProperties: false,
@@ -190,6 +196,24 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
     }
   }
 
+  const shapes = new Map<string, FieldShape>(
+    raw.schema.fields.map((f) => [
+      f.name,
+      f.type === "date" || f.type === "datetime"
+        ? { kind: f.type }
+        : f.type === "string"
+          ? { kind: "string", ...(f.constraints?.enum !== undefined ? { enum: f.constraints.enum } : {}) }
+          : { kind: "other" },
+    ]),
+  );
+  const agenda: AgendaSource[] = [];
+  for (const field of raw.schema.fields) {
+    if (field[AGENDA_KEY] === undefined) continue;
+    const { source, problems: found } = readAnnotation(field.name, field[AGENDA_KEY], (n) => shapes.get(n));
+    problems.push(...found);
+    if (source !== null) agenda.push(source);
+  }
+
   const primaryKey = asList(raw.schema.primaryKey);
   for (const key of primaryKey) if (!nameSet.has(key)) problems.push(`primaryKey field "${key}" is not declared`);
 
@@ -211,6 +235,7 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
       ...(raw.title !== undefined ? { title: raw.title } : {}),
       ...(raw.description !== undefined ? { description: raw.description } : {}),
       schema: { fields: raw.schema.fields, primaryKey, foreignKeys, missingValues: raw.schema.missingValues ?? [""] },
+      agenda,
     },
     problems: [],
   };

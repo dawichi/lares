@@ -26,6 +26,8 @@ export const ISSUE_CODES = {
   "schema.invalid": "A schema or dataset descriptor file is itself invalid",
   "schema.unknown-module":
     "A namespaced schema (`<module>.<name>`) belongs to no installed module (vaults with a manifest only)",
+  "schema.reserved-name":
+    "A vault schema uses a name reserved by core (spec/contract.md) but is not core's own file (not in upstream.lock)",
   "schema.undeclared-dependency":
     "A foreign key references another module's dataset, but the referencing module's module.yaml does not list that module in `depends`",
   "framework.manifest-missing": "The vault has no .lares/manifest.yaml (warning)",

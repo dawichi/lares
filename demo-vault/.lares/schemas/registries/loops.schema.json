@@ -6,12 +6,37 @@
   "type": "object",
   "required": ["id", "title", "status", "opened", "review", "area", "source"],
   "properties": {
-    "id": { "type": "string", "pattern": "^L-[0-9]{3,}$" },
-    "title": { "type": "string", "minLength": 1 },
-    "status": { "enum": ["open", "waiting", "done", "dropped"] },
-    "opened": { "type": "string", "format": "date" },
-    "review": { "type": "string", "format": "date" },
-    "area": { "type": "string", "minLength": 1 },
-    "source": { "type": "string", "minLength": 1 }
+    "id": {
+      "type": "string",
+      "pattern": "^L-[0-9]{3,}$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": ["open", "waiting", "done", "dropped"]
+    },
+    "opened": {
+      "type": "string",
+      "format": "date"
+    },
+    "review": {
+      "type": "string",
+      "format": "date",
+      "lares:agenda": {
+        "label": "title",
+        "status": "status",
+        "open": ["open", "waiting"]
+      }
+    },
+    "area": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    }
   }
 }
