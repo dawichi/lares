@@ -1,0 +1,9 @@
+{
+  "description": "manifest.yaml lists a module (books) that has no .lares/modules/books/module.yaml.",
+  "issues": [
+    {
+      "code": "framework.module-mismatch",
+      "path": ".lares/manifest.yaml"
+    }
+  ]
+}

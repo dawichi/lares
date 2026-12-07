@@ -1,0 +1,13 @@
+{
+  "description": "A vault with a manifest that installs no modules has datasets namespaced media-log.*: they belong to no installed module.",
+  "issues": [
+    {
+      "code": "schema.unknown-module",
+      "path": ".lares/schemas/datasets/media-log.games.resource.json"
+    },
+    {
+      "code": "schema.unknown-module",
+      "path": ".lares/schemas/datasets/media-log.platforms.resource.json"
+    }
+  ]
+}

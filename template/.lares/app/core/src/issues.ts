@@ -24,12 +24,18 @@ export const ISSUE_CODES = {
   "dataset.duplicate-primary-key": "A primary key repeats (reported on the later row)",
   "dataset.foreign-key-violation": "A foreign key references no row in its target dataset",
   "schema.invalid": "A schema or dataset descriptor file is itself invalid",
+  "schema.unknown-module":
+    "A namespaced schema (`<module>.<name>`) belongs to no installed module (vaults with a manifest only)",
   "schema.undeclared-dependency":
     "A foreign key references another module's dataset, but the referencing module's module.yaml does not list that module in `depends`",
   "framework.manifest-missing": "The vault has no .lares/manifest.yaml (warning)",
   "framework.manifest-invalid": "The manifest is not valid YAML or breaks its framework schema",
   "framework.module-invalid":
     "A module.yaml is not valid YAML, breaks its framework schema, or names a different folder",
+  "framework.module-mismatch":
+    "manifest.yaml and .lares/modules/ disagree: a module listed but not installed, installed but not listed, or a different version",
+  "framework.module-incompatible": "A module's `lares` range does not include the vault's Lares version",
+  "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 
 export type IssueCode = keyof typeof ISSUE_CODES;

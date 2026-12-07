@@ -1,2 +1,6 @@
 name: finance-ledger
 version: 0.1.0
+lares: ">=0.0.0 <0.1.0"
+description: Fixture module with a foreign key into media-log.
+provides:
+  datasets: [transactions]

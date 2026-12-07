@@ -89,22 +89,7 @@ backup:
 
 ## Modules ([0013](../decisions/0013-modules-first-class-and-v1-catalog.md), format proposed in [0015](../decisions/0015-module-package-format.md))
 
-A module is a domain package. In the upstream catalog:
-
-```
-modules/<name>/
-├── module.yaml          name, version, lares compatibility range, description, provides
-├── AGENTS.md            becomes areas/<name>/AGENTS.md on install
-├── schemas/             types/, registries/, datasets/ (copied into .lares/schemas/ under a module prefix)
-├── skills/<skill>/SKILL.md
-├── views/*.view.yaml    declarative views
-├── ui/                  optional module views (React components, registered via the UI extension API)
-├── importers/           deterministic TS code (pure functions over text, using core)
-├── scaffold/            files created in areas/<name>/ on install
-└── README.md
-```
-
-Install = copy the module into the vault (schemas, skills and views under `.lares/`, the scaffold into `areas/<name>/`), record it in `manifest.yaml` and hash its framework files in `upstream.lock`. **Implemented ahead of LARES-030:** each installed module's manifest is read from `.lares/modules/<name>/module.yaml`, and its `depends` list gates cross-module foreign keys (Q-004). Only `name`, `version` and `depends` are checked so far; LARES-030 defines the rest of the format. Local modules (created in the vault) use the same layout under `.lares/modules/<name>/` and carry `source: local`.
+A module is a domain package. **Implemented (LARES-030):** the package layout, `module.yaml`, the install planner and the `doctor` checks are specified in [`spec/modules.md`](../../spec/modules.md). The first package is [`modules/media-log/`](../../modules/media-log/), and the demo vault has it installed: `scripts/sync-demo-vault.ts` installs it with the same planner, and `bun run check` fails on drift. Skills, views, UI components and importers in modules come with later milestones.
 
 ### v1 catalog (Decided order: media-log, then finance-ledger)
 

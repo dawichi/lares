@@ -4,33 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M3: Ready (in this order)
 
-LARES-030, then LARES-033, then LARES-031. LARES-032 becomes Ready once LARES-031 lands. After LARES-030, ADR 0015 goes to the maintainer for review (Q-011) before LARES-033 starts.
-
-### [LARES-030] [P1] [feat] Module format and the media-log module
-
-- **Status:** Ready
-- **Origin:** design (ADR 0013, ADR 0015 proposed)
-- **Goal:** A real module package that core can install and check, proving the format before finance-ledger.
-- **Why now:** Every later M3 item copies, hashes or installs module files.
-- **Scope:**
-  - `modules/media-log/` in the upstream catalog: `module.yaml` (name, version, `lares` range, description, `provides`, `depends`), `AGENTS.md`, `schemas/` (datasets, types), `scaffold/`, `README.md`;
-  - a pure install planner in core (module package → vault file plan, namespaced schemas, scaffold without overwriting user files);
-  - `doctor` checks that `manifest.yaml` modules and `.lares/modules/<name>/module.yaml` agree, and that a module's datasets and types are namespaced by its name;
-  - the demo vault switched to an installed media-log;
-  - `spec/modules.md`.
-- **Non-goals:** fetching from upstream, `upstream.lock` (LARES-033), skills, views, UI and importers (later milestones), finance-ledger (M5).
-- **Acceptance criteria:**
-  - installing media-log into an empty template vault gives exactly the demo vault's module files;
-  - the demo vault is doctor-clean;
-  - fixtures cover a manifest/module mismatch and a non-namespaced module dataset.
-- **Verification:** `bun run test`, `lares doctor --only contract --vault demo-vault`.
-- **Affected areas:** `modules/`, core, cli, `demo-vault/`, `fixtures/`, `spec/`, docs.
-- **Dependencies:** Q-011 (ADR 0015 review comes **after** this item, on the built example).
-- **Risks:** Locking in a format too early. Mitigated by the review gate.
-- **Blocker or question:** None
-- **Next action:** Write `modules/media-log/module.yaml` from the demo vault's current media-log files.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-030 (module format and media-log) is done. **LARES-033 waits for the maintainer's review of ADR 0015 (Q-011).** Then LARES-031. LARES-032 becomes Ready once LARES-031 lands.
 
 ### [LARES-033] [P1] [feat] `upstream.lock` and the `lares` shim
 

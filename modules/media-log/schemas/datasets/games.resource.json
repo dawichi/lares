@@ -1,0 +1,25 @@
+{
+  "name": "media-log.games",
+  "path": "areas/media-log/data/games.csv",
+  "schema": {
+    "fields": [
+      { "name": "id", "type": "string", "constraints": { "required": true, "pattern": "^G-[0-9]{3,}$" } },
+      { "name": "title", "type": "string", "constraints": { "required": true } },
+      { "name": "platform", "type": "string", "constraints": { "required": true } },
+      {
+        "name": "status",
+        "type": "string",
+        "constraints": { "required": true, "enum": ["backlog", "playing", "finished", "dropped"] }
+      },
+      { "name": "acquired", "type": "date" },
+      { "name": "price_eur", "type": "number", "constraints": { "minimum": 0 } },
+      { "name": "started", "type": "date" },
+      { "name": "finished", "type": "date" },
+      { "name": "rating", "type": "integer", "constraints": { "minimum": 1, "maximum": 5 } },
+      { "name": "source", "type": "string", "constraints": { "required": true } }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"],
+    "foreignKeys": [{ "fields": ["platform"], "reference": { "resource": "media-log.platforms", "fields": ["id"] } }]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "description": "The vault runs Lares 0.5.0; media-log requires >=0.0.0 <0.1.0.",
+  "issues": [
+    {
+      "code": "framework.module-incompatible",
+      "path": ".lares/modules/media-log/module.yaml"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { readCsvTable } from "./csv.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
 import type { CompiledSchema } from "./json-schema.ts";
-import { loadModules, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
+import { checkInstalledModules, loadModules, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
 import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
@@ -353,6 +353,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   const issues: DataIssue[] = [...schemas.issues];
   const manifest = readManifest(files, schemas, issues);
   const modules = loadModules(files, schemas, issues);
+  checkInstalledModules(manifest, MANIFEST_PATH, modules, schemas, issues);
   checkModuleDependencies(schemas, modules, issues);
   const notes: NoteRecord[] = [];
   const registries: RegistryRecord[] = [];

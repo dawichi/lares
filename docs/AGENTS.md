@@ -20,7 +20,7 @@ Milestone **M1 (contract core)** is implemented: core parsers and validation, th
 |---|---|
 | Product scope, principles, critical journeys | [`product/vision.md`](product/vision.md) |
 | System overview, components, technology | [`architecture/overview.md`](architecture/overview.md) |
-| Vault layout, contract, modules, manifest | [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md); normative contract in [`../spec/contract.md`](../spec/contract.md) |
+| Vault layout, contract, modules, manifest | [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md); normative contract in [`../spec/contract.md`](../spec/contract.md), module format in [`../spec/modules.md`](../spec/modules.md); module packages in [`../modules/`](../modules/) |
 | Core library, CLI, hooks, agent adapters | [`architecture/core-cli-hooks.md`](architecture/core-cli-hooks.md) |
 | Dashboard and web mode | [`architecture/dashboard.md`](architecture/dashboard.md) |
 | Setup, upgrade, reset, propose, releases | [`architecture/distribution.md`](architecture/distribution.md) |

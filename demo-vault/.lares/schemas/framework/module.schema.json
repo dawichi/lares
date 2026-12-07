@@ -2,14 +2,38 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "lares:framework/module",
   "title": "Module manifest",
-  "description": ".lares/modules/<name>/module.yaml. Only the keys the contract checks today are defined here; the rest of the format is defined with the first module (LARES-030, ADR 0015) and other keys are accepted until then.",
+  "description": "module.yaml of a module package (modules/<name>/) and of an installed module (.lares/modules/<name>/). Format proposed in ADR 0015; spec/modules.md.",
   "type": "object",
-  "required": ["name", "version"],
+  "required": ["name", "version", "lares", "description", "provides"],
+  "additionalProperties": false,
   "properties": {
     "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
     "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
+    "lares": {
+      "description": "Compatible Lares versions: space-separated comparators, all of which must hold (e.g. \">=0.1.0 <0.2.0\").",
+      "type": "string",
+      "pattern": "^(?:(?:>=|<=|>|<|=)?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)(?: (?:>=|<=|>|<|=)?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)*$"
+    },
+    "description": { "type": "string", "minLength": 1 },
+    "provides": {
+      "description": "Short names (without the module prefix) of what the module installs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": { "$ref": "#/$defs/names" },
+        "registries": { "$ref": "#/$defs/names" },
+        "datasets": { "$ref": "#/$defs/names" }
+      }
+    },
     "depends": {
       "description": "Modules this module may reference, for example through cross-module foreign keys (Q-004).",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
+    }
+  },
+  "$defs": {
+    "names": {
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }

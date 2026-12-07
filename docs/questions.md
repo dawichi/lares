@@ -6,7 +6,7 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
-| Q-011 | Accept ADR 0015 (module package format) | LARES-030 | Maintainer | Review after media-log is built |
+| Q-011 | Accept ADR 0015 (module package format) | LARES-033 | Maintainer | **Ready for review (2026-12-07):** media-log is built (`modules/media-log/`, [`spec/modules.md`](../spec/modules.md)). Accept, or request changes, before LARES-033 starts |
 | Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 

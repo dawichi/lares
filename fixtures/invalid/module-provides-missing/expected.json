@@ -1,0 +1,9 @@
+{
+  "description": "module.yaml provides media-log.books, which is not installed.",
+  "issues": [
+    {
+      "code": "framework.module-provides-missing",
+      "path": ".lares/modules/media-log/module.yaml"
+    }
+  ]
+}

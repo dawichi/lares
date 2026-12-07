@@ -1,0 +1,9 @@
+{
+  "description": "manifest.yaml says media-log 0.2.0 but the installed module.yaml is 0.1.0.",
+  "issues": [
+    {
+      "code": "framework.module-mismatch",
+      "path": ".lares/modules/media-log/module.yaml"
+    }
+  ]
+}

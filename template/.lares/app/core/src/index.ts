@@ -14,11 +14,22 @@ export { type AddedLines, parseAddedLines, unquoteGitPath } from "./diff.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
-export { loadModules, MODULES_ROOT, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
+export { type InstallPlan, type PlannedFile, type PlanResult, planModuleInstall } from "./module-install.ts";
+export {
+  checkInstalledModules,
+  loadModules,
+  MODULES_ROOT,
+  type ModuleManifest,
+  type ModuleProvides,
+  moduleFromYaml,
+  moduleManifestPath,
+  moduleOf,
+} from "./modules.ts";
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
 export * from "./safety/index.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
 export { rulesForPath, SECRET_RULES, type SecretFinding, type SecretRule, scanLines, scanText } from "./secrets.ts";
+export { compareVersions, satisfies } from "./semver.ts";
 export {
   buildSnapshot,
   type DatasetRecord,

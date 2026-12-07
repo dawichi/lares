@@ -1,0 +1,8 @@
+# media-log: games the user owns or plays. The smallest real module; it proves the format (ADR 0015).
+name: media-log
+version: 0.1.0
+lares: ">=0.0.0 <0.1.0"
+description: Games owned or played, with the platforms they run on.
+provides:
+  datasets: [games, platforms]
+depends: []
