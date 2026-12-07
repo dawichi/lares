@@ -1,0 +1,104 @@
+{
+  "description": "Full-disk encryption classification from recorded probe output (docs/security/platform-checks.md). A null output means the probe failed or the tool is missing.",
+  "cases": [
+    { "name": "macOS on", "input": { "platform": "darwin", "fdesetup": "FileVault is On.\n" }, "expect": "on" },
+    {
+      "name": "macOS encrypting",
+      "input": {
+        "platform": "darwin",
+        "fdesetup": "FileVault is On.\nEncryption in progress: Percent completed = 41.2\n"
+      },
+      "expect": "on"
+    },
+    { "name": "macOS off", "input": { "platform": "darwin", "fdesetup": "FileVault is Off.\n" }, "expect": "off" },
+    {
+      "name": "macOS pending restart",
+      "input": { "platform": "darwin", "fdesetup": "FileVault is Off, but will be enabled after the next restart.\n" },
+      "expect": "off"
+    },
+    {
+      "name": "macOS decrypting",
+      "input": {
+        "platform": "darwin",
+        "fdesetup": "FileVault is On.\nDecryption in progress: Percent completed = 12\n"
+      },
+      "expect": "off"
+    },
+    { "name": "macOS probe failed", "input": { "platform": "darwin", "fdesetup": null }, "expect": "unknown" },
+    {
+      "name": "macOS unexpected text",
+      "input": { "platform": "darwin", "fdesetup": "Error: ...\n" },
+      "expect": "unknown"
+    },
+    {
+      "name": "Linux LUKS under LVM",
+      "input": {
+        "platform": "linux",
+        "findmnt": "/dev/mapper/vg-home ext4 /home\n",
+        "lsblk": "vg-home lvm\nluks-7d1e crypt\nnvme0n1p3 part\nnvme0n1 disk\n"
+      },
+      "expect": "on"
+    },
+    {
+      "name": "Linux btrfs subvolume on LUKS",
+      "input": {
+        "platform": "linux",
+        "findmnt": "/dev/mapper/luks-7d1e[/@home] btrfs /home\n",
+        "lsblk": "luks-7d1e crypt\nnvme0n1p2 part\nnvme0n1 disk\n"
+      },
+      "expect": "on"
+    },
+    {
+      "name": "Linux plain partition",
+      "input": { "platform": "linux", "findmnt": "/dev/sda2 ext4 /\n", "lsblk": "sda2 part\nsda disk\n" },
+      "expect": "off"
+    },
+    {
+      "name": "Linux software RAID without encryption",
+      "input": {
+        "platform": "linux",
+        "findmnt": "/dev/md0 xfs /\n",
+        "lsblk": "md0 raid1\nsda1 part\nsda disk\nsdb1 part\nsdb disk\n"
+      },
+      "expect": "off"
+    },
+    {
+      "name": "Linux ZFS native encryption",
+      "input": { "platform": "linux", "findmnt": "rpool/home/robin zfs /home/robin\n", "zfs": "aes-256-gcm\n" },
+      "expect": "on"
+    },
+    {
+      "name": "Linux ZFS without encryption",
+      "input": { "platform": "linux", "findmnt": "rpool/home/robin zfs /home/robin\n", "zfs": "off\n" },
+      "expect": "off"
+    },
+    {
+      "name": "Linux eCryptfs home",
+      "input": { "platform": "linux", "findmnt": "/home/.ecryptfs/robin/.Private ecryptfs /home/robin\n" },
+      "expect": "on"
+    },
+    {
+      "name": "Linux container overlay",
+      "input": { "platform": "linux", "findmnt": "overlay overlay /\n" },
+      "expect": "unknown"
+    },
+    {
+      "name": "Linux lsblk missing",
+      "input": { "platform": "linux", "findmnt": "/dev/sda2 ext4 /\n", "lsblk": null },
+      "expect": "unknown"
+    },
+    { "name": "Linux findmnt missing", "input": { "platform": "linux", "findmnt": null }, "expect": "unknown" },
+    { "name": "Windows BitLocker on", "input": { "platform": "win32", "bitlocker": "1\r\n" }, "expect": "on" },
+    { "name": "Windows encrypting", "input": { "platform": "win32", "bitlocker": "3" }, "expect": "on" },
+    { "name": "Windows on and locked", "input": { "platform": "win32", "bitlocker": "6" }, "expect": "on" },
+    { "name": "Windows off", "input": { "platform": "win32", "bitlocker": "2" }, "expect": "off" },
+    { "name": "Windows suspended", "input": { "platform": "win32", "bitlocker": "5" }, "expect": "off" },
+    {
+      "name": "Windows Device Encryption waiting for activation",
+      "input": { "platform": "win32", "bitlocker": "8" },
+      "expect": "off"
+    },
+    { "name": "Windows empty output", "input": { "platform": "win32", "bitlocker": "" }, "expect": "unknown" },
+    { "name": "Windows probe failed", "input": { "platform": "win32", "bitlocker": null }, "expect": "unknown" }
+  ]
+}

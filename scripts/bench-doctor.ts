@@ -36,7 +36,7 @@ try {
   let summary = "";
   for (let run = 0; run < 3; run++) {
     const started = performance.now();
-    const proc = Bun.spawn(["bun", CLI, "doctor", "--json", "--vault", dir], { stdout: "pipe" });
+    const proc = Bun.spawn(["bun", CLI, "doctor", "--only", "contract", "--json", "--vault", dir], { stdout: "pipe" });
     const out = await new Response(proc.stdout).text();
     const code = await proc.exited;
     runs.push(performance.now() - started);

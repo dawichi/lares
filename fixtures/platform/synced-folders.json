@@ -1,0 +1,238 @@
+{
+  "description": "Synced-folder classification (docs/security/platform-checks.md). Each input is a recorded probe result; expect is null when the location is safe.",
+  "cases": [
+    {
+      "name": "macOS home folder, nothing synced",
+      "input": { "platform": "darwin", "home": "/Users/robin", "vault": "/Users/robin/vault" },
+      "expect": null
+    },
+    {
+      "name": "macOS iCloud Drive",
+      "input": {
+        "platform": "darwin",
+        "home": "/Users/robin",
+        "vault": "/Users/robin/Library/Mobile Documents/com~apple~CloudDocs/vault"
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "iCloud Drive" }
+    },
+    {
+      "name": "macOS Documents with iCloud Desktop & Documents on",
+      "input": {
+        "platform": "darwin",
+        "home": "/Users/robin",
+        "vault": "/Users/robin/Documents/vault",
+        "iCloudRoot": ["Desktop", "Documents", "Shared"]
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "iCloud Desktop & Documents" }
+    },
+    {
+      "name": "macOS Documents with iCloud Drive on but Desktop & Documents off",
+      "input": {
+        "platform": "darwin",
+        "home": "/Users/robin",
+        "vault": "/Users/robin/Documents/vault",
+        "iCloudRoot": ["Shared"]
+      },
+      "expect": null
+    },
+    {
+      "name": "macOS Desktop while the iCloud Drive root can't be read",
+      "input": {
+        "platform": "darwin",
+        "home": "/Users/robin",
+        "vault": "/Users/robin/Desktop/vault",
+        "iCloudRoot": "unreadable"
+      },
+      "expect": { "code": "safety.sync-unknown", "provider": "iCloud Desktop & Documents" }
+    },
+    {
+      "name": "macOS File Provider (Dropbox)",
+      "input": {
+        "platform": "darwin",
+        "home": "/Users/robin",
+        "vault": "/Users/robin/Library/CloudStorage/Dropbox/vault"
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "File Provider (Library/CloudStorage)" }
+    },
+    {
+      "name": "macOS older Google Drive stream volume",
+      "input": { "platform": "darwin", "home": "/Users/robin", "vault": "/Volumes/GoogleDrive/My Drive/vault" },
+      "expect": { "code": "safety.synced-folder", "provider": "Google Drive" }
+    },
+    {
+      "name": "a folder named like a provider is not a signature by itself",
+      "input": { "platform": "darwin", "home": "/Users/robin", "vault": "/Users/robin/Dropbox-notes/vault" },
+      "expect": null
+    },
+    {
+      "name": "Dropbox marker in an ancestor",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/Dropbox/vault",
+        "markers": { "/home/robin/Dropbox": [".dropbox"] }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Dropbox" }
+    },
+    {
+      "name": "Dropbox folder from ~/.dropbox/info.json without a marker",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/Work Box/vault",
+        "dropboxInfo": "{\"personal\":{\"path\":\"/home/robin/Work Box\",\"host\":1}}"
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Dropbox" }
+    },
+    {
+      "name": "an unparsable info.json is ignored",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/vault",
+        "dropboxInfo": "not json"
+      },
+      "expect": null
+    },
+    {
+      "name": "Syncthing marker on the vault itself",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/vault",
+        "markers": { "/home/robin/vault": [".stfolder"] }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Syncthing" }
+    },
+    {
+      "name": "Nextcloud journal in an ancestor",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/Nextcloud/vault",
+        "markers": { "/home/robin/Nextcloud": [".sync_3f2a9c0d1b7e.db"] }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Nextcloud / ownCloud" }
+    },
+    {
+      "name": "Resilio Sync",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/sync/vault",
+        "markers": { "/home/robin/sync": [".sync/ID"] }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Resilio Sync" }
+    },
+    {
+      "name": "MEGA",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/MEGA/vault",
+        "markers": { "/home/robin/MEGA": [".megaignore"] }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "MEGA" }
+    },
+    {
+      "name": "Linux rclone mount",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/remote/vault",
+        "mount": { "fstype": "fuse.rclone", "target": "/home/robin/remote" }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "mount fuse.rclone" }
+    },
+    {
+      "name": "Linux NFS share",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/mnt/share/vault",
+        "mount": { "fstype": "nfs4", "target": "/mnt/share" }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "mount nfs4" }
+    },
+    {
+      "name": "Linux unknown FUSE mount",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/x/vault",
+        "mount": { "fstype": "fuse.something", "target": "/home/robin/x" }
+      },
+      "expect": { "code": "safety.sync-unknown", "provider": "mount fuse.something" }
+    },
+    {
+      "name": "Linux gocryptfs overlay is local",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/private/vault",
+        "mount": { "fstype": "fuse.gocryptfs", "target": "/home/robin/private" }
+      },
+      "expect": null
+    },
+    {
+      "name": "Linux ext4 home",
+      "input": {
+        "platform": "linux",
+        "home": "/home/robin",
+        "vault": "/home/robin/vault",
+        "mount": { "fstype": "ext4", "target": "/" }
+      },
+      "expect": null
+    },
+    {
+      "name": "Windows OneDrive Known Folder Move",
+      "input": {
+        "platform": "win32",
+        "home": "C:\\Users\\robin",
+        "vault": "C:\\Users\\robin\\OneDrive\\Documents\\vault",
+        "env": { "OneDrive": "C:\\Users\\robin\\OneDrive" }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "OneDrive" }
+    },
+    {
+      "name": "Windows OneDrive for work, case-insensitive",
+      "input": {
+        "platform": "win32",
+        "home": "C:\\Users\\robin",
+        "vault": "c:\\users\\robin\\onedrive - demo co\\vault",
+        "env": { "OneDriveCommercial": "C:\\Users\\robin\\OneDrive - Demo Co" }
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "OneDrive" }
+    },
+    {
+      "name": "Windows sibling folder sharing a prefix with OneDrive",
+      "input": {
+        "platform": "win32",
+        "home": "C:\\Users\\robin",
+        "vault": "C:\\Users\\robin\\OneDriveBackup\\vault",
+        "env": { "OneDrive": "C:\\Users\\robin\\OneDrive" }
+      },
+      "expect": null
+    },
+    {
+      "name": "Windows Google Drive stream volume",
+      "input": {
+        "platform": "win32",
+        "home": "C:\\Users\\robin",
+        "vault": "G:\\My Drive\\vault",
+        "volumeLabel": "Google Drive"
+      },
+      "expect": { "code": "safety.synced-folder", "provider": "Google Drive" }
+    },
+    {
+      "name": "Windows home folder",
+      "input": {
+        "platform": "win32",
+        "home": "C:\\Users\\robin",
+        "vault": "C:\\Users\\robin\\vault",
+        "volumeLabel": "Windows"
+      },
+      "expect": null
+    }
+  ]
+}

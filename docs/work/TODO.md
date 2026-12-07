@@ -4,38 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M2: Ready (in this order)
 
-The safety floor comes before any real vault migrates. LARES-020 and LARES-021 become Ready once LARES-013 lands. LARES-011 and LARES-012 stay Proposed.
-
-### [LARES-010] [P1] [feat] `lares doctor` safety checks
-
-- **Status:** Ready
-- **Origin:** design (ADR 0004)
-- **Goal:** `lares doctor` refuses an unsafe vault: a Git remote, a cloud-synced location, a wrong Bun version, unset hooks, or modified sources. It warns when full-disk encryption is off or can't be confirmed.
-- **Why now:** The ADR 0004 guarantees must hold before any real vault is migrated.
-- **Scope:** The Q-013 rule set (`docs/security/platform-checks.md`, to be written), with pure classifiers in core (`core/src/safety/`) and probes at the CLI edge (`git`, `fdesetup`, `findmnt`/`lsblk`, PowerShell). Checks:
-  - the vault is a Git work-tree root;
-  - no remote and no remote-related config;
-  - not inside a synced folder (path and marker signatures, Linux mount types);
-  - FDE on, off or unknown;
-  - `core.hooksPath` is `.lares/hooks`;
-  - the running Bun matches `manifest.yaml`;
-  - no committed file under `sources/` (outside `_drop/`) has been modified, deleted or renamed, in history or in the working tree.
-
-  `doctor --only contract|safety` selects a part. Human and JSON output gain a safety section. Exit 1 on safety errors.
-- **Non-goals:** backup freshness (LARES-032), `upstream.lock` integrity (LARES-031), installing hooks (LARES-014).
-- **Acceptance criteria:**
-  - every case in `fixtures/platform/` gives the expected result;
-  - a temp Git vault with a remote, or inside a synthetic synced folder, fails;
-  - a temp Git vault with hooks set passes with at most FDE warnings;
-  - CI runs `doctor --only contract` on the demo vault (it is not its own Git repository).
-- **Verification:** `bun run test`; manual `lares doctor` on a temp vault on macOS.
-- **Affected areas:** core `safety/`, cli `doctor.ts` and probes, `fixtures/platform/`, `.github/workflows/ci.yml`, docs.
-- **Dependencies:** LARES-005; Q-013 (rule set proposed in `platform-checks.md`).
-- **Risks:** Platform probes that can't be run in CI (Windows). Mitigated by testing parsers on recorded outputs and warning when unknown.
-- **Blocker or question:** None
-- **Next action:** Write the Q-013 rule set and fixtures.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-010 (doctor safety checks) is done. The safety floor comes before any real vault migrates. LARES-020 and LARES-021 become Ready once LARES-013 lands. LARES-011 and LARES-012 stay Proposed.
 
 ### [LARES-013] [P1] [feat] `lares hook` commands and the secret scan
 

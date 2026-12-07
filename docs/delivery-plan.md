@@ -4,7 +4,7 @@
 
 | Milestone | What | Done when |
 |---|---|---|
-| **M1: Contract core** (done) | Repo scaffold, demo vault v0, core parsers, schema validation, snapshot, `lares doctor` (contract part) | `lares doctor --vault demo-vault` is clean, the invalid fixtures produce the expected issues, CI is green |
+| **M1: Contract core** (done) | Repo scaffold, demo vault v0, core parsers, schema validation, snapshot, `lares doctor` (contract part) | `lares doctor --only contract --vault demo-vault` is clean, the invalid fixtures produce the expected issues, CI is green |
 | **M2: CLI and hooks** | `doctor` safety checks (remote, synced folder, FDE, hooks), `today`, `build`, `lares hook *`, Git floor, Claude Code and Codex adapters | A bad commit is blocked, `git push` is blocked, the capability table is verified |
 | **M3: Template, modules, setup, backup** | `spec/`, `template/`, module format and media-log, `setup/SETUP.md`, `upstream.lock`, Restic and schedulers, test restore | A fresh temp home is set up from a local tag with `/setup`, including a backup and a test restore |
 | **M4: Dashboard** | Tauri + React app, Rust allow-list, core views, declarative Vega-Lite views, Changes, Data issues, customization prompts, web mode | The dashboard runs on macOS against the demo vault; allow-list conformance and e2e tests pass |

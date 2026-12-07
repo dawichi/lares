@@ -37,7 +37,7 @@ bun run check       # format, lint, links
 bun run typecheck
 bun run test
 bun run lares --help
-bun run lares doctor --vault demo-vault
+bun run lares doctor --only contract --vault demo-vault
 ```
 
 ## License

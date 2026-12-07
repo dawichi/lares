@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Core (parse, validate, snapshot) and `lares doctor` contract checks are **implemented** (M1). Everything else is proposed design. Decided items cite their ADR.
+**Status:** Core (parse, validate, snapshot) and `lares doctor` contract and safety checks are **implemented** (M1, LARES-010). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -34,7 +34,7 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 
 | Command | Purpose | Notes |
 |---|---|---|
-| `lares doctor [--vault p] [--json] [--staged]` | **Implemented:** validate the contract and the manifest (exit 0 clean, 1 errors, 2 usage or not a vault). **Planned:** vault safety (no remote, not in a synced folder, FDE, hooks installed, Bun version, lockfile integrity, immutable `sources/`) and backup freshness per target (LARES-010) | `--staged` (LARES-014) validates the index for pre-commit |
+| `lares doctor [--vault p] [--json] [--only contract\|safety] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. **Planned:** `upstream.lock` integrity (LARES-031), backup freshness per target (LARES-032) | `--staged` (LARES-014) validates the index for pre-commit |
 | `lares today [--date d]` | Overdue loops and reminders, upcoming items | Deterministic, with an injectable date |
 | `lares build` | Regenerate `derived/` | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)) |
 | `lares hook <event>` | Agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin |

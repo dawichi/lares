@@ -39,7 +39,8 @@ function compareMagnitude(a: Decimal, b: Decimal): number {
 export function compareDecimal(a: Decimal, b: Decimal): number {
   if (a.negative !== b.negative) return a.negative ? -1 : 1;
   const magnitude = compareMagnitude(a, b);
-  return a.negative ? -magnitude : magnitude;
+  // `0 - 0` keeps the result +0: a -0 would break Object.is-based equality for equal negative values.
+  return a.negative ? 0 - magnitude : magnitude;
 }
 
 export function formatDecimal(value: Decimal): string {

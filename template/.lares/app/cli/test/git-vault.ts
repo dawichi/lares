@@ -1,0 +1,50 @@
+/** Self-contained helpers for CLI tests that need a real Git vault in a temporary directory. */
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+// Tests never depend on the host's Git configuration (TEST-003).
+const EMPTY_CONFIG = join(mkdtempSync(join(tmpdir(), "lares-gitconfig-")), "config");
+writeFileSync(EMPTY_CONFIG, "");
+export const GIT_ENV: Record<string, string> = {
+  GIT_CONFIG_GLOBAL: EMPTY_CONFIG,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_AUTHOR_NAME: "Lares Test",
+  GIT_AUTHOR_EMAIL: "test@example.invalid",
+  GIT_COMMITTER_NAME: "Lares Test",
+  GIT_COMMITTER_EMAIL: "test@example.invalid",
+};
+Object.assign(process.env, GIT_ENV);
+
+export function git(dir: string, ...args: string[]): string {
+  const result = Bun.spawnSync(["git", "-c", "init.defaultBranch=main", ...args], {
+    cwd: dir,
+    env: { ...process.env, ...GIT_ENV },
+  });
+  if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+  return result.stdout.toString();
+}
+
+export function write(dir: string, path: string, text: string): void {
+  mkdirSync(dirname(join(dir, path)), { recursive: true });
+  writeFileSync(join(dir, path), text);
+}
+
+export const HOOK_STUB = "#!/bin/sh\nexit 0\n";
+
+/** A temp vault: `.lares/` present, optionally a Git repository with hooks installed. */
+export function tempVault(options: { git?: boolean; hooks?: boolean } = {}): { dir: string; cleanup: () => void } {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "lares-vault-")));
+  write(dir, ".lares/manifest.yaml", "lares: 0.0.0\nbun: 0.0.0\nvault:\n  name: test\n  timezone: UTC\nmodules: []\n");
+  if (options.git !== false) {
+    git(dir, "init", "-q");
+    if (options.hooks !== false) {
+      for (const hook of ["pre-commit", "pre-push"]) {
+        write(dir, `.lares/hooks/${hook}`, HOOK_STUB);
+        chmodSync(join(dir, `.lares/hooks/${hook}`), 0o755);
+      }
+      git(dir, "config", "core.hooksPath", ".lares/hooks");
+    }
+  }
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}

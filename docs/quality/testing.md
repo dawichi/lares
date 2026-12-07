@@ -31,7 +31,8 @@ A full check at design scale is about 7× under the budget for the staged-only c
 |---|---|---|
 | Unit | Core parsers, schema subset, snapshot, `today` (injected clock), secret rules, path adapters (POSIX and Windows inputs on Linux), CSV mapping engine | `bun test`, `fast-check` for parsers |
 | Contract fixtures | `fixtures/invalid/*`: each file produces exactly the expected `DataIssue` codes | `bun test` |
-| CLI integration | `doctor` on every composed fixture vault and the demo vault (implemented, `tests/cli-doctor.test.ts`); `today`, `build`, `hook *` including commit and push blocking (M2) | `bun test` with temp dirs |
+| CLI integration | `doctor` on every composed fixture vault and the demo vault (`tests/cli-doctor.test.ts`); safety checks on temporary Git vaults (`cli/test/safety.test.ts`); `today`, `build`, `hook *` including commit and push blocking (M2) | `bun test` with temp dirs |
+| Platform fixtures | Recorded probe output for synced folders, FDE and source history (`fixtures/platform/`, rules in [`../security/platform-checks.md`](../security/platform-checks.md)) | `bun test` on Linux for all three OSes |
 | Allow-list conformance | One case table run against both the Rust commands and the `lares serve` API | `cargo test` + `bun test` |
 | E2E (M4) | Dashboard critical views on the demo vault | Playwright against web mode, Tauri smoke test on macOS |
 | Install (M3) | `/setup` steps scripted end to end into a temp home: install, build, backup to a local Restic repository, test restore | CI script |
@@ -40,6 +41,6 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 
 ## CI (Decided scope: Linux-only while private)
 
-GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
+GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
 
 **Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.

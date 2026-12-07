@@ -8,7 +8,6 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-002 | How does Codex discover vault skills (`.lares/skills/*/SKILL.md`)? Is a mirror or link into a Codex-specific folder needed, and likewise for Claude Code (`.claude/skills/`)? | LARES-020/021 | Implementer | Verify against each agent's official docs; prefer generated pointer files over copies |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
 | Q-011 | Accept ADR 0015 (module package format) | LARES-030 | Maintainer | Review after media-log is built |
-| Q-013 | Platform detection limits: Windows Home FDE without admin rights, Linux FDE heuristics, the list of synced-folder signatures | LARES-010 | Implementer | Document what is detectable; warn when unknown |
 | Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 | Q-017 | Secret-scan rule set and handling of deliberate masked references ("ends in 1234") | LARES-013 | Implementer | Propose rules with true- and false-positive fixtures |
@@ -25,4 +24,5 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-005 | Demo-vault framework files are generated from `template/.lares/` (except `app/`) by `bun run sync:demo`, with a drift check in `bun run check` | [architecture/overview.md](architecture/overview.md) |
 | Q-012 | `@cfworker/json-schema` pinned to 4.1.6 behind `core/src/json-schema.ts`; a permanent runtime CSP test | [ADR 0016](decisions/0016-eval-free-validation.md), [dependencies](architecture/dependencies.md) |
 | Q-004 | Table Schema subset approved as specified. Cross-module foreign keys only when the referencing module declares the target module in `module.yaml` `depends` (`schema.undeclared-dependency` otherwise) | [spec/contract.md](../spec/contract.md) |
+| Q-013 | Implementer rule set: synced-folder signatures, FDE probes per OS (unknown is a warning), and the documented detection limits | [security/platform-checks.md](security/platform-checks.md) |
 | Q-016 | One repository version plus a per-module version | [architecture/distribution.md](architecture/distribution.md) |

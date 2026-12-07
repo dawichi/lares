@@ -1,0 +1,30 @@
+{
+  "description": "Immutable sources: NUL-separated output of `git log --no-renames --name-status --format= -z` and `git diff --no-renames --name-status -z HEAD`, and the paths that must be reported.",
+  "cases": [
+    {
+      "name": "ingesting from _drop is allowed",
+      "input": "A\u0000sources/_drop/statement.csv\u0000\u0000D\u0000sources/_drop/statement.csv\u0000A\u0000sources/demo-bank/2026-01.csv\u0000",
+      "expect": []
+    },
+    {
+      "name": "editing or deleting a committed source is reported once per path",
+      "input": "M\u0000sources/demo-bank/2026-01.csv\u0000D\u0000sources/demo-bank/2025-12.pdf\u0000\u0000M\u0000sources/demo-bank/2026-01.csv\u0000",
+      "expect": ["sources/demo-bank/2025-12.pdf", "sources/demo-bank/2026-01.csv"]
+    },
+    {
+      "name": "a type change counts as a modification",
+      "input": "T\u0000sources/demo-bank/link.csv\u0000",
+      "expect": ["sources/demo-bank/link.csv"]
+    },
+    {
+      "name": "paths outside sources/ are ignored",
+      "input": "M\u0000loops.md\u0000D\u0000areas/media-log/data/games.csv\u0000M\u0000sources-old/x.csv\u0000",
+      "expect": []
+    },
+    {
+      "name": "paths with tabs, quotes and non-ASCII characters are not quoted with -z",
+      "input": "M\u0000sources/demo-bank/café \"receipt\"\t2.pdf\u0000",
+      "expect": ["sources/demo-bank/café \"receipt\"\t2.pdf"]
+    }
+  ]
+}

@@ -4,23 +4,25 @@
  * Exit codes: 0 success, 1 data errors found, 2 usage or environment error.
  */
 import { CORE_VERSION } from "@lares/core";
-import { type CommandResult, doctor } from "./doctor.ts";
+import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 
 const USAGE = `Usage: lares <command> [options]
 
 Commands:
-  doctor [--vault <path>] [--json]   Validate the vault contract (exit 1 on errors)
+  doctor [--only contract|safety]    Check the vault contract and safety (exit 1 on errors)
   --version                          Print the core version
   --help                             Show this help
 
 Options:
   --vault <path>   Vault root (default: current directory)
-  --json           Machine-readable output`;
+  --json           Machine-readable output
+  --only <part>    doctor: run only the contract or the safety checks`;
 
 interface ParsedArgs {
   command: string | undefined;
   vault: string;
   json: boolean;
+  only?: DoctorPart;
   error?: string;
 }
 
@@ -35,7 +37,11 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
       parsed.vault = value;
       i++;
     } else if (arg?.startsWith("--vault=")) parsed.vault = arg.slice("--vault=".length);
-    else if (parsed.command === undefined) parsed.command = arg;
+    else if (arg === "--only" || arg?.startsWith("--only=")) {
+      const value = arg === "--only" ? argv[++i] : arg.slice("--only=".length);
+      if (value !== "contract" && value !== "safety") return { ...parsed, error: "--only needs contract or safety" };
+      parsed.only = value;
+    } else if (parsed.command === undefined) parsed.command = arg;
     else return { ...parsed, error: `Unexpected argument: ${arg}` };
   }
   return parsed;
@@ -51,7 +57,7 @@ export async function run(argv: readonly string[], cwd: string = process.cwd()):
     case "--help":
       return { code: 0, out: USAGE };
     case "doctor":
-      return doctor({ vault: args.vault, json: args.json });
+      return doctor({ vault: args.vault, json: args.json, only: args.only });
     default:
       return { code: 2, out: `Unknown command: ${args.command}\n\n${USAGE}` };
   }

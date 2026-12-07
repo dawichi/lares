@@ -8,7 +8,10 @@ const CLI = join(REPO, "template/.lares/app/cli/src/main.ts");
 async function doctor(
   vault: string,
 ): Promise<{ code: number; json: { issues: { code: string; path: string; line?: number; severity: string }[] } }> {
-  const proc = Bun.spawn(["bun", CLI, "doctor", "--json", "--vault", vault], { stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn(["bun", CLI, "doctor", "--only", "contract", "--json", "--vault", vault], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const out = await new Response(proc.stdout).text();
   return { code: await proc.exited, json: JSON.parse(out) };
 }

@@ -32,6 +32,10 @@ describe("decimal", () => {
     for (const bad of ["", ".", "1e3", "NaN", "1,5", "--1", " 1"]) expect(parseDecimal(bad)).toBeNull();
   });
 
+  test("equal negative values compare as +0, never -0", () => {
+    expect(Object.is(compareDecimal(dec("-1.50"), dec("-1.5")), 0)).toBe(true);
+  });
+
   test("property: comparison agrees with integer comparison on cents", () => {
     fc.assert(
       fc.property(

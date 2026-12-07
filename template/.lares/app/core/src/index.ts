@@ -13,6 +13,7 @@ export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue 
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
 export { loadModules, MODULES_ROOT, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
+export * from "./safety/index.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
 export {
   buildSnapshot,
