@@ -31,7 +31,22 @@
         }
       }
     },
-    "dashboard": { "type": "object" },
+    "dashboard": {
+      "type": "object",
+      "description": "Desktop dashboard (LARES-040). `allow`: vault-relative folders it may read; \".\" is the whole vault except sources/, whose subfolders are opted in one by one (sources/<name>). .git and node_modules are never read.",
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^(\\.|[^/\\\\:]+(/[^/\\\\:]+)*)$",
+            "not": { "enum": ["sources", ".git", "node_modules"] }
+          }
+        }
+      }
+    },
     "backup": {
       "type": "object",
       "description": "Restic backup targets (LARES-032). Written by `lares backup init`; passwords live in the OS credential store, never here.",

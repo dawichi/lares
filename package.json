@@ -6,13 +6,14 @@
   "packageManager": "bun@1.4.4",
   "workspaces": [
     "template/.lares/app/core",
-    "template/.lares/app/cli"
+    "template/.lares/app/cli",
+    "template/.lares/app/desktop/ui"
   ],
   "trustedDependencies": [],
   "scripts": {
-    "check": "biome check . && bun scripts/check-links.ts && bun scripts/sync-demo-vault.ts --check",
+    "check": "biome check . && bun scripts/check-links.ts && bun scripts/sync-demo-vault.ts --check && bun scripts/check-crate-age.ts && bun scripts/audit-ignores.ts --check",
     "format": "biome check --write .",
-    "typecheck": "tsc -p template/.lares/app/core && tsc -p template/.lares/app/core/tsconfig.test.json && tsc -p template/.lares/app/cli && tsc -p scripts && tsc -p tests",
+    "typecheck": "tsc -p template/.lares/app/core && tsc -p template/.lares/app/core/tsconfig.test.json && tsc -p template/.lares/app/cli && tsc -p scripts && tsc -p tests && tsc -p template/.lares/app/desktop/ui",
     "test": "bun test ./template/.lares/app ./scripts ./tests",
     "lares": "bun template/.lares/app/cli/src/main.ts",
     "sync:demo": "bun scripts/sync-demo-vault.ts",

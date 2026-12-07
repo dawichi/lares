@@ -37,6 +37,21 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 - No write, delete, rename or exec commands besides the fixed `git` reads above. No `shell`, `fs`, `http` or `opener` plugins.
 - CSP: `default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'` (the last pending review). No remote origins. This CSP forbids `eval`, which drives [0016](../decisions/0016-eval-free-validation.md) and the use of Vega's CSP-safe expression interpreter.
 
+## Build and launch (LARES-040)
+
+- **`lares dashboard --build`** runs `vite build` in `desktop/ui` and `cargo build --release --locked` in `desktop/`. There is no Tauri CLI: `custom-protocol` is always on in `Cargo.toml`, `tauri.conf.json` has no `devUrl`, and the UI in `ui/dist` is embedded at compile time.
+- **`lares dashboard`** starts `desktop/target/release/lares-dashboard --vault <root> --allow <prefix>…`, with the allow-list read from `manifest.yaml` `dashboard.allow` (default `.`).
+- **The window is `incognito`**, so the webview keeps no cache or storage of vault data on disk.
+- **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, `launch_info` and `self_test_report`, and no `core:` permission.
+- **`--self-test`** runs checks inside the built app's webview and exits 0 only if all pass:
+  - embedded UI over the custom protocol;
+  - `eval`, `new Function`, inline scripts and network requests blocked by the CSP;
+  - the vault commands allowed and still enforcing their rules;
+  - core plugin commands denied;
+  - core building the snapshot through the Rust reader.
+
+  A Rust unit test checks the same on the compiled context: not dev, no devUrl, `index.html` embedded, and the CSP directives.
+
 ## Views
 
 1. **Core views** (any vault): Today · Area pages (from each `status.md`) · Registry and dataset explorer · **Changes** (agent commits from `git log`, with diffs) · **Data issues**.

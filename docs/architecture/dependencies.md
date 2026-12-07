@@ -15,11 +15,26 @@ Every runtime dependency is copied into every user's vault and run on their mach
 
 ## Runtime: UI
 
-`react`, `react-dom`, `react-router` (or a minimal router), `vega`, `vega-lite`, `vega-interpreter` (CSP-safe expressions), `tailwindcss`, `lucide-react`. Every addition beyond these needs a row.
+Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `vega-lite`, `vega-interpreter` (CSP-safe expressions), `tailwindcss`, `lucide-react`. Every addition beyond these needs a row.
+
+| Package | Version | Purpose | Status |
+|---|---|---|---|
+| `react`, `react-dom` | 19.3.1 | The dashboard UI ([0006](../decisions/0006-react-vite-frontend.md)) | **Installed** (LARES-040) |
+
+The UI calls Tauri through `window.__TAURI__` (`withGlobalTauri`), so `@tauri-apps/api` is not used.
 
 ## Runtime: desktop (Rust)
 
-`tauri` v2 and `serde`/`serde_json` only. No Tauri plugins planned.
+Direct crates are pinned exactly in `Cargo.toml`. No Tauri plugins.
+
+| Crate | Version | Purpose | Status |
+|---|---|---|---|
+| `tauri` | 2.12.7 (`custom-protocol` always on) | Desktop shell ([0005](../decisions/0005-tauri-desktop-with-hardened-web-fallback.md)) | **Installed** (LARES-040) |
+| `tauri-build` | 2.7.6 (build) | Embeds the config, the UI and the capability ACL | **Installed** (LARES-040) |
+| `serde` / `serde_json` | 1.0.229 / 1.0.154 | IPC types | **Installed** (LARES-040) |
+| `lares-vault-access` | path crate, std only | All path and allow-list rules | **Implemented** (LARES-040) |
+
+The resolved tree has about 440 crates (`Cargo.lock`, committed; every build uses `--locked`).
 
 ## Dev only
 
@@ -32,11 +47,19 @@ Installed (LARES-001), exact versions in `package.json` and `bun.lock`:
 | `@types/bun` | 1.4.4 | Bun types for the CLI, scripts and tests, matched to the pinned runtime. Never visible to core |
 | `fast-check` | 4.11.0 | Property-based tests for parsers and path normalization (LARES-003) |
 
-Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
+Installed in LARES-040, for the dashboard UI: `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `@types/react` and `@types/react-dom` 19.3.0 (types only; approved 2026-12-07). **`@tauri-apps/cli` is not used** (decided 2026-12-07): the app is built with `vite build` and `cargo build --release --locked`, and `lares-dashboard --self-test` proves the result matches a `tauri build` (embedded UI, no devUrl, strict CSP, capability ACL). Planned: Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
 
 ## Controls
 
 - **Release age (supply chain):** every new or upgraded dependency (runtime **and** dev) MUST be a release at least **14 days old**, unless a security fix requires a newer version; record that exception here. Enforced for npm packages by `minimumReleaseAge = 1209600` in `bunfig.toml`. For **GitHub Actions** (pinned by commit SHA) and the **Bun runtime** version it is a **manual check**: confirm the release date before changing a pin.
+- **Release age for crates (decided 2026-12-07):** Cargo has no such setting. `scripts/check-crate-age.ts` enforces it:
+  - every crates.io package in `desktop/Cargo.lock` must appear in `scripts/data/crate-dates.json` (publish dates from crates.io) and have been published at least 14 days before the lock last changed;
+  - `bun run check` runs it offline, and CI also re-fetches 20 random records from crates.io to catch a tampered record;
+  - `--refresh` adds the dates of new crates, and `--fix` pins each too-new crate to the newest semver-compatible release that is old enough (`cargo update --precise`).
+- **Exceptions** (security fixes newer than 14 days), listed with their reason in `scripts/data/crate-age-exceptions.json`:
+  - `pin-project-lite` 0.2.19 (2026-12-02), a soundness fix. Every 0.2.7–0.2.18 release is yanked, so no older usable 0.2.x exists. The entry is removed once the release is 14 days old.
+- **Crate advisories:** CI runs `cargo audit` from the official `cargo-audit` 0.23.0 release binary, pinned by SHA-256. RustSec publishes no checksum file, so the hash was recorded from the downloaded release.
+- **Build-time code:** `CARGO_HOME` isolates downloads, not execution. `build.rs` scripts and proc macros of every crate in the lock run during a build. The controls are the lock (`--locked` everywhere), the age rule, `cargo audit`, and the small direct set above.
 
 - `bun.lock` and `Cargo.lock` committed. CI and `/setup` install with `--frozen-lockfile` (DEP-001/002).
 - Bun pinned via `manifest.yaml` and `package.json` `packageManager`. Rust pinned to **1.99.1** (released 2026-10-13) in two ways (DEP-003, decided 2026-12-07): `rust-toolchain.toml` for rustup and CI, and `rust-version = "1.99"` in `Cargo.toml` as a floor that every toolchain enforces, including distribution-packaged ones that ignore `rust-toolchain.toml`.

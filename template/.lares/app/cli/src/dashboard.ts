@@ -1,0 +1,70 @@
+/**
+ * `lares dashboard [--build] [--self-test]` (LARES-040): builds and starts the desktop app.
+ *
+ * Built from source in the vault (ADR 0002, 0005) with plain tools, no Tauri CLI: `vite build` for the UI,
+ * then `cargo build --release --locked`, which embeds the UI (the `custom-protocol` feature is always on).
+ * The app gets the vault root and the allow-list from `manifest.yaml` (`dashboard.allow`) at launch.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
+import { type CommandResult, isVault } from "./doctor.ts";
+
+export interface DashboardOptions {
+  readonly vault: string;
+  readonly build: boolean;
+  readonly selfTest: boolean;
+}
+
+/** Runs a command in the foreground with inherited output; the exit code, or null when it can't start. */
+export type ForegroundRunner = (cmd: readonly string[], cwd: string) => Promise<number | null>;
+
+const foreground: ForegroundRunner = async (cmd, cwd) => {
+  try {
+    return await Bun.spawn([...cmd], { cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+  } catch {
+    return null;
+  }
+};
+
+export function dashboardBinary(vault: string, platform: string = process.platform): string {
+  return join(
+    vault,
+    ".lares/app/desktop/target/release",
+    platform === "win32" ? "lares-dashboard.exe" : "lares-dashboard",
+  );
+}
+
+/** The launch arguments: the vault and its allow-list. */
+export function launchArgs(vault: string, allow: readonly string[], selfTest: boolean): string[] {
+  return ["--vault", vault, ...allow.flatMap((a) => ["--allow", a]), ...(selfTest ? ["--self-test"] : [])];
+}
+
+export async function dashboard(options: DashboardOptions, run: ForegroundRunner = foreground): Promise<CommandResult> {
+  const vault = resolve(options.vault);
+  if (!isVault(vault)) return { code: 2, out: `Not a Lares vault: ${vault} (no .lares/ folder).` };
+  let manifest: Record<string, unknown> | null = null;
+  try {
+    const parsed = parseYamlMapping(readFileSync(join(vault, MANIFEST_PATH), "utf8"));
+    manifest = parsed.ok ? parsed.value : null;
+  } catch {
+    manifest = null;
+  }
+  const config = parseDashboardConfig(manifest);
+  if (!config.ok) return { code: 2, out: `${MANIFEST_PATH}: ${config.message}` };
+
+  const desktop = join(vault, ".lares/app/desktop");
+  if (options.build) {
+    const ui = await run(["bun", "run", "build"], join(desktop, "ui"));
+    if (ui !== 0) return { code: 1, out: "The dashboard UI build (vite build) failed." };
+    const app = await run(["cargo", "build", "--release", "--locked", "-p", "lares-dashboard"], desktop);
+    if (app === null) {
+      return { code: 2, out: "cargo could not be run. Install Rust (see the README requirements) and retry." };
+    }
+    if (app !== 0) return { code: 1, out: "The dashboard build (cargo build) failed." };
+  }
+  const binary = dashboardBinary(vault);
+  if (!existsSync(binary)) return { code: 2, out: "The dashboard is not built yet. Run `lares dashboard --build`." };
+  const code = await run([binary, ...launchArgs(vault, config.allow, options.selfTest)], vault);
+  return { code: code ?? 2, out: "" };
+}

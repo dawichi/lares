@@ -93,3 +93,33 @@ jobs:
 
       - name: Path-rule tests
         run: cargo test --locked -p lares-vault-access
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      # Cargo has no release-age setting: every crate in Cargo.lock must be in scripts/data/crate-dates.json and
+      # published 14+ days before the lock changed (offline), and 20 random records are re-checked on crates.io.
+      - name: Crate release age (14-day rule)
+        working-directory: .
+        run: bun scripts/check-crate-age.ts --sample 20
+
+      # cargo-audit from the official release binary, pinned by SHA-256 (published 2026-11-10; 14-day rule).
+      # RustSec publishes no checksum file: the hash was recorded from the downloaded release (trust on first use).
+      - name: Crate advisories (cargo audit)
+        env:
+          AUDIT_VERSION: 0.23.0
+          AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/cargo-audit"
+          mkdir -p "$dir"
+          name="cargo-audit-x86_64-unknown-linux-musl-v${AUDIT_VERSION}"
+          curl -fsSL -o "$dir/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${AUDIT_VERSION}/${name}.tgz"
+          echo "${AUDIT_SHA256}  $dir/audit.tgz" | sha256sum -c -
+          tar -xzf "$dir/audit.tgz" -C "$dir"
+          # Ignores live in scripts/data/audit-ignores.json; the script fails once a review date has passed.
+          ignores=$(bun ../../../../scripts/audit-ignores.ts)
+          # shellcheck disable=SC2086
+          "$dir/$name/cargo-audit" audit --file Cargo.lock --deny warnings $ignores

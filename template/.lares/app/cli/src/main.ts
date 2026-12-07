@@ -9,6 +9,7 @@ import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
 import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
 import { defaultBackupDeps } from "./backup-platform.ts";
+import { dashboard } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
@@ -28,6 +29,7 @@ Commands:
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
+  dashboard [--build] [--self-test]   Build (from source: vite and cargo) and open the read-only desktop dashboard
   backup init|run|check|status|schedule
                                      Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
@@ -48,6 +50,8 @@ interface ParsedArgs {
   json: boolean;
   only?: DoctorPart;
   staged?: boolean;
+  build?: boolean;
+  selfTest?: boolean;
   date?: string;
   days?: number;
   /** `hook --agent <name>`: translate that agent's native payload and output. */
@@ -63,6 +67,8 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
     const arg = argv[i];
     if (arg === "--json") parsed.json = true;
     else if (arg === "--staged") parsed.staged = true;
+    else if (arg === "--build") parsed.build = true;
+    else if (arg === "--self-test") parsed.selfTest = true;
     else if (arg === "--date") {
       const value = argv[++i];
       if (value === undefined || value.startsWith("--")) return { ...parsed, error: "--date needs YYYY-MM-DD" };
@@ -192,6 +198,8 @@ export async function run(
       return todayCommand({ vault: args.vault, json: args.json, date: args.date, days: args.days });
     case "build":
       return buildCommand({ vault: args.vault, date: args.date });
+    case "dashboard":
+      return dashboard({ vault: args.vault, build: args.build === true, selfTest: args.selfTest === true });
     case "hooks":
       if (args.target !== "install") return { code: 2, out: `Usage: lares hooks install [--vault <path>]` };
       return installHooks(args.vault);

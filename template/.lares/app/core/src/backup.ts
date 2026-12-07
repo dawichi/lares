@@ -5,6 +5,7 @@
  * Policy and mechanics: docs/operations/backup.md.
  */
 import { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
+import { BUILD_OUTPUT_DIRS } from "./lock.ts";
 import { normalizeText } from "./text.ts";
 
 export const BACKUP_STATUS_PATH = ".lares/state/backup-status.json";
@@ -29,11 +30,10 @@ export const CHECK_SUBSET = "5%";
 export const BACKUP_EXCLUDES = [
   { path: "derived", anchored: true },
   { path: ".lares/state", anchored: true },
-  // Desktop build output (BUILD_OUTPUT_DIRS in lock.ts): rebuilt from source after a restore.
-  { path: ".lares/app/desktop/target", anchored: true },
-  { path: ".lares/app/desktop/ui/dist", anchored: true },
+  // Desktop build output: rebuilt from source after a restore.
+  ...BUILD_OUTPUT_DIRS.map((path) => ({ path, anchored: true })),
   { path: "node_modules", anchored: false },
-] as const;
+];
 
 const DAY_MS = 86_400_000;
 const TARGET_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;

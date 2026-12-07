@@ -1,0 +1,15 @@
+// The app's own commands are declared here, so the capability ACL governs them like any plugin command:
+// a command not granted in capabilities/ is denied.
+fn main() {
+    let commands = &[
+        "vault_list",
+        "vault_read_text",
+        "launch_info",
+        "self_test_report",
+    ];
+    tauri_build::try_build(
+        tauri_build::Attributes::new()
+            .app_manifest(tauri_build::AppManifest::new().commands(commands)),
+    )
+    .expect("tauri-build failed");
+}

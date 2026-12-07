@@ -50,6 +50,7 @@ export {
 } from "./backup-schedule.ts";
 export { analyzeBash, type BashContext, type BashDecision, tokenize } from "./bash-policy.ts";
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
+export { type DashboardConfigResult, DEFAULT_DASHBOARD_ALLOW, parseDashboardConfig } from "./dashboard.ts";
 export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
 export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
 export { CORE_DERIVATIONS, cellJson, type Derivation, type DeriveContext, derive } from "./derive.ts";

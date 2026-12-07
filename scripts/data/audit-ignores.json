@@ -1,0 +1,36 @@
+{
+  "$comment": "cargo audit ignores for desktop/Cargo.lock. Each has a reason and a review date; scripts/audit-ignores.ts fails once the date has passed, or when the locked tauri version differs from `tauri` (review on any Tauri upgrade).",
+  "tauri": "2.12.7",
+  "ignores": [
+    {
+      "id": "RUSTSEC-2026-0649",
+      "crate": "serde_json 1.0.154",
+      "reason": "RawValue from a Map skips JSON validation. Fixed in 1.0.157, published 2026-12-07: too new for the 14-day rule. Exposure is near zero: IPC JSON comes only from the bundled UI under a strict CSP with no network. Upgrade once 1.0.157 is 14 days old.",
+      "review": "2026-12-21"
+    },
+    {
+      "id": "RUSTSEC-2026-0650",
+      "crate": "serde_json 1.0.154",
+      "reason": "Parsing untrusted input can overflow the stack. Same fix, release date and exposure as RUSTSEC-2026-0649.",
+      "review": "2026-12-21"
+    },
+    {
+      "id": "RUSTSEC-2026-0543",
+      "crate": "chrono 0.4.45",
+      "reason": "Unmaintained (warning), pulled in by Tauri's dependencies; no fixed upgrade within tauri 2.x.",
+      "review": "2027-03-07"
+    },
+    {
+      "id": "RUSTSEC-2024-0370",
+      "crate": "proc-macro-error 1.0.4",
+      "reason": "Unmaintained (warning), a build-time macro of glib-macros in Tauri's Linux GTK stack; no fixed upgrade within tauri 2.x.",
+      "review": "2027-03-07"
+    },
+    {
+      "id": "RUSTSEC-2024-0429",
+      "crate": "glib 0.18.5",
+      "reason": "Unsound VariantStrIter iterator impls (warning), Linux GTK stack only; Lares never uses glib variants. Fixed in glib 0.20, which tauri 2.x does not use.",
+      "review": "2027-03-07"
+    }
+  ]
+}
