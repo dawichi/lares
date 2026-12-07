@@ -1,0 +1,12 @@
+{
+  "name": "media-log.platforms",
+  "path": "areas/media-log/data/platforms.csv",
+  "schema": {
+    "fields": [
+      { "name": "id", "type": "string", "constraints": { "required": true, "pattern": "^[a-z0-9-]+$" } },
+      { "name": "name", "type": "string", "constraints": { "required": true } },
+      { "name": "kind", "type": "string", "constraints": { "enum": ["computer", "console", "tabletop", "mobile"] } }
+    ],
+    "primaryKey": ["id"]
+  }
+}

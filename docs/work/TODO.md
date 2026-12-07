@@ -27,26 +27,6 @@ The first slice is **LARES-001 → LARES-005**, done in order. When finished: `b
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 
-### [LARES-002] [P1] [feature] Demo vault v0 and invalid fixtures
-
-- **Status:** Ready
-- **Origin:** design
-- **Goal:** Realistic fictional data to develop core against.
-- **Why now:** Core is built against it (ADR 0003).
-- **Scope:** `demo-vault/` with `AGENTS.md`, `about/` (fictional persona Robin Vale), `loops.md`, `reminders.md`, `decisions.md` registries, one area with `status.md` (typed note), a `media-log` games dataset plus its Table Schema, and the core schemas in `.lares/schemas/`. `fixtures/invalid/` with one minimal case per issue code (bad frontmatter, unknown type, missing registry column, extra column allowed, bad enum, bad date, duplicate primary key, broken foreign key, malformed CSV).
-- **Non-goals:** finance-ledger data, the dashboard, full module packaging (LARES-030).
-- **Acceptance criteria:**
-  - No real personal data. All names, institutions and numbers are invented.
-  - Every invalid fixture documents its expected issue code.
-- **Verification:** review; LARES-005 doctor run.
-- **Affected areas:** `demo-vault/`, `fixtures/`
-- **Dependencies:** LARES-001; Q-005 (prototype an answer)
-- **Risks:** Data too thin to exercise edge cases.
-- **Blocker or question:** None
-- **Next action:** Write the persona and registries.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
-
 ### [LARES-003] [P1] [feature] Core parsers: frontmatter, registries, CSV
 
 - **Status:** Ready

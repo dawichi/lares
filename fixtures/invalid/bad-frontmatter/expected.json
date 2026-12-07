@@ -1,0 +1,4 @@
+{
+  "description": "Frontmatter that is not valid YAML.",
+  "issues": [{ "code": "frontmatter.invalid-yaml", "path": "areas/media-log/status.md" }]
+}

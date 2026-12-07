@@ -1,0 +1,4 @@
+{
+  "description": "A CSV that cannot be parsed. The dataset is not validated further, and datasets referencing it skip foreign-key checks against it.",
+  "issues": [{ "code": "csv.malformed", "path": "areas/media-log/data/games.csv", "line": 2 }]
+}

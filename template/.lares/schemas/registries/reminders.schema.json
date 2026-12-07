@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lares:registries/reminders",
+  "title": "Reminder",
+  "description": "One row of reminders.md: a dated item. Extra columns are allowed.",
+  "type": "object",
+  "required": ["id", "date", "title", "status", "area", "source"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^R-[0-9]{3,}$" },
+    "date": { "type": "string", "format": "date" },
+    "title": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["pending", "done", "dismissed"] },
+    "area": { "type": "string", "minLength": 1 },
+    "source": { "type": "string", "minLength": 1 }
+  }
+}

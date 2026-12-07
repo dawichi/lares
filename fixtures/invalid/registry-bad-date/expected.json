@@ -1,0 +1,4 @@
+{
+  "description": "A registry date that matches the pattern but does not exist.",
+  "issues": [{ "code": "registry.row-invalid", "path": "reminders.md", "line": 10 }]
+}

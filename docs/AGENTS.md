@@ -62,6 +62,7 @@ Run from the repository root. CI runs the same commands on Linux (`.github/workf
 - Type-check: `bun run typecheck` (TypeScript 7, per-package configs; core has no runtime types, so any Bun, Node or DOM API fails here)
 - Tests: `bun run test`. **Do not run a bare `bun test`:** Bun skips dot-directories such as `.lares/`, and the script passes the paths explicitly.
 - Dependency audit: `bun audit --audit-level=high`
+- Demo vault framework files: `bun run sync:demo` after changing anything in `template/.lares/` outside `app/` (`bun run check` fails on drift)
 - CLI: `bun run lares --help`
 - Contract check: `bun run lares doctor --vault demo-vault` (from LARES-005)
 - Desktop build: defined in LARES-040

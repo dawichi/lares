@@ -1,0 +1,4 @@
+{
+  "description": "A registry table lacks a required column (review). Rows are not validated further.",
+  "issues": [{ "code": "registry.missing-column", "path": "loops.md", "line": 8 }]
+}

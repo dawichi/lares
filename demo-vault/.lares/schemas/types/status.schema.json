@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "lares:types/status",
+  "title": "Area status",
+  "description": "Frontmatter of areas/<area>/status.md: the current state of one area of life.",
+  "type": "object",
+  "required": ["type", "area", "updated", "summary"],
+  "properties": {
+    "type": { "const": "status" },
+    "area": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "updated": { "type": "string", "format": "date" },
+    "summary": { "type": "string", "minLength": 1 },
+    "next_review": { "type": "string", "format": "date" }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "description": "A registry file without a table.",
+  "issues": [{ "code": "registry.no-table", "path": "decisions.md" }]
+}

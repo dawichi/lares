@@ -1,0 +1,4 @@
+{
+  "description": "A registry references a schema that does not exist.",
+  "issues": [{ "code": "registry.unknown-schema", "path": "decisions.md" }]
+}

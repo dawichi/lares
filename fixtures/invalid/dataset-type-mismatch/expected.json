@@ -1,0 +1,4 @@
+{
+  "description": "A number field with a non-numeric value.",
+  "issues": [{ "code": "dataset.type-mismatch", "path": "areas/media-log/data/games.csv", "line": 2 }]
+}

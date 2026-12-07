@@ -35,7 +35,7 @@
 ├── schemas/
 │   ├── types/<type>.schema.json         typed notes
 │   ├── registries/<name>.schema.json    registry row schemas
-│   └── datasets/<name>.table.json       Frictionless Table Schemas
+│   └── datasets/<name>.resource.json    Frictionless Tabular Data Resources (name, path, schema)
 ├── skills/<skill>/SKILL.md               core skills: setup, ingest, review, doctor, handoff, upgrade, reset-app, propose
 ├── views/<view>.view.yaml                declarative dashboard views
 ├── hooks/                                Git hook scripts (thin: call `lares hook …`)
@@ -68,9 +68,17 @@ backup:
 |---|---|---|---|
 | **Typed note** | `status.md`, a trip, a meeting | YAML frontmatter with `type: <name>` | JSON Schema `.lares/schemas/types/<name>.schema.json` (plus module schemas) |
 | **Registry** | Human-readable lists: loops, reminders, decisions | Markdown file with frontmatter `type: registry`, `schema: <name>` and one GFM table | Columns are matched **by header name**. Required columns must exist, users may add extra columns, and each row is validated as an object against the registry schema |
-| **Dataset** | Ledgers: transactions, accounts, games | CSV (RFC 4180, UTF-8, LF, header row) at a path declared by a Table Schema | Frictionless Table Schema subset: field types, `constraints` (required, enum, pattern, min/max), `primaryKey`, `foreignKeys` across datasets |
+| **Dataset** | Ledgers: transactions, accounts, games | CSV (RFC 4180, UTF-8, LF, header row). Declared by a Tabular Data Resource in `.lares/schemas/datasets/<module>.<name>.resource.json` with `name`, vault-relative `path` and a Table Schema under `schema` | Frictionless Table Schema subset: field types, `constraints` (required, enum, pattern, min/max), `primaryKey`, `foreignKeys` across datasets |
 
 **Supported Table Schema subset (proposed, to be fixed in `spec/`):** field types `string`, `integer`, `number`, `boolean`, `date`, `datetime`, `year`, `yearmonth`; constraints `required`, `unique`, `enum`, `pattern`, `minimum`, `maximum`, `minLength`, `maxLength`; `primaryKey` (single and composite); `foreignKeys` to another dataset in the vault (`reference.resource` = dataset name); `missingValues`. Decimal handling: `number` fields are parsed as decimal strings and compared exactly. Money is never a binary float in core logic.
+
+**Conventions fixed in LARES-002:**
+
+- A Markdown file is a typed note only when its frontmatter has `type:`. Files without it are prose and are not validated.
+- A registry's frontmatter is `type: registry` plus `schema: <name>`, which resolves to `.lares/schemas/registries/<name>.schema.json`. The registry is the first GFM table in the file.
+- Empty registry cells and empty CSV fields mean "absent", not an empty string.
+- Dataset names are namespaced `<module>.<name>`. Foreign keys reference the target by that name.
+- Issue codes and the fixture format are in [`fixtures/README.md`](../../fixtures/README.md) (they move into core with LARES-003).
 
 **Data issues:** validation never throws away data. The core returns a snapshot plus a list of `DataIssue { severity, code, file, location (line/row/column), message, rule }`. `lares doctor` exits non-zero on `error` severity. The dashboard lists all issues.
 

@@ -93,7 +93,7 @@ lares/
 └── docs/                     this design package
 ```
 
-In development, `demo-vault/` works against `template/.lares/app/` through a workspace link, so there is one copy of the app source. How the demo vault's `.lares/` stays in sync with `template/` without duplication is open ([Q-005](../questions.md)).
+In development, `demo-vault/` has no `.lares/app/`: the CLI runs from `template/.lares/app/` against `--vault demo-vault`, so there is one copy of the app source. The demo vault's other framework files are **generated from `template/.lares/`** by `bun run sync:demo` (`scripts/sync-demo-vault.ts`). `bun run check` fails when they drift. The synced paths are listed in `demo-vault/.lares/synced-from-template.txt`, so files removed from the template are removed from the demo vault too. Every other file in `demo-vault/.lares/` is vault-local, like a real vault's own schemas (Q-005, resolved in LARES-002). LARES-031 may replace the list with `upstream.lock` once that exists.
 
 ## Important workflows
 

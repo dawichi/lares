@@ -1,0 +1,5 @@
+{
+  "name": "media-log.books",
+  "path": "areas/media-log/data/books.csv",
+  "schema": { "fields": [{ "name": "id", "type": "string" }], "primaryKey": ["id"] }
+}

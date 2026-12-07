@@ -1,0 +1,4 @@
+{
+  "description": "A declared dataset whose CSV file does not exist.",
+  "issues": [{ "code": "dataset.missing-file", "path": ".lares/schemas/datasets/media-log.books.resource.json" }]
+}

@@ -1,0 +1,3 @@
+id,title,platform,status,acquired,price_eur,started,finished,rating,source
+G-001,Fixture Game,pc,finished,2026-01-01,10.00,2026-01-02,2026-01-03,4,Fixture
+G-002,"Second, Game",pc,backlog,,,,,,Fixture

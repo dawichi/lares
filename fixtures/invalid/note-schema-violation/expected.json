@@ -1,0 +1,4 @@
+{
+  "description": "A typed note misses a required field.",
+  "issues": [{ "code": "note.schema-violation", "path": "areas/media-log/status.md" }]
+}

@@ -1,0 +1,4 @@
+{
+  "description": "A note declares a type with no schema.",
+  "issues": [{ "code": "note.unknown-type", "path": "knowledge/trip.md" }]
+}

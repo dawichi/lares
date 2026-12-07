@@ -1,0 +1,4 @@
+{
+  "description": "A dataset value outside its enum constraint.",
+  "issues": [{ "code": "dataset.constraint-violation", "path": "areas/media-log/data/games.csv", "line": 2 }]
+}

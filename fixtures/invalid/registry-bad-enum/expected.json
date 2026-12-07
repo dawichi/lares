@@ -1,0 +1,4 @@
+{
+  "description": "A registry cell is outside its enum.",
+  "issues": [{ "code": "registry.row-invalid", "path": "loops.md", "line": 11 }]
+}

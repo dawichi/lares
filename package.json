@@ -10,11 +10,12 @@
   ],
   "trustedDependencies": [],
   "scripts": {
-    "check": "biome check . && bun scripts/check-links.ts",
+    "check": "biome check . && bun scripts/check-links.ts && bun scripts/sync-demo-vault.ts --check",
     "format": "biome check --write .",
     "typecheck": "tsc -p template/.lares/app/core && tsc -p template/.lares/app/core/tsconfig.test.json && tsc -p template/.lares/app/cli && tsc -p scripts",
     "test": "bun test ./template/.lares/app ./scripts",
-    "lares": "bun template/.lares/app/cli/src/main.ts"
+    "lares": "bun template/.lares/app/cli/src/main.ts",
+    "sync:demo": "bun scripts/sync-demo-vault.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

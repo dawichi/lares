@@ -1,0 +1,4 @@
+{
+  "description": "A CSV record with a different number of fields than the header. Only that record is skipped.",
+  "issues": [{ "code": "csv.ragged-row", "path": "areas/media-log/data/games.csv", "line": 3 }]
+}

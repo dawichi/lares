@@ -1,0 +1,4 @@
+{
+  "description": "Two rows share a primary key; the issue is on the second occurrence.",
+  "issues": [{ "code": "dataset.duplicate-primary-key", "path": "areas/media-log/data/games.csv", "line": 3 }]
+}

@@ -1,0 +1,4 @@
+{
+  "description": "A foreign key that references no row in the target dataset.",
+  "issues": [{ "code": "dataset.foreign-key-violation", "path": "areas/media-log/data/games.csv", "line": 2 }]
+}
