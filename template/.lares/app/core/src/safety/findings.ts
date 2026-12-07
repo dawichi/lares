@@ -19,6 +19,7 @@ export const SAFETY_CODES = {
   "safety.framework-missing": "A framework code file listed in upstream.lock is missing",
   "safety.framework-added": "A file was added to framework code but is in neither upstream.lock nor CUSTOM.md",
   "safety.framework-customized": "A declared local customization, or a removed upstream file (warning)",
+  "safety.os-unsupported": "The operating system no longer receives vendor security updates (warning)",
 } as const;
 
 export type SafetyCode = keyof typeof SAFETY_CODES;
@@ -36,6 +37,7 @@ const WARNINGS: ReadonlySet<SafetyCode> = new Set([
   "safety.fde-off",
   "safety.fde-unknown",
   "safety.framework-customized",
+  "safety.os-unsupported",
 ]);
 
 export function safetyFinding(code: SafetyCode, message: string, path?: string): SafetyFinding {

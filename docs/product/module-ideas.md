@@ -13,39 +13,39 @@ Skills, views, UI and importers are deferred to named milestones (ADR 0015).
 
 ## Constraints for every module
 
-- **Plain text only.** Binary files (ebooks, audio, video, scans of large archives) never go in the vault. They would bloat every backup and Git, and break the plain-text contract ([ADR 0001](../decisions/0001-plain-text-vault-no-database.md)). A module that deals with such files keeps a **catalog** in the vault that points to files stored outside it.
+- **Plain text in Git.** Binary files (ebooks, audio, video, large scans) are never committed: they would bloat Git and break the plain-text contract ([ADR 0001](../decisions/0001-plain-text-vault-no-database.md)). Git versions only a module's **catalog** (metadata, status, notes). The binaries either live in a declared, git-ignored files folder inside the vault, or outside the vault. See the library idea below.
 - **Personal scope.** Strictly the user's own life ([ADR 0003](../decisions/0003-upstream-repository-and-demo-vault.md)). No team systems and no shared multi-user data.
 - **Nothing tied to a real institution upstream.** Like bank mappings (ADR 0013), country-specific rules, real providers' formats and real institutions stay in user vaults.
 
 ## Ideas
 
-### Calendar and reminders → probably core, not a module
+### Calendar and reminders → core (confirmed), not a module
 
 An agenda of everything dated: events, reminders, deadlines, renewals, exams, due payments. It could be shown as a list or as a kanban (to do / doing / done).
 
 - **Why core:** the dates already live in every module. Examples are a game's release date, a bill's due date, an exam date and a warranty end. Core already has the `loops` and `reminders` registries and `lares today`. A useful agenda therefore **aggregates dated fields from every module** rather than owning its own data.
 - **Open question:** [Q-018](../questions.md) asks how modules declare which fields feed the agenda, and whether a separate events dataset exists in core. It must be decided before LARES-041 (core views).
-- **Fit:** not as a module; as a core feature with a declaration in `module.yaml` or in the schemas.
+- **Fit:** not a module. Confirmed by the maintainer: an agenda layer in core over the dated fields of every module. How modules declare those fields stays open in Q-018, decided before LARES-041.
 
-### Household finance → finance-ledger
+### Finance → one finance-ledger (household, personal and business accounts)
 
-This is **finance-ledger** (ADR 0013, M5), not a new module:
+There is **no separate freelancer or business module**. finance-ledger (ADR 0013, M5) holds many accounts in one vault. Each account has **holders** (one or more people) and a **type**: `personal`, `joint` or `business`. One vault can hold, for example:
 
-- **Datasets:** accounts, transactions, categories, budgets and shared balances between people.
-- **Importers:** a declarative CSV mapping engine. Real bank mappings stay in user vaults.
-- **Fit:** planned; it needs importers and a module view (M5).
+- the user's personal account;
+- a partner's account, so a household view can combine both;
+- the user's freelancer account.
 
-### Freelancer or small-business finance → extends finance-ledger
+Views filter by holder and type, so the household view and the business view come from the same data.
 
-For a user who invoices as a freelancer or runs a one-person business, and keeps those finances next to their personal ones.
-
-- **Datasets:** `clients`, `invoices` (number, client, issue and due dates, amounts, status), `invoice-lines` and `expenses`. An expense links to finance-ledger transactions through a foreign key, so finance-ledger is a declared dependency.
+- **Datasets:**
+  - `accounts` (holders, type, currency);
+  - `transactions`, `categories`, `budgets` and shared balances between people;
+  - for business accounts, optional `clients`, `invoices` (number, client, issue and due dates, amounts, status) and `invoice-lines`, linked to transactions by foreign keys.
 - **Typed notes:** `contract`, `quote`.
-- **Constraints:**
-  - **It extends finance-ledger rather than duplicating accounts and transactions.**
-  - **Country-specific tax rules** (VAT or sales-tax rates, filing calendars, deductibility) stay in user vaults, like bank mappings. Upstream ships only generic fields and an invented example.
-  - **Scope boundary:** this covers the user's own books, not a team's or a client's system.
-- **Fit:** yes for data. Due-date tracking feeds the agenda (Q-018). Reports need views (M4+).
+- **Importers:** a declarative CSV mapping engine. Real bank mappings stay in user vaults.
+- **Country-specific tax rules** (VAT or sales-tax rates, filing calendars, deductibility) stay in user vaults, like bank mappings. Upstream ships only generic fields and an invented example.
+- **Agenda:** invoice and bill due dates feed it (Q-018).
+- **Fit:** planned. It needs importers and a module view (M5). The account type and the business datasets are additions to finance-ledger's design, to settle when M5 is specified.
 
 ### Studies
 
@@ -71,11 +71,31 @@ A catalog of the books, albums and audiobooks the user owns, with reading or lis
 
 - **Datasets:**
   - `works`: title, creator, kind, year, ISBN or other identifier;
-  - `copies`: format, location, acquired date;
-  - `sessions` or `reads`: started, finished, rating.
-- **Files:** never in the vault. `copies.location` points outside it, for example `~/Library/Books/…` or an external disk, as a reference rather than an attachment. The binaries are backed up by the user's own means. Including them in the vault's Restic backup would break the size and plain-text constraints.
-- **Overlap:** it shares the shape of media-log (owned, played or read, rating). A shared "collection" pattern may emerge; don't merge them early.
-- **Fit:** yes for the catalog. Checking that referenced files exist would need a new doctor probe outside the vault, which is a design question for later.
+  - `copies`: format, file path or location, acquired date;
+  - `reads`: started, finished, rating.
+- **Files:**
+  - **Ebooks may live inside the vault, never in Git.** They go in a git-ignored files folder, for example `areas/library/files/`. Git versions only the catalog (metadata, reading status, notes).
+  - **Relocatable.** The files folder can be moved outside the vault, and catalog paths are relative to the folder, not the vault. The same design covers music, whose files usually start outside the vault (a music library on another disk).
+- **Backups (verified):** `lares backup` includes git-ignored files. Restic doesn't read `.gitignore`; it skips only Lares' own exclusions (`derived/`, `.lares/state/`, `node_modules/`, desktop build output). A files folder inside the vault is therefore backed up and not committed, with no extra mechanism. A relocated folder outside the vault is not backed up by Lares.
+- **Proposal: how a module declares a files folder** (needs an ADR 0015 amendment before any module uses it):
+
+  ```yaml
+  files:
+    - path: files        # relative to the area
+      kinds: [epub, pdf] # informational
+  ```
+
+  - **`/setup` and module install** add `areas/<module>/files/` to the vault's `.gitignore`.
+  - **`manifest.yaml`** may relocate it with `modules[].files: <absolute path>`. Lares then backs up nothing there and says so.
+  - **`lares doctor`:**
+    - fails if a file under a declared files folder is tracked by Git;
+    - warns above a size threshold (proposed: 2 GB per vault in files folders), because every byte is in every backup;
+    - warns when a relocated folder is missing.
+  - **The pre-commit hook** refuses staged files under a declared files folder.
+  - **The dashboard** never serves a files folder; it is left out of `dashboard.allow` by default.
+- **Demo vault:** ships a fictional catalog only, never real ebooks or audio.
+- **Overlap:** it shares media-log's shape (owned, played or read, rating). A shared "collection" pattern may emerge; don't merge them early.
+- **Fit:** the catalog fits today. The files folder needs the declaration above.
 
 ### Health and fitness (common hobby domain)
 

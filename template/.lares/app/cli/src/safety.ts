@@ -10,11 +10,14 @@ import {
   ancestors,
   changedSources,
   classifyFde,
+  classifyOsSupport,
   classifySyncedLocation,
   type FdeProbe,
   fdeFinding,
   isWithin,
   NEXTCLOUD_JOURNAL,
+  type OsProbe,
+  osSupportFinding,
   type Platform,
   parseFindmnt,
   type SafetyFinding,
@@ -37,6 +40,8 @@ export interface SafetyContext {
   /** `bun:` from manifest.yaml, or null when the manifest is missing or invalid. */
   readonly manifestBun: string | null;
   readonly run: Runner;
+  /** Today (YYYY-MM-DD), for the OS support check. */
+  readonly today: string;
 }
 
 export function hostPlatform(): Platform {
@@ -52,6 +57,7 @@ export function defaultSafetyContext(vault: string, manifestBun: string | null, 
     bunVersion: Bun.version,
     manifestBun,
     run,
+    today: new Date().toISOString().slice(0, 10),
   };
 }
 
@@ -258,6 +264,26 @@ async function fdeProbe(ctx: SafetyContext, vault: string, findmnt: string | nul
   }
 }
 
+async function osProbe(ctx: SafetyContext): Promise<OsProbe> {
+  switch (ctx.platform) {
+    case "darwin": {
+      const out = await ctx.run(["sw_vers", "-productVersion"]);
+      return { platform: "darwin", productVersion: out?.code === 0 ? out.stdout : null };
+    }
+    case "linux":
+      return { platform: "linux", osRelease: readText("/etc/os-release") ?? readText("/usr/lib/os-release") };
+    case "win32": {
+      const out = await windowsProbe(
+        ctx,
+        "$k = Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; \"$($k.CurrentBuild) $($k.EditionID)\"",
+      );
+      const [build, edition] = out?.trim().split(" ") ?? [];
+      const n = Number(build);
+      return { platform: "win32", build: Number.isInteger(n) && n > 0 ? n : null, edition: edition ?? null };
+    }
+  }
+}
+
 /**
  * Synced-folder and FDE findings for a location (used by /setup before the vault exists: pass the folder
  * that will contain it). Nothing is written.
@@ -291,5 +317,7 @@ export async function checkSafety(ctx: SafetyContext): Promise<SafetyFinding[]> 
   if (sync !== null) findings.push(sync);
   const fde = fdeFinding(classifyFde(await fdeProbe(ctx, vault, findmnt)));
   if (fde !== null) findings.push(fde);
+  const os = osSupportFinding(classifyOsSupport(await osProbe(ctx), ctx.today));
+  if (os !== null) findings.push(os);
   return findings;
 }

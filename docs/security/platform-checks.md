@@ -24,6 +24,7 @@
 | `safety.sync-unknown` | warning | A location that may be synced but can't be confirmed (see the limits) |
 | `safety.fde-off` | warning | Full-disk encryption is reported off, suspended or not yet active |
 | `safety.fde-unknown` | warning | Full-disk encryption status can't be determined |
+| `safety.os-unsupported` | warning | The operating system no longer receives vendor security updates (same class as `fde-off`) |
 
 `doctor` exits 1 on any error. `--only contract` and `--only safety` run one part. CI runs `--only contract` on `demo-vault/`, which is a folder in this repository and not its own Git work tree.
 
@@ -54,6 +55,20 @@ The vault path is resolved with `realpath` first, so a symlink into a synced fol
 | macOS | `fdesetup status` (no admin rights needed) | `FileVault is On.`, including `Encryption in progress` | `FileVault is Off.` (also "will be enabled after the next restart"), `Decryption in progress` | Anything else, or the probe fails |
 | Linux | `findmnt -n -r -o SOURCE,FSTYPE,TARGET -T <vault>` (also used for the mount rules above), then `lsblk -s -n -r -o NAME,TYPE <source>` | Any device in the chain has type `crypt` (LUKS/dm-crypt, including under LVM); file system `ecryptfs`, `fuse.gocryptfs` or `fuse.encfs`; ZFS with `zfs get -H -o value encryption` other than `off` | A chain of only `disk`/`part`/`lvm`/`raid*`/`md` devices with no `crypt` | Source not a block device (`overlay`, `tmpfs`, containers), tools missing |
 | Windows | PowerShell: Shell `System.Volume.BitLockerProtection` of the vault's drive (no admin rights needed) | `1` (on), `3` (encrypting), `6` (on, locked) | `2` (off), `4` (decrypting), `5` (suspended), `8` (Device Encryption waiting for activation) | Anything else, or the probe fails |
+
+## Operating system support
+
+`core/src/safety/os-support.ts` holds a table of vendor end-of-support dates (as of 2026-12-07, from the vendors' lifecycles as collected by endoflife.date). It compares them with today's date, so a version becomes unsupported on its end date without a Lares update. The table is refreshed with each release.
+
+| Platform | Probe | Rule |
+|---|---|---|
+| macOS | `sw_vers -productVersion` | The major version's end date. Apple publishes none; the date is the release of the third newer major. 10.x is unsupported; a major newer than the table is unknown |
+| Windows | PowerShell: `CurrentBuild` and `EditionID` from `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion` | End of servicing by build and edition: Home/Pro, Enterprise/Education, LTSC (`EnterpriseS`, `IoTEnterpriseS`). Windows 10 22H2 ended 2025-10-14; paid Extended Security Updates are not detected |
+| Linux | `/etc/os-release` (`ID`, `VERSION_ID`) | Ubuntu: standard support (not Ubuntu Pro ESM). Debian: including Debian LTS. Fedora: release end of life |
+
+An unknown version (newer than the table, or another distribution such as Arch or openSUSE) gives **no finding**: unlike FDE, an unknown OS lifecycle says nothing about the vault's safety, and a rolling release has no end date.
+
+**Supported** (should work) and **verified** (tested) versions are different lists. Q-014 defines the supported build targets, some of which are already past vendor support (macOS 13, Windows 10): Lares runs there, and `doctor` warns. The README lists both (LARES-080).
 
 ## Known limits (Q-013)
 

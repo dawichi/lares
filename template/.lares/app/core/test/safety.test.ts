@@ -52,5 +52,6 @@ test("severity follows the catalog: only the uncertain or advisory codes are war
     "safety.fde-off",
     "safety.fde-unknown",
     "safety.framework-customized",
+    "safety.os-unsupported",
   ]);
 });
