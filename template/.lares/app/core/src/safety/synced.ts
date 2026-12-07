@@ -18,6 +18,8 @@ export interface SyncProbe {
   readonly dropboxInfo?: string | null;
   /** Entries of the iCloud Drive root on macOS; null when it doesn't exist. */
   readonly iCloudRoot?: readonly string[] | "unreadable" | null;
+  /** Finder's iCloud flags (`defaults read com.apple.finder FXICloudDriveDesktop|Documents`); null when unreadable. */
+  readonly finderICloud?: { readonly Desktop?: boolean | null; readonly Documents?: boolean | null } | null;
   /** The mount that contains the vault (Linux). */
   readonly mount?: { readonly fstype: string; readonly target: string } | null;
   /** The vault volume's label (Windows). */
@@ -100,8 +102,11 @@ export function classifySyncedLocation(probe: SyncProbe): SyncFinding | null {
     for (const folder of ["Desktop", "Documents"]) {
       if (!within(join(home, folder))) continue;
       const root = probe.iCloudRoot;
+      const finder = probe.finderICloud?.[folder as "Desktop" | "Documents"];
       const provider = "iCloud Desktop & Documents";
-      if (root === "unreadable") {
+      // Two independent signals: either one reporting sync is enough (verified "off" on macOS 15.5).
+      if (finder === true || (Array.isArray(root) && root.includes(folder))) return { ...synced(provider), provider };
+      if (root === "unreadable" && finder !== false) {
         return {
           ...safetyFinding(
             "safety.sync-unknown",
@@ -110,7 +115,6 @@ export function classifySyncedLocation(probe: SyncProbe): SyncFinding | null {
           provider,
         };
       }
-      if (root?.includes(folder) === true) return { ...synced(provider), provider };
     }
   }
 

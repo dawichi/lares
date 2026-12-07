@@ -34,7 +34,7 @@ The vault path is resolved with `realpath` first, so a symlink into a synced fol
 | Provider | Signature | Platforms |
 |---|---|---|
 | iCloud Drive | Path under `~/Library/Mobile Documents/` | macOS |
-| iCloud Desktop & Documents | Path under `~/Desktop` or `~/Documents`, and the iCloud Drive root (`~/Library/Mobile Documents/com~apple~CloudDocs/`) has a `Desktop` or `Documents` entry. If that root can't be read: `sync-unknown` | macOS |
+| iCloud Desktop & Documents | Path under `~/Desktop` or `~/Documents`, and **either** signal reports sync for that folder: the iCloud Drive root (`~/Library/Mobile Documents/com~apple~CloudDocs/`) has a `Desktop` or `Documents` entry, or Finder's flag (`defaults read com.apple.finder FXICloudDriveDesktop` / `FXICloudDriveDocuments`) is `1`. If the root can't be read and Finder doesn't report `0`: `sync-unknown`. Both are read only when the vault is under `~/Desktop` or `~/Documents` | macOS |
 | File Provider clients (Dropbox, Google Drive, OneDrive, Box, …) | Path under `~/Library/CloudStorage/` | macOS |
 | OneDrive (including Known Folder Move) | Path under the folder in `OneDrive`, `OneDriveConsumer` or `OneDriveCommercial` | Windows |
 | Dropbox | An ancestor contains `.dropbox` or `.dropbox.cache`, or the path is under a folder listed in `~/.dropbox/info.json` | all |
@@ -60,6 +60,11 @@ The vault path is resolved with `realpath` first, so a symlink into a synced fol
 - **Windows is not exercised in CI** while the repository is private (LARES-090). The BitLocker value mapping and the OneDrive rules are tested only against recorded outputs. They must be verified on a real Windows 11 Home and Pro machine before the publish gate.
 - **Windows Home without Device Encryption** has no FDE. The result is `fde-off` (value `2`) or `fde-unknown`; both are warnings, as decided.
 - **Linux `fscrypt` and other per-directory encryption** on an unencrypted block device reports `fde-off`. Users with that setup can read the warning and decide; LUKS is the recommended setup.
-- **iCloud Desktop & Documents** is detected through the iCloud Drive root's entries. This must be verified on a Mac with the feature enabled before the publish gate. Reading that folder can be blocked by macOS privacy controls, which gives `sync-unknown`.
+- **iCloud Desktop & Documents** was verified read-only on macOS 15.5 (2026-12-07) with iCloud Drive **on** and Desktop & Documents **off**:
+  - the iCloud Drive root existed with no `Desktop` or `Documents` entry;
+  - Finder reported `FXICloudDriveEnabled = 1`, `FXICloudDriveDesktop = 0` and `FXICloudDriveDocuments = 0`;
+  - `doctor`'s probe for vaults under `~/Desktop` and `~/Documents` reported no sync, which is correct. The fixture "D&D off by both signals" records this state.
+
+  The **on** state was not observed, because that needs changing a system setting. Both signals are kept, and either one reporting sync fails the check, so one wrong signal can't hide sync. The Finder keys are undocumented preferences and may change between macOS versions. Verify the "on" state on a Mac with the feature enabled before the publish gate. Reading the iCloud Drive root can be blocked by macOS privacy controls; then Finder's flag decides, or the result is `sync-unknown`.
 - **Not detected:** Google Drive in mirror mode on Windows and Linux, Insync, and sync clients with no marker file or mount type. The setup guide tells users to keep the vault out of every synced folder. `doctor` is a safety net, not the only control.
 - **Marker files can be renamed** (for example Syncthing's marker name is configurable). Non-default setups are not detected.

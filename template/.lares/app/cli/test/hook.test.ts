@@ -42,6 +42,23 @@ describe("pre-write", () => {
     expect(reason).not.toContain(IBAN.slice(2));
   });
 
+  test("denies writes to framework code, which the secret scan does not cover", async () => {
+    const dir = vault();
+    const iban = ["DE44", "5001", "0517", "5407", "3249", "31"].join("");
+    for (const path of [".lares/app/cli/src/main.ts", ".lares/app/new-file.ts", ".lares/app"]) {
+      const decision = await call(dir, "pre-write", { writes: [{ path, content: `const x = "${iban}";` }] });
+      expect(decision.decision).toBe("deny");
+      expect(decision.decision === "deny" && decision.reason).toContain("lares upgrade");
+    }
+    expect(
+      (await call(dir, "pre-write", { writes: [{ path: ".lares/schemas/types/trip.schema.json", content: "{}" }] }))
+        .decision,
+    ).toBe("allow");
+    expect((await call(dir, "pre-write", { writes: [{ path: ".lares/application.md", content: "x" }] })).decision).toBe(
+      "allow",
+    );
+  });
+
   test("denies sources outside _drop, .git and paths outside the vault", async () => {
     const dir = vault();
     for (const path of ["sources/demo-bank/a.csv", ".git/config", "../elsewhere.md", "/etc/hosts"]) {

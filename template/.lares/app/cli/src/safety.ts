@@ -173,6 +173,16 @@ function iCloudRoot(home: string): readonly string[] | "unreadable" | null {
   }
 }
 
+/** Finder's iCloud Desktop & Documents flags; a flag that can't be read is null. */
+async function finderICloud(ctx: SafetyContext): Promise<{ Desktop: boolean | null; Documents: boolean | null }> {
+  const read = async (key: string) => {
+    const out = await ctx.run(["defaults", "read", "com.apple.finder", key]);
+    const value = out?.code === 0 ? out.stdout.trim() : "";
+    return value === "1" ? true : value === "0" ? false : null;
+  };
+  return { Desktop: await read("FXICloudDriveDesktop"), Documents: await read("FXICloudDriveDocuments") };
+}
+
 async function linuxMount(ctx: SafetyContext, vault: string) {
   const out = await ctx.run(["findmnt", "-n", "-r", "-o", "SOURCE,FSTYPE,TARGET", "-T", vault]);
   return out?.code === 0 ? out.stdout : null;
@@ -208,6 +218,7 @@ async function syncFinding(ctx: SafetyContext, vault: string, findmnt: string | 
     dropboxInfo,
     // Read only when needed: reading iCloud Drive can trigger a macOS privacy prompt.
     iCloudRoot: inDesktopOrDocuments ? iCloudRoot(home) : null,
+    finderICloud: inDesktopOrDocuments ? await finderICloud(ctx) : null,
     mount: mount === null ? null : { fstype: mount.fstype, target: mount.target },
     volumeLabel:
       platform === "win32" && drive !== undefined

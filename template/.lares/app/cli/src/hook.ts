@@ -81,6 +81,13 @@ function preWrite(input: HookInput, vault: string): HookDecision {
       problems.push(`${rel}: the Git directory is managed by Git, not written directly.`);
       continue;
     }
+    if (rel === ".lares/app" || rel.startsWith(".lares/app/")) {
+      // Framework code is excluded from the secret scan, so agents must not write it: only `lares upgrade` does.
+      problems.push(
+        `${rel}: .lares/app/ is framework code, changed only by \`lares upgrade\`. Record local changes in .lares/CHANGES.md.`,
+      );
+      continue;
+    }
     if (rel.startsWith("sources/") && !rel.startsWith("sources/_drop/")) {
       problems.push(`${rel}: sources are immutable. Put new raw material in sources/_drop/.`);
       continue;
