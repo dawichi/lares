@@ -10,7 +10,6 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-011 | Accept ADR 0015 (module package format) | LARES-030 | Maintainer | Review after media-log is built |
 | Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
-| Q-017 | Secret-scan rule set and handling of deliberate masked references ("ends in 1234") | LARES-013 | Implementer | Propose rules with true- and false-positive fixtures |
 
 ## Resolved (2026-12-07)
 
@@ -25,4 +24,5 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-012 | `@cfworker/json-schema` pinned to 4.1.6 behind `core/src/json-schema.ts`; a permanent runtime CSP test | [ADR 0016](decisions/0016-eval-free-validation.md), [dependencies](architecture/dependencies.md) |
 | Q-004 | Table Schema subset approved as specified. Cross-module foreign keys only when the referencing module declares the target module in `module.yaml` `depends` (`schema.undeclared-dependency` otherwise) | [spec/contract.md](../spec/contract.md) |
 | Q-013 | Implementer rule set: synced-folder signatures, FDE probes per OS (unknown is a warning), and the documented detection limits | [security/platform-checks.md](security/platform-checks.md) |
+| Q-017 | Implementer rule set: private keys, issuer-prefixed tokens, checksum-verified IBANs and cards, password assignments; masked references never match; no inline suppression; `sources/` gets credential rules only | [security/secret-scan.md](security/secret-scan.md) |
 | Q-016 | One repository version plus a per-module version | [architecture/distribution.md](architecture/distribution.md) |

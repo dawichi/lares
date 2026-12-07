@@ -4,34 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M2: Ready (in this order)
 
-LARES-010 (doctor safety checks) is done. The safety floor comes before any real vault migrates. LARES-020 and LARES-021 become Ready once LARES-013 lands. LARES-011 and LARES-012 stay Proposed.
-
-### [LARES-013] [P1] [feat] `lares hook` commands and the secret scan
-
-- **Status:** Ready
-- **Origin:** design (ADR 0009, ADR 0017)
-- **Goal:** Agent-agnostic hook logic that adapters call with a normalized JSON event on stdin and that answers with a normalized JSON decision on stdout.
-- **Why now:** Adapters (LARES-020/021) and the Git floor (LARES-014) depend on it.
-- **Scope:**
-  - the Q-017 secret-scan rule set in core (`docs/security/secret-scan.md`, to be written);
-  - `lares hook pre-write`: secret scan, refuse `sources/` outside `_drop/`, refuse paths outside the vault;
-  - `lares hook pre-bash`: deny push, remote changes, `--no-verify`, hooks-path changes, history rewriting, and removing or overwriting committed sources;
-  - `lares hook post-write`: record touched paths in `.lares/state/` (self-ignored) and give contract feedback for them;
-  - `lares hook turn-end`: stage only the recorded paths, commit, at most 2 retries, then leave the changes staged and report (ADR 0017);
-  - `lares hook session-start`: a context line.
-- **Non-goals:** agent adapters, overdue counts (LARES-011), Git hook scripts (LARES-014).
-- **Acceptance criteria:**
-  - all `fixtures/secrets/` true positives are found and no false positive is;
-  - pre-bash table tests pass;
-  - turn-end tests in temp Git repos cover: success, failure with continue, give-up after 2 retries, and the user's own unrelated edits not staged.
-- **Verification:** `bun run test`.
-- **Affected areas:** core `secrets.ts`, cli `hook/`, `fixtures/secrets/`, docs.
-- **Dependencies:** Q-017 (rule set proposed in `secret-scan.md`).
-- **Risks:** False positives blocking legitimate writes. Mitigated by checksums, issuer prefixes and the fixtures.
-- **Blocker or question:** None
-- **Next action:** Write the Q-017 rule set and fixtures.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-010 (doctor safety checks) and LARES-013 (hook commands, secret scan) are done. The safety floor comes before any real vault migrates. LARES-011 and LARES-012 stay Proposed.
 
 ### [LARES-014] [P1] [feat] Git floor: `pre-commit`, `pre-push`, install helper
 
@@ -59,6 +32,55 @@ LARES-010 (doctor safety checks) is done. The safety floor comes before any real
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-07
 
+### [LARES-020] [P1] [feat] Claude Code adapter
+
+- **Status:** Ready (since LARES-013 landed)
+- **Origin:** design (ADR 0009)
+- **Goal:** Claude Code in a vault runs the `lares hook` commands natively.
+- **Why now:** Earlier feedback than the Git floor, and the turn-end auto-commit (ADR 0017).
+- **Scope:**
+  - `template/.lares/adapters/claude-code/`: a `settings.json` template mapping `PreToolUse` (`Write`/`Edit`/`MultiEdit` → pre-write, `Bash` → pre-bash), `PostToolUse` → post-write, `Stop` → turn-end (`stop_hook_active` → `continued`), and `SessionStart` → session-start;
+  - a thin translator that reshapes payloads only, holds no logic, and treats exit 2 as a denial;
+  - re-verifying the capability table against the official docs;
+  - Q-002 for Claude Code skills discovery.
+- **Non-goals:** `/setup` installation (LARES-031).
+- **Acceptance criteria:**
+  - recorded Claude Code payloads (fixtures) map to the expected normalized events, and decisions map back to the documented outputs;
+  - an end-to-end test with a stub agent payload denies a push and a secret.
+- **Verification:** `bun run test`; a manual session on a temp vault.
+- **Affected areas:** `template/.lares/adapters/claude-code/`, cli, docs.
+- **Dependencies:** LARES-013 (done), Q-002.
+- **Risks:** Hook payload changes upstream. Mitigated by recorded fixtures and the dated capability table.
+- **Blocker or question:** None
+- **Next action:** Re-read the official hooks reference and record payload fixtures.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-07
+
+### [LARES-021] [P1] [feat] Codex adapter
+
+- **Status:** Ready (since LARES-013 landed)
+- **Origin:** design (ADR 0009)
+- **Goal:** Codex in a vault runs the `lares hook` commands natively.
+- **Why now:** v1 supports two agents (ADR 0009).
+- **Scope:**
+  - `template/.lares/adapters/codex/`: a `hooks.json` template mapping `PreToolUse` (`apply_patch` → pre-write with added lines per file parsed from the patch, `Bash` → pre-bash), `PostToolUse` → post-write, `Stop` → turn-end, and `SessionStart` → session-start, with `command_windows` where needed;
+  - a thin translator;
+  - the hook-trust walkthrough text for `/setup`;
+  - re-verifying the capability table;
+  - Q-002 for Codex skills discovery.
+- **Non-goals:** `/setup` installation (LARES-031).
+- **Acceptance criteria:**
+  - recorded Codex payloads (fixtures, including a multi-file `apply_patch`) map to the expected normalized events, and decisions map back;
+  - an end-to-end test denies a push and a secret.
+- **Verification:** `bun run test`; a manual session on a temp vault.
+- **Affected areas:** `template/.lares/adapters/codex/`, cli, docs.
+- **Dependencies:** LARES-013 (done), Q-002.
+- **Risks:** Codex hooks are newer and may change; project hooks run only after the user trusts them.
+- **Blocker or question:** None
+- **Next action:** Re-read the official Codex hooks docs and record payload fixtures.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-07
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
@@ -67,8 +89,6 @@ Each item is expanded to the full format when it becomes Ready.
 |---|---|---|---|---|
 | LARES-011 | P2 | `lares today` with an injected clock | M2 | LARES-005 |
 | LARES-012 | P2 | `lares build` → `derived/` | M2 | LARES-005 |
-| LARES-020 | P1 | Claude Code adapter; re-verify the capability table (Ready once LARES-013 lands) | M2 | LARES-013, Q-002 |
-| LARES-021 | P1 | Codex adapter, including the hook-trust walkthrough; re-verify the capability table (Ready once LARES-013 lands) | M2 | LARES-013, Q-002 |
 | LARES-030 | P1 | Module format and the media-log module; `spec/` | M3 | Q-011 |
 | LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install | M3 | LARES-030 |
 | LARES-032 | P1 | Backup: Restic wrapper, schedulers (3 OS), status file, notifications, test restore | M3 | LARES-031 |

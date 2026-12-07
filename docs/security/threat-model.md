@@ -1,6 +1,6 @@
 # Threat Model
 
-**Status:** Decided scope ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). The `lares doctor` safety checks are implemented ([platform checks](platform-checks.md)); the other controls below are proposed design and are not implemented yet. This document satisfies SEC-001. A user-facing version ships in `spec/security.md` (M3).
+**Status:** Decided scope ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). Implemented: the `lares doctor` safety checks ([platform checks](platform-checks.md)), the secret scan ([rules](secret-scan.md)) and the pre-write and pre-bash hook commands. The Git floor, agent adapters, dashboard and backup controls below are proposed design and are not implemented yet. This document satisfies SEC-001. A user-facing version ships in `spec/security.md` (M3).
 
 ## Assets
 

@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { commitMessage, type HookDecision, hook } from "../src/hook.ts";
+import { run } from "../src/main.ts";
+import { git, tempVault, write } from "./git-vault.ts";
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+function vault(): string {
+  const v = tempVault();
+  cleanups.push(v.cleanup);
+  write(v.dir, "notes/existing.md", "# Existing\n");
+  git(v.dir, "add", "-A");
+  git(v.dir, "commit", "-q", "-m", "init");
+  return v.dir;
+}
+
+async function call(dir: string, event: string, input: object): Promise<HookDecision> {
+  const result = await hook(event, JSON.stringify(input), { vault: dir });
+  expect(result.code).toBe(0);
+  return JSON.parse(result.out) as HookDecision;
+}
+
+const IBAN = "DE44500105175407324931";
+
+describe("pre-write", () => {
+  test("allows ordinary writes", async () => {
+    expect(await call(vault(), "pre-write", { writes: [{ path: "notes/a.md", content: "# A\n" }] })).toEqual({
+      decision: "allow",
+    });
+  });
+
+  test("denies secrets without echoing them", async () => {
+    const decision = await call(vault(), "pre-write", { writes: [{ path: "notes/a.md", content: `iban ${IBAN}` }] });
+    expect(decision.decision).toBe("deny");
+    const reason = decision.decision === "deny" ? decision.reason : "";
+    expect(reason).toContain("notes/a.md:1:6 secret.iban");
+    expect(reason).not.toContain(IBAN.slice(2));
+  });
+
+  test("denies sources outside _drop, .git and paths outside the vault", async () => {
+    const dir = vault();
+    for (const path of ["sources/demo-bank/a.csv", ".git/config", "../elsewhere.md", "/etc/hosts"]) {
+      expect((await call(dir, "pre-write", { writes: [{ path, content: "x" }] })).decision).toBe("deny");
+    }
+    expect((await call(dir, "pre-write", { writes: [{ path: "sources/_drop/a.csv", content: "x" }] })).decision).toBe(
+      "allow",
+    );
+    expect(
+      (await call(dir, "pre-write", { writes: [{ path: join(dir, "notes/abs.md"), content: "x" }] })).decision,
+    ).toBe("allow");
+  });
+});
+
+describe("pre-bash", () => {
+  test("denies push and allows status", async () => {
+    const dir = vault();
+    expect((await call(dir, "pre-bash", { command: "git push" })).decision).toBe("deny");
+    expect((await call(dir, "pre-bash", { command: "git status" })).decision).toBe("allow");
+    expect((await call(dir, "pre-bash", { command: "rm demo-bank/a.csv", cwd: "sources" })).decision).toBe("deny");
+  });
+});
+
+describe("post-write and turn-end", () => {
+  test("records paths and gives contract feedback for them", async () => {
+    const dir = vault();
+    write(dir, "loops.md", "---\ntype: registry\nschema: nope\n---\n");
+    const decision = await call(dir, "post-write", { paths: ["loops.md"] });
+    expect(decision.decision === "allow" && decision.feedback).toContain("registry.unknown-schema");
+    expect(JSON.parse(readFileSync(join(dir, ".lares/state/turn.json"), "utf8")).paths).toEqual(["loops.md"]);
+    expect(readFileSync(join(dir, ".lares/state/.gitignore"), "utf8")).toContain("*");
+  });
+
+  test("commits only the recorded paths; the user's own edits stay out", async () => {
+    const dir = vault();
+    write(dir, "notes/agent.md", "# Agent\n");
+    write(dir, "notes/existing.md", "# Edited by the user\n");
+    write(dir, "notes/user-staged.md", "# Staged by the user\n");
+    git(dir, "add", "notes/user-staged.md");
+    await call(dir, "post-write", { paths: ["notes/agent.md"] });
+
+    expect(await call(dir, "turn-end", {})).toEqual({
+      decision: "done",
+      context: "Committed: lares: update notes/agent.md",
+    });
+    expect(git(dir, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n")).toEqual([
+      "lares: update notes/agent.md",
+      "",
+      "notes/agent.md",
+    ]);
+    const status = git(dir, "status", "--porcelain");
+    expect(status).toContain(" M notes/existing.md");
+    expect(status).toContain("A  notes/user-staged.md");
+    expect(status).not.toContain(".lares/state");
+    expect(await call(dir, "turn-end", {})).toEqual({ decision: "done" });
+  });
+
+  test("a blocked commit continues the turn at most twice, then leaves the changes staged", async () => {
+    const dir = vault();
+    write(
+      dir,
+      ".lares/hooks/pre-commit",
+      "#!/bin/sh\nif git grep --cached -q BAD; then echo 'blocked: BAD found' >&2; exit 1; fi\n",
+    );
+    chmodSync(join(dir, ".lares/hooks/pre-commit"), 0o755);
+    write(dir, "notes/agent.md", "BAD\n");
+    await call(dir, "post-write", { paths: ["notes/agent.md"] });
+
+    const first = await call(dir, "turn-end", { continued: false });
+    expect(first.decision).toBe("continue");
+    expect(first.decision === "continue" && first.reason).toContain("blocked: BAD found");
+    expect((await call(dir, "turn-end", { continued: true })).decision).toBe("continue");
+    const last = await call(dir, "turn-end", { continued: true });
+    expect(last.decision).toBe("done");
+    expect(last.decision === "done" && last.reason).toContain("Nothing was committed after 2 retries");
+    expect(git(dir, "status", "--porcelain")).toContain("A  notes/agent.md");
+    expect(git(dir, "log", "--format=%s").trim()).toBe("init");
+
+    // A new turn starts with fresh retries; once fixed, the commit goes through.
+    expect((await call(dir, "turn-end", { continued: false })).decision).toBe("continue");
+    write(dir, "notes/agent.md", "fixed\n");
+    expect((await call(dir, "turn-end", { continued: true })).decision).toBe("done");
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
+  });
+
+  test("a recorded file that was deleted is committed as a deletion; vanished new files are dropped", async () => {
+    const dir = vault();
+    git(dir, "rm", "-q", "--cached", "notes/existing.md");
+    git(dir, "commit", "-q", "-m", "untrack");
+    write(dir, "notes/existing.md", "x");
+    git(dir, "add", "notes/existing.md");
+    git(dir, "commit", "-q", "-m", "track");
+    Bun.spawnSync(["rm", join(dir, "notes/existing.md")]);
+    await call(dir, "post-write", { paths: ["notes/existing.md", "notes/never-existed.md"] });
+    expect((await call(dir, "turn-end", {})).decision).toBe("done");
+    expect(existsSync(join(dir, "notes/existing.md"))).toBe(false);
+    expect(git(dir, "show", "--name-status", "--format=", "HEAD").trim()).toBe("D\tnotes/existing.md");
+  });
+});
+
+describe("session-start", () => {
+  test("summarizes the vault", async () => {
+    const decision = await call(vault(), "session-start", {});
+    expect(decision.decision === "allow" && decision.context).toStartWith('Lares vault "test"; data issues:');
+  });
+});
+
+describe("protocol", () => {
+  test("malformed input and unknown events exit 2", async () => {
+    const dir = vault();
+    expect((await hook("pre-write", "not json", { vault: dir })).code).toBe(2);
+    expect((await hook("pre-write", "[]", { vault: dir })).code).toBe(2);
+    expect((await hook("nope", "{}", { vault: dir })).code).toBe(2);
+    expect((await run(["hook"], dir, async () => "{}")).code).toBe(2);
+  });
+
+  test("the CLI reads the event from stdin", async () => {
+    const dir = vault();
+    const result = await run(["hook", "pre-bash", "--vault", dir], dir, async () => '{"command":"git push"}');
+    expect(JSON.parse(result.out).decision).toBe("deny");
+  });
+
+  test("commit messages are deterministic", () => {
+    expect(commitMessage(["loops.md"])).toBe("lares: update loops.md");
+    expect(commitMessage(["areas/media-log/data/games.csv", "areas/media-log/status.md", "loops.md"])).toBe(
+      "lares: update 3 files (areas/media-log, loops.md)",
+    );
+  });
+});

@@ -5,11 +5,14 @@
  */
 import { CORE_VERSION } from "@lares/core";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
+import { HOOK_EVENTS, hook } from "./hook.ts";
 
 const USAGE = `Usage: lares <command> [options]
 
 Commands:
   doctor [--only contract|safety]    Check the vault contract and safety (exit 1 on errors)
+  hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
+                                     (events: ${HOOK_EVENTS.join(", ")})
   --version                          Print the core version
   --help                             Show this help
 
@@ -23,6 +26,8 @@ interface ParsedArgs {
   vault: string;
   json: boolean;
   only?: DoctorPart;
+  /** Positional argument after the command (the hook event). */
+  target?: string;
   error?: string;
 }
 
@@ -42,12 +47,17 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
       if (value !== "contract" && value !== "safety") return { ...parsed, error: "--only needs contract or safety" };
       parsed.only = value;
     } else if (parsed.command === undefined) parsed.command = arg;
+    else if (parsed.command === "hook" && parsed.target === undefined && arg !== undefined) parsed.target = arg;
     else return { ...parsed, error: `Unexpected argument: ${arg}` };
   }
   return parsed;
 }
 
-export async function run(argv: readonly string[], cwd: string = process.cwd()): Promise<CommandResult> {
+export async function run(
+  argv: readonly string[],
+  cwd: string = process.cwd(),
+  readStdin: () => Promise<string> = () => Bun.stdin.text(),
+): Promise<CommandResult> {
   const args = parseArgs(argv, cwd);
   if (args.error !== undefined) return { code: 2, out: `${args.error}\n\n${USAGE}` };
   switch (args.command) {
@@ -58,6 +68,9 @@ export async function run(argv: readonly string[], cwd: string = process.cwd()):
       return { code: 0, out: USAGE };
     case "doctor":
       return doctor({ vault: args.vault, json: args.json, only: args.only });
+    case "hook":
+      if (args.target === undefined) return { code: 2, out: `hook needs an event\n\n${USAGE}` };
+      return hook(args.target, await readStdin(), { vault: args.vault });
     default:
       return { code: 2, out: `Unknown command: ${args.command}\n\n${USAGE}` };
   }

@@ -5,6 +5,7 @@
  * Tauri APIs. I/O is provided by the edges through ports.
  */
 
+export { analyzeBash, type BashContext, type BashDecision, tokenize } from "./bash-policy.ts";
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
 export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
 export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
@@ -15,6 +16,7 @@ export { loadModules, MODULES_ROOT, type ModuleManifest, moduleManifestPath, mod
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
 export * from "./safety/index.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
+export { rulesForPath, SECRET_RULES, type SecretFinding, type SecretRule, scanLines, scanText } from "./secrets.ts";
 export {
   buildSnapshot,
   type DatasetRecord,

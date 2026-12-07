@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Core (parse, validate, snapshot) and `lares doctor` contract and safety checks are **implemented** (M1, LARES-010). Everything else is proposed design. Decided items cite their ADR.
+**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), and the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -37,26 +37,45 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 | `lares doctor [--vault p] [--json] [--only contract\|safety] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. **Planned:** `upstream.lock` integrity (LARES-031), backup freshness per target (LARES-032) | `--staged` (LARES-014) validates the index for pre-commit |
 | `lares today [--date d]` | Overdue loops and reminders, upcoming items | Deterministic, with an injectable date |
 | `lares build` | Regenerate `derived/` | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)) |
-| `lares hook <event>` | Agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin |
+| `lares hook <event>` | **Implemented:** agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin, writes a JSON decision on stdout |
 | `lares serve` | Opt-in web mode | See [`dashboard.md`](dashboard.md) |
 | `lares backup run\|status\|check` | Restic wrapper | See [`../operations/backup.md`](../operations/backup.md) |
 | `lares import <module> <mapping> <file>` | Run a deterministic importer | Writes only to module data paths |
 
 ## Hook commands ([0009](../decisions/0009-agent-agnostic-hooks-and-git-floor.md))
 
-All logic lives in `lares hook <event>`. Adapters translate an agent's hook payload into a normalized event:
+All logic lives in `lares hook <event>` (implemented in `cli/src/hook.ts`). Adapters translate an agent's hook payload into a normalized event and translate the decision back.
 
-```json
-{ "event": "pre-write", "agent": "codex", "paths": ["areas/finance-ledger/data/transactions.csv"], "content": "…added text…", "command": null }
-```
+### Hook protocol
+
+`lares hook <event> [--vault <root>]` reads one JSON object on stdin. Paths may be vault-relative or absolute.
+
+| Event | Input fields |
+|---|---|
+| `pre-write` | `writes: [{ path, content }]`: every file about to be written, with the text being added (the whole file, or the added lines of a patch) |
+| `pre-bash` | `command`, optional `cwd` (default: the vault root) |
+| `post-write` | `paths`: the files written or deleted |
+| `turn-end` | `continued`: true when the agent is continuing because `turn-end` asked it to (Claude Code and Codex send `stop_hook_active`) |
+| `session-start` | none |
+
+It writes one JSON decision on stdout and exits 0:
+
+| Decision | Meaning for the adapter |
+|---|---|
+| `{"decision":"allow"}`, optionally with `context` or `feedback` | Proceed. Show `feedback` (post-write) or `context` (session-start) to the agent |
+| `{"decision":"deny","reason":…}` | Block the tool call and give the agent the reason |
+| `{"decision":"continue","reason":…}` | turn-end: keep the agent working on the reason (Claude Code and Codex: block the Stop) |
+| `{"decision":"done"}`, optionally with `context` or `reason` | turn-end: let the turn end. Show `reason` to the user when present |
+
+Exit code 2 means malformed input, an unknown event, or not a vault. **Adapters must treat exit 2 as a denial** (hooks fail loudly, never open).
 
 | Command | Behavior | Blocking? |
 |---|---|---|
-| `lares hook pre-write` | Secret scan of the content about to be written (full IBANs/PANs, API tokens, private keys, password-like assignments). Refuse writes into `sources/` other than `_drop/`, and refuse writes outside the vault | Yes (deny with reason) |
-| `lares hook pre-bash` | Deny `git push`, `git remote add/set-url`, `--no-verify`, `git config core.hooksPath`, and rewriting history of `sources/` | Yes |
-| `lares hook post-write` | Record touched paths for this turn (in `.lares/state/`, git-ignored) and give quick contract feedback on those files | No (feedback only) |
-| `lares hook turn-end` | Stage **only the paths recorded by `post-write`** (never `git add -A`; never the user's own edits) and commit with a generated message. The Git pre-commit hook runs. If it fails, return a "continue" decision so the agent fixes the issues, **at most 2 retries**. After that, commit nothing, leave the changes staged, and report the exact issues to the user | Continues the turn on failure, capped ([0017](../decisions/0017-turn-end-auto-commit.md)) |
-| `lares hook session-start` | Print a short context line (vault name, overdue count, data-issue count) | No |
+| `lares hook pre-write` | Secret scan of the content about to be written ([rules](../security/secret-scan.md)). Refuse writes into `sources/` other than `_drop/`, into `.git/`, and outside the vault | Yes (deny with reason) |
+| `lares hook pre-bash` | Deny `git push`, `git remote add/set-url/rename`, `--no-verify` and `commit -n`, writes to `core.hooksPath`, `remote.*` and `url.*.insteadOf` (also through `git -c`), `filter-branch` and `filter-repo`, and removing, moving, overwriting or redirecting into committed sources (`rm`, `mv`, `cp`, `tee`, `sed -i`, `>`, …). It looks inside `sh -c`, `eval`, `$(…)` and wrappers such as `sudo` and `env`. It is a best-effort parser for accidents (`core/src/bash-policy.ts`) | Yes |
+| `lares hook post-write` | Record touched paths for this turn in `.lares/state/turn.json` (the folder ignores itself) and give contract feedback on those files | No (feedback only) |
+| `lares hook turn-end` | Stage **only the paths recorded by `post-write`** (`git add -A -- <paths>` with literal pathspecs; never the whole tree) and commit them with `git commit --only`, so changes the user staged or edited stay out of the commit. The message is generated from the paths (`lares: update …`). The Git pre-commit hook runs. If it fails, return `continue` so the agent fixes the issues, **at most 2 retries** per turn. After that, commit nothing, leave the changes staged, and report the exact issues | Continues the turn on failure, capped ([0017](../decisions/0017-turn-end-auto-commit.md)) |
+| `lares hook session-start` | A short context line: vault name, data-issue counts, safety status, uncommitted agent paths. The overdue count arrives with `lares today` (LARES-011) | No |
 
 ### Git hooks: the security floor
 

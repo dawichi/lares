@@ -18,6 +18,10 @@ Each case is **not** a full vault. The test harness builds one in a temporary di
 
 The doctor's error-severity issues must match this list **exactly** as a set of `(code, path, line)`. `line` is the 1-based line in the file (for a CSV record, the line where it starts). When `line` is omitted, any line matches.
 
+## Secret-scan fixtures
+
+`secrets/` holds true- and false-positive case tables for the secret scan; see [`secrets/README.md`](secrets/README.md).
+
 ## Platform fixtures
 
 `platform/*.json` are case tables of recorded probe output (macOS, Linux and Windows) for the safety classifiers in core. The rules they pin down are in [`docs/security/platform-checks.md`](../docs/security/platform-checks.md). They are not vaults and are not composed.

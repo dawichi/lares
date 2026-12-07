@@ -23,7 +23,7 @@ How to read the labels: **Decided** means it is in an accepted ADR. **Proposed**
   - [`architecture/distribution.md`](architecture/distribution.md): `/setup`, `/upgrade`, `/reset-app`, `/propose`, releases
   - [`architecture/dependencies.md`](architecture/dependencies.md): dependency budget and justifications
 - Specification: [`../spec/contract.md`](../spec/contract.md) (vault contract)
-- Security: [`security/threat-model.md`](security/threat-model.md), [`security/platform-checks.md`](security/platform-checks.md) (doctor safety rules)
+- Security: [`security/threat-model.md`](security/threat-model.md), [`security/platform-checks.md`](security/platform-checks.md) (doctor safety rules), [`security/secret-scan.md`](security/secret-scan.md) (secret-scan rules)
 - Operations: [`operations/backup.md`](operations/backup.md)
 - Quality: [`quality/testing.md`](quality/testing.md)
 - Decisions: [`decisions/README.md`](decisions/README.md)

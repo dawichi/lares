@@ -32,6 +32,8 @@ A full check at design scale is about 7× under the budget for the staged-only c
 | Unit | Core parsers, schema subset, snapshot, `today` (injected clock), secret rules, path adapters (POSIX and Windows inputs on Linux), CSV mapping engine | `bun test`, `fast-check` for parsers |
 | Contract fixtures | `fixtures/invalid/*`: each file produces exactly the expected `DataIssue` codes | `bun test` |
 | CLI integration | `doctor` on every composed fixture vault and the demo vault (`tests/cli-doctor.test.ts`); safety checks on temporary Git vaults (`cli/test/safety.test.ts`); `today`, `build`, `hook *` including commit and push blocking (M2) | `bun test` with temp dirs |
+| Secret-scan fixtures | True and false positives per rule (`fixtures/secrets/`, rules in [`../security/secret-scan.md`](../security/secret-scan.md)) | `bun test` |
+| Hook commands | pre-write, pre-bash policy table, post-write, turn-end in temporary Git vaults (success, blocked with continue, give-up after 2 retries, user edits kept out), session-start (`cli/test/hook.test.ts`, `core/test/bash-policy.test.ts`) | `bun test` |
 | Platform fixtures | Recorded probe output for synced folders, FDE and source history (`fixtures/platform/`, rules in [`../security/platform-checks.md`](../security/platform-checks.md)) | `bun test` on Linux for all three OSes |
 | Allow-list conformance | One case table run against both the Rust commands and the `lares serve` API | `cargo test` + `bun test` |
 | E2E (M4) | Dashboard critical views on the demo vault | Playwright against web mode, Tauri smoke test on macOS |
