@@ -42,3 +42,7 @@ Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4)
 - Bun pinned via `manifest.yaml` and `package.json` `packageManager`. Rust pinned via `rust-toolchain.toml` (DEP-003).
 - Dependency lifecycle scripts do not run: `trustedDependencies` is an explicit empty list in `package.json` (DEP-004). `bunfig.toml` sets `exact = true`.
 - `bun audit --audit-level=high` runs in CI and blocks on high or critical findings. The full response policy is in [Q-010](../questions.md) (DEP-006).
+
+## External tools in CI
+
+- **Restic (LARES-032, decided 2026-12-07):** CI downloads a pinned release binary from Restic's official GitHub releases and verifies its SHA-256 in the workflow. No distribution packages (apt). The 14-day release-age rule applies to upgrades of the pin.
