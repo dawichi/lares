@@ -8,7 +8,7 @@ The first slice is **LARES-001 → LARES-005**, done in order. When finished: `b
 
 ### [LARES-001] [P1] [chore] Repository scaffold and Linux CI
 
-- **Status:** Ready
+- **Status:** Active: committed and verified locally. CI has not run yet (no remote). Remove this item once CI has passed once.
 - **Origin:** design
 - **Goal:** A Bun workspace that later code drops into, with the standards' strictness and CI from the first commit.
 - **Why now:** Everything else depends on it.

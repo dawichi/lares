@@ -1,0 +1,24 @@
+{
+  "name": "lares-workspace",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "workspaces": [
+    "template/.lares/app/core",
+    "template/.lares/app/cli"
+  ],
+  "trustedDependencies": [],
+  "scripts": {
+    "check": "biome check . && bun scripts/check-links.ts",
+    "format": "biome check --write .",
+    "typecheck": "tsc -p template/.lares/app/core && tsc -p template/.lares/app/core/tsconfig.test.json && tsc -p template/.lares/app/cli && tsc -p scripts",
+    "test": "bun test ./template/.lares/app ./scripts",
+    "lares": "bun template/.lares/app/cli/src/main.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.4",
+    "typescript": "7.0.2"
+  }
+}

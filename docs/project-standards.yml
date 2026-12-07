@@ -8,7 +8,7 @@ standards_source:
 project:
   name: Lares
   lifecycle: greenfield
-  maturity: design # no code exists yet; statuses below reflect the design package only
+  maturity: scaffold # design complete; LARES-001 scaffold in place, no contract logic yet
 
 standards:
   - documentation
@@ -44,7 +44,7 @@ compliance:
     - { id: DOC-001, status: compliant, evidence: docs/AGENTS.md, priority: high, next_action: Replace proposed verification commands with real ones in LARES-001 }
     - { id: DOC-002, status: compliant, evidence: docs/README.md, priority: high, next_action: Keep the index current }
     - { id: DOC-003, status: compliant, evidence: "docs/AGENTS.md source-of-truth table", priority: medium, next_action: "When spec/ is created (M3), link from architecture docs instead of duplicating" }
-    - { id: DOC-004, status: compliant, evidence: "Relative links checked at design time", priority: medium, next_action: Add a link check to CI in LARES-001 }
+    - { id: DOC-004, status: compliant, evidence: "scripts/check-links.ts in bun run check", priority: medium, next_action: None }
     - { id: DOC-005, status: compliant, evidence: "All design docs labeled Proposed; docs/AGENTS.md requires updates", priority: high, next_action: Flip labels as components are implemented }
     - { id: DOC-006, status: compliant, evidence: "Temporary work only in docs/work/TODO.md", priority: low, next_action: None }
     - { id: DOC-007, status: compliant, evidence: docs/, priority: low, next_action: None }
@@ -58,12 +58,12 @@ compliance:
     - { id: TEST-003, status: gap, evidence: "Injected Clock/Platform/VaultReader designed", priority: high, next_action: LARES-003 }
     - { id: TEST-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
     - { id: TEST-005, status: gap, evidence: design, priority: high, next_action: "Security tests listed in docs/security/threat-model.md" }
-    - { id: TEST-006, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: TEST-006, status: compliant, evidence: "bun run test (documented in docs/AGENTS.md; in CI workflow)", priority: high, next_action: None }
     - { id: TEST-007, status: gap, evidence: design, priority: medium, next_action: LARES-005 }
     - { id: TEST-008, status: gap, evidence: design, priority: high, next_action: LARES-005 }
     # TypeScript
-    - { id: TS-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: TS-002, status: gap, evidence: design, priority: high, next_action: LARES-001 (Biome noExplicitAny) }
+    - { id: TS-001, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-002, status: compliant, evidence: "biome.json (noExplicitAny: error)", priority: high, next_action: None }
     - { id: TS-003, status: gap, evidence: "Core API sketched in docs/architecture/core-cli-hooks.md", priority: medium, next_action: LARES-003 }
     - { id: TS-004, status: gap, evidence: design, priority: medium, next_action: LARES-003 }
     - { id: TS-005, status: gap, evidence: "All vault input validated by the contract", priority: high, next_action: LARES-004 }
@@ -76,11 +76,11 @@ compliance:
       compensating_control: Eval-free JSON Schema validator plus the core Frictionless implementation, both with fixture tests
       priority: low
       next_action: Confirm in LARES-004
-    - { id: TS-007, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: TS-008, status: gap, evidence: "Biome chosen", priority: medium, next_action: LARES-001 }
-    - { id: TS-009, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: TS-010, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: TS-011, status: gap, evidence: "Adopted by design", priority: low, next_action: LARES-001 }
+    - { id: TS-007, status: compliant, evidence: "tsconfig*.json, biome.json, bunfig.toml", priority: high, next_action: None }
+    - { id: TS-008, status: compliant, evidence: "biome.json; bun run check", priority: medium, next_action: None }
+    - { id: TS-009, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-010, status: compliant, evidence: "tsconfig.base.json", priority: high, next_action: None }
+    - { id: TS-011, status: compliant, evidence: "tsconfig.base.json", priority: low, next_action: None }
     # Security
     - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
     - { id: SEC-002, status: gap, evidence: "No secrets in the repo; Restic passwords in the OS credential store (decided)", priority: high, next_action: LARES-032 }
@@ -93,26 +93,22 @@ compliance:
     - { id: SEC-009, status: gap, evidence: none, priority: medium, next_action: Q-010 / LARES-080 }
     - { id: SEC-010, status: gap, evidence: "Tokens via platform CSPRNG; hashes via platform crypto; encryption delegated to Restic and the OS", priority: medium, next_action: LARES-045 }
     # Dependencies
-    - { id: DEP-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: DEP-002, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: DEP-003, status: gap, evidence: "Bun pinned in manifest + packageManager; rust-toolchain.toml", priority: high, next_action: LARES-001 }
-    - { id: DEP-004, status: gap, evidence: "trustedDependencies empty by default", priority: high, next_action: LARES-001 }
+    - { id: DEP-001, status: compliant, evidence: "package.json + bun.lock", priority: high, next_action: None }
+    - { id: DEP-002, status: compliant, evidence: "CI uses bun install --frozen-lockfile; mismatch verified to fail locally", priority: high, next_action: None }
+    - { id: DEP-003, status: compliant, evidence: "package.json packageManager bun@1.4.4; CI reads it via setup-bun", priority: high, next_action: Add rust-toolchain.toml in LARES-040 }
+    - { id: DEP-004, status: compliant, evidence: "trustedDependencies: [] in package.json", priority: high, next_action: None }
     - { id: DEP-005, status: compliant, evidence: docs/architecture/dependencies.md, priority: high, next_action: Keep current per addition }
     - { id: DEP-006, status: gap, evidence: none, priority: medium, next_action: Q-010 }
     - { id: DEP-007, status: compliant, evidence: "Bun chosen (ADR 0007)", priority: low, next_action: None }
     - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
     # CI/CD
-    - { id: CI-001, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - id: CI-002
-      status: gap
-      evidence: design
-      priority: high
-      next_action: LARES-001 (Linux gates); the desktop build gate comes with LARES-040
-    - { id: CI-003, status: gap, evidence: design, priority: high, next_action: LARES-001 }
+    - { id: CI-001, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
+    - { id: CI-002, status: partial, evidence: "CI runs install, check, typecheck, test, audit; doctor and desktop build pending", priority: high, next_action: "LARES-005 (doctor), LARES-040 (desktop build)" }
+    - { id: CI-003, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
     - { id: CI-004, status: gap, evidence: none, priority: medium, next_action: Configure branch protection when the remote is created (maintainer) }
-    - { id: CI-005, status: gap, evidence: design, priority: high, next_action: LARES-001 }
-    - { id: CI-006, status: gap, evidence: design, priority: medium, next_action: LARES-001 }
-    - { id: CI-007, status: gap, evidence: design, priority: low, next_action: LARES-001 }
+    - { id: CI-005, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: high, next_action: Observe the first run after the maintainer creates the remote }
+    - { id: CI-006, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: medium, next_action: Observe the first run after the maintainer creates the remote }
+    - { id: CI-007, status: partial, evidence: ".github/workflows/ci.yml written; not yet run (no remote)", priority: low, next_action: Observe the first run after the maintainer creates the remote }
     # Data
     - { id: DATA-001, status: gap, evidence: docs/architecture/vault-and-contract.md, priority: high, next_action: "spec/contract.md in LARES-004" }
     - { id: DATA-002, status: gap, evidence: "migrations/ per release (ADR 0010)", priority: high, next_action: LARES-060 }

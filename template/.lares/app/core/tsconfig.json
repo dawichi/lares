@@ -1,0 +1,9 @@
+{
+  "$comment": "Core is runtime-agnostic (ADR 0007): no DOM, no Bun or Node types. Using any runtime API fails type-checking.",
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src"]
+}

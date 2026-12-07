@@ -44,7 +44,7 @@ The project is in the **design stage**. Everything under `docs/architecture/`, `
 7. **Hook logic lives only in `lares hook <event>` commands.** Agent adapters (Claude Code, Codex) are thin mappings. Anything that must always hold is enforced by Git hooks (the security floor).
 8. **Tests are deterministic.** Inject the clock (`today`), the platform (path style, OS checks) and the filesystem. No network in unit tests.
 
-## Engineering conventions (proposed until LARES-001 lands)
+## Engineering conventions
 
 - Package manager and runtime: **Bun**, pinned version, `bun.lock` committed. Never npm, npx or yarn.
 - TypeScript strict, with every option required by TS-001, TS-009 and TS-010, plus `exactOptionalPropertyTypes`.
@@ -55,14 +55,16 @@ The project is in the **design stage**. Everything under `docs/architecture/`, `
 
 ## Verification commands
 
-These do not exist yet. LARES-001 must define them and update this section:
+Run from the repository root. CI runs the same commands on Linux (`.github/workflows/ci.yml`).
 
-- Install: `bun install --frozen-lockfile`
-- Format and lint: `bun run check` (Biome)
-- Type-check: `bun run typecheck`
-- Tests: `bun test`
-- Contract check: `bun run lares doctor --vault demo-vault`
-- Desktop build: `bun run desktop:build` (later milestone)
+- Install: `bun install --frozen-lockfile` (fails if `package.json` and `bun.lock` disagree)
+- Format, lint and links: `bun run check` (Biome on code and JSON, plus `scripts/check-links.ts` for relative Markdown links). `bun run format` applies fixes.
+- Type-check: `bun run typecheck` (TypeScript 7, per-package configs; core has no runtime types, so any Bun, Node or DOM API fails here)
+- Tests: `bun run test`. **Do not run a bare `bun test`:** Bun skips dot-directories such as `.lares/`, and the script passes the paths explicitly.
+- Dependency audit: `bun audit --audit-level=high`
+- CLI: `bun run lares --help`
+- Contract check: `bun run lares doctor --vault demo-vault` (from LARES-005)
+- Desktop build: defined in LARES-040
 
 ## Keeping documentation current
 

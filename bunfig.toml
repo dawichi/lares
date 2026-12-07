@@ -1,0 +1,3 @@
+[install]
+# Exact versions only: every dependency is copied into every user's vault.
+exact = true

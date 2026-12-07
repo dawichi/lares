@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json # reads the pinned "packageManager" (DEP-003)
+
+      - name: Install (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Format, lint and links
+        run: bun run check
+
+      - name: Type-check
+        run: bun run typecheck
+
+      - name: Tests
+        run: bun run test
+
+      - name: Dependency audit (high and critical block; response policy in Q-010)
+        run: bun audit --audit-level=high
+
+      # Added by LARES-005: bun run lares doctor --vault demo-vault
