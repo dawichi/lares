@@ -15,11 +15,13 @@ import {
   SECRET_RULES,
   type SecretFinding,
   scanText,
+  today,
 } from "@lares/core";
 import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader, hostPathStyle } from "./fs-reader.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext } from "./safety.ts";
+import { resolveDate } from "./today.ts";
 import { readTurnState, writeTurnState } from "./turn-state.ts";
 
 export const HOOK_EVENTS = ["pre-write", "pre-bash", "post-write", "turn-end", "session-start"] as const;
@@ -216,8 +218,13 @@ async function sessionStart(vault: string, run: Runner): Promise<HookDecision> {
   const name = typeof nameValue === "string" ? nameValue : "vault";
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const pending = readTurnState(vault).paths.length;
+  const resolved = resolveDate(snapshot, {});
+  const report = "date" in resolved ? today(snapshot, resolved.date) : null;
   const parts = [
     `Lares vault "${name}"`,
+    ...(report === null
+      ? []
+      : [`${report.date}: ${report.overdue.length} overdue, ${report.dueToday.length} due today (lares today)`]),
     `data issues: ${plural(errors, "error")}, ${plural(warnings, "warning")}`,
     safetyErrors.length === 0
       ? "safety: ok"

@@ -8,7 +8,7 @@ standards_source:
 project:
   name: Lares
   lifecycle: greenfield
-  maturity: m1 # contract core, doctor (contract + safety), hook commands and the Git floor implemented; adapters, setup, dashboard not yet
+  maturity: m1 # M1 and M2 done: contract core, doctor, today, build, hook commands, Git floor, Claude Code and Codex adapters; setup, modules, dashboard not yet
 
 standards:
   - documentation

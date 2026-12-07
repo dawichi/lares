@@ -162,7 +162,9 @@ describe("post-write and turn-end", () => {
 describe("session-start", () => {
   test("summarizes the vault", async () => {
     const decision = await call(vault(), "session-start", {});
-    expect(decision.decision === "allow" && decision.context).toStartWith('Lares vault "test"; data issues:');
+    expect(decision.decision === "allow" && decision.context).toMatch(
+      /^Lares vault "test"; \d{4}-\d{2}-\d{2}: 0 overdue, 0 due today \(lares today\); data issues:/,
+    );
   });
 });
 

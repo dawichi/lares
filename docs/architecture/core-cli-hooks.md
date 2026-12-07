@@ -1,6 +1,6 @@
 # Core, CLI, Hooks and Agent Adapters
 
-**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013), and the Git floor (LARES-014), and the Claude Code and Codex adapters (LARES-020, LARES-021). Everything else is proposed design. Decided items cite their ADR.
+**Status:** Implemented: core (parse, validate, snapshot), `lares doctor` contract and safety checks (M1, LARES-010), the `lares hook` commands with the secret scan and the pre-bash policy (LARES-013), and the Git floor (LARES-014), the Claude Code and Codex adapters (LARES-020, LARES-021), and `lares today` and `lares build` (LARES-011, LARES-012). Everything else is proposed design. Decided items cite their ADR.
 
 ## Core (`.lares/app/core/`)
 
@@ -35,8 +35,8 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 | Command | Purpose | Notes |
 |---|---|---|
 | `lares doctor [--vault p] [--json] [--only contract\|safety] [--staged]` | **Implemented:** the contract and the manifest (LARES-005), and vault safety: own Git root, no remote, hooks installed, Bun version, immutable `sources/`, not in a synced folder, FDE (LARES-010, rules in [`../security/platform-checks.md`](../security/platform-checks.md)). Exit 0 clean or warnings only, 1 errors, 2 usage or not a vault. **Planned:** `upstream.lock` integrity (LARES-031), backup freshness per target (LARES-032) | **Implemented:** `--staged` checks the contract on the Git index (honoring `GIT_INDEX_FILE`, so `git commit --only` is checked as committed) |
-| `lares today [--date d]` | Overdue loops and reminders, upcoming items | Deterministic, with an injectable date |
-| `lares build` | Regenerate `derived/` | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)) |
+| `lares today [--date d] [--days n] [--json]` | **Implemented (LARES-011):** overdue, due-today and upcoming (default 14 days) open/waiting loops (by `review`) and pending reminders (by `date`), recent `lares:` commits (7 days), data-issue counts | Core `today(snapshot, date)` is pure; the CLI picks the date in the vault's timezone (`manifest.yaml`), or `--date`. Rows with invalid data are skipped (doctor reports them). Milestones arrive with modules |
+| `lares build [--date d]` | **Implemented (LARES-012):** regenerate `derived/` from scratch: `today.json`, `issues.json`, `index.json`, `datasets/<name>.json` (exact decimal strings) and a README | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)): refuses unless Git ignores `derived/`, and refuses a symlinked `derived`. Core `derive()` takes a list of derivations, so modules can add their own. Byte-identical on rebuild |
 | `lares hook <event>` | **Implemented:** agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin, writes a JSON decision on stdout |
 | `lares hooks install` | **Implemented:** sets `core.hooksPath` to `.lares/hooks` and makes the scripts executable | Run by `/setup`; `doctor` reports `safety.hooks-not-installed` until then |
 | `lares serve` | Opt-in web mode | See [`dashboard.md`](dashboard.md) |
@@ -76,7 +76,7 @@ Exit code 2 means malformed input, an unknown event, or not a vault. **Adapters 
 | `lares hook pre-bash` | Deny `git push`, `git remote add/set-url/rename`, `--no-verify` and `commit -n`, writes to `core.hooksPath`, `remote.*` and `url.*.insteadOf` (also through `git -c`), `filter-branch` and `filter-repo`, and removing, moving, overwriting or redirecting into committed sources (`rm`, `mv`, `cp`, `tee`, `sed -i`, `>`, …). It looks inside `sh -c`, `eval`, `$(…)` and wrappers such as `sudo` and `env`. It is a best-effort parser for accidents (`core/src/bash-policy.ts`) | Yes |
 | `lares hook post-write` | Record touched paths for this turn in `.lares/state/turn.json` (the folder ignores itself) and give contract feedback on those files | No (feedback only) |
 | `lares hook turn-end` | Stage **only the paths recorded by `post-write`** (`git add -A -- <paths>` with literal pathspecs; never the whole tree) and commit them with `git commit --only`, so changes the user staged or edited stay out of the commit. The message is generated from the paths (`lares: update …`). The Git pre-commit hook runs. If it fails, return `continue` so the agent fixes the issues, **at most 2 retries** per turn. After that, commit nothing, leave the changes staged, and report the exact issues | Continues the turn on failure, capped ([0017](../decisions/0017-turn-end-auto-commit.md)) |
-| `lares hook session-start` | A short context line: vault name, data-issue counts, safety status, uncommitted agent paths. The overdue count arrives with `lares today` (LARES-011) | No |
+| `lares hook session-start` | A short context line: vault name, today's overdue and due counts, data-issue counts, safety status, uncommitted agent paths | No |
 
 ### Git hooks: the security floor
 

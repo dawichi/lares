@@ -2,9 +2,9 @@
 
 Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
-## M2: Ready
+## M2: done
 
-LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan), LARES-014 (Git floor), LARES-020 (Claude Code adapter) and LARES-021 (Codex adapter) are done. No M2 item is Ready: LARES-011 and LARES-012 stay Proposed.
+All M2 items are complete (LARES-010, 011, 012, 013, 014, 020, 021). The M3 proposal is in the maintainer summary of 2026-12-07; nothing is Ready until it is approved.
 
 ## Later milestones: Proposed
 
@@ -12,10 +12,8 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-011 | P2 | `lares today` with an injected clock | M2 | LARES-005 |
-| LARES-012 | P2 | `lares build` → `derived/` | M2 | LARES-005 |
 | LARES-030 | P1 | Module format and the media-log module; `spec/` | M3 | Q-011 |
-| LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install, agent adapter install (`.claude/settings.json`, `.codex/hooks.json` with the trust walkthrough) and skill links (Q-002) | M3 | LARES-030 |
+| LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install, agent adapter install (`.claude/settings.json`, `.codex/hooks.json` with the trust walkthrough), skill links (Q-002), vault `.gitignore` with `derived/` and `.lares/state/` | M3 | LARES-030 |
 | LARES-032 | P1 | Backup: Restic wrapper, schedulers (3 OS), status file, notifications, test restore | M3 | LARES-031 |
 | LARES-040 | P1 | Tauri app skeleton: Rust allow-list commands, CSP, capability config test | M4 | Q-014 |
 | LARES-041 | P1 | UI design reference (`spec/ui.md`, STYLE-007) and core views | M4 | LARES-040 |

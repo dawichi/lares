@@ -9,6 +9,7 @@ export { analyzeBash, type BashContext, type BashDecision, tokenize } from "./ba
 export { type CsvParseResult, type CsvRecord, type CsvTable, parseCsv, readCsvTable } from "./csv.ts";
 export { isValidDate, isValidDateTime, isValidYear, isValidYearMonth } from "./dates.ts";
 export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./decimal.ts";
+export { CORE_DERIVATIONS, cellJson, type Derivation, type DeriveContext, derive } from "./derive.ts";
 export { type AddedLines, parseAddedLines, unquoteGitPath } from "./diff.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
@@ -43,6 +44,7 @@ export {
   type TableSchema,
 } from "./table-schema.ts";
 export { normalizeText } from "./text.ts";
+export { daysBetween, type IsoDate, type TodayItem, type TodayReport, today } from "./today.ts";
 export {
   type PathResult,
   type PathStyle,
