@@ -1,5 +1,8 @@
 adapters/claude-code/README.md
 adapters/claude-code/settings.json
+adapters/codex/README.md
+adapters/codex/hook.sh
+adapters/codex/hooks.json
 hooks/pre-commit
 hooks/pre-push
 schemas/framework/manifest.schema.json

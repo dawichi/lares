@@ -1,0 +1,528 @@
+{
+  "description": "Codex hook payloads and the normalized lares events they map to. 'recorded' payloads were captured live from codex-cli with a stdin-recording hook in a scratch folder (identifiers, paths and model replaced by placeholders); 'grammar' payloads are built from the apply_patch grammar in codex-rs/apply-patch/src/parser.rs.",
+  "codexVersion": "0.172.0",
+  "recorded": "2026-12-07",
+  "rerecordWhen": "Codex changes its hook payloads or apply_patch format, or before the publish gate",
+  "toEvent": [
+    {
+      "name": "apply_patch Add File",
+      "source": "recorded",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Add File: notes/a.md\n+hello\n*** End Patch"
+        },
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/home/user/vault/notes/a.md",
+            "content": "hello"
+          }
+        ]
+      }
+    },
+    {
+      "name": "apply_patch Update File scans only + lines",
+      "source": "recorded",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Update File: notes/a.md\n@@\n-hello\n+hello world\n+bye\n*** End Patch"
+        },
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/home/user/vault/notes/a.md",
+            "content": "hello world\nbye"
+          }
+        ]
+      }
+    },
+    {
+      "name": "apply_patch Delete File still checks the path",
+      "source": "recorded",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Delete File: notes/b.md\n*** End Patch"
+        },
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/home/user/vault/notes/b.md",
+            "content": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "Bash",
+      "source": "recorded",
+      "event": "pre-bash",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "Bash",
+        "tool_input": {
+          "command": "ls notes"
+        },
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "command": "ls notes",
+        "cwd": "/home/user/vault"
+      }
+    },
+    {
+      "name": "PostToolUse apply_patch",
+      "source": "recorded",
+      "event": "post-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PostToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Update File: notes/a.md\n@@\n-hello\n+hello world\n+bye\n*** End Patch"
+        },
+        "tool_response": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nM notes/a.md\n",
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "paths": ["/home/user/vault/notes/a.md"]
+      }
+    },
+    {
+      "name": "PostToolUse delete",
+      "source": "recorded",
+      "event": "post-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PostToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Delete File: notes/b.md\n*** End Patch"
+        },
+        "tool_response": "Exit code: 0\nWall time: 0 seconds\nOutput:\nSuccess. Updated the following files:\nD notes/b.md\n",
+        "tool_use_id": "<tool_use_id>"
+      },
+      "expect": {
+        "agent": "codex",
+        "paths": ["/home/user/vault/notes/b.md"]
+      }
+    },
+    {
+      "name": "Stop",
+      "source": "recorded",
+      "event": "turn-end",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "Stop",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": false,
+        "last_assistant_message": "<last_assistant_message>"
+      },
+      "expect": {
+        "agent": "codex",
+        "continued": false
+      }
+    },
+    {
+      "name": "Stop while continuing",
+      "source": "recorded, stop_hook_active flipped",
+      "event": "turn-end",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "Stop",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "stop_hook_active": true,
+        "last_assistant_message": "<last_assistant_message>"
+      },
+      "expect": {
+        "agent": "codex",
+        "continued": true
+      }
+    },
+    {
+      "name": "SessionStart",
+      "source": "recorded",
+      "event": "session-start",
+      "payload": {
+        "session_id": "<session_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "SessionStart",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "source": "startup"
+      },
+      "expect": {
+        "agent": "codex"
+      }
+    },
+    {
+      "name": "multi-file patch with a move",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Add File: a.md\n+x\n*** Update File: b.md\n*** Move to: archive/b.md\n@@\n-old\n+new\n*** Delete File: c.md\n*** End Patch"
+        }
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/home/user/vault/a.md",
+            "content": "x"
+          },
+          {
+            "path": "/home/user/vault/b.md",
+            "content": ""
+          },
+          {
+            "path": "/home/user/vault/archive/b.md",
+            "content": "new"
+          },
+          {
+            "path": "/home/user/vault/c.md",
+            "content": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "heredoc form",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: a.md\n+x\n*** End Patch\nEOF"
+        }
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/home/user/vault/a.md",
+            "content": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "absolute path is kept",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Add File: /etc/hosts\n+x\n*** End Patch"
+        }
+      },
+      "expect": {
+        "agent": "codex",
+        "writes": [
+          {
+            "path": "/etc/hosts",
+            "content": "x"
+          }
+        ]
+      }
+    },
+    {
+      "name": "not a patch: denied",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "echo hi > a.md"
+        }
+      },
+      "expect": {
+        "deny": true
+      }
+    },
+    {
+      "name": "unknown directive: denied",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Rename File: a.md\n*** End Patch"
+        }
+      },
+      "expect": {
+        "deny": true
+      }
+    },
+    {
+      "name": "no file headers: denied",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** End Patch"
+        }
+      },
+      "expect": {
+        "deny": true
+      }
+    },
+    {
+      "name": "empty path: denied",
+      "source": "grammar",
+      "event": "pre-write",
+      "payload": {
+        "session_id": "<session_id>",
+        "turn_id": "<turn_id>",
+        "transcript_path": "<transcript_path>",
+        "cwd": "/home/user/vault",
+        "hook_event_name": "PreToolUse",
+        "model": "<model>",
+        "permission_mode": "bypassPermissions",
+        "tool_use_id": "<tool_use_id>",
+        "tool_name": "apply_patch",
+        "tool_input": {
+          "command": "*** Begin Patch\n*** Add File: \n+x\n*** End Patch"
+        }
+      },
+      "expect": {
+        "deny": true
+      }
+    }
+  ],
+  "toOutput": [
+    {
+      "name": "deny",
+      "event": "pre-bash",
+      "decision": {
+        "decision": "deny",
+        "reason": "never pushed"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "never pushed"
+          }
+        }
+      }
+    },
+    {
+      "name": "allow prints an empty object, never permissionDecision allow",
+      "event": "pre-write",
+      "decision": {
+        "decision": "allow"
+      },
+      "expect": {
+        "code": 0,
+        "json": {}
+      }
+    },
+    {
+      "name": "post-write feedback",
+      "event": "post-write",
+      "decision": {
+        "decision": "allow",
+        "feedback": "loops.md:8 registry.row-invalid"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "decision": "block",
+          "reason": "loops.md:8 registry.row-invalid"
+        }
+      }
+    },
+    {
+      "name": "turn-end continue",
+      "event": "turn-end",
+      "decision": {
+        "decision": "continue",
+        "reason": "Fix"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "decision": "block",
+          "reason": "Fix"
+        }
+      }
+    },
+    {
+      "name": "turn-end done prints JSON (Stop expects JSON)",
+      "event": "turn-end",
+      "decision": {
+        "decision": "done"
+      },
+      "expect": {
+        "code": 0,
+        "json": {}
+      }
+    },
+    {
+      "name": "turn-end report",
+      "event": "turn-end",
+      "decision": {
+        "decision": "done",
+        "reason": "Nothing was committed"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "systemMessage": "Nothing was committed"
+        }
+      }
+    },
+    {
+      "name": "session-start context",
+      "event": "session-start",
+      "decision": {
+        "decision": "allow",
+        "context": "Lares vault"
+      },
+      "expect": {
+        "code": 0,
+        "json": {
+          "hookSpecificOutput": {
+            "hookEventName": "SessionStart",
+            "additionalContext": "Lares vault"
+          }
+        }
+      }
+    },
+    {
+      "name": "lares failure blocks a pre-write",
+      "event": "pre-write",
+      "decision": null,
+      "laresCode": 2,
+      "expect": {
+        "code": 2,
+        "json": null
+      }
+    },
+    {
+      "name": "lares failure never loops a Stop",
+      "event": "turn-end",
+      "decision": null,
+      "laresCode": 2,
+      "expect": {
+        "code": 0,
+        "jsonKeys": ["systemMessage"]
+      }
+    }
+  ]
+}

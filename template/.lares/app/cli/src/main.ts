@@ -25,7 +25,7 @@ Options:
   --vault <path>   Vault root (default: current directory)
   --json           Machine-readable output
   --only <part>    doctor: run only the contract or the safety checks
-  --agent <name>   hook: read and answer in that agent's native hook format (claude-code)`;
+  --agent <name>   hook: read and answer in that agent's native hook format (claude-code, codex)`;
 
 interface ParsedArgs {
   command: string | undefined;

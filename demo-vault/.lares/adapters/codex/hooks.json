@@ -1,0 +1,60 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$r/.lares/adapters/codex/hook.sh\" ] && sh \"$r/.lares/adapters/codex/hook.sh\" session-start || echo '{}'",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$r/.lares/adapters/codex/hook.sh\" ] && sh \"$r/.lares/adapters/codex/hook.sh\" pre-write || { echo \"lares: the Codex hook wrapper could not run; blocked (fail closed).\" >&2; exit 2; }",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$r/.lares/adapters/codex/hook.sh\" ] && sh \"$r/.lares/adapters/codex/hook.sh\" pre-bash || { echo \"lares: the Codex hook wrapper could not run; blocked (fail closed).\" >&2; exit 2; }",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$r/.lares/adapters/codex/hook.sh\" ] && sh \"$r/.lares/adapters/codex/hook.sh\" post-write || echo '{}'",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "r=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f \"$r/.lares/adapters/codex/hook.sh\" ] && sh \"$r/.lares/adapters/codex/hook.sh\" turn-end || echo '{}'",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}

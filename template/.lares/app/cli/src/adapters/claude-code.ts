@@ -39,12 +39,14 @@ function fileWrite(payload: Payload): { path: string; content: string } | null {
   return { path, content };
 }
 
-/** Claude Code payload → normalized event. Unknown shapes produce an empty event, which lares handles safely. */
-export function fromClaudeCode(event: string, payload: Payload): HookInput {
+/** Claude Code payload → normalized event, or a denial when a file write's target can't be read. */
+export function fromClaudeCode(event: string, payload: Payload): HookInput | { readonly deny: string } {
   switch (event) {
     case "pre-write": {
       const write = fileWrite(payload);
-      return { agent: "claude-code", writes: write === null ? [] : [write] };
+      // Fail closed: a file tool whose target path can't be read is not let through unchecked.
+      if (write === null) return { deny: "Lares could not read the target path of this file write, so it is blocked." };
+      return { agent: "claude-code", writes: [write] };
     }
     case "pre-bash": {
       const command = str(toolInput(payload)["command"]) ?? "";

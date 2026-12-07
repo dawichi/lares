@@ -4,32 +4,7 @@ Last updated: 2026-12-07. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## M2: Ready
 
-LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan), LARES-014 (Git floor) and LARES-020 (Claude Code adapter) are done. LARES-011 and LARES-012 stay Proposed.
-
-### [LARES-021] [P1] [feat] Codex adapter
-
-- **Status:** Ready (since LARES-013 landed)
-- **Origin:** design (ADR 0009)
-- **Goal:** Codex in a vault runs the `lares hook` commands natively.
-- **Why now:** v1 supports two agents (ADR 0009).
-- **Scope:**
-  - `template/.lares/adapters/codex/`: a `hooks.json` template mapping `PreToolUse` (`apply_patch` → pre-write with added lines per file parsed from the patch, `Bash` → pre-bash), `PostToolUse` → post-write, `Stop` → turn-end, and `SessionStart` → session-start, with `command_windows` where needed;
-  - a thin translator;
-  - the hook-trust walkthrough text for `/setup`;
-  - re-verifying the capability table;
-  - Q-002 for Codex skills discovery.
-- **Non-goals:** `/setup` installation (LARES-031).
-- **Acceptance criteria:**
-  - recorded Codex payloads (fixtures, including a multi-file `apply_patch`) map to the expected normalized events, and decisions map back;
-  - an end-to-end test denies a push and a secret.
-- **Verification:** `bun run test`; a manual session on a temp vault.
-- **Affected areas:** `template/.lares/adapters/codex/`, cli, docs.
-- **Dependencies:** LARES-013 (done), Q-002.
-- **Risks:** Codex hooks are newer and may change; project hooks run only after the user trusts them.
-- **Blocker or question:** None
-- **Next action:** Re-read the official Codex hooks docs and record payload fixtures.
-- **Owner:** implementation agent
-- **Last updated:** 2026-12-07
+LARES-010 (doctor safety checks), LARES-013 (hook commands, secret scan), LARES-014 (Git floor), LARES-020 (Claude Code adapter) and LARES-021 (Codex adapter) are done. No M2 item is Ready: LARES-011 and LARES-012 stay Proposed.
 
 ## Later milestones: Proposed
 
@@ -40,7 +15,7 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-011 | P2 | `lares today` with an injected clock | M2 | LARES-005 |
 | LARES-012 | P2 | `lares build` → `derived/` | M2 | LARES-005 |
 | LARES-030 | P1 | Module format and the media-log module; `spec/` | M3 | Q-011 |
-| LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install | M3 | LARES-030 |
+| LARES-031 | P1 | `template/`, `setup/SETUP.md`, `upstream.lock` writer, `lares` shim install, agent adapter install (`.claude/settings.json`, `.codex/hooks.json` with the trust walkthrough) and skill links (Q-002) | M3 | LARES-030 |
 | LARES-032 | P1 | Backup: Restic wrapper, schedulers (3 OS), status file, notifications, test restore | M3 | LARES-031 |
 | LARES-040 | P1 | Tauri app skeleton: Rust allow-list commands, CSP, capability config test | M4 | Q-014 |
 | LARES-041 | P1 | UI design reference (`spec/ui.md`, STYLE-007) and core views | M4 | LARES-040 |
@@ -52,7 +27,7 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/` | M6 | LARES-031 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
-| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
+| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper under Windows) and the iCloud Desktop & Documents "on" state; `SECURITY.md`; `CONTRIBUTING.md` | Gate | all |
 
 ## Deferred
 
