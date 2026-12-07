@@ -49,6 +49,6 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 
 ## CI (Decided scope: Linux-only while private)
 
-GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome, links, demo sync), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
+GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome with `--error-on-warnings`, links, demo sync, crate age, audit-ignore review dates), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
 
 **Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.

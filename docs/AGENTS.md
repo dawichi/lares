@@ -58,7 +58,9 @@ Milestone **M1 (contract core)** is implemented: core parsers and validation, th
 Run from the repository root. CI runs the same commands on Linux (`.github/workflows/ci.yml`).
 
 - Install: `bun install --frozen-lockfile` (fails if `package.json` and `bun.lock` disagree)
-- Format, lint and links: `bun run check` (Biome on code and JSON, plus `scripts/check-links.ts` for relative Markdown links). `bun run format` applies fixes.
+- Format, lint and links: `bun run check` (Biome on code, JSON and CSS, plus `scripts/check-links.ts` for relative Markdown links, the demo-vault sync, the crate age rule and the `cargo audit` ignore review dates). `bun run format` applies fixes.
+  - **Biome runs with `--error-on-warnings`:** every finding fails the check, warnings included.
+  - **Suppressions** are explicit `// biome-ignore <rule>: <reason>` comments on the line itself. Biome rejects a suppression without a reason. This is the same policy as `cargo audit`: deny everything, and allow only explicit ignores with a reason.
 - Type-check: `bun run typecheck` (TypeScript 7, per-package configs; core has no runtime types, so any Bun, Node or DOM API fails here)
 - Tests: `bun run test`. **Do not run a bare `bun test`:** Bun skips dot-directories such as `.lares/`, and the script passes the paths explicitly.
 - Dependency audit: `bun audit --audit-level=high`
