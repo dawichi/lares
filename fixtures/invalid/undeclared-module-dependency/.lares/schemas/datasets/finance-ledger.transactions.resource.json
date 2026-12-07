@@ -1,0 +1,13 @@
+{
+  "name": "finance-ledger.transactions",
+  "path": "areas/finance-ledger/data/transactions.csv",
+  "schema": {
+    "fields": [
+      { "name": "id", "type": "string", "constraints": { "required": true } },
+      { "name": "amount", "type": "number", "constraints": { "required": true } },
+      { "name": "game", "type": "string" }
+    ],
+    "primaryKey": ["id"],
+    "foreignKeys": [{ "fields": ["game"], "reference": { "resource": "media-log.games", "fields": ["id"] } }]
+  }
+}

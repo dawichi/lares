@@ -1,0 +1,3 @@
+name: finance-ledger
+version: 0.1.0
+depends: [media-log]

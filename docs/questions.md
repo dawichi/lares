@@ -6,7 +6,6 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-002 | How does Codex discover vault skills (`.lares/skills/*/SKILL.md`)? Is a mirror or link into a Codex-specific folder needed, and likewise for Claude Code (`.claude/skills/`)? | LARES-020/021 | Implementer | Verify against each agent's official docs; prefer generated pointer files over copies |
-| Q-004 | Exact Frictionless Table Schema subset. Are cross-module foreign keys allowed in v1? | — (implemented) | Maintainer | **Proposed and implemented** in [`spec/contract.md`](../spec/contract.md) (cross-module foreign keys allowed). Approve or request changes |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
 | Q-011 | Accept ADR 0015 (module package format) | LARES-030 | Maintainer | Review after media-log is built |
 | Q-013 | Platform detection limits: Windows Home FDE without admin rights, Linux FDE heuristics, the list of synced-folder signatures | LARES-010 | Implementer | Document what is detectable; warn when unknown |
@@ -25,4 +24,5 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | Q-009 | ADR 0017 accepted with a 2-retry cap and recorded-paths-only staging | [decisions/0017](decisions/0017-turn-end-auto-commit.md) |
 | Q-005 | Demo-vault framework files are generated from `template/.lares/` (except `app/`) by `bun run sync:demo`, with a drift check in `bun run check` | [architecture/overview.md](architecture/overview.md) |
 | Q-012 | `@cfworker/json-schema` pinned to 4.1.6 behind `core/src/json-schema.ts`; a permanent runtime CSP test | [ADR 0016](decisions/0016-eval-free-validation.md), [dependencies](architecture/dependencies.md) |
+| Q-004 | Table Schema subset approved as specified. Cross-module foreign keys only when the referencing module declares the target module in `module.yaml` `depends` (`schema.undeclared-dependency` otherwise) | [spec/contract.md](../spec/contract.md) |
 | Q-016 | One repository version plus a per-module version | [architecture/distribution.md](architecture/distribution.md) |

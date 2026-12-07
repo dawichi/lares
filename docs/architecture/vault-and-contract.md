@@ -70,7 +70,7 @@ backup:
 | **Registry** | Human-readable lists: loops, reminders, decisions | Markdown file with frontmatter `type: registry`, `schema: <name>` and one GFM table | Columns are matched **by header name**. Required columns must exist, users may add extra columns, and each row is validated as an object against the registry schema |
 | **Dataset** | Ledgers: transactions, accounts, games | CSV (RFC 4180, UTF-8, LF, header row). Declared by a Tabular Data Resource in `.lares/schemas/datasets/<module>.<name>.resource.json` with `name`, vault-relative `path` and a Table Schema under `schema` | Frictionless Table Schema subset: field types, `constraints` (required, enum, pattern, min/max), `primaryKey`, `foreignKeys` across datasets |
 
-**Supported Table Schema subset:** specified in [`spec/contract.md`](../../spec/contract.md) (implemented; subset pending maintainer approval, Q-004).
+**Supported Table Schema subset:** specified in [`spec/contract.md`](../../spec/contract.md) (implemented and approved, Q-004).
 
 **Conventions fixed in LARES-002:**
 
@@ -104,7 +104,7 @@ modules/<name>/
 └── README.md
 ```
 
-Install = copy the module into the vault (schemas, skills and views under `.lares/`, the scaffold into `areas/<name>/`), record it in `manifest.yaml` and hash its framework files in `upstream.lock`. Local modules (created in the vault) use the same layout under `.lares/modules/<name>/` and carry `source: local`.
+Install = copy the module into the vault (schemas, skills and views under `.lares/`, the scaffold into `areas/<name>/`), record it in `manifest.yaml` and hash its framework files in `upstream.lock`. **Implemented ahead of LARES-030:** each installed module's manifest is read from `.lares/modules/<name>/module.yaml`, and its `depends` list gates cross-module foreign keys (Q-004). Only `name`, `version` and `depends` are checked so far; LARES-030 defines the rest of the format. Local modules (created in the vault) use the same layout under `.lares/modules/<name>/` and carry `source: local`.
 
 ### v1 catalog (Decided order: media-log, then finance-ledger)
 

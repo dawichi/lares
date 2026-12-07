@@ -1,0 +1,9 @@
+{
+  "description": "finance-ledger has a foreign key into media-log.games, but its module.yaml does not list media-log in depends.",
+  "issues": [
+    {
+      "code": "schema.undeclared-dependency",
+      "path": ".lares/schemas/datasets/finance-ledger.transactions.resource.json"
+    }
+  ]
+}

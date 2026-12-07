@@ -1,6 +1,6 @@
 # Vault Contract
 
-**Status:** Implemented in core (`template/.lares/app/core/src/`). The Table Schema subset below is the implementer's proposal for [Q-004](../docs/questions.md) and is awaiting maintainer approval.
+**Status:** Implemented in core (`template/.lares/app/core/src/`). The Table Schema subset below was approved by the maintainer ([Q-004](../docs/questions.md), 2026-12-07).
 
 The contract makes structured facts in a vault checkable. Schemas live **in the vault** under `.lares/schemas/`, so a user's agent can add a type without touching app code ([ADR 0008](../docs/decisions/0008-vault-contract-shapes.md)). Violations are reported as data issues and never hidden; the codes are listed in [`issues.ts`](../template/.lares/app/core/src/issues.ts).
 
@@ -42,7 +42,7 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
 }
 ```
 
-- **Descriptor keys:** `name` (must equal the file name, `<module>.<name>`), `path` (vault-relative `.csv`), optional `title` and `description`, and `schema`. **Unknown keys are rejected** (`schema.invalid`) rather than silently ignored.
+- **Descriptor keys:** `name` (must equal the file name and be namespaced `<module>.<name>`; the prefix is the owning module), `path` (vault-relative `.csv`), optional `title` and `description`, and `schema`. **Unknown keys are rejected** (`schema.invalid`) rather than silently ignored.
 - **Field types:** `string`, `integer`, `number`, `boolean`, `date`, `datetime`, `year`, `yearmonth`.
   - `number` is an exact decimal: optional sign, digits, optional fraction. **No exponent, `NaN` or infinity, and no thousands or decimal-comma variants** (importers normalize those). Values are compared digit by digit, never as binary floats.
   - `integer` is an optional sign followed by digits.
@@ -51,7 +51,9 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
 - **Constraints:** `required`, `unique`, `enum` (compared after casting), `pattern` (implicitly anchored, Unicode), `minimum`/`maximum` (numbers and temporal types), `minLength`/`maxLength` (counted in code points).
 - **`missingValues`:** defaults to `[""]`. Missing values are absent.
 - **`primaryKey`:** a single field or a composite. Primary-key fields are implicitly required, and a repeat is reported on the later row.
-- **`foreignKeys`:** single or composite. The target is another dataset in the same vault (by name, **including datasets of other modules**) or the dataset itself (`"resource": ""`). Rows with an absent foreign-key value are not checked.
+- **`foreignKeys`:** single or composite. The target is another dataset in the same vault (by name) or the dataset itself (`"resource": ""`). Rows with an absent foreign-key value are not checked.
+  - **Cross-module foreign keys** are allowed only when the referencing module lists the target module in the `depends` list of its manifest, `.lares/modules/<module>/module.yaml`. Otherwise `schema.undeclared-dependency` is reported on the descriptor (an error). The rows are still checked against the target.
+  - A `module.yaml` that is not valid YAML, breaks `.lares/schemas/framework/module.schema.json`, or whose `name` differs from its folder is reported as `framework.module-invalid` and ignored.
 - **Header:** must contain exactly the declared fields, in any order. Missing or undeclared columns are a `dataset.header-mismatch` and the rows are not validated.
 - **Failure isolation:**
   - A malformed CSV is not validated further, and foreign keys pointing at it are not checked.

@@ -51,7 +51,8 @@ export interface DatasetResource {
   readonly schema: TableSchema;
 }
 
-const NAME = "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)?$";
+/** `<module>.<name>`: the module prefix is required (it decides cross-module dependency checks). */
+const NAME = "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$";
 const stringOrList = {
   oneOf: [
     { type: "string", minLength: 1 },

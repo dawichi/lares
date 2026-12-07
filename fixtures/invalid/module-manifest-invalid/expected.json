@@ -1,0 +1,10 @@
+{
+  "description": "A module.yaml whose name does not match its folder is invalid and ignored, so the cross-module foreign key has no declared dependency.",
+  "issues": [
+    { "code": "framework.module-invalid", "path": ".lares/modules/finance-ledger/module.yaml" },
+    {
+      "code": "schema.undeclared-dependency",
+      "path": ".lares/schemas/datasets/finance-ledger.transactions.resource.json"
+    }
+  ]
+}

@@ -3,16 +3,16 @@
  * same snapshot, so a file that is valid for one is valid for all (ADR 0008).
  * Validation never drops data: invalid rows are kept as raw values next to the issues.
  */
-import { isMap, parseDocument } from "yaml";
 import { readCsvTable } from "./csv.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
 import type { CompiledSchema } from "./json-schema.ts";
+import { loadModules, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
 import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
-import { normalizeText } from "./text.ts";
 import type { VaultPath } from "./vault-path.ts";
+import { parseYamlMapping } from "./yaml-file.ts";
 
 export const MANIFEST_PATH = ".lares/manifest.yaml" as VaultPath;
 const MANIFEST_SCHEMA = "manifest";
@@ -58,6 +58,8 @@ export interface VaultSnapshot {
   readonly files: readonly VaultPath[];
   readonly manifest: Readonly<Record<string, unknown>> | null;
   readonly schemas: SchemaSet;
+  /** Installed module manifests by name. */
+  readonly modules: ReadonlyMap<string, ModuleManifest>;
   readonly notes: readonly NoteRecord[];
   readonly registries: readonly RegistryRecord[];
   readonly datasets: ReadonlyMap<string, DatasetRecord>;
@@ -86,21 +88,12 @@ function readManifest(
     );
     return null;
   }
-  const doc = parseDocument(normalizeText(text), { schema: "core", uniqueKeys: true, prettyErrors: true });
-  const error = doc.errors[0];
-  if (error !== undefined || !isMap(doc.contents)) {
-    const line = error?.linePos?.[0].line;
-    issues.push(
-      issue(
-        "framework.manifest-invalid",
-        MANIFEST_PATH,
-        error !== undefined ? `Invalid YAML (${error.code})` : "Manifest must be a mapping",
-        { line },
-      ),
-    );
+  const parsed = parseYamlMapping(text);
+  if (!parsed.ok) {
+    issues.push(issue("framework.manifest-invalid", MANIFEST_PATH, parsed.message, { line: parsed.line }));
     return null;
   }
-  const manifest = doc.toJS() as Record<string, unknown>;
+  const manifest = parsed.value;
   const schema = schemas.framework.get(MANIFEST_SCHEMA);
   if (schema === undefined) {
     issues.push(
@@ -287,6 +280,33 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
   return { name: resource.name, path: csvPath, resource, rows, invalidRows };
 }
 
+/**
+ * A foreign key into another module's dataset is allowed only when the referencing module declares
+ * that module in its `module.yaml` `depends` list (Q-004). The rows are still checked either way.
+ */
+function checkModuleDependencies(
+  schemas: SchemaSet,
+  modules: ReadonlyMap<string, ModuleManifest>,
+  issues: DataIssue[],
+): void {
+  for (const declaration of schemas.datasets.values()) {
+    const owner = moduleOf(declaration.resource.name);
+    for (const fk of declaration.resource.schema.foreignKeys) {
+      if (fk.reference.resource === "") continue;
+      const target = moduleOf(fk.reference.resource);
+      if (target === owner || modules.get(owner)?.depends.has(target) === true) continue;
+      issues.push(
+        issue(
+          "schema.undeclared-dependency",
+          declaration.declaredIn,
+          `foreignKey to "${fk.reference.resource}" needs module "${target}" in the "depends" list of ${moduleManifestPath(owner)}`,
+          { field: fk.fields[0] },
+        ),
+      );
+    }
+  }
+}
+
 function checkForeignKeys(datasets: ReadonlyMap<string, DatasetRecord>, issues: DataIssue[]): void {
   const keyCache = new Map<string, Set<string>>();
   for (const dataset of datasets.values()) {
@@ -332,6 +352,8 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   const schemas = loadSchemas(files);
   const issues: DataIssue[] = [...schemas.issues];
   const manifest = readManifest(files, schemas, issues);
+  const modules = loadModules(files, schemas, issues);
+  checkModuleDependencies(schemas, modules, issues);
   const notes: NoteRecord[] = [];
   const registries: RegistryRecord[] = [];
   const paths = sortedPaths(files);
@@ -353,5 +375,5 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   checkForeignKeys(datasets, issues);
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
-  return { files: paths, manifest, schemas, notes, registries, datasets, issues };
+  return { files: paths, manifest, schemas, modules, notes, registries, datasets, issues };
 }

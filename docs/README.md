@@ -1,6 +1,6 @@
 # Lares Documentation
 
-The design and AI-agent handoff package for the Lares upstream repository. **Status: design stage, nothing implemented yet.**
+The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1 implemented (core contract checks and `lares doctor`); the rest is design. Each document states its own status.
 
 ## Start here
 

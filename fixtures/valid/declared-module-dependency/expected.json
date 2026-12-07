@@ -1,0 +1,4 @@
+{
+  "description": "A cross-module foreign key is allowed when the referencing module declares the dependency.",
+  "issues": []
+}

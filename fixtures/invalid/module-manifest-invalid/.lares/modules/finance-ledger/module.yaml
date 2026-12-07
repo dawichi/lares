@@ -1,0 +1,3 @@
+name: finance-ledgr
+version: 0.1.0
+depends: [media-log]
