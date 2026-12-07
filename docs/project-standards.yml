@@ -137,10 +137,10 @@ compliance:
     - { id: API-007, status: gap, evidence: "Allow-list conformance suite", priority: high, next_action: LARES-045 }
     - { id: API-008, status: not_applicable, evidence: "Local single-user process", priority: low, next_action: None }
     # Styling and web
-    - { id: STYLE-001, status: gap, evidence: "Tailwind chosen", priority: low, next_action: LARES-041 }
-    - { id: STYLE-005, status: gap, evidence: "Lucide chosen", priority: low, next_action: LARES-041 }
-    - { id: STYLE-007, status: gap, evidence: "spec/ui.md planned", priority: medium, next_action: LARES-041 }
-    - { id: A11Y-001, status: gap, evidence: design, priority: medium, next_action: LARES-041/070 }
+    - { id: STYLE-001, status: compliant, evidence: "Tailwind 4 with semantic tokens from spec/ui.md (desktop/ui/src/styles.css)", priority: low, next_action: none }
+    - { id: STYLE-005, status: compliant, evidence: "Lucide, one import per icon, enforced by a Biome rule (spec/ui.md, Icons)", priority: low, next_action: none }
+    - { id: STYLE-007, status: compliant, evidence: "spec/ui.md: layout, type, tokens with dark mode, components, states, accessibility, views", priority: medium, next_action: none }
+    - { id: A11Y-001, status: partial, evidence: "spec/ui.md accessibility rules; landmarks, one h1, keyboard segmented controls, text-not-colour, AA token contrast checked; self-test checks the nav landmark", priority: medium, next_action: "Automated a11y checks with Playwright (M4 e2e) and LARES-070" }
     - { id: WEB-001, status: gap, evidence: design, priority: medium, next_action: "LARES-070 (landing); dashboard audited in web mode in LARES-045" }
     # Astro profile (landing/)
     - { id: ASTRO-012, status: gap, evidence: ADR 0014, priority: low, next_action: LARES-070 }

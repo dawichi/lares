@@ -54,7 +54,13 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 ## Views
 
-1. **Core views** (any vault): Today · Area pages (from each `status.md`) · Registry and dataset explorer · **Changes** (agent commits from `git log`, with diffs) · **Data issues**.
+1. **Core views** (any vault). **Implemented in LARES-041**, following [`spec/ui.md`](../../spec/ui.md):
+   - Agenda (list and board, from core's `agenda()` and `kanban()`);
+   - Area pages (from each `status.md`, with a safe Markdown subset);
+   - the registry and dataset explorer;
+   - **Data issues**.
+
+   **Changes** (agent commits from `git log`, with diffs) is LARES-043.
 2. **Declarative views:** `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
 3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
 
@@ -76,4 +82,4 @@ For machines where the desktop build is blocked (antivirus, locked-down Windows)
 
 ## UI quality
 
-The UI follows STYLE-001 to STYLE-010 and A11Y-001 to A11Y-006. A design reference (`spec/ui.md`, STYLE-007) is written in milestone M4 before building views. Every async view models loading, empty, success and failure states.
+The UI follows STYLE-001 to STYLE-010 and A11Y-001 to A11Y-006. The design reference is [`spec/ui.md`](../../spec/ui.md) (STYLE-007). Every async view models loading, empty, success and failure states.

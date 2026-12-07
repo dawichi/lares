@@ -38,7 +38,7 @@ export const TIME_PATTERN = "([01][0-9]|2[0-3]):[0-5][0-9]";
 function isTimePattern(pattern: string | undefined): boolean {
   if (pattern === undefined) return false;
   const bare = pattern.replace(/^\^/, "").replace(/\$$/, "");
-  return bare === TIME_PATTERN || bare === "(?:" + TIME_PATTERN + ")";
+  return bare === TIME_PATTERN || bare === `(?:${TIME_PATTERN})`;
 }
 
 /** Validates one annotation against the fields of its schema. */

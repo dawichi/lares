@@ -20,6 +20,7 @@ Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `ve
 | Package | Version | Purpose | Status |
 |---|---|---|---|
 | `react`, `react-dom` | 19.3.1 | The dashboard UI ([0006](../decisions/0006-react-vite-frontend.md)) | **Installed** (LARES-040) |
+| `lucide-react` | 1.78.0 | Icons (STYLE-005). Each icon is imported on its own (`lucide-react/icons/<name>`); a Biome rule rejects the barrel, dynamic and dist imports, so only used icons are bundled | **Installed** (LARES-041, approved 2026-12-07) |
 
 The UI calls Tauri through `window.__TAURI__` (`withGlobalTauri`), so `@tauri-apps/api` is not used.
 
@@ -47,7 +48,7 @@ Installed (LARES-001), exact versions in `package.json` and `bun.lock`:
 | `@types/bun` | 1.4.4 | Bun types for the CLI, scripts and tests, matched to the pinned runtime. Never visible to core |
 | `fast-check` | 4.11.0 | Property-based tests for parsers and path normalization (LARES-003) |
 
-Installed in LARES-040, for the dashboard UI: `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `@types/react` and `@types/react-dom` 19.3.0 (types only; approved 2026-12-07). **`@tauri-apps/cli` is not used** (decided 2026-12-07): the app is built with `vite build` and `cargo build --release --locked`, and `lares-dashboard --self-test` proves the result matches a `tauri build` (embedded UI, no devUrl, strict CSP, capability ACL). Planned: Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
+Installed in LARES-040, for the dashboard UI: `vite` 8.3.8, `@vitejs/plugin-react` 6.3.0, `@types/react` and `@types/react-dom` 19.3.0 (types only; approved 2026-12-07). Installed in LARES-041: `tailwindcss` and `@tailwindcss/vite` 4.3.5 (STYLE-001, approved 2026-12-07). Tailwind v4 compiles with a native "oxide" binary from a per-platform optional package. It has no install script; resolving and building on Windows is a LARES-080 check. **`@tauri-apps/cli` is not used** (decided 2026-12-07): the app is built with `vite build` and `cargo build --release --locked`, and `lares-dashboard --self-test` proves the result matches a `tauri build` (embedded UI, no devUrl, strict CSP, capability ACL). Planned: Playwright (e2e, M4). Dev dependencies are installed in the vault too, because users build locally, so the same scrutiny applies.
 
 ## Controls
 

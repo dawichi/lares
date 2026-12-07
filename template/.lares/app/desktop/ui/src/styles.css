@@ -1,11 +1,59 @@
+/* Design tokens from spec/ui.md. Components use the semantic names only. */
+@import "tailwindcss";
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-bg: #f8f7f4;
+  --color-surface: #ffffff;
+  --color-ink: #1c1d21;
+  --color-muted: #62646b;
+  --color-line: #e3e1dc;
+  --color-accent: #3b5b7a;
+  --color-danger: #b42318;
+  --color-warning: #9a6700;
+  --color-ok: #2f6f4e;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #16181d;
+    --color-surface: #1e2128;
+    --color-ink: #e7e7ea;
+    --color-muted: #a1a3ab;
+    --color-line: #2e323b;
+    --color-accent: #8fb3d6;
+    --color-danger: #f97066;
+    --color-warning: #e3b341;
+    --color-ok: #6cc797;
+  }
+}
+
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
 }
+
 body {
-  margin: 0;
+  @apply bg-bg font-sans text-ink antialiased;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
-main {
-  padding: 2rem;
-  max-width: 48rem;
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .transition-quick {
+    transition:
+      background-color 120ms,
+      color 120ms;
+  }
 }

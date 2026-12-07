@@ -113,6 +113,43 @@
           }
         }
       }
+    },
+    {
+      "includes": ["template/.lares/app/desktop/ui/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@cfworker/json-schema": "Use compileJsonSchema from core/src/json-schema.ts; only that module may import the validator library (Q-012).",
+                  "lucide-react": "Import each icon on its own: lucide-react/icons/<name> (spec/ui.md, Icons).",
+                  "lucide-react/dynamic": "No dynamic icon imports (spec/ui.md, Icons).",
+                  "lucide-react/dynamicIconImports": "No dynamic icon imports (spec/ui.md, Icons)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "lucide-react/dist/**",
+                      "lucide-react/src/**",
+                      "lucide-static",
+                      "lucide-static/**",
+                      "@tauri-apps/**"
+                    ],
+                    "message": "Icons only through lucide-react/icons/<name>; Tauri only through window.__TAURI__ (spec/ui.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
-  ]
+  ],
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  }
 }

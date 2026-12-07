@@ -45,6 +45,58 @@ function inlineScriptRuns(): Promise<boolean> {
   });
 }
 
+/** Waits until the page shows an h1 and is no longer loading; returns the h1 or the failure text. */
+async function settled(root: HTMLElement): Promise<{ title: string; failed: string | null }> {
+  for (let i = 0; i < 100; i++) {
+    await new Promise((r) => setTimeout(r, 50));
+    const failed = root.querySelector('[role="alert"]');
+    if (failed !== null) return { title: "", failed: failed.textContent ?? "failed" };
+    const h1 = root.querySelector("h1");
+    if (h1 !== null && root.querySelector('[aria-busy="true"]') === null)
+      return { title: h1.textContent ?? "", failed: null };
+  }
+  return { title: "", failed: "timed out" };
+}
+
+/** Mounts the real app and visits every view of LARES-041 (spec/ui.md, Views). */
+export async function checkViews(root: HTMLElement, mount: () => void): Promise<Check[]> {
+  const checks: Check[] = [];
+  const views: [string, string, (root: HTMLElement) => string | null][] = [
+    [
+      "#/agenda",
+      "Agenda",
+      (r) =>
+        r.querySelector("h2") === null && r.textContent?.includes("Nothing dated") !== true ? "no day groups" : null,
+    ],
+    ["#/agenda/board", "Agenda", (r) => (r.querySelectorAll("h3").length === 0 ? "no board columns" : null)],
+    ["#/areas", "Areas", (r) => (r.querySelector('a[href^="#/areas/"]') === null ? "no area links" : null)],
+    ["#/areas/media-log", "media-log", (r) => (r.querySelector("dl") === null ? "no status fields" : null)],
+    ["#/data", "Data", (r) => (r.querySelector('a[href^="#/data/"]') === null ? "no tables listed" : null)],
+    ["#/data/registry/loops", "loops", (r) => (r.querySelector("table th") === null ? "no table" : null)],
+    [
+      "#/data/dataset/events",
+      "events",
+      (r) => (r.querySelector("table") === null && r.textContent?.includes("No rows") !== true ? "no table" : null),
+    ],
+    ["#/issues", "Data issues", () => null],
+  ];
+  window.location.hash = "#/agenda";
+  mount();
+  for (const [hash, title, check] of views) {
+    window.location.hash = hash;
+    const page = await settled(root);
+    const problem = page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : check(root));
+    checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
+  }
+  const nav = root.querySelector('nav[aria-label="Main"]');
+  checks.push({
+    name: "navigation landmark with the four views",
+    ok: nav?.querySelectorAll("a").length === 4,
+    detail: `${nav?.querySelectorAll("a").length ?? 0} links`,
+  });
+  return checks;
+}
+
 export async function runSelfTest(): Promise<Check[]> {
   const checks: Check[] = [];
   const add = (name: string, ok: boolean, detail: string) => checks.push({ name, ok, detail });
