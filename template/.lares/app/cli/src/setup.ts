@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fillTemplate, isLockable, isValidDate, planModuleInstall } from "@lares/core";
+import { fillTemplate, isInstalledOrBuilt, isLockable, isValidDate, planModuleInstall } from "@lares/core";
 import { type CommandResult, doctor } from "./doctor.ts";
 import { installHooks } from "./git-floor.ts";
 import { writeUpstreamLock } from "./lock.ts";
@@ -58,8 +58,8 @@ function readOrNull(path: string): string | null {
   }
 }
 
-/** Every file under `dir`, relative and with forward slashes, skipping node_modules. */
-function walk(dir: string, rel = ""): string[] {
+/** Every file under `dir`, relative and with forward slashes, skipping node_modules and `skip`ped folders. */
+function walk(dir: string, rel = "", skip: (path: string) => boolean = () => false): string[] {
   let entries: Dirent[];
   try {
     entries = readdirSync(join(dir, rel), { withFileTypes: true });
@@ -67,9 +67,9 @@ function walk(dir: string, rel = ""): string[] {
     return [];
   }
   return entries.flatMap((e) => {
-    if (e.name === "node_modules") return [];
     const path = rel === "" ? e.name : `${rel}/${e.name}`;
-    return e.isDirectory() ? walk(dir, path) : e.isFile() ? [path] : [];
+    if (e.name === "node_modules" || skip(path)) return [];
+    return e.isDirectory() ? walk(dir, path, skip) : e.isFile() ? [path] : [];
   });
 }
 
@@ -194,7 +194,8 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
   const template = join(source, "template");
 
   // 1. Framework: template/.lares → .lares (kept byte-for-byte, executable bits included).
-  for (const rel of walk(join(template, ".lares"))) {
+  // Build output in a developer's checkout is never copied (a release checkout has none).
+  for (const rel of walk(join(template, ".lares"), "", (path) => isInstalledOrBuilt(`.lares/${path}`))) {
     const from = join(template, ".lares", rel);
     const to = join(vault, ".lares", rel);
     mkdirSync(dirname(to), { recursive: true });

@@ -29,6 +29,9 @@ export const CHECK_SUBSET = "5%";
 export const BACKUP_EXCLUDES = [
   { path: "derived", anchored: true },
   { path: ".lares/state", anchored: true },
+  // Desktop build output (BUILD_OUTPUT_DIRS in lock.ts): rebuilt from source after a restore.
+  { path: ".lares/app/desktop/target", anchored: true },
+  { path: ".lares/app/desktop/ui/dist", anchored: true },
   { path: "node_modules", anchored: false },
 ] as const;
 

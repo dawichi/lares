@@ -147,6 +147,8 @@ describe("exclusions", () => {
     expect(isBackupExcluded(".lares/statement.md")).toBe(false);
     expect(isBackupExcluded(".lares/app/node_modules/yaml/index.js")).toBe(true);
     expect(isBackupExcluded(".git/HEAD")).toBe(false);
+    expect(isBackupExcluded(".lares/app/desktop/target/debug/app")).toBe(true);
+    expect(isBackupExcluded(".lares/app/desktop/src-tauri/src/main.rs")).toBe(false);
     expect(isBackupExcluded("areas/media-log/data/games.csv")).toBe(false);
   });
 
@@ -156,6 +158,10 @@ describe("exclusions", () => {
       "/home/robin/brain/derived",
       "--exclude",
       "/home/robin/brain/.lares/state",
+      "--exclude",
+      "/home/robin/brain/.lares/app/desktop/target",
+      "--exclude",
+      "/home/robin/brain/.lares/app/desktop/ui/dist",
       "--exclude",
       "node_modules",
     ]);

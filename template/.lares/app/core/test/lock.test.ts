@@ -54,6 +54,9 @@ describe("upstream.lock", () => {
     expect(isLockable(".lares/upstream.lock")).toBe(false);
     expect(isLockable(".lares/hooks/pre-commit")).toBe(true);
     expect(isLockable("areas/media-log/AGENTS.md")).toBe(true);
+    expect(isLockable(".lares/app/desktop/target/debug/lares-dashboard")).toBe(false);
+    expect(isLockable(".lares/app/desktop/ui/dist/index.html")).toBe(false);
+    expect(isLockable(".lares/app/desktop/vault-access/src/lib.rs")).toBe(true);
   });
 });
 

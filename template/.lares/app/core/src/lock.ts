@@ -36,10 +36,20 @@ export function isExecutablePath(path: string): boolean {
   return EXECUTABLE_ROOTS.some((root) => path.startsWith(root));
 }
 
-/** True for files that may appear in a lock (never vault-local state or installed dependencies). */
+/** Build output of the desktop app (LARES-040): built in the vault, never copied, locked or backed up. */
+export const BUILD_OUTPUT_DIRS = [".lares/app/desktop/target", ".lares/app/desktop/ui/dist"] as const;
+
+/** Installed dependencies (`node_modules` anywhere) or build output, by vault-relative path. */
+export function isInstalledOrBuilt(path: string): boolean {
+  return (
+    path.split("/").includes("node_modules") || BUILD_OUTPUT_DIRS.some((d) => path === d || path.startsWith(`${d}/`))
+  );
+}
+
+/** True for files that may appear in a lock (never vault-local state, installed dependencies or build output). */
 export function isLockable(path: string): boolean {
   if (UNLOCKED.includes(path) || path.startsWith(".lares/state/")) return false;
-  return !path.split("/").includes("node_modules");
+  return !isInstalledOrBuilt(path);
 }
 
 /** Line endings normalized to LF before hashing (a leading BOM is content and is kept). */

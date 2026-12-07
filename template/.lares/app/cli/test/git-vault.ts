@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { isInstalledOrBuilt } from "@lares/core";
 import { writeUpstreamLock } from "../src/lock.ts";
 
 // Tests never depend on the host's Git configuration (TEST-003).
@@ -71,7 +72,7 @@ export function frameworkFiles(vault: string): Map<string, string> {
     for (const entry of readdirSync(join(vault, rel), { withFileTypes: true })) {
       const path = `${rel}/${entry.name}`;
       const isDir = entry.isDirectory() || (entry.isSymbolicLink() && statSync(join(vault, path)).isDirectory());
-      if (entry.name === "node_modules" || path === ".lares/state") continue;
+      if (isInstalledOrBuilt(path) || path === ".lares/state") continue;
       if (isDir) walk(path);
       else if (!["/manifest.yaml", "/upstream.lock"].some((s) => path === `.lares${s}`))
         files.set(path, readFileSync(join(vault, path), "utf8"));

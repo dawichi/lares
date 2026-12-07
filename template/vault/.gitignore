@@ -2,5 +2,7 @@
 derived/
 .lares/state/
 node_modules/
+.lares/app/desktop/target/
+.lares/app/desktop/ui/dist/
 .DS_Store
 Thumbs.db

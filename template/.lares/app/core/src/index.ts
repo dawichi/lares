@@ -58,6 +58,7 @@ export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
 export {
+  BUILD_OUTPUT_DIRS,
   buildLock,
   CUSTOM_PATH,
   checkIntegrity,
@@ -66,6 +67,7 @@ export {
   hashFile,
   type IntegrityInput,
   isExecutablePath,
+  isInstalledOrBuilt,
   isLockable,
   LOCK_PATH,
   normalizeForHash,

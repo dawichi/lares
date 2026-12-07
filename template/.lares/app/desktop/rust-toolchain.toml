@@ -1,0 +1,6 @@
+# Pinned Rust (DEP-003, decided 2026-12-07). rustup and CI use this file; Cargo.toml's rust-version is the
+# floor for toolchains that ignore it (for example distribution packages).
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

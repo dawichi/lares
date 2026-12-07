@@ -63,3 +63,33 @@ jobs:
 
       - name: End-to-end setup and backup (throwaway clone, local tag, temporary HOME, real Restic)
         run: bun run e2e:setup
+
+  desktop-rules:
+    name: Desktop path rules (Rust, no system packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: template/.lares/app/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The runner's rustup installs the toolchain pinned in rust-toolchain.toml (DEP-003). No apt: the path
+      # rules crate is std-only; the full Tauri build is verified locally on macOS until LARES-090.
+      - name: Install the pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          channel=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --component clippy --component rustfmt
+          rustc --version
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Lint
+        run: cargo clippy --locked -p lares-vault-access --all-targets -- -D warnings
+
+      - name: Path-rule tests
+        run: cargo test --locked -p lares-vault-access

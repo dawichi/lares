@@ -1,0 +1,11 @@
+[package]
+name = "lares-vault-access"
+description = "Read-only, allow-listed access to a Lares vault: the dashboard's enforcement point (ADR 0005)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Standard library only: the path rules must build and test anywhere, without a webview or system packages.
+[dependencies]

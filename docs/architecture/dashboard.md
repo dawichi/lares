@@ -2,6 +2,10 @@
 
 **Status:** Proposed design. Decided: Tauri default with hardened opt-in web mode ([0005](../decisions/0005-tauri-desktop-with-hardened-web-fallback.md)), React + Vite ([0006](../decisions/0006-react-vite-frontend.md)), read-only with no network (principle 2, [0004](../decisions/0004-data-never-leaves-unencrypted.md)).
 
+## Supported platforms (Q-014)
+
+The desktop app is built from source on macOS 13+, Windows 10 22H2 and 11 (WebView2), Ubuntu 22.04+, Debian 12+ and Fedora 40+ (webkit2gtk 4.1, required by Tauri v2). Older systems use `lares serve` (LARES-045).
+
 ## Architecture
 
 ```
@@ -23,7 +27,10 @@ Minimal, with no Tauri plugins except those strictly required (proposed: none). 
 | `vault_git_log(limit, skip)` | Runs the system `git` with fixed arguments (no shell) and returns parsed commits for the Changes view |
 | `vault_git_show(commit)` | Fixed-argument diff stat and patch for one commit, filtered through the allow-list |
 
-Rules enforced in Rust (not in the UI):
+Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-only crate `desktop/vault-access` (`Vault::list`, `Vault::read_text`), tested with `cargo test` in CI:
+
+- Requests are vault-relative with `/` separators. Absolute paths, drive letters, `:` (a file name containing it can't be read), backslashes, NUL, empty segments, `.` and `..` are refused before the disk is touched.
+- The allow-list holds vault-relative prefixes. `.` is the whole vault **except `sources/`**. A `sources/` subfolder is served only when listed itself (`sources/<name>`); `sources` alone is refused as an entry. A narrow allow-list still lists the folders on the way to its prefixes, and nothing else in them.
 
 - The vault root comes from the launch configuration. Every path is resolved, **canonicalized** and checked to be inside the root and inside an allow-listed prefix. Symlinks that escape are rejected, as are `.git/` and `node_modules/`.
 - The allow-list comes from `manifest.yaml` `dashboard.allow`. **`sources/` is excluded by default** (raw exports often contain full account numbers) and is opt-in per subfolder.

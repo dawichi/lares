@@ -39,7 +39,8 @@ Planned: `vite`, `@vitejs/plugin-react`, `@tauri-apps/cli`, Playwright (e2e, M4)
 - **Release age (supply chain):** every new or upgraded dependency (runtime **and** dev) MUST be a release at least **14 days old**, unless a security fix requires a newer version; record that exception here. Enforced for npm packages by `minimumReleaseAge = 1209600` in `bunfig.toml`. For **GitHub Actions** (pinned by commit SHA) and the **Bun runtime** version it is a **manual check**: confirm the release date before changing a pin.
 
 - `bun.lock` and `Cargo.lock` committed. CI and `/setup` install with `--frozen-lockfile` (DEP-001/002).
-- Bun pinned via `manifest.yaml` and `package.json` `packageManager`. Rust pinned via `rust-toolchain.toml` (DEP-003).
+- Bun pinned via `manifest.yaml` and `package.json` `packageManager`. Rust pinned to **1.99.1** (released 2026-10-13) in two ways (DEP-003, decided 2026-12-07): `rust-toolchain.toml` for rustup and CI, and `rust-version = "1.99"` in `Cargo.toml` as a floor that every toolchain enforces, including distribution-packaged ones that ignore `rust-toolchain.toml`.
+- **Linux CI and system packages (decided 2026-12-07):** the dashboard's path rules live in a crate without Tauri (`desktop/vault-access`), tested with `cargo test` in CI without system packages (no apt). The full Tauri build is verified locally on macOS until the OS matrix (LARES-090).
 - Dependency lifecycle scripts do not run: `trustedDependencies` is an explicit empty list in `package.json` (DEP-004). `bunfig.toml` sets `exact = true`.
 - `bun audit --audit-level=high` runs in CI and blocks on high or critical findings. The full response policy is in [Q-010](../questions.md) (DEP-006).
 

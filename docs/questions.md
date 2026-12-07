@@ -6,7 +6,6 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
-| Q-014 | Supported OS versions and Linux distributions for the desktop build (webkit2gtk version) | LARES-040 | Maintainer | Decide in M4 |
 | Q-018 | Agenda: calendar and reminders as a **core** feature that aggregates dated fields from every module (see [module ideas](product/module-ideas.md)), not a module. How does a module declare which date fields feed the agenda (a `module.yaml` declaration, a schema annotation, or both)? Does core own an events dataset next to the `loops` and `reminders` registries, and how does `lares today` relate to it? List or kanban presentation | LARES-041 | Maintainer (implementer proposes) | Decide before LARES-041 (core views) |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 
@@ -14,6 +13,7 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 
 | ID | Outcome | Recorded in |
 |---|---|---|
+| Q-014 | Desktop build targets: macOS 13+, Windows 10 22H2 and 11 (WebView2), Ubuntu 22.04+, Debian 12+, Fedora 40+ (webkit2gtk 4.1, required by Tauri v2) | [architecture/dashboard.md](architecture/dashboard.md) |
 | Q-003 | Demo persona "Robin Vale" | [quality/testing.md](quality/testing.md) |
 | Q-006 | Restic password via the OS credential store (`RESTIC_PASSWORD_COMMAND`) | [operations/backup.md](operations/backup.md) |
 | Q-007 | Provenance proposal approved | [architecture/vault-and-contract.md](architecture/vault-and-contract.md) |
