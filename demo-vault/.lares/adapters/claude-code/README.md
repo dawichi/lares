@@ -10,4 +10,4 @@
 | `PostToolUse` | file tools | `post-write` |
 | `Stop` | all | `turn-end` |
 
-`onFailure` needs Claude Code 2.1.295 or later. On older versions, a hook that crashes lets the tool call through; the Git hooks still apply at commit time.
+`onFailure` needs Claude Code 2.1.295 or later. Verified live with 2.1.332: a crash, a missing binary and a timeout each block the tool call. On older versions, a hook that crashes lets the tool call through; the Git hooks still apply at commit time.
