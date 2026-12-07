@@ -1783,6 +1783,9 @@ dependencies = [
 [[package]]
 name = "lares-vault-access"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "libappindicator"

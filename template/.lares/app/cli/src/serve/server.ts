@@ -1,0 +1,133 @@
+/**
+ * `lares serve` (LARES-045, ADR 0005): the dashboard in a browser, for machines where the desktop build is
+ * blocked. Hardened by default (docs/architecture/dashboard.md, "Web mode"):
+ * - binds 127.0.0.1 only, on a random port; the bind address is not configurable;
+ * - a random 256-bit token per run is required on every API request (header `X-Lares-Token`; no cookies);
+ * - `Host` must be 127.0.0.1:<port> or localhost:<port> (DNS rebinding), and `Origin`, when sent, the same;
+ * - GET only; the read API mirrors the desktop commands through the same rules (./vault-access.ts);
+ * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
+ */
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { type AccessError, type AccessErrorKind, Vault } from "./vault-access.ts";
+
+export const TOKEN_HEADER = "x-lares-token";
+
+export const CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "Content-Security-Policy": CSP,
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "X-Frame-Options": "DENY",
+  "Cache-Control": "no-store",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+};
+
+const STATUS: Readonly<Record<AccessErrorKind, number>> = {
+  "invalid-path": 400,
+  "not-a-file": 400,
+  "not-a-directory": 400,
+  forbidden: 403,
+  "not-allowed": 403,
+  "outside-vault": 403,
+  "not-found": 404,
+  "too-large": 413,
+  "not-text": 415,
+  config: 500,
+  io: 500,
+};
+
+export interface Asset {
+  readonly body: Uint8Array;
+  readonly type: string;
+}
+
+export interface ServeOptions {
+  readonly vault: string;
+  readonly allow: readonly string[];
+  /** The built UI, by URL path (`/index.html`, `/assets/…`). */
+  readonly assets: ReadonlyMap<string, Asset>;
+  /** Tests only: a fixed token and size limit. */
+  readonly token?: string;
+  readonly maxBytes?: number;
+}
+
+export interface RunningServer {
+  readonly url: string;
+  readonly port: number;
+  readonly token: string;
+  stop(): void;
+}
+
+function respond(status: number, body: string | Uint8Array | null, type = "application/json; charset=utf-8"): Response {
+  return new Response(body, { status, headers: { ...SECURITY_HEADERS, "Content-Type": type } });
+}
+
+const json = (status: number, value: unknown) => respond(status, JSON.stringify(value));
+const refuse = (status: number, message: string) => json(status, { error: "refused", message });
+
+function sameToken(given: string | null, token: string): boolean {
+  if (given === null) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Starts the server; throws an AccessError (`config`) when the vault or allow-list is invalid. */
+export function startServer(options: ServeOptions): RunningServer {
+  const vault = Vault.open(options.vault, options.allow, options.maxBytes);
+  const token = options.token ?? randomBytes(32).toString("hex");
+  let port = 0;
+
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch(request) {
+      const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
+      if (!hosts.includes(request.headers.get("host") ?? "")) return refuse(421, "Unknown Host");
+      const origin = request.headers.get("origin");
+      if (origin !== null && !hosts.some((h) => origin === `http://${h}`)) return refuse(403, "Cross-origin request");
+      if (request.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Cross-site request");
+      if (request.method !== "GET") {
+        return new Response(null, { status: 405, headers: { ...SECURITY_HEADERS, Allow: "GET" } });
+      }
+      const url = new URL(request.url);
+
+      if (url.pathname.startsWith("/api/")) {
+        if (!sameToken(request.headers.get(TOKEN_HEADER), token)) return refuse(401, "Missing or wrong token");
+        const path = url.searchParams.get("path") ?? "";
+        try {
+          switch (url.pathname) {
+            case "/api/launch":
+              return json(200, { mode: "normal", allow: options.allow });
+            case "/api/list":
+              return json(200, vault.list(path));
+            case "/api/read":
+              return json(200, { text: vault.readText(path) });
+            default:
+              return refuse(404, "Unknown API");
+          }
+        } catch (error) {
+          const e = error as AccessError;
+          const kind = (e.kind ?? "io") as AccessErrorKind;
+          return json(STATUS[kind], { error: kind, message: e.message });
+        }
+      }
+
+      const asset = options.assets.get(url.pathname === "/" ? "/index.html" : url.pathname);
+      return asset === undefined
+        ? respond(404, "Not found", "text/plain; charset=utf-8")
+        : respond(200, asset.body, asset.type);
+    },
+  });
+  port = server.port ?? 0;
+  return {
+    url: `http://127.0.0.1:${port}/#token=${token}`,
+    port,
+    token,
+    stop: () => server.stop(true),
+  };
+}

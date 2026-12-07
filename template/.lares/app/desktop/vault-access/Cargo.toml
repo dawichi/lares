@@ -9,3 +9,7 @@ publish.workspace = true
 
 # Standard library only: the path rules must build and test anywhere, without a webview or system packages.
 [dependencies]
+
+# Test-only: reads the shared conformance suite (fixtures/conformance/vault-access.json). Same pinned version as the app.
+[dev-dependencies]
+serde_json = "=1.0.154"

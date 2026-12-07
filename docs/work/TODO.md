@@ -8,7 +8,7 @@ LARES-030 (module format and media-log), LARES-033 (`upstream.lock`, the `lares`
 
 ## M4: in progress
 
-LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. The other M4 items stay Proposed until the maintainer marks them Ready.
+LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. LARES-045 (`lares serve` and the shared conformance suite) is done. LARES-042 is next, per the maintainer (2026-12-07).
 
 ## Later milestones: Proposed
 
@@ -19,7 +19,6 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-042 | P2 | Declarative Vega-Lite views (CSP-safe interpreter) | M4 | LARES-041 |
 | LARES-043 | P2 | Changes view (git log/show via Rust) | M4 | LARES-040 |
 | LARES-044 | P2 | Customization prompts | M4 | LARES-041 |
-| LARES-045 | P1 | `lares serve` web mode plus the shared allow-list conformance suite | M4 | LARES-040 |
 | LARES-050 | P1 | finance-ledger: mapping engine, demo-bank mapping, reconciliation, shared balances, budget view | M5 | LARES-030, LARES-042 |
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md) | M6 | LARES-033 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |

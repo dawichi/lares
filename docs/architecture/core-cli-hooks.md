@@ -43,7 +43,7 @@ scanSecrets(text, rules): SecretFinding[]            // also used by hooks
 | `lares build [--date d]` | **Implemented (LARES-012):** regenerate `derived/` from scratch: `today.json`, `issues.json`, `index.json`, `datasets/<name>.json` (exact decimal strings) and a README | Never committed ([0011](../decisions/0011-derived-data-regenerated.md)): refuses unless Git ignores `derived/`, and refuses a symlinked `derived`. Core `derive()` takes a list of derivations, so modules can add their own. Byte-identical on rebuild |
 | `lares hook <event>` | **Implemented:** agent-agnostic hook logic (below) | Reads a normalized JSON event on stdin, writes a JSON decision on stdout |
 | `lares hooks install` | **Implemented:** sets `core.hooksPath` to `.lares/hooks` and makes the scripts executable | Run by `/setup`; `doctor` reports `safety.hooks-not-installed` until then |
-| `lares serve` | Opt-in web mode | See [`dashboard.md`](dashboard.md) |
+| `lares serve [--build]` | **Implemented (LARES-045):** opt-in web mode on `127.0.0.1` with a per-run token; the same read rules as the desktop app, proven by the shared conformance suite | See [`dashboard.md`](dashboard.md) |
 | `lares backup init\|run\|check\|status\|schedule` | **Implemented (LARES-032):** Restic wrapper; the password through the OS credential store; a verified test restore; scheduler definitions written, never activated by Lares | See [`../operations/backup.md`](../operations/backup.md). `doctor` reports backup freshness (`--only backup`; skipped by `--staged`) |
 | `lares import <module> <mapping> <file>` | Run a deterministic importer | Writes only to module data paths |
 

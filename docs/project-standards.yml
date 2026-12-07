@@ -85,11 +85,11 @@ compliance:
     - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
     - { id: SEC-002, status: partial, evidence: "No secrets in the repo; Restic passwords in the OS credential store, never in argv, env, logs or vault files (cli/src/credentials.ts, cli/test/backup.test.ts, e2e leak check)", priority: high, next_action: "LARES-080: maintainer verifies Keychain, Secret Service and Credential Manager on each OS" }
     - { id: SEC-003, status: gap, evidence: "Only web mode has a caller boundary (per-run token)", priority: high, next_action: LARES-045 }
-    - { id: SEC-004, status: partial, evidence: "desktop/vault-access: canonicalized, allow-listed, read-only paths with tests; strict CSP proven by lares-dashboard --self-test", priority: high, next_action: "LARES-043 (fixed-arg git), LARES-045 (web mode)" }
+    - { id: SEC-004, status: partial, evidence: "desktop/vault-access: canonicalized, allow-listed, read-only paths with tests; strict CSP proven by lares-dashboard --self-test", priority: high, next_action: "LARES-043 (fixed-arg git); web mode done in LARES-045 with the shared conformance suite" }
     - { id: SEC-005, status: partial, evidence: "doctor safety checks (FDE, no remote, synced folders; docs/security/platform-checks.md); Git floor blocks pushes", priority: high, next_action: "Verify Windows rules before the publish gate (sources/ excluded from the dashboard by default: done in LARES-040)" }
     - { id: SEC-006, status: compliant, evidence: "Secret findings carry a redacted hint only (core/src/secrets.ts, tested in tests/secret-fixtures.test.ts)", priority: medium, next_action: None }
     - { id: SEC-007, status: compliant, evidence: "No Tauri plugins; app commands under the ACL (build.rs AppManifest); one capability with four commands and no core permissions, core plugin commands denied (--self-test); CI read-only token", priority: high, next_action: none }
-    - { id: SEC-008, status: partial, evidence: "Secret-scan true/false positives, push and remote blocking, synced-folder detectors (fixtures/secrets, fixtures/platform, cli/test)", priority: high, next_action: "LARES-045 (web-mode token, conformance suite); allow-list escapes and capability config done in LARES-040" }
+    - { id: SEC-008, status: partial, evidence: "Secret-scan true/false positives, push and remote blocking, synced-folder detectors (fixtures/secrets, fixtures/platform, cli/test)", priority: high, next_action: "Done: allow-list escapes and capability config (LARES-040), web-mode token, Host/Origin and the Rust/TS conformance suite (LARES-045)" }
     - { id: SEC-009, status: gap, evidence: none, priority: medium, next_action: Q-010 / LARES-080 }
     - { id: SEC-010, status: gap, evidence: "Tokens via platform CSPRNG; hashes via platform crypto; encryption delegated to Restic and the OS", priority: medium, next_action: LARES-045 }
     # Dependencies
@@ -128,7 +128,7 @@ compliance:
     - { id: OPS-008, status: not_applicable, evidence: "No production service; backup status file plus notifications instead", priority: low, next_action: None }
     - { id: OPS-009, status: compliant, evidence: "Test restore compared with the vault on the first run, monthly and on lares backup check; doctor errors until one succeeds (docs/operations/backup.md)", priority: high, next_action: none }
     # API (internal read API)
-    - { id: API-001, status: gap, evidence: "Tauri command and serve API contract", priority: medium, next_action: "Typed shared contract in LARES-045 (the desktop commands are defined in LARES-040)" }
+    - { id: API-001, status: gap, evidence: "Tauri command and serve API contract", priority: medium, next_action: "The shared contract is the conformance JSON (LARES-045); a typed schema for its responses can follow" }
     - { id: API-002, status: gap, evidence: design, priority: high, next_action: LARES-040/045 }
     - { id: API-003, status: gap, evidence: design, priority: medium, next_action: LARES-040 }
     - { id: API-004, status: not_applicable, evidence: "UI and API ship and upgrade together", priority: low, next_action: None }

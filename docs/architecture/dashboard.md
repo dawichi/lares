@@ -70,6 +70,15 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 ## Web mode (`lares serve`, opt-in)
 
+**Implemented (LARES-045):**
+
+- **Code:** `cli/src/serve/` (`vault-access.ts`, a port of the Rust crate; `server.ts`; `command.ts`). The UI's `ipc.ts` uses the local API when `window.__TAURI__` is absent.
+- **Conformance suite:** `fixtures/conformance/vault-access.json` runs unchanged against the Rust crate (`cargo test`), the TS module and the HTTP API (`bun run test`). Results, error kinds and messages must be identical.
+- **Hardening tests:** loopback-only binding, token, `Host`, `Origin`, GET only, and the headers on every response.
+- **Token:** it arrives once in the URL fragment (`#token=…`, never sent to the server), moves to `sessionStorage`, and is sent as `X-Lares-Token`.
+- **Without a token:** the UI bundle is public; the API is not.
+- **Startup:** `lares serve` prints why the desktop app is the safer default before printing the address.
+
 For machines where the desktop build is blocked (antivirus, locked-down Windows). Hardened by default:
 
 - Binds `127.0.0.1` only, on a random port. The bind address is not configurable.

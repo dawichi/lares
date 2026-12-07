@@ -9,10 +9,11 @@ import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
 import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
 import { defaultBackupDeps } from "./backup-platform.ts";
-import { dashboard } from "./dashboard.ts";
+import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
+import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
 
@@ -30,6 +31,7 @@ Commands:
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
   dashboard [--build] [--self-test]   Build (from source: vite and cargo) and open the read-only desktop dashboard
+  serve [--build]                    Web mode (fallback): the dashboard on 127.0.0.1 with a per-run token
   backup init|run|check|status|schedule
                                      Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
@@ -200,6 +202,8 @@ export async function run(
       return buildCommand({ vault: args.vault, date: args.date });
     case "dashboard":
       return dashboard({ vault: args.vault, build: args.build === true, selfTest: args.selfTest === true });
+    case "serve":
+      return serve({ vault: args.vault, build: args.build === true }, foreground);
     case "hooks":
       if (args.target !== "install") return { code: 2, out: `Usage: lares hooks install [--vault <path>]` };
       return installHooks(args.vault);

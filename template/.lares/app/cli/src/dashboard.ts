@@ -19,7 +19,7 @@ export interface DashboardOptions {
 /** Runs a command in the foreground with inherited output; the exit code, or null when it can't start. */
 export type ForegroundRunner = (cmd: readonly string[], cwd: string) => Promise<number | null>;
 
-const foreground: ForegroundRunner = async (cmd, cwd) => {
+export const foreground: ForegroundRunner = async (cmd, cwd) => {
   try {
     return await Bun.spawn([...cmd], { cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
   } catch {

@@ -1,0 +1,610 @@
+{
+  "$comment": "Shared conformance suite for the dashboard read API (LARES-045). The same cases run against the Rust crate (desktop/vault-access), the TS module (cli/src/serve/vault-access.ts) and the lares serve HTTP API. A case passes only if the result, error kind and message are identical. Paths in `tree` are relative to a fresh temp folder; symlink targets are relative to the link. Cases marked unix need symlinks.",
+  "limit": 100,
+  "tree": [
+    {
+      "path": "vault/.lares/manifest.yaml",
+      "text": "lares: 0.0.0\n"
+    },
+    {
+      "path": "vault/areas/home/status.md",
+      "text": "# Home\n"
+    },
+    {
+      "path": "vault/areas/a.md",
+      "text": "a\n"
+    },
+    {
+      "path": "vault/areas/z.md",
+      "text": "z\n"
+    },
+    {
+      "path": "vault/areas/ñandú.md",
+      "text": "ñ\n"
+    },
+    {
+      "path": "vault/areas/Zeta.md",
+      "text": "Z\n"
+    },
+    {
+      "path": "vault/areas/big.md",
+      "repeat": "x",
+      "count": 101
+    },
+    {
+      "path": "vault/areas/exact.md",
+      "repeat": "x",
+      "count": 100
+    },
+    {
+      "path": "vault/areas/binary.bin",
+      "hex": "fffe00"
+    },
+    {
+      "path": "vault/areas/bom.md",
+      "hex": "efbbbf6869"
+    },
+    {
+      "path": "vault/areas/empty",
+      "dir": true
+    },
+    {
+      "path": "vault/sources/bank/2026.csv",
+      "text": "iban,amount\n"
+    },
+    {
+      "path": "vault/sources/notes/receipt.md",
+      "text": "receipt\n"
+    },
+    {
+      "path": "vault/.git/config",
+      "text": "[core]\n"
+    },
+    {
+      "path": "vault/.lares/app/node_modules/pkg/index.js",
+      "text": "x"
+    },
+    {
+      "path": "vault/.lares/app/core.ts",
+      "text": "export {};\n"
+    },
+    {
+      "path": "outside/secret.md",
+      "text": "outside"
+    },
+    {
+      "path": "notvault/readme.md",
+      "text": "no .lares here"
+    },
+    {
+      "path": "vault/links/escape.md",
+      "symlink": "../../outside/secret.md"
+    },
+    {
+      "path": "vault/links/escape-dir",
+      "symlink": "../../outside"
+    },
+    {
+      "path": "vault/links/bank.csv",
+      "symlink": "../sources/bank/2026.csv"
+    },
+    {
+      "path": "vault/links/git",
+      "symlink": "../.git"
+    },
+    {
+      "path": "vault/links/ok.md",
+      "symlink": "../areas/home/status.md"
+    },
+    {
+      "path": "vault/links/dangling.md",
+      "symlink": "../areas/missing.md"
+    }
+  ],
+  "opens": [
+    {
+      "name": "sources alone is refused",
+      "root": "vault",
+      "allow": ["sources"],
+      "error": "config",
+      "message": "allow-list entry \"sources\": opt in to sources/ one subfolder at a time (sources/<name>)"
+    },
+    {
+      "name": "allow-list entry '../x'",
+      "root": "vault",
+      "allow": ["../x"],
+      "error": "config",
+      "message": "allow-list entry \"../x\" is not a clean vault-relative path"
+    },
+    {
+      "name": "allow-list entry '/abs'",
+      "root": "vault",
+      "allow": ["/abs"],
+      "error": "config",
+      "message": "allow-list entry \"/abs\" is not a clean vault-relative path"
+    },
+    {
+      "name": "allow-list entry 'a\\\\b'",
+      "root": "vault",
+      "allow": ["a\\b"],
+      "error": "config",
+      "message": "allow-list entry \"a\\\\b\" is not a clean vault-relative path"
+    },
+    {
+      "name": "allow-list entry '.git'",
+      "root": "vault",
+      "allow": [".git"],
+      "error": "config",
+      "message": "allow-list entry \".git\" names .git or node_modules"
+    },
+    {
+      "name": "allow-list entry 'areas/node_modules'",
+      "root": "vault",
+      "allow": ["areas/node_modules"],
+      "error": "config",
+      "message": "allow-list entry \"areas/node_modules\" names .git or node_modules"
+    },
+    {
+      "name": "not a vault",
+      "root": "notvault",
+      "allow": ["."],
+      "error": "config"
+    },
+    {
+      "name": "no such folder",
+      "root": "missing",
+      "allow": ["."],
+      "error": "config"
+    }
+  ],
+  "cases": [
+    {
+      "name": "reads allowed text",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/home/status.md",
+      "text": "# Home\n"
+    },
+    {
+      "name": "a trailing slash is tolerated on a file request",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/a.md/",
+      "text": "a\n"
+    },
+    {
+      "name": "a BOM is content",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/bom.md",
+      "text": "﻿hi"
+    },
+    {
+      "name": "exactly at the limit",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/exact.md",
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "non-ASCII names",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/ñandú.md",
+      "text": "ñ\n"
+    },
+    {
+      "name": "refuses '../outside/secret.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "../outside/secret.md",
+      "error": "invalid-path",
+      "message": "../outside/secret.md: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'areas/../../outside/secret.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/../../outside/secret.md",
+      "error": "invalid-path",
+      "message": "areas/../../outside/secret.md: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'areas/./home/status.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/./home/status.md",
+      "error": "invalid-path",
+      "message": "areas/./home/status.md: not a vault-relative path"
+    },
+    {
+      "name": "refuses '/etc/passwd'",
+      "allow": ["."],
+      "op": "read",
+      "path": "/etc/passwd",
+      "error": "invalid-path",
+      "message": "/etc/passwd: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'C:/Windows/win.ini'",
+      "allow": ["."],
+      "op": "read",
+      "path": "C:/Windows/win.ini",
+      "error": "invalid-path",
+      "message": "C:/Windows/win.ini: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'areas\\\\home\\\\status.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas\\home\\status.md",
+      "error": "invalid-path",
+      "message": "areas\\home\\status.md: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'areas//home/status.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas//home/status.md",
+      "error": "invalid-path",
+      "message": "areas//home/status.md: not a vault-relative path"
+    },
+    {
+      "name": "refuses 'areas/home/status.md\\x00'",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/home/status.md\u0000",
+      "error": "invalid-path",
+      "message": "areas/home/status.md\u0000: not a vault-relative path"
+    },
+    {
+      "name": "refuses './areas/a.md'",
+      "allow": ["."],
+      "op": "read",
+      "path": "./areas/a.md",
+      "error": "invalid-path",
+      "message": "./areas/a.md: not a vault-relative path"
+    },
+    {
+      "name": ".git is never read",
+      "allow": ["."],
+      "op": "read",
+      "path": ".git/config",
+      "error": "forbidden",
+      "message": ".git/config: .git and node_modules are never read"
+    },
+    {
+      "name": ".git is never listed",
+      "allow": ["."],
+      "op": "list",
+      "path": ".git",
+      "error": "forbidden",
+      "message": ".git: .git and node_modules are never read"
+    },
+    {
+      "name": "node_modules is never read",
+      "allow": ["."],
+      "op": "read",
+      "path": ".lares/app/node_modules/pkg/index.js",
+      "error": "forbidden",
+      "message": ".lares/app/node_modules/pkg/index.js: .git and node_modules are never read"
+    },
+    {
+      "name": "sources are off by default",
+      "allow": ["."],
+      "op": "read",
+      "path": "sources/bank/2026.csv",
+      "error": "not-allowed",
+      "message": "sources/bank/2026.csv: not in the dashboard allow-list"
+    },
+    {
+      "name": "sources can't be listed by default",
+      "allow": ["."],
+      "op": "list",
+      "path": "sources",
+      "error": "not-allowed",
+      "message": "sources: not in the dashboard allow-list"
+    },
+    {
+      "name": "an opted-in subfolder is readable",
+      "allow": [".", "sources/notes"],
+      "op": "read",
+      "path": "sources/notes/receipt.md",
+      "text": "receipt\n"
+    },
+    {
+      "name": "other subfolders stay closed",
+      "allow": [".", "sources/notes"],
+      "op": "read",
+      "path": "sources/bank/2026.csv",
+      "error": "not-allowed",
+      "message": "sources/bank/2026.csv: not in the dashboard allow-list"
+    },
+    {
+      "name": "sources lists only the way to opted-in folders",
+      "allow": [".", "sources/notes"],
+      "op": "list",
+      "path": "sources",
+      "entries": [
+        {
+          "path": "sources/notes",
+          "kind": "directory",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "name": "a narrow allow-list shows the way to it",
+      "allow": ["areas/home"],
+      "op": "list",
+      "path": "",
+      "entries": [
+        {
+          "path": "areas",
+          "kind": "directory",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "name": "and only that way",
+      "allow": ["areas/home"],
+      "op": "list",
+      "path": "areas",
+      "entries": [
+        {
+          "path": "areas/home",
+          "kind": "directory",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "name": "outside the narrow prefix is closed",
+      "allow": ["areas/home"],
+      "op": "read",
+      "path": ".lares/manifest.yaml",
+      "error": "not-allowed",
+      "message": ".lares/manifest.yaml: not in the dashboard allow-list"
+    },
+    {
+      "name": "a folder on the way can't be read as a file",
+      "allow": ["areas/home"],
+      "op": "read",
+      "path": "areas/a.md",
+      "error": "not-allowed",
+      "message": "areas/a.md: not in the dashboard allow-list"
+    },
+    {
+      "name": "root listing hides .git and sources",
+      "allow": ["."],
+      "op": "list",
+      "path": "",
+      "entries": [
+        {
+          "path": ".lares",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "areas",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "links",
+          "kind": "directory",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "name": "dot is the root",
+      "allow": ["."],
+      "op": "list",
+      "path": ".",
+      "entries": [
+        {
+          "path": ".lares",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "areas",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "links",
+          "kind": "directory",
+          "size": 0
+        }
+      ]
+    },
+    {
+      "name": "node_modules is left out of listings",
+      "allow": ["."],
+      "op": "list",
+      "path": ".lares/app",
+      "entries": [
+        {
+          "path": ".lares/app/core.ts",
+          "kind": "file",
+          "size": 11
+        }
+      ]
+    },
+    {
+      "name": "listings are sorted by UTF-8 bytes, with kinds and sizes",
+      "allow": ["."],
+      "op": "list",
+      "path": "areas",
+      "entries": [
+        {
+          "path": "areas/Zeta.md",
+          "kind": "file",
+          "size": 2
+        },
+        {
+          "path": "areas/a.md",
+          "kind": "file",
+          "size": 2
+        },
+        {
+          "path": "areas/big.md",
+          "kind": "file",
+          "size": 101
+        },
+        {
+          "path": "areas/binary.bin",
+          "kind": "file",
+          "size": 3
+        },
+        {
+          "path": "areas/bom.md",
+          "kind": "file",
+          "size": 5
+        },
+        {
+          "path": "areas/empty",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "areas/exact.md",
+          "kind": "file",
+          "size": 100
+        },
+        {
+          "path": "areas/home",
+          "kind": "directory",
+          "size": 0
+        },
+        {
+          "path": "areas/z.md",
+          "kind": "file",
+          "size": 2
+        },
+        {
+          "path": "areas/ñandú.md",
+          "kind": "file",
+          "size": 3
+        }
+      ]
+    },
+    {
+      "name": "an empty folder lists nothing",
+      "allow": ["."],
+      "op": "list",
+      "path": "areas/empty",
+      "entries": []
+    },
+    {
+      "unix": true,
+      "name": "a link out of the vault",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/escape.md",
+      "error": "outside-vault",
+      "message": "links/escape.md: resolves outside the vault"
+    },
+    {
+      "unix": true,
+      "name": "a folder link out of the vault",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/escape-dir/secret.md",
+      "error": "outside-vault",
+      "message": "links/escape-dir/secret.md: resolves outside the vault"
+    },
+    {
+      "unix": true,
+      "name": "a link into sources",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/bank.csv",
+      "error": "not-allowed",
+      "message": "links/bank.csv: not in the dashboard allow-list"
+    },
+    {
+      "unix": true,
+      "name": "a link into .git",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/git/config",
+      "error": "forbidden",
+      "message": "links/git/config: .git and node_modules are never read"
+    },
+    {
+      "unix": true,
+      "name": "a link inside the rules",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/ok.md",
+      "text": "# Home\n"
+    },
+    {
+      "unix": true,
+      "name": "a dangling link is not found",
+      "allow": ["."],
+      "op": "read",
+      "path": "links/dangling.md",
+      "error": "not-found",
+      "message": "links/dangling.md: not found"
+    },
+    {
+      "unix": true,
+      "name": "listings leave out links a read would refuse",
+      "allow": ["."],
+      "op": "list",
+      "path": "links",
+      "entries": [
+        {
+          "path": "links/ok.md",
+          "kind": "file",
+          "size": 7
+        }
+      ]
+    },
+    {
+      "name": "too large",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/big.md",
+      "error": "too-large",
+      "message": "areas/big.md: 101 bytes, over the 100-byte limit"
+    },
+    {
+      "name": "binary is not text",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/binary.bin",
+      "error": "not-text",
+      "message": "areas/binary.bin: not UTF-8 text"
+    },
+    {
+      "name": "a folder is not a file",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas",
+      "error": "not-a-file",
+      "message": "areas: not a file"
+    },
+    {
+      "name": "a file is not a folder",
+      "allow": ["."],
+      "op": "list",
+      "path": "areas/a.md",
+      "error": "not-a-directory",
+      "message": "areas/a.md: not a folder"
+    },
+    {
+      "name": "missing",
+      "allow": ["."],
+      "op": "read",
+      "path": "areas/missing.md",
+      "error": "not-found",
+      "message": "areas/missing.md: not found"
+    }
+  ]
+}

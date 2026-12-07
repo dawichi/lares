@@ -73,6 +73,25 @@ impl fmt::Display for AccessError {
 
 impl std::error::Error for AccessError {}
 
+impl AccessError {
+    /// A stable name for the error, shared with the TS implementation (`lares serve`) and the conformance suite.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::InvalidPath(_) => "invalid-path",
+            Self::OutsideVault(_) => "outside-vault",
+            Self::Forbidden(_) => "forbidden",
+            Self::NotAllowed(_) => "not-allowed",
+            Self::NotFound(_) => "not-found",
+            Self::NotAFile(_) => "not-a-file",
+            Self::NotADirectory(_) => "not-a-directory",
+            Self::TooLarge { .. } => "too-large",
+            Self::NotText(_) => "not-text",
+            Self::Config(_) => "config",
+            Self::Io(_) => "io",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     File,
