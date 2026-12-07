@@ -1,0 +1,7 @@
+{
+  "description": "A time field without the HH:MM pattern and a recurrence field whose enum is not yearly/monthly/weekly: schema.invalid, so bad values can't silently vanish from the agenda.",
+  "issues": [
+    { "code": "schema.invalid", "path": ".lares/schemas/datasets/trips.resource.json" },
+    { "code": "schema.invalid", "path": ".lares/schemas/datasets/trips.resource.json" }
+  ]
+}

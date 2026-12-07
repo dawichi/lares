@@ -23,6 +23,7 @@ export {
   type Recurrence,
   readAnnotation,
   reservedNameCollisions,
+  TIME_PATTERN,
 } from "./agenda-annotation.ts";
 export {
   addBackupTarget,

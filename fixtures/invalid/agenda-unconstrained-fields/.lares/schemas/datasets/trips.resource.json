@@ -1,0 +1,12 @@
+{
+  "name": "trips",
+  "path": "trips/trips.csv",
+  "schema": {
+    "fields": [
+      { "name": "start", "type": "date", "lares:agenda": { "label": "title", "time": "at", "recurrence": "every" } },
+      { "name": "at", "type": "string" },
+      { "name": "title", "type": "string" },
+      { "name": "every", "type": "string", "constraints": { "enum": ["yearly", "daily"] } }
+    ]
+  }
+}

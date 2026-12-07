@@ -47,6 +47,9 @@ describe("recurrence", () => {
 describe("the annotation", () => {
   const shapes = {
     due: { kind: "date" as const },
+    repeat: { kind: "string" as const, enum: ["yearly", "weekly"] },
+    every: { kind: "string" as const, enum: ["yearly", "daily"] },
+    at: { kind: "string" as const, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
     title: { kind: "string" as const },
     state: { kind: "string" as const, enum: ["todo", "doing", "done"] },
     count: { kind: "other" as const },
@@ -124,9 +127,9 @@ function vault(extra: Record<string, string> = {}): Map<VaultPath, string> {
         fields: [
           { name: "id", type: "string" },
           { name: "date", type: "date", "lares:agenda": { label: "title", time: "time", recurrence: "repeat" } },
-          { name: "time", type: "string" },
+          { name: "time", type: "string", constraints: { pattern: "([01][0-9]|2[0-3]):[0-5][0-9]" } },
           { name: "title", type: "string" },
-          { name: "repeat", type: "string" },
+          { name: "repeat", type: "string", constraints: { enum: ["yearly", "monthly", "weekly"] } },
         ],
         primaryKey: "id",
       },

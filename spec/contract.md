@@ -98,12 +98,18 @@ The object:
 **Validation.** `lares doctor` reports `schema.invalid` on the schema file when:
 
 - an annotated field is not a `date` or `datetime` field (`format: "date"` or `"date-time"` in JSON Schema);
-- a referenced field does not exist, or has the wrong type (`label` and `time` must be strings; `status` a string with an `enum`; `recurrence` a string);
+- a referenced field does not exist, or has the wrong type or constraint:
+  - `label` must be a string;
+  - `status` a string with an `enum`;
+  - `recurrence` a string whose `enum` lists only `yearly`, `monthly` and `weekly` (all or a subset);
+  - `time` a string with the pattern `([01][0-9]|2[0-3]):[0-5][0-9]` (`^…$` anchors optional in JSON Schema).
+
+  These constraints are mandatory, so every bad value is reported by doctor instead of vanishing from the agenda;
 - an `open` value is not in the status `enum`;
 - the object has unknown keys;
 - any **unknown `lares:*` keyword** appears anywhere in a JSON Schema. JSON Schema would otherwise ignore a typo silently.
 
-The agenda skips a record whose date, `time` or `recurrence` value is invalid. To have doctor report such values, constrain those fields in the schema (an `enum` for recurrence, a `pattern` for time), as the core `events` dataset does.
+The agenda skips a record whose date, `time` or `recurrence` value is invalid. Because the schema must constrain those fields, doctor always reports that value too: on the row, and in the dashboard's Data issues.
 
 **Core sources.** Core annotates its own schemas the same way:
 

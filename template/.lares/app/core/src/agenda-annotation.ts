@@ -28,6 +28,17 @@ const KEYS = new Set(["label", "status", "open", "recurrence", "time"]);
 export interface FieldShape {
   readonly kind: "date" | "datetime" | "string" | "other";
   readonly enum?: readonly string[];
+  /** The field's pattern, as written in the schema. */
+  readonly pattern?: string;
+}
+
+/** The time pattern a `time` field must declare (local 24-hour `HH:MM`). Anchors `^…$` are optional. */
+export const TIME_PATTERN = "([01][0-9]|2[0-3]):[0-5][0-9]";
+
+function isTimePattern(pattern: string | undefined): boolean {
+  if (pattern === undefined) return false;
+  const bare = pattern.replace(/^\^/, "").replace(/\$$/, "");
+  return bare === TIME_PATTERN || bare === "(?:" + TIME_PATTERN + ")";
 }
 
 /** Validates one annotation against the fields of its schema. */
@@ -62,6 +73,16 @@ export function readAnnotation(
     else if (shape.kind !== "string") problems.push(`${where}.${key}: "${v}" must be a string field`);
     else if (key === "status" && (shape.enum === undefined || shape.enum.length === 0)) {
       problems.push(`${where}.status: "${v}" must have an enum`);
+    } else if (
+      key === "recurrence" &&
+      (shape.enum === undefined ||
+        shape.enum.length === 0 ||
+        !shape.enum.every((r) => (RECURRENCES as readonly string[]).includes(r)))
+    ) {
+      // Mandatory, so that doctor reports every bad value instead of the agenda silently skipping it.
+      problems.push(`${where}.recurrence: "${v}" must have an enum of ${RECURRENCES.join(", ")} (or a subset)`);
+    } else if (key === "time" && !isTimePattern(shape.pattern)) {
+      problems.push(`${where}.time: "${v}" must have the pattern ${TIME_PATTERN} (HH:MM)`);
     }
     return v;
   };
@@ -122,7 +143,13 @@ function jsonShape(property: unknown): FieldShape {
   const isString = types.includes("string") || (p["type"] === undefined && enumValues !== undefined);
   if (isString && p["format"] === "date") return { kind: "date" };
   if (isString && p["format"] === "date-time") return { kind: "datetime" };
-  if (isString) return { kind: "string", ...(enumValues !== undefined ? { enum: enumValues as string[] } : {}) };
+  if (isString) {
+    return {
+      kind: "string",
+      ...(enumValues !== undefined ? { enum: enumValues as string[] } : {}),
+      ...(typeof p["pattern"] === "string" ? { pattern: p["pattern"] } : {}),
+    };
+  }
   return { kind: "other" };
 }
 

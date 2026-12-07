@@ -202,7 +202,11 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
       f.type === "date" || f.type === "datetime"
         ? { kind: f.type }
         : f.type === "string"
-          ? { kind: "string", ...(f.constraints?.enum !== undefined ? { enum: f.constraints.enum } : {}) }
+          ? {
+              kind: "string",
+              ...(f.constraints?.enum !== undefined ? { enum: f.constraints.enum } : {}),
+              ...(f.constraints?.pattern !== undefined ? { pattern: f.constraints.pattern } : {}),
+            }
           : { kind: "other" },
     ]),
   );
