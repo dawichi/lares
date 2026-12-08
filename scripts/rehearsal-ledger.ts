@@ -40,7 +40,7 @@ type Transaction = {
 
 const categories = [
   ["groceries", "Groceries", 31000],
-  ["eating-out", "Eating out", 11500],
+  ["eating-out", "Eating out", 30000],
   ["transport", "Local transport", 6500],
   ["rent", "Rent", 115000],
   ["utilities", "Utilities and connectivity", 16000],

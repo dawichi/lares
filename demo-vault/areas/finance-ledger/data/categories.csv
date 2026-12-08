@@ -1,6 +1,6 @@
 id,name,kind,monthly_limit,currency
 groceries,Groceries,expense,310.00,EUR
-eating-out,Eating out,expense,115.00,EUR
+eating-out,Eating out,expense,300.00,EUR
 transport,Local transport,expense,65.00,EUR
 rent,Rent,expense,1150.00,EUR
 utilities,Utilities and connectivity,expense,160.00,EUR
