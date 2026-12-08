@@ -1,0 +1,25 @@
+{
+  "name": "finance-ledger.people",
+  "path": "areas/finance-ledger/data/people.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^P-[0-9]{2,}$"
+        }
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"]
+  }
+}

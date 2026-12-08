@@ -1,0 +1,8 @@
+{
+  "description": "lares:links references: an unknown row, a value that is not <dataset>:<key>, an unknown dataset; a good one passes.",
+  "issues": [
+    { "code": "link.unknown-row", "path": "costs/costs.csv", "line": 2 },
+    { "code": "link.invalid", "path": "costs/costs.csv", "line": 3 },
+    { "code": "link.unknown-dataset", "path": "costs/costs.csv", "line": 4 }
+  ]
+}

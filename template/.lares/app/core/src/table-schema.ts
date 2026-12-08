@@ -31,6 +31,19 @@ export interface FieldDescriptor {
   readonly constraints?: FieldConstraints;
   /** The agenda annotation (spec/contract.md), validated into `DatasetResource.agenda`. */
   readonly "lares:agenda"?: unknown;
+  /** References to rows of other datasets (`<dataset>:<key>`, space-separated), checked by doctor. */
+  readonly "lares:links"?: true;
+}
+
+export const LINKS_KEY = "lares:links";
+export const IMPORT_KEY = "lares:import";
+
+/** A dataset `lares import` may append to (spec/finance-ledger.md, Imports). */
+export interface ImportTarget {
+  /** The field that stores each row's dedupe key. */
+  readonly key: string;
+  /** The field that stores where the row came from. */
+  readonly source: string;
 }
 
 export interface ForeignKey {
@@ -54,6 +67,10 @@ export interface DatasetResource {
   readonly schema: TableSchema;
   /** Annotated agenda fields (empty when none). */
   readonly agenda: readonly AgendaSource[];
+  /** Fields annotated `lares:links` (empty when none). */
+  readonly links: readonly string[];
+  /** Set when the descriptor marks the dataset as an import target. */
+  readonly importTarget: ImportTarget | null;
 }
 
 /** `<module>.<name>` for a module's dataset, or `<name>` for a vault-owned one (core's or the user's). */
@@ -76,6 +93,12 @@ export const RESOURCE_DESCRIPTOR_SCHEMA = {
     path: { type: "string", minLength: 1 },
     title: { type: "string" },
     description: { type: "string" },
+    [IMPORT_KEY]: {
+      type: "object",
+      required: ["key", "source"],
+      additionalProperties: false,
+      properties: { key: { type: "string", minLength: 1 }, source: { type: "string", minLength: 1 } },
+    },
     schema: {
       type: "object",
       required: ["fields"],
@@ -94,6 +117,7 @@ export const RESOURCE_DESCRIPTOR_SCHEMA = {
               title: { type: "string" },
               description: { type: "string" },
               [AGENDA_KEY]: {},
+              [LINKS_KEY]: { const: true },
               constraints: {
                 type: "object",
                 additionalProperties: false,
@@ -147,6 +171,7 @@ interface RawResource {
   path: string;
   title?: string;
   description?: string;
+  "lares:import"?: { key: string; source: string };
   schema: {
     fields: FieldDescriptor[];
     primaryKey?: string | string[];
@@ -218,6 +243,22 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
     if (source !== null) agenda.push(source);
   }
 
+  const links = raw.schema.fields.filter((f) => f[LINKS_KEY] === true).map((f) => f.name);
+  for (const field of raw.schema.fields) {
+    if (field[LINKS_KEY] === true && field.type !== "string") {
+      problems.push(`Field "${field.name}": ${LINKS_KEY} is only allowed on a string field`);
+    }
+  }
+  const rawImport = raw[IMPORT_KEY];
+  if (rawImport !== undefined) {
+    for (const role of ["key", "source"] as const) {
+      const declared = raw.schema.fields.find((f) => f.name === rawImport[role]);
+      if (declared === undefined) problems.push(`${IMPORT_KEY}.${role}: "${rawImport[role]}" is not a declared field`);
+      else if (declared.type !== "string")
+        problems.push(`${IMPORT_KEY}.${role}: "${rawImport[role]}" must be a string field`);
+    }
+  }
+
   const primaryKey = asList(raw.schema.primaryKey);
   for (const key of primaryKey) if (!nameSet.has(key)) problems.push(`primaryKey field "${key}" is not declared`);
 
@@ -240,6 +281,8 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
       ...(raw.description !== undefined ? { description: raw.description } : {}),
       schema: { fields: raw.schema.fields, primaryKey, foreignKeys, missingValues: raw.schema.missingValues ?? [""] },
       agenda,
+      links,
+      importTarget: rawImport === undefined ? null : { key: rawImport.key, source: rawImport.source },
     },
     problems: [],
   };

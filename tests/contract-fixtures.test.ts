@@ -28,7 +28,11 @@ test("the demo vault has no issues at all (errors or warnings)", async () => {
 
 test("the snapshot keeps the demo data: notes, registries, typed dataset rows", async () => {
   const snapshot = buildSnapshot(await readTree(DEMO_VAULT));
-  expect(snapshot.notes.map((n) => n.path)).toEqual(["areas/home/status.md", "areas/media-log/status.md"] as never);
+  expect(snapshot.notes.map((n) => n.path)).toEqual([
+    "areas/finance-ledger/status.md",
+    "areas/home/status.md",
+    "areas/media-log/status.md",
+  ] as never);
   expect(snapshot.registries.map((r) => [r.path, r.rows.length])).toEqual([
     ["decisions.md", 2],
     ["loops.md", 4],
@@ -37,5 +41,9 @@ test("the snapshot keeps the demo data: notes, registries, typed dataset rows", 
   const games = snapshot.datasets.get("media-log.games");
   expect(games?.rows?.length).toBe(5);
   expect(games?.rows?.[0]?.values.get("price_eur")?.key).toBe("19.99");
+  const ledger = snapshot.datasets.get("finance-ledger.transactions");
+  expect(ledger?.rows?.length).toBe(39);
+  expect(ledger?.resource.importTarget).toEqual({ key: "import_key", source: "source" });
+  expect(ledger?.resource.links).toEqual(["links"]);
   expect(snapshot.manifest?.["vault"]).toEqual({ name: "demo-vault", timezone: "Europe/Lisbon" });
 });

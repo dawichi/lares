@@ -1,0 +1,4 @@
+{
+  "description": "lares:links references to existing rows, in another module's dataset and in the same dataset; an empty value is fine.",
+  "issues": []
+}

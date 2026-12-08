@@ -1,0 +1,89 @@
+{
+  "name": "finance-ledger.shared",
+  "path": "areas/finance-ledger/data/shared.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^S-[0-9]{3,}$"
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "creditor",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "debtor",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "amount",
+        "type": "number",
+        "constraints": {
+          "required": true,
+          "minimum": "0.01"
+        }
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "enum": ["share", "settlement"]
+        }
+      },
+      {
+        "name": "transaction",
+        "type": "string"
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"],
+    "foreignKeys": [
+      {
+        "fields": "creditor",
+        "reference": {
+          "resource": "finance-ledger.people",
+          "fields": "id"
+        }
+      },
+      {
+        "fields": "debtor",
+        "reference": {
+          "resource": "finance-ledger.people",
+          "fields": "id"
+        }
+      },
+      {
+        "fields": "transaction",
+        "reference": {
+          "resource": "finance-ledger.transactions",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

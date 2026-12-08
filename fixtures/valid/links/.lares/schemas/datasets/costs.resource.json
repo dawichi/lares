@@ -1,0 +1,12 @@
+{
+  "name": "costs",
+  "path": "costs/costs.csv",
+  "schema": {
+    "fields": [
+      { "name": "id", "type": "string" },
+      { "name": "amount", "type": "number" },
+      { "name": "links", "type": "string", "lares:links": true }
+    ],
+    "primaryKey": "id"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "finance-ledger.account-holders",
+  "path": "areas/finance-ledger/data/account-holders.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "account",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "person",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "share",
+        "type": "number",
+        "constraints": {
+          "required": true,
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["account", "person"],
+    "foreignKeys": [
+      {
+        "fields": "account",
+        "reference": {
+          "resource": "finance-ledger.accounts",
+          "fields": "id"
+        }
+      },
+      {
+        "fields": "person",
+        "reference": {
+          "resource": "finance-ledger.people",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

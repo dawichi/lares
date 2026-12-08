@@ -1,0 +1,6 @@
+id,date,creditor,debtor,amount,kind,transaction,description
+S-001,2026-08-09,P-01,P-02,19.25,share,T-0003,Housemate's half of dinner
+S-002,2026-09-10,P-01,P-02,26.00,share,T-0013,Housemate's half of dinner
+S-003,2026-09-30,P-01,P-02,45.25,settlement,,Housemate paid back August and September
+S-004,2026-10-11,P-01,P-02,30.00,share,T-0022,Housemate's part of the birthday dinner
+S-005,2026-11-14,P-01,P-02,30.85,share,T-0033,Housemate's part of dinner

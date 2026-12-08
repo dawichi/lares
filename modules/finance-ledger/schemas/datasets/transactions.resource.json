@@ -1,0 +1,108 @@
+{
+  "name": "finance-ledger.transactions",
+  "path": "areas/finance-ledger/data/transactions.csv",
+  "lares:import": {
+    "key": "import_key",
+    "source": "source"
+  },
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^(T-[0-9]{4,}|IMP-[0-9a-f]{12})$"
+        }
+      },
+      {
+        "name": "account",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "amount",
+        "type": "number",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "category",
+        "type": "string"
+      },
+      {
+        "name": "transfer",
+        "type": "string",
+        "description": "The other row of a transfer between the user's own accounts"
+      },
+      {
+        "name": "exceptional",
+        "type": "boolean",
+        "description": "A one-off expense, shown apart in the budget view"
+      },
+      {
+        "name": "links",
+        "type": "string",
+        "lares:links": true,
+        "description": "References to rows of other datasets: <dataset>:<key>, space-separated"
+      },
+      {
+        "name": "import_key",
+        "type": "string",
+        "constraints": {
+          "unique": true,
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"],
+    "foreignKeys": [
+      {
+        "fields": "account",
+        "reference": {
+          "resource": "finance-ledger.accounts",
+          "fields": "id"
+        }
+      },
+      {
+        "fields": "category",
+        "reference": {
+          "resource": "finance-ledger.categories",
+          "fields": "id"
+        }
+      },
+      {
+        "fields": "transfer",
+        "reference": {
+          "resource": "",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

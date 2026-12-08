@@ -1,0 +1,9 @@
+{
+  "name": "costs",
+  "path": "costs/costs.csv",
+  "lares:import": { "key": "import_key", "source": "amount" },
+  "schema": {
+    "fields": [{ "name": "id", "type": "string" }, { "name": "amount", "type": "number", "lares:links": true }],
+    "primaryKey": "id"
+  }
+}

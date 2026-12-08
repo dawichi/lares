@@ -1,0 +1,45 @@
+{
+  "name": "finance-ledger.accounts",
+  "path": "areas/finance-ledger/data/accounts.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^ACC-[0-9]{2,}$"
+        }
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "type",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "enum": ["personal", "business"]
+        }
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      {
+        "name": "institution",
+        "type": "string"
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"]
+  }
+}

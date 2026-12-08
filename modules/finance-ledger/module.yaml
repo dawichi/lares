@@ -1,0 +1,8 @@
+# finance-ledger: one household ledger (spec/finance-ledger.md, LARES-050).
+name: finance-ledger
+version: 0.1.0
+lares: ">=0.0.0 <0.1.0"
+description: Accounts, holders, transactions, budgets, reconciliation and shared balances for a household.
+provides:
+  datasets: [people, accounts, account-holders, categories, transactions, checkpoints, shared]
+depends: []

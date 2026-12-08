@@ -1,0 +1,47 @@
+{
+  "name": "finance-ledger.categories",
+  "path": "areas/finance-ledger/data/categories.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "enum": ["expense", "income"]
+        }
+      },
+      {
+        "name": "monthly_limit",
+        "type": "number",
+        "constraints": {
+          "minimum": 0
+        }
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "constraints": {
+          "pattern": "^[A-Z]{3}$"
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"]
+  }
+}

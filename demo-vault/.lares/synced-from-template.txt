@@ -1,3 +1,4 @@
+../areas/finance-ledger/AGENTS.md
 ../areas/media-log/AGENTS.md
 adapters/claude-code/README.md
 adapters/claude-code/settings.json
@@ -8,9 +9,18 @@ bin/lares
 bin/lares.cmd
 hooks/pre-commit
 hooks/pre-push
+modules/finance-ledger/README.md
+modules/finance-ledger/module.yaml
 modules/media-log/README.md
 modules/media-log/module.yaml
 schemas/datasets/events.resource.json
+schemas/datasets/finance-ledger.account-holders.resource.json
+schemas/datasets/finance-ledger.accounts.resource.json
+schemas/datasets/finance-ledger.categories.resource.json
+schemas/datasets/finance-ledger.checkpoints.resource.json
+schemas/datasets/finance-ledger.people.resource.json
+schemas/datasets/finance-ledger.shared.resource.json
+schemas/datasets/finance-ledger.transactions.resource.json
 schemas/datasets/media-log.games.resource.json
 schemas/datasets/media-log.platforms.resource.json
 schemas/framework/manifest.schema.json

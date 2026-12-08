@@ -1,0 +1,4 @@
+{
+  "description": "lares:import naming an undeclared key field and a non-string source field, and lares:links on a number field.",
+  "issues": [{ "code": "schema.invalid", "path": ".lares/schemas/datasets/costs.resource.json" }]
+}

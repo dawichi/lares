@@ -1,0 +1,47 @@
+{
+  "name": "finance-ledger.checkpoints",
+  "path": "areas/finance-ledger/data/checkpoints.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "account",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "balance",
+        "type": "number",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["account", "date"],
+    "foreignKeys": [
+      {
+        "fields": "account",
+        "reference": {
+          "resource": "finance-ledger.accounts",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

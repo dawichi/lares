@@ -354,6 +354,58 @@ function checkForeignKeys(datasets: ReadonlyMap<string, DatasetRecord>, issues: 
   }
 }
 
+const LINK = /^([a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*)?):(.+)$/;
+
+/**
+ * `lares:links` fields (spec/contract.md): each space-separated `<dataset>:<key>` must name an existing row of a
+ * dataset with a single-field primary key. One direction only: the linked dataset knows nothing of the link.
+ */
+function checkLinks(datasets: ReadonlyMap<string, DatasetRecord>, issues: DataIssue[]): void {
+  const keys = new Map<string, Set<string> | null>();
+  const keysOf = (name: string): Set<string> | null | undefined => {
+    if (keys.has(name)) return keys.get(name);
+    const target = datasets.get(name);
+    if (target === undefined) return undefined;
+    const pk = target.resource.schema.primaryKey;
+    const field = pk.length === 1 ? pk[0] : undefined;
+    const set =
+      field === undefined || target.rows === null
+        ? null
+        : new Set(target.rows.map((r) => r.values.get(field)?.key).filter((k): k is string => k !== undefined));
+    keys.set(name, set);
+    return set;
+  };
+  for (const dataset of datasets.values()) {
+    if (dataset.rows === null || dataset.resource.links.length === 0) continue;
+    for (const row of dataset.rows) {
+      for (const field of dataset.resource.links) {
+        const value = row.values.get(field);
+        if (value?.type !== "string") continue;
+        for (const ref of value.value.split(/\s+/).filter((r) => r !== "")) {
+          const at = { line: row.line, field };
+          const match = LINK.exec(ref);
+          if (match === null) {
+            issues.push(issue("link.invalid", dataset.path, `"${ref}" is not <dataset>:<key>`, at));
+            continue;
+          }
+          const [, name = "", key = ""] = match;
+          const set = keysOf(name);
+          if (set === undefined) {
+            issues.push(issue("link.unknown-dataset", dataset.path, `"${ref}": no dataset named ${name}`, at));
+          } else if (set === null) {
+            const unreadable = datasets.get(name)?.rows === null;
+            if (!unreadable) {
+              issues.push(issue("link.invalid", dataset.path, `"${ref}": ${name} has no single-field primary key`, at));
+            }
+          } else if (!set.has(key)) {
+            issues.push(issue("link.unknown-row", dataset.path, `"${ref}": ${name} has no row ${key}`, at));
+          }
+        }
+      }
+    }
+  }
+}
+
 /**
  * Builds the snapshot from vault files (vault-relative path → text): Markdown, CSV,
  * `.lares/schemas/**.json` and `.lares/manifest.yaml`. Never throws.
@@ -384,6 +436,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
     datasets.set(declaration.resource.name, readDataset(declaration, files.get(declaration.csvPath), issues));
   }
   checkForeignKeys(datasets, issues);
+  checkLinks(datasets, issues);
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
   const views = readViews(files, schemas, { datasets, registries }, issues);
