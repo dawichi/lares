@@ -1,16 +1,16 @@
 # Distribution and Evolution
 
-**Status:** Proposed design. Decided items: source-only copy-and-own ([0002](../decisions/0002-source-only-copy-and-own-distribution.md)), lockfile and three-way merge ([0010](../decisions/0010-upgrade-lockfile-and-three-way-merge.md)), MIT license copied into each vault ([0012](../decisions/0012-mit-license.md)). Release signing is open ([Q-001](../questions.md)).
+**Status:** Proposed design. Decided items: source-only copy-and-own ([0002](../decisions/0002-source-only-copy-and-own-distribution.md)), lockfile and three-way merge ([0010](../decisions/0010-upgrade-lockfile-and-three-way-merge.md)), MIT license copied into each vault ([0012](../decisions/0012-mit-license.md)). Release authenticity and approval are decided in [ADR 0018](../decisions/0018-release-authenticity-and-review.md).
 
 ## Releases
 
 - Upstream publishes **tagged releases only** (semver, `vX.Y.Z`). One version covers the whole repository (spec, template, app, catalog). Each module also carries its own version in `module.yaml` (Decided). `/setup` and `/upgrade` MUST install a tag, never `main`.
 - Each release has a `migrations/<version>.md` written for agents: what changed, the files affected, manual steps, and how to verify.
-- Release signing (for example SSH-signed tags plus a published allowed-signers file) is **decided before the first public release** ([Q-001](../questions.md)). Until then, tags are plain.
+- Fresh setup and upgrade targets require an SSH-signed annotated tag. The maintainer creates and signs release tags. Setup pins the independently checked allowed-signers file at `.lares/upstream-signers`. A release signed by a currently allowed key can carry `release/allowed-signers` as a replacement. For manual re-trust, independently verify each new key, save the reviewed file as `.lares/upstream-signers` and commit it through the Git hooks before replanning. Legacy vaults can use their unsigned base only when its tag still resolves to the recorded commit and the inventory matches the recorded hashes.
 
 ## Upstream cache
 
-Upstream code is fetched into a **cache outside the vault's Git repository** (proposed: `<OS cache dir>/lares/upstream/<tag>/` via a shallow clone of the tag or the tag tarball). The vault **never** gets a Git remote. The cache is deleted after the operation.
+An isolated bare Git cache holds exact tags in a temporary directory outside the vault. Lares reads Git objects directly and removes the cache on exit. The vault has no remote. Fetch uses the credential-free HTTPS origin recorded by setup. An explicit `--source` points to a local tagged checkout, including for private releases.
 
 ## `upstream.lock`
 
@@ -40,12 +40,14 @@ A missing lock is `safety.lock-missing` and an unreadable one is `safety.lock-in
 
 ## Change summary gate (all flows that apply upstream code)
 
-Before applying anything, the agent shows and the user confirms:
+The CLI shows a plan and binds it to a digest of the commits, local inputs, file changes and guides. Review includes:
 
 1. Code diff stats per area (core, cli, ui, desktop, schemas, skills, modules).
 2. **New or changed dependencies** (`bun.lock`, `Cargo.lock` diff summary).
 3. **New or changed hooks** (Git hooks, adapter configs, `lares hook` handlers), always called out explicitly because they run automatically.
 4. Migration steps from `migrations/`.
+
+Ordinary changes may be approved through the agent. Pass the CLI's printed `--approve ordinary:<digest>` argument after the user confirms. For changes to hooks, adapters, dashboard access or capabilities, permissions, dependencies or release signers, the vault owner runs `apply --terminal`. The CLI renders the plan itself and asks for a digest prefix. The pre-bash hook refuses the terminal path. Both checks are accident guards. A deliberate actor with control of a terminal can supply its input.
 
 ## `/setup` (J1)
 
@@ -62,13 +64,15 @@ Interview (vault name and location, agents used, modules, backup targets) → pl
 
 ## `/upgrade` (J6)
 
-Fetch the old tag (from the lock) and the new tag into the cache → compute the per-file status (unchanged locally / modified locally / deleted locally / new upstream) → **3-way merge** (base = old tag, ours = vault, theirs = new tag) → use `CUSTOM.md` and `CHANGES.md` to explain intent → show the change summary gate and the plan → apply after confirmation → run migrations → `bun install --frozen-lockfile`, rebuild, `lares doctor` → rewrite `upstream.lock` → commit. **On any conflict, the agent stops and explains it** and does not guess.
+Run `lares upgrade plan --tag vX.Y.Z` from a clean vault. Lares verifies the locked base, authenticates the target and merges each framework file against that base. This includes installed upstream modules and active agent configs. Local modules and scaffold data stay in the vault. Review the [migration guides](../../migrations/README.md) printed by the CLI. Perform required manual edits through the normal hooks and commit them before replanning. Any conflict or newly reserved name collision stops the plan before writing vault files.
+
+Repeat the tag with `apply` and the appropriate confirmation. Lares rebuilds the candidate app, checks the resulting contract and safety, writes the upstream lock and commits through the Git hooks. Changed inputs invalidate the plan. If the active Codex hooks changed, review and trust them again with `/hooks`.
+
+For an interrupted apply, inspect `.git/lares-evolution/plan.json` and compare the recorded HEAD and paths with `git status` and the current HEAD. If the commit did not complete, restore only the recorded tracked files and index entries from the recorded HEAD after retaining any intervening edits. Remove any reviewed additions left by that apply after checking their contents. If the commit completed, keep it and finish the frozen install and dashboard rebuild. Clear the marker only after verifying the vault with `lares doctor`. A marker directory without a plan means the operation had not started writing reviewed files.
 
 ## `/reset-app`
 
-- **Full:** restore every locked file under `.lares/app/` from the locked tag (dropping custom features after confirmation).
-- **Selective:** list the custom features from `CUSTOM.md` and the modified files from the lock. Restore only the chosen files. `CUSTOM.md` features stay untouched unless the user selects them.
-- `LICENSE` is always restored and kept.
+Run `lares reset-app plan` to see modified files and CUSTOM.md feature headings. Preview with `--full`, repeated `--path` or repeated `--feature`, then repeat the selection with `apply` and the appropriate confirmation. Full reset restores locked app files, including LICENSE, and removes declared app additions after review. Declare any other app additions before retrying a full reset. Selective reset leaves other features alone. Reset restores the pinned release without advancing the lock.
 
 ## `/propose`
 

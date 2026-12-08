@@ -11,6 +11,7 @@ import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
 import { defaultBackupDeps } from "./backup-platform.ts";
 import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
+import { EVOLUTION_USAGE, evolve, parseEvolution } from "./evolution.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
 import { IMPORT_USAGE, importCommand, parseImportArgs } from "./import.ts";
@@ -18,7 +19,7 @@ import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
 
-const SETUP_USAGE = `Usage: lares setup --source <release checkout> --vault <path> --name <name> --timezone <IANA zone>
+const SETUP_USAGE = `Usage: lares setup --source <release checkout> --signers <file> --vault <path> --name <name> --timezone <IANA zone>
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
 Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.`;
 
@@ -38,6 +39,8 @@ Commands:
   backup init|run|check|status|schedule
                                      Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
+  upgrade plan|apply                 Merge an authenticated release into the vault (lares upgrade --help)
+  reset-app plan|apply               Restore app files from the locked release (lares reset-app --help)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
                                      (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
   --version                          Print the core version
@@ -174,6 +177,16 @@ export async function run(
   if (argv[0] === "setup") {
     const options = parseSetupArgs(argv.slice(1));
     return "error" in options ? { code: 2, out: `${options.error}\n\n${SETUP_USAGE}` } : setup(options);
+  }
+  if (argv[0] === "upgrade" || argv[0] === "reset-app") {
+    if (argv[1] === "--help") return { code: 0, out: EVOLUTION_USAGE };
+    try {
+      const options = parseEvolution(argv[0], argv.slice(1), env["LARES_VAULT"] ?? cwd);
+      const problem = shimBunCheck(options.vault, env, Bun.version);
+      return problem === null ? evolve(options) : { code: 2, out: problem };
+    } catch (error) {
+      return { code: 2, out: error instanceof Error ? error.message : EVOLUTION_USAGE };
+    }
   }
   if (argv[0] === "backup") {
     const options = parseBackupArgs(argv.slice(1), env["LARES_VAULT"] ?? cwd);

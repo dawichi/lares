@@ -7,10 +7,8 @@ Last updated: 2026-12-08. Milestones are in [`../delivery-plan.md`](../delivery-
 Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: [`../development.md`](../development.md); standing rules: [`../AGENTS.md`](../AGENTS.md) ("Agent safety rules").
 
 - **Done:** M1 (contract core), M2 (hooks, adapters, Git floor), M3 (modules, `upstream.lock` and the shim, `/setup`, backup with Restic), M4 (the dashboard: desktop app, web mode, agenda, core views, declarative views, Changes, customization prompts) and M5 (finance-ledger: imports, reconciliation, shared balances, the budget page). The demo vault is doctor-clean; the full suite, the e2e test and both self-tests pass; CI is green on `main`.
-- **Next:** M6, **LARES-060** (`/upgrade`, `/reset-app`, the change summary gate, `migrations/`). It is still **Proposed**: don't start it until the maintainer marks it Ready.
-- **Questions that block it** ([`../questions.md`](../questions.md)):
-  - **Q-019** (code customization by agents, and the v1 exception for built-in module pages): decided with LARES-060.
-  - Q-001 (release authenticity: how `/setup` and `/upgrade` verify a release) is listed for the publish gate, but `/upgrade` fetches new tags, so expect it to come up in LARES-060.
+- **Next:** M6, **LARES-060** (`/upgrade`, `/reset-app`, the change summary gate, `migrations/`). LARES-060 and LARES-061 are **Ready** after maintainer review.
+- **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
   - Q-010 and Q-015 block only the publish gate (LARES-080).
 - **Dated follow-ups:**
   - **serde_json:** three `cargo audit` ignores (RUSTSEC-2026-0649, -0650, -0659) expire on **2026-12-21**, when CI starts failing. Upgrade `serde_json` to 1.0.157 then (it is 14 days old that day) and remove the ignores.
@@ -126,8 +124,8 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md); decide Q-019 (code customization by agents) | M6 | LARES-033 |
-| LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
+| LARES-060 (Ready) | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md); decide Q-019 (code customization by agents) | M6 | LARES-033 |
+| LARES-061 (Ready) | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
 | LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); `SECURITY.md`; `CONTRIBUTING.md`; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the README's requirements section lists **supported** (should work, Q-014) and **verified** (tested) OS versions separately, and states that the dashboard is built from source with Rust (ADR 0002, 0005) and that `lares serve` is an opt-in fallback whose risks are explained; the customization panel's "Copy prompt" pressed by hand in each webview and browser (the self-tests can't press it without a user gesture) | Gate | all |
 

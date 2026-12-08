@@ -27,7 +27,7 @@ Part of the target format, but **deferred**. A package that contains any of thes
 | Folder | Purpose | Defined in |
 |---|---|---|
 | `views/` | Declarative dashboard views | Not yet: views live in the vault's `.lares/views/` (LARES-042) |
-| `ui/` | Module UI components | Deferred with [Q-019](../docs/questions.md); v1's built-in module pages are framework code (ADR 0015 amendment) |
+| `ui/` | Module UI components | Deferred ([ADR 0018](../docs/decisions/0018-release-authenticity-and-review.md)). v1 built-in module pages are framework code |
 
 ## `module.yaml`
 

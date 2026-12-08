@@ -44,3 +44,8 @@ bun run e2e:setup   # end-to-end /setup in a throwaway clone and temporary HOME 
 ## License
 
 [MIT](LICENSE).
+
+
+## Release signing
+
+Before the first public release, the maintainer publishes the authorized SSH signing-key fingerprints here and on the landing page. Cross-check those fingerprints against the upstream owner's GitHub-published SSH signing keys. The signers file is reviewed and pinned during setup. [Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)

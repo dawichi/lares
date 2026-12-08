@@ -99,3 +99,21 @@ test("deny decisions explain why", () => {
   const result = analyzeBash("git push", ctx);
   expect(result.decision === "deny" && result.reason).toContain("never pushed");
 });
+
+test("only ordinary change approvals may run from an agent terminal", () => {
+  const ordinary = `ordinary:${"a".repeat(64)}`;
+  const terminal = "a".repeat(64);
+  const context = { vault: "/vault", cwd: "/vault" };
+  for (const command of [
+    "lares upgrade apply --tag v1.2.3 --terminal",
+    "lares upgrade apply --tag v1.2.3",
+    `lares upgrade apply --approve ${terminal}`,
+    "bun run lares upgrade apply --terminal",
+    "bun --config=.lares/app/bunfig.toml .lares/app/cli/src/main.ts reset-app apply --terminal",
+    ".lares/bin/lares reset-app apply --full --terminal",
+    "lares setup --signers /tmp/signers",
+  ])
+    expect(analyzeBash(command, context).decision).toBe("deny");
+  expect(analyzeBash(`lares upgrade apply --approve ${ordinary}`, context).decision).toBe("allow");
+  expect(analyzeBash("lares upgrade plan --tag v1.2.3", context).decision).toBe("allow");
+});

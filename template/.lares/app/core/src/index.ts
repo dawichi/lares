@@ -167,7 +167,7 @@ export {
   type ViewSource,
   viewRows,
 } from "./views.ts";
-export { parseYamlMapping, type YamlMappingResult } from "./yaml-file.ts";
+export { parseYamlMapping, updateManifestVersions, type YamlMappingResult } from "./yaml-file.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";

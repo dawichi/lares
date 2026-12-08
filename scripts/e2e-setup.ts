@@ -41,6 +41,7 @@ if (RESTIC === undefined || !existsSync(RESTIC)) {
   process.exit(2);
 }
 const TAG = "v0.0.1-e2e";
+const NEXT = "v0.0.2-e2e";
 const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-e2e-")));
 const clone = join(root, "clone");
 const home = join(root, "home");
@@ -220,15 +221,28 @@ try {
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
     .split("\0")
     .filter(Boolean);
-  for (const file of files)
-    if (existsSync(join(REPO, file))) cpSync(join(REPO, file), join(clone, file), { force: true });
+  for (const file of files) {
+    if (!existsSync(join(REPO, file))) continue;
+    mkdirSync(dirname(join(clone, file)), { recursive: true });
+    cpSync(join(REPO, file), join(clone, file), { force: true });
+  }
+  const key = join(root, "release-key");
+  const signers = join(root, "allowed-signers");
+  must(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], root);
+  writeFileSync(signers, `release@example.invalid ${readFileSync(`${key}.pub`, "utf8")}`);
+  const tag = (name: string) =>
+    must(["git", "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "-m", name, name], clone);
+  mkdirSync(join(clone, "migrations"), { recursive: true });
+  writeFileSync(join(clone, "migrations", `${TAG}.md`), "# Test release\n\nVerify with lares doctor.\n");
   must(["git", "add", "-A"], clone);
   sh(["git", "commit", "-q", "-m", "e2e snapshot"], clone); // may be empty when the tree is clean
-  must(["git", "tag", TAG], clone);
+  tag(TAG);
   must(["bun", "install", "--frozen-lockfile"], join(clone, "template/.lares/app"));
 
   const main = join(clone, "template/.lares/app/cli/src/main.ts");
   const args = [
+    "--signers",
+    signers,
     "--source",
     clone,
     "--name",
@@ -242,7 +256,19 @@ try {
     "--date",
     "2026-12-07",
   ];
-  const result = sh(["bun", main, "setup", "--vault", vault, ...args], root);
+  const setupDriver = join(clone, "template/.lares/app/e2e-driver.ts");
+  writeFileSync(
+    setupDriver,
+    `import { parseSetupArgs, setup } from "./cli/src/setup.ts";
+const args = parseSetupArgs(Bun.argv.slice(2));
+if ("error" in args) throw new Error(args.error);
+const result = await setup({ ...args, confirm: async (plan) => plan.sensitive });
+console.log(result.out);
+process.exit(result.code);
+`,
+  );
+  check("setup cannot be approved from a pipe", sh(["bun", main, "setup", "--vault", vault, ...args], root).code === 2);
+  const result = sh(["bun", setupDriver, "--vault", vault, ...args], root);
   console.log(result.out);
   check("setup exits 0", result.code === 0, result.out);
 
@@ -305,6 +331,157 @@ try {
     })(),
   );
   await backupPhase();
+
+  const customized = ".lares/app/cli/src/today.ts";
+  const customFile = join(vault, customized);
+  const appSource = join(clone, "template", customized);
+  writeFileSync(customFile, `${readFileSync(customFile, "utf8")}\n// Local customization.\n`);
+  writeFileSync(
+    join(vault, ".lares/app/CUSTOM.md"),
+    "# Custom features\n\n## Local behavior\n\n- `.lares/app/cli/src/today.ts`\n",
+  );
+  must(["git", "add", "--", customized, ".lares/app/CUSTOM.md"], vault);
+  must(["git", "commit", "-qm", "Customize the demo app"], vault);
+  const before = must(["git", "rev-parse", "HEAD"], vault);
+  writeFileSync(appSource, `// Upstream release change.\n${readFileSync(appSource, "utf8")}`);
+  writeFileSync(join(clone, "migrations", `${NEXT}.md`), "# Next test release\n\nVerify with lares doctor.\n");
+  must(["git", "add", "--", `template/${customized}`, `migrations/${NEXT}.md`], clone);
+  must(["git", "commit", "-qm", "Advance the test release"], clone);
+  tag(NEXT);
+  writeFileSync(
+    setupDriver,
+    `import { evolve, parseEvolution } from "./cli/src/evolution.ts";
+import { runProcess } from "./cli/src/process.ts";
+const operation = Bun.argv[2] === "reset-app" ? "reset-app" : "upgrade";
+const result = await evolve(parseEvolution(operation, Bun.argv.slice(3), process.cwd()), {
+  // Desktop builds run separately on hosts with Tauri prerequisites.
+  build: async () => {},
+  confirm: async () => true,
+  run: (cmd, opts) => process.env.LARES_TEST_STOP === "1" && cmd.includes("doctor")
+    ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : runProcess(cmd, opts),
+});
+console.log(result.out);
+process.exit(result.code);
+`,
+  );
+  const evolution = (argv: string[]) => sh(["bun", setupDriver, ...argv, "--source", clone, "--vault", vault], clone);
+  const plan = evolution(["upgrade", "plan", "--tag", NEXT]);
+  check(
+    "upgrade plans a signed release and includes its migration guide",
+    plan.code === 0 && plan.out.includes(`migrations/${NEXT}.md`),
+    plan.out,
+  );
+  check(
+    "upgrade planning leaves HEAD clean",
+    must(["git", "rev-parse", "HEAD"], vault) === before && must(["git", "status", "--porcelain"], vault) === "",
+  );
+  const stale = evolution(["upgrade", "apply", "--tag", NEXT, "--approve", `ordinary:${"0".repeat(64)}`]);
+  check(
+    "upgrade refuses an unreviewed digest",
+    stale.code !== 0 && must(["git", "rev-parse", "HEAD"], vault) === before,
+    stale.out,
+  );
+  const digest = (summary: string) => /Plan digest: ([a-f0-9]{64})/.exec(summary)?.[1] ?? "";
+  // Alternate tags in this throwaway clone exercise stops before any vault write.
+  const unsigned = "v0.0.3-unsigned";
+  must(["git", "tag", unsigned], clone);
+  check("upgrade rejects an unsigned target", evolution(["upgrade", "plan", "--tag", unsigned]).code !== 0);
+  const collidingFile = ".lares/schemas/datasets/local.resource.json";
+  const demo = readFileSync(join(REPO, "demo-vault/.lares/schemas/datasets/events.resource.json"), "utf8");
+  const localSchema = JSON.parse(demo) as { name: string };
+  localSchema.name = "local";
+  writeFileSync(join(vault, collidingFile), JSON.stringify(localSchema));
+  must(["git", "add", "--", collidingFile], vault);
+  must(["git", "commit", "-qm", "Add a vault-owned schema"], vault);
+  const alternate = "v0.0.3-collision";
+  writeFileSync(join(clone, "template", collidingFile), JSON.stringify(localSchema));
+  writeFileSync(
+    join(clone, "migrations", `${alternate}.md`),
+    "# Reserve a core dataset\n\nRename the local dataset first.\n",
+  );
+  must(["git", "add", "--", `template/${collidingFile}`, `migrations/${alternate}.md`], clone);
+  must(["git", "commit", "-qm", "Reserve a dataset name"], clone);
+  tag(alternate);
+  const collisionHead = must(["git", "rev-parse", "HEAD"], vault);
+  const collision = evolution(["upgrade", "plan", "--tag", alternate]);
+  check(
+    "a new reserved name stops and shows the release guide",
+    collision.code !== 0 &&
+      collision.out.includes("new core reserved name") &&
+      collision.out.includes("Rename the local dataset first.") &&
+      must(["git", "rev-parse", "HEAD"], vault) === collisionHead,
+    collision.out,
+  );
+  const conflicted = "v0.0.4-conflict";
+  const baseline = must(["git", "show", `${TAG}:template/${customized}`], clone);
+  writeFileSync(appSource, `${baseline}\n// Overlapping upstream change.\n`);
+  writeFileSync(join(clone, "migrations", `${conflicted}.md`), "# Conflict test\n");
+  must(["git", "add", "--", `template/${customized}`, `migrations/${conflicted}.md`], clone);
+  must(["git", "commit", "-qm", "Change customized file at the same location"], clone);
+  tag(conflicted);
+  const conflict = evolution(["upgrade", "plan", "--tag", conflicted]);
+  check(
+    "overlapping edits stop before changing the vault",
+    conflict.code !== 0 &&
+      conflict.out.includes("overlapping edits") &&
+      must(["git", "status", "--porcelain"], vault) === "",
+    conflict.out,
+  );
+  // A distinct branch of our test release changes an active hook without adopting the collision.
+  must(["git", "checkout", "--detach", NEXT], clone);
+  const sensitive = "v0.0.5-sensitive";
+  const dependency = join(clone, "template/.lares/app/bun.lock");
+  writeFileSync(dependency, `${readFileSync(dependency, "utf8")}\n`);
+  writeFileSync(join(clone, "migrations", `${sensitive}.md`), "# Security-relevant changes\n");
+  must(["git", "add", "--", "template/.lares/app/bun.lock", `migrations/${sensitive}.md`], clone);
+  must(["git", "commit", "-qm", "Exercise terminal approval for lockfile changes"], clone);
+  tag(sensitive);
+  const important = evolution(["upgrade", "plan", "--tag", sensitive]);
+  const attempt = evolution(["upgrade", "apply", "--tag", sensitive, "--approve", `ordinary:${digest(important.out)}`]);
+  check(
+    "the CLI refuses argv approval for security-relevant changes",
+    important.out.includes("Dependencies and toolchains") &&
+      attempt.code !== 0 &&
+      attempt.out.includes("in your own terminal"),
+    attempt.out,
+  );
+  const refreshed = evolution(["upgrade", "plan", "--tag", NEXT]);
+  env["LARES_TEST_STOP"] = "1";
+  const interrupted = evolution(["upgrade", "apply", "--tag", NEXT, "--approve", `ordinary:${digest(refreshed.out)}`]);
+  delete env["LARES_TEST_STOP"];
+  check(
+    "a failed post-write check rolls back files and the index",
+    interrupted.code !== 0 &&
+      must(["git", "rev-parse", "HEAD"], vault) === collisionHead &&
+      must(["git", "status", "--porcelain"], vault) === "" &&
+      !existsSync(join(vault, ".git/lares-evolution")),
+    interrupted.out,
+  );
+  const upgraded = evolution(["upgrade", "apply", "--tag", NEXT, "--approve", `ordinary:${digest(refreshed.out)}`]);
+  check("upgrade commits through the Git floor", upgraded.code === 0, upgraded.out);
+  const merged = readFileSync(customFile, "utf8");
+  check(
+    "upgrade preserves the local customization and accepts unrelated upstream edits",
+    merged.includes("Local customization") && merged.includes("Upstream release change"),
+  );
+  const reset = evolution(["reset-app", "plan", "--feature", "Local behavior"]);
+  const resetApplied = evolution([
+    "reset-app",
+    "apply",
+    "--feature",
+    "Local behavior",
+    "--approve",
+    `ordinary:${digest(reset.out)}`,
+  ]);
+  check(
+    "reset restores the selected feature from the locked tag",
+    resetApplied.code === 0 && !readFileSync(customFile, "utf8").includes("Local customization"),
+    resetApplied.out,
+  );
+  check(
+    "upgrade and reset leave the vault with no remote or unstaged files",
+    must(["git", "remote"], vault) === "" && must(["git", "status", "--porcelain"], vault) === "",
+  );
   console.log(`\n${checks.join("\n")}\nE2E setup and backup: ${checks.length} checks passed.`);
 } finally {
   rmSync(root, { recursive: true, force: true });

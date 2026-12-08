@@ -250,12 +250,44 @@ function checkGit(args: readonly string[], ctx: BashContext): BashDecision {
   }
 }
 
+/**
+ * Terminal apply is reserved for the vault owner's terminal. The CLI independently rejects a digest
+ * passed on argv for sensitive plans, so the hook need not fetch a release or trust a saved summary.
+ */
+function checkLares(words: readonly string[]): BashDecision {
+  const executable = basename((words[0] ?? "").replaceAll("\\", "/"));
+  let args = words.slice(1);
+  if (executable === "bun" || executable === "bun.exe") {
+    if (args[0] === "run" && args[1] === "lares") args = args.slice(2);
+    else {
+      const cli = args.findIndex((word) => /(?:^|[\\/])(?:main\.ts|lares(?:\.cmd)?)$/.test(word));
+      if (cli < 0) return { decision: "allow" };
+      args = args.slice(cli + 1);
+    }
+  } else if (executable !== "lares" && executable !== "lares.cmd") return { decision: "allow" };
+  const [op, sub] = args;
+  const approval = args.indexOf("--approve");
+  if (
+    op === "setup" ||
+    ((op === "upgrade" || op === "reset-app") &&
+      sub === "apply" &&
+      (args.includes("--terminal") || approval < 0 || !/^ordinary:[a-f0-9]{64}$/.test(args[approval + 1] ?? "")))
+  ) {
+    return deny(
+      "Review and confirm this Lares operation in your own terminal. Agent apply accepts an ordinary plan digest only.",
+    );
+  }
+  return { decision: "allow" };
+}
+
 function checkCommand(command: SimpleCommand, ctx: BashContext, depth: number): BashDecision {
   for (const target of command.writes) {
     if (touchesSources(target, ctx))
       return deny("Committed files under sources/ are immutable: don't redirect output into them.");
   }
   const words = unwrap(command.words);
+  const lares = checkLares(words);
+  if (lares.decision === "deny") return lares;
   const name = basename(words[0] ?? "");
   const args = words.slice(1);
   const operands = args.filter((a) => !a.startsWith("-"));

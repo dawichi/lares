@@ -50,3 +50,9 @@
 ## Security-sensitive behavior to test (SEC-008)
 
 Allow-list escapes (`..`, symlinks, absolute paths, Windows drive letters and UNC paths), web-mode token, Host and Origin rejection, secret-scan true and false positives, push and remote blocking, the synced-folder detectors, the dashboard's lack of write and network capabilities (capability config test), and `/propose` personal-data stripping.
+
+## Release review
+
+Setup checks SSH release signatures against a signer file the vault owner verifies independently and pins on first use. Upgrade uses that pinned file. A release signed by a currently allowed key can propose new keys for terminal review. Manual re-trust is a vault-owner operation.
+
+The apply command recomputes the plan and verifies the reviewed digest. The pre-bash hook refuses terminal apply commands from supported agent adapters. The CLI itself requires interactive confirmation after displaying security-relevant changes. These controls prevent accidental agent approval. An agent that deliberately bypasses hooks or controls a terminal can still supply terminal input. Hardware-backed or OS-mediated human-presence approval is a post-v1 question.

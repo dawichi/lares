@@ -21,3 +21,4 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0015](0015-module-package-format.md) | Module package format and installation | Accepted |
 | [0016](0016-eval-free-validation.md) | Eval-free schema validation under a strict CSP | Accepted |
 | [0017](0017-turn-end-auto-commit.md) | Auto-commit once per agent turn | Accepted |
+| [0018](0018-release-authenticity-and-review.md) | Release authenticity and review | Accepted |

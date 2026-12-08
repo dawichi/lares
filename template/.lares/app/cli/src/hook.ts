@@ -90,6 +90,10 @@ export function writeProblems(vault: string, writes: readonly { path: string; co
       problems.push(`${rel}: the Git directory is managed by Git, not written directly.`);
       continue;
     }
+    if (rel === ".lares/upstream-signers") {
+      problems.push(`${rel}: release signer re-trust requires the vault owner.`);
+      continue;
+    }
     if (rel === ".lares/upstream.lock") {
       problems.push(`${rel}: written only by /setup, /upgrade and /reset-app.`);
       continue;

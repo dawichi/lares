@@ -24,10 +24,13 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fillTemplate, isInstalledOrBuilt, isLockable, isValidDate, planModuleInstall } from "@lares/core";
+import { type Confirm, reviewPlan, terminalConfirm } from "./change-plan.ts";
 import { type CommandResult, doctor } from "./doctor.ts";
+import { putImage } from "./evolution-files.ts";
 import { installHooks } from "./git-floor.ts";
 import { writeUpstreamLock } from "./lock.ts";
 import { type Runner, runProcess } from "./process.ts";
+import { ReleaseCache, SIGNERS_PATH, signerFingerprints, textImage, upstreamUrl } from "./release.ts";
 import { defaultSafetyContext, hostPlatform, locationFindings } from "./safety.ts";
 
 export const AGENTS = ["claude-code", "codex"] as const;
@@ -46,6 +49,9 @@ export interface SetupOptions {
   /** The install date for scaffold files (default: today in `timezone`). */
   readonly date?: string | undefined;
   readonly run?: Runner;
+  readonly signers?: string | undefined;
+  readonly tag?: string | undefined;
+  readonly confirm?: Confirm;
 }
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -171,16 +177,82 @@ function linkSkill(vault: string, agentDir: string, skill: string, skillText: st
 
 export async function setup(o: SetupOptions): Promise<CommandResult> {
   const run = o.run ?? runProcess;
-  const vault = resolve(o.vault);
   const source = resolve(o.source);
-  const options = { ...o, source };
-  const pre = await preflight(options, vault, run);
+  const vault = resolve(o.vault);
+  const pre = await preflight({ ...o, source }, vault, run);
   if (pre.problems.length > 0)
     return {
       code: 2,
       out: ["Setup did not start; nothing was written:", ...pre.problems.map((p) => `- ${p}`)].join("\n"),
     };
+  if (o.signers === undefined)
+    return { code: 2, out: "Supply --signers <independently checked allowed-signers file>." };
+  let cache: ReleaseCache | undefined;
+  try {
+    cache = new ReleaseCache();
+    const tag = o.tag ?? pre.release.tag;
+    const commit = cache.fetch(source, tag, true);
+    if (commit !== pre.release.commit) throw new Error("The checkout is not at the requested release.");
+    const signers = textImage(readFileSync(resolve(o.signers), "utf8"));
+    cache.verify(tag, signers);
+    const files = cache.files(commit, [
+      "template/.lares",
+      "template/vault",
+      "migrations",
+      ...o.modules.map((name) => {
+        if (!NAME.test(name)) throw new Error("Invalid module name.");
+        return `modules/${name}`;
+      }),
+    ]);
+    const input = join(cache.dir, "source");
+    mkdirSync(input);
+    for (const [path, file] of files) putImage(input, path, file);
+    const packageFile = files.get("template/.lares/app/package.json");
+    const manager = JSON.parse(packageFile?.bytes.toString("utf8") ?? "null") as { packageManager?: string } | null;
+    if (manager?.packageManager !== `bun@${Bun.version}`)
+      throw new Error("Run setup with the Bun version pinned by this release.");
+    const target = files.get(`migrations/${tag}.md`);
+    if (target === undefined) throw new Error(`The release is missing migrations/${tag}.md.`);
+    const plan = reviewPlan(
+      `Set up vault from ${tag}`,
+      [commit, vault, o.name, o.timezone, ...o.agents, ...o.modules, ...signerFingerprints(cache.repo, signers)],
+      [
+        ...[...files]
+          .filter(([path]) => /^(?:template\/|modules\/)/.test(path))
+          .map(([path, file]) => ({
+            path: path.replace(/^template\/(?:vault\/)?/, ""),
+            before: null,
+            after: file,
+          })),
+        { path: SIGNERS_PATH, before: null, after: signers },
+      ],
+      [target.bytes.toString("utf8")],
+    );
+    if (!(await (o.confirm ?? terminalConfirm)(plan)))
+      throw new Error("Terminal confirmation was declined or unavailable.");
+    if (existsSync(vault) && readdirSync(vault).length > 0) throw new Error("The target now contains files.");
+    const repository = upstreamUrl(pre.release.repository) ? pre.release.repository : "unknown";
+    return await installSetup(
+      { ...o, source: input },
+      vault,
+      { ...pre, release: { repository, tag, commit, version: tag.slice(1) } },
+      signers.bytes.toString("utf8"),
+      run,
+    );
+  } catch (error) {
+    return { code: 2, out: error instanceof Error ? error.message : "Setup stopped." };
+  } finally {
+    cache?.close();
+  }
+}
 
+async function installSetup(
+  o: SetupOptions,
+  vault: string,
+  pre: Awaited<ReturnType<typeof preflight>>,
+  signers: string,
+  run: Runner,
+): Promise<CommandResult> {
   const log: string[] = [...pre.notes.map((n) => `note: ${n}`)];
   const step = (line: string) => log.push(`✓ ${line}`);
   const fail = (what: string, detail: string) => ({
@@ -191,7 +263,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
   });
   const date = o.date ?? todayIn(o.timezone) ?? "";
   const upstream = new Map<string, string>(); // vault path → upstream content, for upstream.lock
-  const template = join(source, "template");
+  const template = join(o.source, "template");
 
   // 1. Framework: template/.lares → .lares (kept byte-for-byte, executable bits included).
   // Build output in a developer's checkout is never copied (a release checkout has none).
@@ -213,7 +285,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
   const entries: { name: string; version: string; source: string }[] = [];
   const areas: string[] = [];
   for (const module of o.modules) {
-    const root = join(source, "modules", module);
+    const root = join(o.source, "modules", module);
     const files = new Map(walk(root).map((rel) => [rel, readFileSync(join(root, rel), "utf8")] as const));
     const result = planModuleInstall(files, moduleSchema, new Set(), "upstream", {
       "install-date": date,
@@ -286,6 +358,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     { repository: pre.release.repository, tag: pre.release.tag, commit: pre.release.commit },
     upstream,
   );
+  writeFile(join(vault, SIGNERS_PATH), signers);
   step(`upstream.lock written (${pre.release.tag}, ${upstream.size} files)`);
 
   // 8. `lares` on PATH: a forwarder to the vault's shim.
@@ -336,7 +409,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   const values: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
-    const match = /^--(source|vault|name|timezone|modules|agents|bin-dir|date)(?:=(.*))?$/.exec(arg);
+    const match = /^--(source|vault|name|timezone|modules|agents|bin-dir|date|signers|tag)(?:=(.*))?$/.exec(arg);
     if (match === null) return { error: `Unexpected argument: ${arg}` };
     const value = match[2] ?? argv[++i];
     if (value === undefined) return { error: `--${match[1]} needs a value` };
@@ -352,6 +425,8 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     timezone: values["timezone"] as string,
     modules: list(values["modules"]),
     agents: list(values["agents"]) as Agent[],
+    signers: values["signers"],
+    tag: values["tag"],
     binDir: values["bin-dir"],
     date: values["date"],
   };

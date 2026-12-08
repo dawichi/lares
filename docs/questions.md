@@ -4,10 +4,10 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 
 | ID | Question | Blocks | Owner | Next action |
 |---|---|---|---|---|
-| Q-001 | Release authenticity: SSH-signed tags plus a published allowed-signers file, or another scheme? How do `/setup` and `/upgrade` verify it? | Publish gate | Maintainer | Decide before the first public release; write an ADR superseding nothing (new) |
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
-| Q-019 | Code customization by agents: may an agent edit the dashboard's code (`.lares/app/desktop/ui/src/`) for a request that views and schemas can't meet? Today `lares hook pre-write` denies every write under `.lares/app/`, which the secret scan excludes. Options include an allowed, secret-scanned subtree declared in `CUSTOM.md`. Must fit `/upgrade`'s three-way merge and `/reset-app` (ADR 0010). Until then, prompts ask for views and schema changes only, and humans may edit the code by hand (LARES-044). Also revisit the v1 exception for built-in module pages (ADR 0015 amendment, LARES-050) | Agent-made dashboard code changes (M6, LARES-060) | Maintainer | Decide with LARES-060 |
+
+| Q-020 | Should security-relevant upgrade approvals require human presence through a hardware key or an OS biometric prompt? | Post-v1 | Maintainer | Revisit the terminal accident guard and enrollment and recovery requirements after v1 ([ADR 0018](decisions/0018-release-authenticity-and-review.md)) |
 
 ## Resolved (2026-12-07)
 

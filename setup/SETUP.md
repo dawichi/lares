@@ -32,12 +32,18 @@ All of these must pass before anything is installed:
 
 ## 4. Fetch the release
 
-Fetch a **tagged release**, never `main`, into a cache folder **outside** any vault:
+Get the maintainer's allowed-signers file from the release channel. Independently check the key fingerprints against the README, the landing page and the maintainer's GitHub signing keys. The allowed-signers file contains a principal followed by a public SSH key per line. Use `ssh-keygen -lf` on each public key to show its SHA-256 fingerprint.
+
+Fetch the exact tag into a cache outside any vault. Verify the tag using the independently checked file before checking it out or running release code:
 
 ```sh
-git clone --depth 1 --branch vX.Y.Z https://github.com/<upstream>/lares.git "<cache>/lares-vX.Y.Z"
-cd "<cache>/lares-vX.Y.Z/template/.lares/app" && bun install --frozen-lockfile
+git clone --no-checkout --depth 1 --branch vX.Y.Z https://github.com/<upstream>/lares.git "<cache>/lares-vX.Y.Z"
+git -C "<cache>/lares-vX.Y.Z" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="<absolute-signers-path>" verify-tag refs/tags/vX.Y.Z
+git -C "<cache>/lares-vX.Y.Z" ls-tree -r --long refs/tags/vX.Y.Z -- template modules
+git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
 ```
+
+Show the user the release inventory, dependency lockfiles, hooks and migration guide before bootstrapping the verified CLI. Have the user confirm in their terminal. Then check out the verified tag and run `bun install --frozen-lockfile` from the release's `template/.lares/app`. The setup command independently checks the tag and renders the vault-specific plan for terminal confirmation.
 
 Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows.
 
@@ -47,7 +53,7 @@ Run the setup from the release checkout. It checks everything again before writi
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
-  --source "<cache>/lares-vX.Y.Z" --vault ~/brain --name brain --timezone Europe/Madrid \
+  --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --signers "<absolute-signers-path>" --vault ~/brain --name brain --timezone Europe/Madrid \
   --modules media-log --agents claude-code,codex
 ```
 

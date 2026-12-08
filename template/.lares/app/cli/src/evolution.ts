@@ -1,0 +1,328 @@
+import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { type Change, type ChangePlan, type Confirm, reviewPlan, reviewText, terminalConfirm } from "./change-plan.ts";
+import { dashboardBinary } from "./dashboard.ts";
+import type { CommandResult } from "./doctor.ts";
+import { appFiles, putImage, readImage, safeLocation, sameImage } from "./evolution-files.ts";
+import { type Runner, runProcess } from "./process.ts";
+import { ReleaseCache } from "./release.ts";
+import { resetChanges } from "./reset-app.ts";
+import { checkedBase, loadLock, loadManifest, lockChange, upgradeChanges } from "./upgrade.ts";
+
+type Operation = "upgrade" | "reset-app";
+export const EVOLUTION_USAGE = `Usage:
+  lares upgrade plan|apply --tag vX.Y.Z [--vault <vault>] [--source <release checkout>]
+  lares reset-app plan|apply [--full | --path <path> ... | --feature <heading> ...] [--vault <vault>]
+  Apply with --approve ordinary:<full digest> for ordinary changes or --terminal for security-relevant changes.`;
+
+export interface EvolutionOptions {
+  readonly operation: Operation;
+  readonly apply: boolean;
+  readonly vault: string;
+  readonly tag?: string;
+  readonly source?: string;
+  readonly approve?: string;
+  readonly terminal: boolean;
+  readonly full: boolean;
+  readonly paths: readonly string[];
+  readonly features: readonly string[];
+}
+
+export function parseEvolution(operation: Operation, args: readonly string[], cwd: string): EvolutionOptions {
+  const sub = args[0];
+  if (sub !== "plan" && sub !== "apply") throw new Error(EVOLUTION_USAGE);
+  const values = new Map<string, string>();
+  const paths: string[] = [];
+  const features: string[] = [];
+  for (let i = 1; i < args.length; i++) {
+    const key = args[i] ?? "";
+    if (!["--vault", "--tag", "--source", "--approve", "--terminal", "--full", "--path", "--feature"].includes(key))
+      throw new Error("Unknown option. See --help.");
+    if (key === "--terminal" || key === "--full") {
+      values.set(key, "");
+      continue;
+    }
+    const value = args[++i];
+    if (value === undefined || value.startsWith("--")) throw new Error(`${key} requires a value.`);
+    if (key === "--path") paths.push(value);
+    else if (key === "--feature") features.push(value);
+    else if (values.has(key)) throw new Error(`${key} was supplied more than once.`);
+    else values.set(key, value);
+  }
+  const opts = {
+    operation,
+    apply: sub === "apply",
+    vault: values.get("--vault") ?? cwd,
+    terminal: values.has("--terminal"),
+    full: values.has("--full"),
+    paths,
+    features,
+  };
+  const tag = values.get("--tag");
+  const source = values.get("--source");
+  const approve = values.get("--approve");
+  if (
+    (operation === "upgrade") !== (tag !== undefined) ||
+    (operation === "upgrade" && (opts.full || paths.length > 0 || features.length > 0))
+  )
+    throw new Error(EVOLUTION_USAGE);
+  if ((!opts.apply && (opts.terminal || approve !== undefined)) || (opts.terminal && approve !== undefined))
+    throw new Error(EVOLUTION_USAGE);
+  if (approve !== undefined && !/^ordinary:[a-f0-9]{64}$/.test(approve))
+    throw new Error("Copy the ordinary approval argument from the reviewed plan.");
+  return {
+    ...opts,
+    ...(tag !== undefined ? { tag } : {}),
+    ...(source !== undefined ? { source } : {}),
+    ...(approve !== undefined ? { approve } : {}),
+  };
+}
+
+export interface EvolutionDeps {
+  readonly run?: Runner;
+  readonly confirm?: Confirm;
+  readonly build?: (candidate: string, run: Runner) => Promise<void>;
+}
+
+const BUILD_TIMEOUT = 15 * 60_000;
+
+async function execute(run: Runner, cmd: string[], cwd: string, reason: string, timeoutMs = 10_000) {
+  const outcome = await run(cmd, { cwd, timeoutMs });
+  if (outcome?.code !== 0) throw new Error(reason);
+  return outcome.stdout;
+}
+
+async function cleanHead(vault: string, run: Runner): Promise<string> {
+  const git = (args: string[]) => execute(run, ["git", ...args], vault, "Cannot inspect the vault's Git state.");
+  if (
+    !lstatSync(join(vault, ".git")).isDirectory() ||
+    realpathSync((await git(["rev-parse", "--show-toplevel"])).trim()) !== vault ||
+    (await git(["remote"])).trim() !== "" ||
+    (await git(["config", "--get", "core.hooksPath"])).trim() !== ".lares/hooks"
+  )
+    throw new Error("Apply requires a standalone vault with installed Git hooks and no remote.");
+  const status = await git([
+    "--no-optional-locks",
+    "status",
+    "--porcelain=v1",
+    "--untracked-files=all",
+    "--ignore-submodules=none",
+  ]);
+  if (status.trim() !== "") throw new Error("Commit or move outstanding vault changes before planning.");
+  for (const file of ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-apply", "rebase-merge"]) {
+    if (existsSync(join(vault, ".git", file))) throw new Error("Complete the current Git operation first.");
+  }
+  return (await git(["rev-parse", "HEAD"])).trim();
+}
+
+async function install(vault: string, run: Runner) {
+  await execute(
+    run,
+    ["bun", "install", "--frozen-lockfile"],
+    join(vault, ".lares/app"),
+    "Frozen dependency install failed.",
+    BUILD_TIMEOUT,
+  );
+}
+
+async function buildUi(vault: string, run: Runner) {
+  const ui = safeLocation(vault, ".lares/app/desktop/ui");
+  const dist = safeLocation(vault, ".lares/app/desktop/ui/dist");
+  if (existsSync(dist) && !lstatSync(dist).isDirectory())
+    throw new Error("The dashboard output path is not a directory.");
+  await execute(run, ["bun", "run", "build"], ui, "Dashboard UI build failed.", BUILD_TIMEOUT);
+}
+
+async function buildCandidate(candidate: string, run: Runner) {
+  const desktop = join(candidate, ".lares/app/desktop");
+  await buildUi(candidate, run);
+  await execute(
+    run,
+    ["cargo", "build", "--release", "--locked", "--target-dir", join(desktop, "target"), "-p", "lares-dashboard"],
+    desktop,
+    "Desktop build failed. Check the Rust and platform requirements.",
+    BUILD_TIMEOUT,
+  );
+}
+
+function appCandidate(vault: string, candidate: string, changes: readonly Change[]): void {
+  const replacements = new Map(changes.filter((c) => c.path.startsWith(".lares/app/")).map((c) => [c.path, c.after]));
+  for (const path of new Set([...appFiles(vault), ...replacements.keys()])) {
+    const file = replacements.has(path) ? (replacements.get(path) ?? null) : readImage(vault, path);
+    if (file !== null) putImage(candidate, path, file);
+  }
+}
+
+function checkInputs(vault: string, plan: ChangePlan) {
+  for (const change of plan.changes) {
+    const actual = readImage(vault, change.path, true);
+    if (!sameImage(actual, change.before)) throw new Error(`The reviewed input changed: ${change.path}. Plan again.`);
+  }
+}
+
+async function applyPlan(
+  vault: string,
+  plan: ChangePlan,
+  head: string,
+  cache: ReleaseCache,
+  deps: EvolutionDeps,
+  operation: Operation,
+) {
+  const run = deps.run ?? runProcess;
+  const marker = join(vault, ".git/lares-evolution");
+  try {
+    mkdirSync(marker);
+  } catch {
+    throw new Error("An apply is running or was interrupted. See the upgrade recovery guide.");
+  }
+  const candidate = join(cache.dir, "candidate");
+  mkdirSync(candidate);
+  const git = (args: string[], message: string) => execute(run, ["git", ...args], vault, message);
+  const written: Change[] = [];
+  let committed = false;
+  try {
+    appCandidate(vault, candidate, plan.changes);
+    await install(candidate, run);
+    await (deps.build ?? buildCandidate)(candidate, run);
+    if ((await cleanHead(vault, run)) !== head) throw new Error("The vault HEAD changed. Plan again.");
+    checkInputs(vault, plan);
+    const paths = plan.changes.map((c) => c.path);
+    // The marker is retained on an abrupt stop, with the original HEAD and exact affected paths.
+    await Bun.write(join(marker, "plan.json"), JSON.stringify({ head, paths }, null, 2));
+    for (const change of plan.changes) {
+      if (!sameImage(readImage(vault, change.path, true), change.before)) throw new Error("A reviewed file changed.");
+      putImage(vault, change.path, change.after);
+      written.push(change);
+    }
+    await install(vault, run);
+    if (deps.build === undefined) await buildUi(vault, run);
+    const shim = process.platform === "win32" ? "lares.cmd" : "lares";
+    for (const check of ["contract", "safety"])
+      await execute(
+        run,
+        [join(vault, ".lares/bin", shim), "doctor", "--only", check],
+        vault,
+        `Candidate failed the ${check} doctor check. The changes were rolled back.`,
+      );
+    await git(["add", "--", ...paths], "Could not stage the approved files.");
+    const staged = (await git(["diff", "--cached", "--name-only", "--no-renames", "-z"], "Could not verify the index."))
+      .split("\0")
+      .filter(Boolean);
+    if (staged.some((p) => !paths.includes(p))) throw new Error("Unrelated staged changes appeared during apply.");
+    const commit = await run(["git", "commit", "-m", `lares: ${operation} (${plan.digest.slice(0, 12)})`], {
+      cwd: vault,
+      timeoutMs: 120_000,
+    });
+    if (commit?.code !== 0) throw new Error("The Git floor refused the change or the commit was interrupted.");
+    committed = true;
+    const built = dashboardBinary(candidate);
+    const target = safeLocation(
+      vault,
+      dashboardBinary(vault)
+        .slice(vault.length + 1)
+        .replaceAll("\\", "/"),
+    );
+    if (await Bun.file(built).exists()) {
+      const image = readImage(candidate, built.slice(candidate.length + 1).replaceAll("\\", "/"));
+      if (image === null) throw new Error("Missing built dashboard.");
+      putImage(vault, target.slice(vault.length + 1).replaceAll("\\", "/"), image);
+    }
+  } catch (error) {
+    // In case Git completed after a process timeout, consult HEAD before changing any committed file.
+    if (
+      !committed &&
+      (await git(["rev-parse", "HEAD"], "Interrupted apply. See the upgrade recovery guide.")).trim() === head
+    ) {
+      const paths = written.map((c) => c.path);
+      if (paths.length > 0) {
+        if (written.some((c) => !sameImage(readImage(vault, c.path, true), c.after)))
+          throw new Error("A file changed during apply. The recovery marker was kept for manual review.");
+        const staged = (
+          await git(["diff", "--cached", "--name-only", "--no-renames", "-z"], "Could not read the index for rollback.")
+        )
+          .split("\0")
+          .filter((path) => paths.includes(path));
+        if (staged.length > 0)
+          await git(
+            ["restore", "--staged", "--source=HEAD", "--", ...staged],
+            "Index rollback failed. See the upgrade recovery guide.",
+          );
+      }
+      for (const change of written.reverse()) putImage(vault, change.path, change.before);
+      if (paths.length > 0) {
+        await install(vault, run);
+        if (deps.build === undefined) await buildUi(vault, run);
+      }
+    } else if (written.length > 0) {
+      throw new Error("The vault HEAD changed during apply. The recovery marker was kept for manual review.");
+    }
+    await clearMarker(marker);
+    throw error;
+  }
+  await clearMarker(marker);
+}
+
+async function clearMarker(marker: string) {
+  const info = Bun.file(join(marker, "plan.json"));
+  if (await info.exists()) await info.delete();
+  rmdirSync(marker);
+}
+
+export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}): Promise<CommandResult> {
+  let cache: ReleaseCache | undefined;
+  try {
+    const vault = realpathSync(resolve(options.vault));
+    const lock = loadLock(vault);
+    const run = deps.run ?? runProcess;
+    const head = await cleanHead(vault, run);
+    const source = options.source === undefined ? lock.upstream.repository : realpathSync(resolve(options.source));
+    const local = options.source !== undefined;
+    cache = new ReleaseCache();
+    let plan: ChangePlan;
+    if (options.operation === "upgrade" && options.tag !== undefined) {
+      const data = upgradeChanges(vault, cache, source, local, options.tag);
+      mkdirSync(data.snapshot, { recursive: true });
+      data.makeLock();
+      if (options.apply && data.bun !== Bun.version)
+        throw new Error(`The target pins Bun ${data.bun}. See the migration guide before applying.`);
+      plan = reviewPlan(
+        `Upgrade ${lock.upstream.tag} → ${options.tag}`,
+        [head, data.from, data.commit, ...data.signerNotes],
+        [...data.changes, lockChange(vault, cache.dir)],
+        data.guideText,
+      );
+    } else {
+      const base = checkedBase(cache, source, local, lock, loadManifest(vault).upstream);
+      const data = resetChanges(vault, base, options);
+      plan = reviewPlan(
+        `Reset app to ${lock.upstream.tag}`,
+        [head, lock.upstream.commit, ...data.context],
+        data.changes,
+      );
+    }
+    if (!options.apply || plan.changes.length === 0) return { code: 0, out: plan.summary };
+    if (plan.sensitive && !options.terminal)
+      return {
+        code: 2,
+        out: "Run this apply with --terminal in your own terminal. --approve accepts ordinary plans only.",
+      };
+    if (options.terminal) {
+      if (!(await (deps.confirm ?? terminalConfirm)(plan)))
+        return { code: 2, out: "Terminal confirmation was declined or unavailable. No vault files changed." };
+    } else if (options.approve !== `ordinary:${plan.digest}`)
+      return { code: 2, out: "The digest does not match the current plan. Review a new plan." };
+    await applyPlan(vault, plan, head, cache, deps, options.operation);
+    const codex = plan.changes.some((change) => change.path === ".codex/hooks.json");
+    return {
+      code: 0,
+      out: [
+        `Applied and committed ${options.operation} (${plan.digest.slice(0, 12)}).`,
+        ...(codex ? ["In Codex, run /hooks to review and re-trust the updated hooks."] : []),
+      ].join("\n"),
+    };
+  } catch (error) {
+    return { code: 2, out: error instanceof Error ? reviewText(error.message) : "The operation failed." };
+  } finally {
+    cache?.close();
+  }
+}

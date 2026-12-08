@@ -16,3 +16,17 @@ export function parseYamlMapping(text: string): YamlMappingResult {
   if (!isMap(doc.contents)) return { ok: false, message: "Must be a key/value mapping" };
   return { ok: true, value: doc.toJS() as Record<string, unknown> };
 }
+
+/** Change only release-owned manifest fields, retaining comments and the original local settings. */
+export function updateManifestVersions(
+  text: string,
+  version: string,
+  bun: string,
+  modules: ReadonlyMap<number, string>,
+): string {
+  const doc = parseDocument(text, { schema: "core", uniqueKeys: true });
+  doc.set("lares", version);
+  doc.set("bun", bun);
+  for (const [index, moduleVersion] of modules) doc.setIn(["modules", index, "version"], moduleVersion);
+  return doc.toString({ lineWidth: 0 });
+}
