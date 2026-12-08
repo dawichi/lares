@@ -50,7 +50,7 @@ const categories = [
   ["fuel", "Fuel", 12500],
   ["car-care", "Car maintenance, insurance and tax", 6500],
   ["subscriptions", "Subscriptions", 3000],
-  ["wellbeing", "Wellbeing", 6200],
+  ["wellbeing", "Wellbeing", 8500],
   ["giving", "Gifts and giving", 4500],
   ["business-tools", "Business tools", 8500],
   ["business-tax", "Freelance tax payments", 0],
