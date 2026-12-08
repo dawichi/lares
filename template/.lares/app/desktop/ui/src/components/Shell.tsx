@@ -4,6 +4,7 @@ import CalendarDays from "lucide-react/icons/calendar-days";
 import ChartColumn from "lucide-react/icons/chart-column";
 import Database from "lucide-react/icons/database";
 import FolderOpen from "lucide-react/icons/folder-open";
+import History from "lucide-react/icons/history";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
 import type { ReactNode } from "react";
 import { href, type Route } from "../router.ts";
@@ -15,6 +16,7 @@ const ITEMS = [
   { view: "views", label: "Views", icon: ChartColumn, to: { view: "views" } },
   { view: "data", label: "Data", icon: Database, to: { view: "data" } },
   { view: "issues", label: "Data issues", icon: TriangleAlert, to: { view: "issues" } },
+  { view: "changes", label: "Changes", icon: History, to: { view: "changes" } },
 ] as const satisfies readonly { view: Route["view"]; label: string; icon: unknown; to: Route }[];
 
 export function Shell(props: { readonly route: Route; readonly children: ReactNode }) {

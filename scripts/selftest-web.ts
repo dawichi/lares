@@ -1,7 +1,8 @@
 /**
- * The web-mode self-test (LARES-042/045): `lares serve` on the demo vault, opened in the dashboard's
- * `--web-self-test` window (a real browser engine with no IPC). The page runs the same self-test as the desktop
- * app, in web mode, and reports through the token-protected API. Exit 0 when every check passes.
+ * The web-mode self-test (LARES-042/045): `lares serve` on a Git copy of the demo vault (./selftest-vault.ts),
+ * opened in the dashboard's `--web-self-test` window (a real browser engine with no IPC). The page runs the same
+ * self-test as the desktop app, in web mode, and reports through the token-protected API. Exit 0 when every
+ * check passes.
  *
  * Usage: LARES_DASHBOARD_BIN=<built lares-dashboard> bun scripts/selftest-web.ts
  * Isolation: the window runs with a temporary HOME (incognito, so it keeps nothing), deleted at the end.
@@ -11,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadAssets } from "../template/.lares/app/cli/src/serve/command.ts";
 import { startServer } from "../template/.lares/app/cli/src/serve/server.ts";
+import { selfTestVault } from "./selftest-vault.ts";
 
 const REPO = realpathSync(new URL("../", import.meta.url).pathname);
 const BIN = process.env["LARES_DASHBOARD_BIN"];
@@ -19,9 +21,10 @@ if (BIN === undefined) {
   process.exit(2);
 }
 
+const vault = selfTestVault();
 const home = realpathSync(mkdtempSync(join(tmpdir(), "lares-websafe-")));
 const server = startServer({
-  vault: join(REPO, "demo-vault"),
+  vault: vault.dir,
   allow: ["."],
   assets: loadAssets(join(REPO, "template/.lares/app/desktop/ui/dist")),
   selfTest: true,
@@ -48,5 +51,6 @@ try {
   await browser.exited;
   server.stop();
   rmSync(home, { recursive: true, force: true });
+  vault.cleanup();
 }
 process.exit(code);

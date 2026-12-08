@@ -129,6 +129,18 @@ describe("post-write and turn-end", () => {
     expect(await call(dir, "turn-end", {})).toEqual({ decision: "done" });
   });
 
+  test("the agent's name is a trailer (ADR 0017); an unexpected name is left out", async () => {
+    const dir = vault();
+    write(dir, "notes/a.md", "# A\n");
+    await call(dir, "post-write", { paths: ["notes/a.md"] });
+    await call(dir, "turn-end", { agent: "claude-code" });
+    expect(git(dir, "log", "-1", "--format=%B").trim()).toBe("lares: update notes/a.md\n\nLares-Agent: claude-code");
+    write(dir, "notes/b.md", "# B\n");
+    await call(dir, "post-write", { paths: ["notes/b.md"] });
+    await call(dir, "turn-end", { agent: "x\nSigned-off-by: someone" });
+    expect(git(dir, "log", "-1", "--format=%B").trim()).toBe("lares: update notes/b.md");
+  });
+
   test("a blocked commit continues the turn at most twice, then leaves the changes staged", async () => {
     const dir = vault();
     write(

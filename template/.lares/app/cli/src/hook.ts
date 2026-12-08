@@ -136,6 +136,9 @@ async function postWrite(input: HookInput, vault: string): Promise<HookDecision>
   };
 }
 
+/** The commit trailer naming the agent of a turn (ADR 0017); read by the Changes view (LARES-043). */
+export const AGENT_TRAILER = "Lares-Agent";
+
 /** A deterministic commit message from the committed paths. */
 export function commitMessage(paths: readonly string[]): string {
   if (paths.length === 1) return `lares: update ${paths[0]}`;
@@ -190,7 +193,10 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   }
   const message = commitMessage(staged.length > 0 ? staged : paths);
   // `--only` commits just these paths, so changes the user staged themselves stay out of the commit.
-  const commit = add?.code === 0 ? await git(["commit", "-q", "--only", "-m", message, "--", ...paths]) : add;
+  // ADR 0017: the agent's name goes in a trailer, which the dashboard's Changes view shows.
+  const trailer = /^[a-z0-9-]{1,40}$/.test(input.agent ?? "") ? ["-m", `${AGENT_TRAILER}: ${input.agent}`] : [];
+  const commit =
+    add?.code === 0 ? await git(["commit", "-q", "--only", "-m", message, ...trailer, "--", ...paths]) : add;
   if (commit !== null && commit.code === 0) {
     writeTurnState(vault, { paths: [], retries: 0 });
     return { decision: "done", context: `Committed: ${message}` };

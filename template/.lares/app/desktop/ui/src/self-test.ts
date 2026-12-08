@@ -3,7 +3,7 @@
  * the app is built with `cargo build --release` instead of the Tauri CLI:
  *   1. the UI is the embedded bundle (custom protocol), never a dev server;
  *   2. the strict CSP is applied (eval, inline script and network are blocked);
- *   3. the capability ACL holds: only the two vault commands are allowed, every core plugin command is denied.
+ *   3. the capability ACL holds: only the vault commands are allowed, every core plugin command is denied.
  * The results go back to Rust, which prints them and exits 0 (all passed) or 1.
  */
 import { buildSnapshot, readVaultFiles } from "@lares/core";
@@ -80,6 +80,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     ],
     ["#/issues", "Data issues", () => null],
     ["#/views", "Views", (r) => (r.querySelector('a[href^="#/views/"]') === null ? "no views listed" : null)],
+    ["#/changes", "Changes", (r) => (r.querySelector('a[href^="#/changes/"]') === null ? "no commits listed" : null)],
   ];
   // Any CSP violation from here on (for example eval inside Vega) fails the chart checks below.
   const violations: string[] = [];
@@ -105,6 +106,38 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const page = await settled(root);
     const problem = page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : check(root));
     checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
+  }
+  // Changes: an agent commit opens with its files, and a file's diff loads when opened (LARES-043).
+  {
+    window.location.hash = "#/changes";
+    await settled(root);
+    const agentRow = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("agent:"));
+    const link = agentRow?.querySelector<HTMLAnchorElement>('a[href^="#/changes/"]');
+    let problem: string | null = link === undefined || link === null ? "no agent commit listed" : null;
+    let detail = "";
+    if (problem === null && link) {
+      window.location.hash = link.getAttribute("href") ?? "";
+      const page = await settled(root);
+      const file = root.querySelector<HTMLButtonElement>("button[aria-expanded]");
+      const hidden = root.textContent?.includes("outside the dashboard allow-list") === true;
+      problem = page.failed ?? (file === null ? "no changed files" : !hidden ? "no hidden-files note" : null);
+      if (problem === null && file !== null) {
+        file.click();
+        let lines = 0;
+        for (let i = 0; i < 100 && lines === 0; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          lines = root.querySelectorAll("[data-diff] pre span").length;
+        }
+        const failed = root.querySelector('[role="alert"]');
+        problem = failed !== null ? (failed.textContent ?? "failed") : lines === 0 ? "no diff lines" : null;
+        detail = `${page.title}: ${lines} diff lines`;
+      }
+    }
+    checks.push({
+      name: "an agent commit opens with its files and a diff",
+      ok: problem === null,
+      detail: problem ?? detail,
+    });
   }
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title] of [
@@ -144,8 +177,8 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
 
   const nav = root.querySelector('nav[aria-label="Main"]');
   checks.push({
-    name: "navigation landmark with the five sections",
-    ok: nav?.querySelectorAll("a").length === 5,
+    name: "navigation landmark with the six sections",
+    ok: nav?.querySelectorAll("a").length === 6,
     detail: `${nav?.querySelectorAll("a").length ?? 0} links`,
   });
   return checks;
@@ -250,6 +283,21 @@ export async function runSelfTest(mode: "desktop" | "web"): Promise<Check[]> {
   add("vault_read_text refuses .git", git !== null, git ?? "read .git/config");
   const outside = await rejects(invoke("vault_read_text", { path: "../outside.md" }));
   add("vault_read_text refuses ..", outside !== null, outside ?? "read outside the vault");
+  // The Git reads (LARES-043): HEAD's history is readable; refs, options and hidden paths are refused.
+  const log = await invoke<{ repository: boolean; commits: readonly { oid: string }[] }>("vault_git_log", {
+    skip: 0,
+    limit: 5,
+  }).catch((e: unknown) => ({ error: String(e) }));
+  add(
+    "vault_git_log reads HEAD's history",
+    "commits" in log && log.repository && log.commits.length > 0,
+    JSON.stringify(log).slice(0, 120),
+  );
+  const ref = await rejects(invoke("vault_git_commit", { commit: "HEAD" }));
+  add("vault_git_commit refuses a ref name", ref !== null, ref ?? "read HEAD");
+  const head = "commits" in log ? (log.commits[0]?.oid ?? "") : "";
+  const hidden = await rejects(invoke("vault_git_diff", { commit: head, path: "sources/demo-bank/statement.csv" }));
+  add("vault_git_diff refuses a sources path", hidden !== null, hidden ?? "read a sources diff");
   if (mode === "web") {
     const status = await fetch("/api/launch").then((r) => r.status);
     add("the read API refuses a request without the token", status === 401, `HTTP ${status}`);

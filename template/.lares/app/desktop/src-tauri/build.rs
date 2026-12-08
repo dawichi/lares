@@ -4,6 +4,9 @@ fn main() {
     let commands = &[
         "vault_list",
         "vault_read_text",
+        "vault_git_log",
+        "vault_git_commit",
+        "vault_git_diff",
         "launch_info",
         "self_test_report",
     ];

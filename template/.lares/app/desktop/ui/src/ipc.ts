@@ -72,6 +72,12 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
       return web<T>("list", { path });
     case "vault_read_text":
       return web<{ text: string }>("read", { path }).then((b) => b.text as T);
+    case "vault_git_log":
+      return web<T>("git/log", { skip: String(args?.["skip"] ?? ""), limit: String(args?.["limit"] ?? "") });
+    case "vault_git_commit":
+      return web<T>("git/commit", { commit: String(args?.["commit"] ?? "") });
+    case "vault_git_diff":
+      return web<T>("git/diff", { commit: String(args?.["commit"] ?? ""), path });
     case "self_test_report":
       return web<T>("self-test-report", { checks: JSON.stringify(args?.["checks"] ?? []) });
     default:
@@ -88,4 +94,43 @@ export interface Entry {
 export interface LaunchInfo {
   readonly mode: "normal" | "self-test";
   readonly allow: readonly string[];
+}
+
+/** The Changes view's Git reads (LARES-043), checked in Rust (desktop) or `lares serve` (web). */
+export interface Commit {
+  readonly oid: string;
+  readonly parents: readonly string[];
+  readonly author: string;
+  /** Strict ISO 8601 with the author's offset. */
+  readonly date: string;
+  /** The `Lares-Agent` trailer of an agent turn. */
+  readonly agent: string | null;
+  readonly subject: string;
+}
+
+export interface GitLog {
+  readonly repository: boolean;
+  readonly commits: readonly Commit[];
+  readonly more: boolean;
+}
+
+export interface ChangedFile {
+  readonly path: string;
+  readonly status: "added" | "modified" | "deleted" | "type-changed";
+  readonly added: number | null;
+  readonly deleted: number | null;
+}
+
+export interface CommitDetail {
+  readonly commit: Commit;
+  readonly message: string;
+  readonly files: readonly ChangedFile[];
+  readonly hidden: number;
+  readonly omitted: number;
+}
+
+export interface FileDiff {
+  readonly path: string;
+  readonly patch: string;
+  readonly truncated: boolean;
 }

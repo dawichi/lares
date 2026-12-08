@@ -15,9 +15,9 @@ The dashboard is a **read-only window onto the vault**. It never writes, never r
 ## Layout
 
 - **Shell:** a left navigation rail (224 px, collapsible to icons at < 900 px window width) and a main column, max 1120 px of content, centered in the remaining space.
-- **Navigation, in order:** Agenda (home) · Areas · Data · Data issues (with an error count badge when > 0). The vault name sits at the top of the rail.
+- **Navigation, in order:** Agenda (home) · Areas · Views · Data · Data issues (with an error count badge when > 0) · Changes. The vault name sits at the top of the rail.
 - **Page header:** title (h1), one line of context (for example the date range), and the page's controls on the right (segmented controls, filters).
-- **Routing:** hash routes (`#/agenda`, `#/agenda/board`, `#/areas/<name>`, `#/data/<kind>/<name>`, `#/issues`). The back and forward keys work; a reload keeps the view.
+- **Routing:** hash routes (`#/agenda`, `#/agenda/board`, `#/areas/<name>`, `#/views/<name>`, `#/data/<kind>/<name>`, `#/issues`, `#/changes`, `#/changes/<commit>`). The back and forward keys work; a reload keeps the view.
 
 ## Typography
 
@@ -92,4 +92,10 @@ Lucide, **each icon imported on its own** (`import CalendarDays from "lucide-rea
 3. **Data.** Registries and datasets with their row counts; a table per registry or dataset, with a text filter over all cells.
 4. **Data issues.** Every issue from the snapshot, grouped by file, with severity, code, line and message; filters for errors and warnings. The same list as `lares doctor`'s contract part.
 
-Changes (LARES-043), declarative views (LARES-042) and customization prompts (LARES-044) follow this reference when they arrive.
+5. **Changes (LARES-043).**
+   - **History:** commits of `HEAD`, newest first, grouped by the author's date (day group headers), 50 at a time with a "Show more" button. A row has the time, the subject (a link), the author, an `agent: <name>` badge for agent turns, and the short commit id.
+   - **Commit:** the subject as the title; date, author, agent and id as context; the message body; the changed files (status badge, mono path, `+added −deleted` or "binary"). A file opens in place to show its diff, read only when opened. Diff lines keep their `+`, `-` and `@@` markers, so colour is never the only signal: added lines on an `ok` tint, removed lines on a `danger` tint, hunk headers in `accent`, headers in `muted`.
+   - Files the allow-list hides are counted under the list ("2 changed files are outside the dashboard allow-list and not shown"), never named. A cut diff says so.
+   - **Empty:** a vault with no `.git` folder of its own, or no commits yet, says which.
+
+Declarative views (LARES-042) follow [`views.md`](views.md); customization prompts (LARES-044) follow this reference when they arrive.

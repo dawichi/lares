@@ -19,7 +19,8 @@
     "sync:demo": "bun scripts/sync-demo-vault.ts",
     "bench:doctor": "bun scripts/bench-doctor.ts",
     "e2e:setup": "bun scripts/e2e-setup.ts",
-    "selftest:web": "bun scripts/selftest-web.ts"
+    "selftest:web": "bun scripts/selftest-web.ts",
+    "selftest:desktop": "bun scripts/selftest-desktop.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

@@ -24,8 +24,9 @@ Minimal, with no Tauri plugins except those strictly required (proposed: none). 
 |---|---|
 | `vault_list(dir)` | Lists entries under an allow-listed directory |
 | `vault_read_text(path)` | Returns UTF-8 text of an allow-listed file up to a size limit (proposed: 20 MB) |
-| `vault_git_log(limit, skip)` | Runs the system `git` with fixed arguments (no shell) and returns parsed commits for the Changes view |
-| `vault_git_show(commit)` | Fixed-argument diff stat and patch for one commit, filtered through the allow-list |
+| `vault_git_log(skip, limit)` | One page (at most 200) of `HEAD`'s commits: id, parents, author, date, subject and the `Lares-Agent` trailer. A vault with no `.git` folder of its own has no history |
+| `vault_git_commit(commit)` | One commit's message and changed files (status, added and deleted lines). Files the allow-list hides are counted, never named |
+| `vault_git_diff(commit, path)` | The patch of one allowed file that the commit changed, cut at 1 MiB |
 
 Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-only crate `desktop/vault-access` (`Vault::list`, `Vault::read_text`), tested with `cargo test` in CI:
 
@@ -35,6 +36,19 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 - The vault root comes from the launch configuration. Every path is resolved, **canonicalized** and checked to be inside the root and inside an allow-listed prefix. Symlinks that escape are rejected, as are `.git/` and `node_modules/`.
 - The allow-list comes from `manifest.yaml` `dashboard.allow`. **`sources/` is excluded by default** (raw exports often contain full account numbers) and is opt-in per subfolder.
 - No write, delete, rename or exec commands besides the fixed `git` reads above. No `shell`, `fs`, `http` or `opener` plugins.
+
+### Git reads (LARES-043)
+
+**Implemented** in `desktop/vault-access/src/git.rs` (std only), ported to TS for web mode (`cli/src/serve/vault-git.ts`), with a shared conformance suite (`fixtures/conformance/vault-git.json`):
+
+- **No shell, no inherited environment.** `git` runs with only `PATH` kept. `GIT_DIR` is the vault's own `.git` folder, which must be a real folder (not a symlink or a `gitdir:` file), so a repository around the vault is never read. System and global Git config are off (`GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL` = the null device).
+- **Nothing in the repository can run a program.** Plumbing commands (`diff-tree`, `cat-file`, `merge-base`) plus `log` with `--no-show-signature`, `--no-ext-diff`, `--no-textconv`, `core.fsmonitor=false` and no pager. The conformance suite appends a hostile `.git/config` (external diff, a textconv driver, `log.showSignature` with a fake `gpg.program` and a signed commit, fsmonitor, pager) and proves nothing ran. `--no-textconv` and `--no-ext-diff` repeat what plumbing already does by default.
+- **Stable output.** Literal pathspecs, no replace objects, UTF-8 log output whatever `i18n.logOutputEncoding` says, full blob ids and fixed `a/` and `b/` prefixes in patches.
+- **Commits:** a full lowercase hex id (40 or 64 characters) of a commit in `HEAD`'s history; refs, options and abbreviations are refused. A merge is compared with its first parent.
+- **Paths:** changed paths pass the allow-list rules by name, because a path in history may no longer exist. A hidden path is only counted. Renames are not detected, so each side is judged on its own: moving a file into `sources/` shows only the deletion.
+- **Limits:** a 20 s timeout and an output cap on every call; 1,000 files per commit; 1 MiB per patch, cut on a character boundary.
+- **Commit messages and author names are shown as written.** Lares' own turn-end messages name the paths they commit, `sources/` included (paths, never content).
+- **Git 2.32 or later** (`GIT_CONFIG_GLOBAL`).
 - CSP: `default-src 'self'; script-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'` (the last pending review). No remote origins. This CSP forbids `eval`, which drives [0016](../decisions/0016-eval-free-validation.md) and the use of Vega's CSP-safe expression interpreter.
 
 ## Build and launch (LARES-040)
@@ -44,7 +58,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 - **The window is `incognito`**, so the webview keeps no cache or storage of vault data on disk. Windows are created in `main.rs`.
 - **Frozen intrinsics:** `ui/public/harden.js` is the first script, in the desktop app and in `lares serve`. It freezes the JavaScript intrinsics with SES-style override taming ([`spec/views.md`](../../spec/views.md)). Tauri's `freezePrototype` is off: it froze only `Object.prototype` and, without taming, broke d3 and Vega.
 - **`--web-self-test <url>`** shows a loopback `lares serve` page in a window that no capability covers (no IPC), for `bun run selftest:web`. The UI picks desktop or web by its origin (`tauri:`), never by the presence of `window.__TAURI__`.
-- **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, `launch_info` and `self_test_report`, and no `core:` permission.
+- **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, the three `vault_git_*` reads, `launch_info` and `self_test_report`, and no `core:` permission. The Git reads run off the main thread.
 - **`--self-test`** runs checks inside the built app's webview and exits 0 only if all pass:
   - embedded UI over the custom protocol;
   - `eval`, `new Function`, inline scripts and network requests blocked by the CSP;
@@ -54,6 +68,8 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
   A Rust unit test checks the same on the compiled context: not dev, no devUrl, `index.html` embedded, and the CSP directives.
 
+  `bun run selftest:desktop` and `bun run selftest:web` (with `LARES_DASHBOARD_BIN` set to the built app) run it on a throwaway Git copy of the demo vault (`scripts/selftest-vault.ts`), so the Changes view has history, including an agent commit that touches `sources/`.
+
 ## Views
 
 1. **Core views** (any vault). **Implemented in LARES-041**, following [`spec/ui.md`](../../spec/ui.md):
@@ -62,7 +78,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
    - the registry and dataset explorer;
    - **Data issues**.
 
-   **Changes** (agent commits from `git log`, with diffs) is LARES-043.
+   - **Changes** (**Implemented in LARES-043**): the commits of `HEAD`, agent turns marked by their `Lares-Agent` trailer (ADR 0017), each with its files and per-file diffs, through the Git reads above.
 2. **Declarative views** (**Implemented in LARES-042**, [`spec/views.md`](../../spec/views.md), with frozen intrinsics and a compile worker): `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
 3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
 
@@ -74,8 +90,8 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 **Implemented (LARES-045):**
 
-- **Code:** `cli/src/serve/` (`vault-access.ts`, a port of the Rust crate; `server.ts`; `command.ts`). The UI's `ipc.ts` uses the local API when `window.__TAURI__` is absent.
-- **Conformance suite:** `fixtures/conformance/vault-access.json` runs unchanged against the Rust crate (`cargo test`), the TS module and the HTTP API (`bun run test`). Results, error kinds and messages must be identical.
+- **Code:** `cli/src/serve/` (`vault-access.ts` and `vault-git.ts`, ports of the Rust crate; `server.ts`; `command.ts`). The UI's `ipc.ts` uses the local API unless the page's origin is the desktop app's (`tauri:`).
+- **Conformance suites:** `fixtures/conformance/vault-access.json` and `vault-git.json` run unchanged against the Rust crate (`cargo test`), the TS modules and the HTTP API (`bun run test`). Results, error kinds and messages must be identical.
 - **Hardening tests:** loopback-only binding, token, `Host`, `Origin`, GET only, and the headers on every response.
 - **Token:** it arrives once in the URL fragment (`#token=…`, never sent to the server), moves to `sessionStorage`, and is sent as `X-Lares-Token`.
 - **Without a token:** the UI bundle is public; the API is not.

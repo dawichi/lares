@@ -13,7 +13,9 @@
 //!   (`sources/notes`), and `sources` itself can't be listed as a prefix.
 //! - Text reads are capped (20 MB by default) and must be valid UTF-8.
 //!
-//! There is no write, rename, delete or exec function, by design.
+//! There is no write, rename or delete function, by design. The only program it runs is `git`, with fixed
+//! arguments and no shell, for the Changes view ([`Vault::git_log`], [`Vault::git_commit`],
+//! [`Vault::git_diff`]; rules in the `git` module).
 
 use std::fmt;
 use std::fs;
@@ -49,6 +51,14 @@ pub enum AccessError {
     /// The vault root or the allow-list itself is invalid.
     Config(String),
     Io(String),
+    /// A Git read argument out of range (the message says which).
+    InvalidArgument(String),
+    /// Not a full, lowercase hex commit id.
+    InvalidCommit(String),
+    /// The vault root has no `.git` folder of its own.
+    NotARepository,
+    /// Git could not run, failed, timed out or printed something unexpected.
+    Git(String),
 }
 
 impl fmt::Display for AccessError {
@@ -67,6 +77,10 @@ impl fmt::Display for AccessError {
             Self::NotText(p) => write!(f, "{p}: not UTF-8 text"),
             Self::Config(m) => write!(f, "{m}"),
             Self::Io(m) => write!(f, "{m}"),
+            Self::InvalidArgument(m) => write!(f, "{m}"),
+            Self::InvalidCommit(c) => write!(f, "{c}: not a full commit id"),
+            Self::NotARepository => write!(f, "the vault is not a Git repository (no .git folder)"),
+            Self::Git(m) => write!(f, "{m}"),
         }
     }
 }
@@ -88,6 +102,10 @@ impl AccessError {
             Self::NotText(_) => "not-text",
             Self::Config(_) => "config",
             Self::Io(_) => "io",
+            Self::InvalidArgument(_) => "invalid-argument",
+            Self::InvalidCommit(_) => "invalid-commit",
+            Self::NotARepository => "not-a-repository",
+            Self::Git(_) => "git",
         }
     }
 }
@@ -317,6 +335,11 @@ impl Vault {
         String::from_utf8(bytes).map_err(|_| AccessError::NotText(request.to_string()))
     }
 }
+
+mod git;
+pub use git::{
+    ChangedFile, Commit, CommitDetail, DIFF_MAX_BYTES, Diff, FILES_MAX, FileStatus, LOG_MAX, Log,
+};
 
 #[cfg(test)]
 mod tests;

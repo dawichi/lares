@@ -4,11 +4,13 @@
  * - binds 127.0.0.1 only, on a random port; the bind address is not configurable;
  * - a random 256-bit token per run is required on every API request (header `X-Lares-Token`; no cookies);
  * - `Host` must be 127.0.0.1:<port> or localhost:<port> (DNS rebinding), and `Origin`, when sent, the same;
- * - GET only; the read API mirrors the desktop commands through the same rules (./vault-access.ts);
+ * - GET only; the read API mirrors the desktop commands through the same rules (./vault-access.ts, and
+ *   ./vault-git.ts for the Changes view);
  * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { type AccessError, type AccessErrorKind, Vault } from "./vault-access.ts";
+import { gitCommit, gitDiff, gitLog } from "./vault-git.ts";
 
 export const TOKEN_HEADER = "x-lares-token";
 
@@ -38,7 +40,16 @@ const STATUS: Readonly<Record<AccessErrorKind, number>> = {
   "not-text": 415,
   config: 500,
   io: 500,
+  "invalid-argument": 400,
+  "invalid-commit": 400,
+  "not-a-repository": 404,
+  git: 500,
 };
+
+/** A whole number from the query string, or NaN (refused by the Git reads). */
+function whole(value: string | null): number {
+  return value !== null && /^\d{1,15}$/.test(value) ? Number(value) : Number.NaN;
+}
 
 export interface Asset {
   readonly body: Uint8Array;
@@ -98,7 +109,7 @@ export function startServer(options: ServeOptions): RunningServer {
     deliver = resolve;
   });
 
-  function handle(request: Request): Response {
+  async function handle(request: Request): Promise<Response> {
     const hosts = [`127.0.0.1:${port}`, `localhost:${port}`];
     if (!hosts.includes(request.headers.get("host") ?? "")) return refuse(421, "Unknown Host");
     const origin = request.headers.get("origin");
@@ -126,6 +137,15 @@ export function startServer(options: ServeOptions): RunningServer {
             return json(200, vault.list(path));
           case "/api/read":
             return json(200, { text: vault.readText(path) });
+          case "/api/git/log":
+            return json(
+              200,
+              await gitLog(vault, whole(url.searchParams.get("skip")), whole(url.searchParams.get("limit"))),
+            );
+          case "/api/git/commit":
+            return json(200, await gitCommit(vault, url.searchParams.get("commit") ?? ""));
+          case "/api/git/diff":
+            return json(200, await gitDiff(vault, url.searchParams.get("commit") ?? "", path));
           default:
             return refuse(404, "Unknown API");
         }
@@ -145,8 +165,8 @@ export function startServer(options: ServeOptions): RunningServer {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch(request) {
-      const response = handle(request);
+    async fetch(request) {
+      const response = await handle(request);
       options.log?.(`${request.method} ${new URL(request.url).pathname} ${response.status}`);
       return response;
     },

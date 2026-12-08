@@ -22,7 +22,11 @@ export type AccessErrorKind =
   | "too-large"
   | "not-text"
   | "config"
-  | "io";
+  | "io"
+  | "invalid-argument"
+  | "invalid-commit"
+  | "not-a-repository"
+  | "git";
 
 export class AccessError extends Error {
   constructor(
@@ -82,7 +86,7 @@ class Prefix {
 }
 
 /** Byte-wise UTF-8 order, like Rust's `String` ordering. */
-function compareUtf8(a: string, b: string): number {
+export function compareUtf8(a: string, b: string): number {
   return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
@@ -160,6 +164,23 @@ export class Vault {
     const resolved = this.inside(canonical, request);
     this.check(resolved, request, listing);
     return { canonical, resolved };
+  }
+
+  /** Git history (./vault-git.ts): a path that may no longer exist passes the rules by name only. */
+  historyAllowed(path: string): boolean {
+    try {
+      this.checkHistoryPath(path);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Throws as a read of `path` would, judged by name only; the vault root is refused. */
+  checkHistoryPath(path: string): void {
+    const parts = segments(path);
+    if (parts.length === 0) throw err.invalidPath(path);
+    this.check(parts, path, false);
   }
 
   /** The entries of an allowed folder (or a folder on the way to an allowed prefix), sorted by path. */

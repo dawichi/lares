@@ -8,7 +8,7 @@
 //! `lares dashboard` starts it with the allow-list from manifest.yaml (`dashboard.allow`, default ".").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use lares_vault_access::{EntryKind, Vault};
+use lares_vault_access::{AccessError, Commit, EntryKind, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,6 +63,119 @@ fn vault_list(launch: State<'_, Launch>, path: String) -> Result<Vec<EntryDto>, 
 #[tauri::command]
 fn vault_read_text(launch: State<'_, Launch>, path: String) -> Result<String, String> {
     launch.vault.read_text(&path).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+struct CommitDto {
+    oid: String,
+    parents: Vec<String>,
+    author: String,
+    date: String,
+    agent: Option<String>,
+    subject: String,
+}
+
+impl From<Commit> for CommitDto {
+    fn from(c: Commit) -> Self {
+        Self {
+            oid: c.oid,
+            parents: c.parents,
+            author: c.author,
+            date: c.date,
+            agent: c.agent,
+            subject: c.subject,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct LogDto {
+    repository: bool,
+    commits: Vec<CommitDto>,
+    more: bool,
+}
+
+#[derive(Serialize)]
+struct FileDto {
+    path: String,
+    status: &'static str,
+    added: Option<u64>,
+    deleted: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct CommitDetailDto {
+    commit: CommitDto,
+    message: String,
+    files: Vec<FileDto>,
+    hidden: usize,
+    omitted: usize,
+}
+
+#[derive(Serialize)]
+struct DiffDto {
+    path: String,
+    patch: String,
+    truncated: bool,
+}
+
+/// Git reads run Git and may take a while: off the main thread, so the window stays responsive.
+async fn blocking<T: Send + 'static>(
+    launch: &Launch,
+    read: impl FnOnce(&Vault) -> Result<T, AccessError> + Send + 'static,
+) -> Result<T, String> {
+    let vault = launch.vault.clone();
+    tauri::async_runtime::spawn_blocking(move || read(&vault).map_err(|e| e.to_string()))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn vault_git_log(launch: State<'_, Launch>, skip: u64, limit: u64) -> Result<LogDto, String> {
+    let log = blocking(&launch, move |v| v.git_log(skip, limit)).await?;
+    Ok(LogDto {
+        repository: log.repository,
+        commits: log.commits.into_iter().map(CommitDto::from).collect(),
+        more: log.more,
+    })
+}
+
+#[tauri::command]
+async fn vault_git_commit(
+    launch: State<'_, Launch>,
+    commit: String,
+) -> Result<CommitDetailDto, String> {
+    let detail = blocking(&launch, move |v| v.git_commit(&commit)).await?;
+    Ok(CommitDetailDto {
+        commit: detail.commit.into(),
+        message: detail.message,
+        files: detail
+            .files
+            .into_iter()
+            .map(|f| FileDto {
+                path: f.path,
+                status: f.status.as_str(),
+                added: f.added,
+                deleted: f.deleted,
+            })
+            .collect(),
+        hidden: detail.hidden,
+        omitted: detail.omitted,
+    })
+}
+
+#[tauri::command]
+async fn vault_git_diff(
+    launch: State<'_, Launch>,
+    commit: String,
+    path: String,
+) -> Result<DiffDto, String> {
+    let diff = blocking(&launch, move |v| v.git_diff(&commit, &path)).await?;
+    Ok(DiffDto {
+        path: diff.path,
+        patch: diff.patch,
+        truncated: diff.truncated,
+    })
 }
 
 #[tauri::command]
@@ -230,6 +343,9 @@ fn main() -> ExitCode {
         .invoke_handler(tauri::generate_handler![
             vault_list,
             vault_read_text,
+            vault_git_log,
+            vault_git_commit,
+            vault_git_diff,
             launch_info,
             self_test_report
         ])

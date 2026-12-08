@@ -85,7 +85,7 @@ compliance:
     - { id: SEC-001, status: compliant, evidence: docs/security/threat-model.md, priority: high, next_action: Ship a user-facing version in spec/ (M3) }
     - { id: SEC-002, status: partial, evidence: "No secrets in the repo; Restic passwords in the OS credential store, never in argv, env, logs or vault files (cli/src/credentials.ts, cli/test/backup.test.ts, e2e leak check)", priority: high, next_action: "LARES-080: maintainer verifies Keychain, Secret Service and Credential Manager on each OS" }
     - { id: SEC-003, status: gap, evidence: "Only web mode has a caller boundary (per-run token)", priority: high, next_action: LARES-045 }
-    - { id: SEC-004, status: partial, evidence: "desktop/vault-access: canonicalized, allow-listed, read-only paths with tests; strict CSP proven by lares-dashboard --self-test", priority: high, next_action: "LARES-043 (fixed-arg git); web mode done in LARES-045 with the shared conformance suite" }
+    - { id: SEC-004, status: partial, evidence: "desktop/vault-access: canonicalized, allow-listed, read-only paths and fixed-argument Git reads (no shell, cleared env, own GIT_DIR, hostile-config tests), shared Rust/TS/HTTP conformance suites; strict CSP proven by lares-dashboard --self-test", priority: high, next_action: "LARES-080: the Git reads and paths on Windows" }
     - { id: SEC-005, status: partial, evidence: "doctor safety checks (FDE, no remote, synced folders; docs/security/platform-checks.md); Git floor blocks pushes", priority: high, next_action: "Verify Windows rules before the publish gate (sources/ excluded from the dashboard by default: done in LARES-040)" }
     - { id: SEC-006, status: compliant, evidence: "Secret findings carry a redacted hint only (core/src/secrets.ts, tested in tests/secret-fixtures.test.ts)", priority: medium, next_action: None }
     - { id: SEC-007, status: compliant, evidence: "No Tauri plugins; app commands under the ACL (build.rs AppManifest); one capability with four commands and no core permissions, core plugin commands denied (--self-test); CI read-only token", priority: high, next_action: none }
@@ -132,7 +132,7 @@ compliance:
     - { id: API-002, status: gap, evidence: design, priority: high, next_action: LARES-040/045 }
     - { id: API-003, status: gap, evidence: design, priority: medium, next_action: LARES-040 }
     - { id: API-004, status: not_applicable, evidence: "UI and API ship and upgrade together", priority: low, next_action: None }
-    - { id: API-005, status: gap, evidence: "git log paginated; file size limit", priority: medium, next_action: LARES-043 }
+    - { id: API-005, status: done, evidence: "vault_git_log paginated (skip, limit ≤ 200); 1,000 files per commit; 1 MiB per diff; 20 MB per file read (LARES-043)", priority: medium, next_action: none }
     - { id: API-006, status: not_applicable, evidence: "Read-only API", priority: low, next_action: None }
     - { id: API-007, status: gap, evidence: "Allow-list conformance suite", priority: high, next_action: LARES-045 }
     - { id: API-008, status: not_applicable, evidence: "Local single-user process", priority: low, next_action: None }

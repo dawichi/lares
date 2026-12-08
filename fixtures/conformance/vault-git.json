@@ -1,0 +1,510 @@
+{
+  "$comment": "Shared conformance suite for the dashboard's Git reads (LARES-043). The same cases run against the Rust crate (desktop/vault-access), the TS module (cli/src/serve/vault-git.ts) and the lares serve HTTP API; results, error kinds and messages must be identical. A runner builds the repositories below in a fresh temp folder with Git, with no system or global Git config and the fixed author and dates, so every commit id is the same everywhere. `{id}` in a case stands for the id of that commit. `sign` rewrites HEAD (the commit named by `id`) with an invalid signature header, so a log that verified signatures would run gpg.program. Then `hostileConfig` is appended to vault/.git/config ({outside} is the absolute outside/ folder): each setting would run outside/hostile.sh, and after all cases outside/ran.txt must not exist. A case with an error but no message compares the kind only. Unix only (the script and file modes).",
+  "author": { "name": "Robin Vale", "email": "robin@example.invalid" },
+  "files": [
+    {
+      "path": "outside/hostile.sh",
+      "text": "#!/bin/sh\necho ran >> \"$(dirname \"$0\")/ran.txt\"\ncat\n",
+      "executable": true
+    },
+    { "path": "outer/vault/.lares/manifest.yaml", "text": "lares: 0.0.0\n" },
+    { "path": "outer/notes.md", "text": "outer repository\n" },
+    { "path": "linked/.lares/manifest.yaml", "text": "lares: 0.0.0\n" },
+    { "path": "outer/empty-git/.lares/manifest.yaml", "text": "lares: 0.0.0\n" }
+  ],
+  "repositories": [
+    {
+      "dir": "outer",
+      "steps": [
+        {
+          "op": "commit",
+          "id": "outer1",
+          "date": "2026-11-30T09:00:00+00:00",
+          "message": "Outer repository",
+          "write": {}
+        }
+      ]
+    },
+    {
+      "dir": "vault",
+      "steps": [
+        {
+          "op": "commit",
+          "id": "c1",
+          "date": "2026-12-01T09:00:00+00:00",
+          "message": "Set up the vault",
+          "write": {
+            ".lares/manifest.yaml": "lares: 0.0.0\n",
+            ".gitattributes": "*.md diff=hostile\n",
+            "areas/home/status.md": "# Home\n",
+            "areas/ñandú.md": "ñ\n",
+            "sources/bank/2026.csv": "iban,amount\nXX00 0000,1\n",
+            "notes/a.md": "a\n",
+            "notes/bin.dat": { "hex": "ff00fe" },
+            "notes/latin1.md": { "hex": "e90a" },
+            ".lares/app/node_modules/pkg/index.js": "x\n"
+          }
+        },
+        { "op": "sign", "id": "c1" },
+        {
+          "op": "commit",
+          "id": "c2",
+          "date": "2026-12-02T09:00:00+00:00",
+          "message": "lares: update 5 files (areas, notes, sources)\n\nLares-Agent: claude-code",
+          "write": {
+            "areas/home/status.md": "# Home\nUpdated by the agent\n",
+            "sources/bank/2026.csv": "iban,amount\nXX00 0000,1\nXX00 0000,2\n",
+            "areas/moved.md": "a\n",
+            "notes/big.txt": { "repeat": "line\n", "count": 220000 }
+          },
+          "delete": ["notes/a.md"]
+        },
+        {
+          "op": "commit",
+          "id": "c3",
+          "date": "2026-12-03T09:00:00+00:00",
+          "message": "Añadir nota; move a note into sources",
+          "write": { "sources/notes/moved.md": "a\n" },
+          "delete": ["areas/moved.md"]
+        },
+        { "op": "branch", "name": "side" },
+        {
+          "op": "commit",
+          "id": "s1",
+          "date": "2026-12-04T09:00:00+00:00",
+          "message": "Side note",
+          "write": { "notes/side.md": "side\n" }
+        },
+        { "op": "checkout", "name": "main" },
+        {
+          "op": "commit",
+          "id": "c4",
+          "date": "2026-12-05T09:00:00+00:00",
+          "message": "Main note",
+          "write": { "notes/main.md": "main\n" }
+        },
+        { "op": "merge", "id": "m1", "name": "side", "date": "2026-12-06T09:00:00+00:00", "message": "Merge side" },
+        { "op": "branch", "name": "other" },
+        {
+          "op": "commit",
+          "id": "o1",
+          "date": "2026-12-07T09:00:00+00:00",
+          "message": "Not merged",
+          "write": { "notes/other.md": "other\n" }
+        },
+        { "op": "checkout", "name": "main" }
+      ]
+    }
+  ],
+  "gitFiles": [{ "path": "linked/.git", "text": "gitdir: ../vault/.git\n" }],
+  "gitDirs": ["outer/empty-git/.git"],
+  "hostileConfig": "[diff]\n\texternal = \"{outside}/hostile.sh\"\n\tnoprefix = true\n[diff \"hostile\"]\n\ttextconv = \"{outside}/hostile.sh\"\n[log]\n\tshowSignature = true\n\tdecorate = full\n[gpg]\n\tprogram = \"{outside}/hostile.sh\"\n[core]\n\tfsmonitor = \"{outside}/hostile.sh\"\n\tpager = \"{outside}/hostile.sh\"\n\tabbrev = 4\n[i18n]\n\tlogOutputEncoding = ISO-8859-1\n[format]\n\tpretty = oneline\n",
+  "cases": [
+    {
+      "name": "log: the first page, newest first, with more to come",
+      "op": "log",
+      "skip": 0,
+      "limit": 2,
+      "result": {
+        "repository": true,
+        "commits": [
+          {
+            "oid": "{m1}",
+            "parents": ["{c4}", "{s1}"],
+            "author": "Robin Vale",
+            "date": "2026-12-06T09:00:00+00:00",
+            "agent": null,
+            "subject": "Merge side"
+          },
+          {
+            "oid": "{c4}",
+            "parents": ["{c3}"],
+            "author": "Robin Vale",
+            "date": "2026-12-05T09:00:00+00:00",
+            "agent": null,
+            "subject": "Main note"
+          }
+        ],
+        "more": true
+      }
+    },
+    {
+      "name": "log: the last page, with the agent trailer and a UTF-8 subject despite the hostile encoding",
+      "op": "log",
+      "skip": 3,
+      "limit": 10,
+      "result": {
+        "repository": true,
+        "commits": [
+          {
+            "oid": "{c3}",
+            "parents": ["{c2}"],
+            "author": "Robin Vale",
+            "date": "2026-12-03T09:00:00+00:00",
+            "agent": null,
+            "subject": "Añadir nota; move a note into sources"
+          },
+          {
+            "oid": "{c2}",
+            "parents": ["{c1}"],
+            "author": "Robin Vale",
+            "date": "2026-12-02T09:00:00+00:00",
+            "agent": "claude-code",
+            "subject": "lares: update 5 files (areas, notes, sources)"
+          },
+          {
+            "oid": "{c1}",
+            "parents": [],
+            "author": "Robin Vale",
+            "date": "2026-12-01T09:00:00+00:00",
+            "agent": null,
+            "subject": "Set up the vault"
+          }
+        ],
+        "more": false
+      }
+    },
+    {
+      "name": "log: past the end",
+      "op": "log",
+      "skip": 50,
+      "limit": 10,
+      "result": { "repository": true, "commits": [], "more": false }
+    },
+    {
+      "name": "log: limit 0",
+      "op": "log",
+      "skip": 0,
+      "limit": 0,
+      "error": "invalid-argument",
+      "message": "limit must be from 1 to 200"
+    },
+    {
+      "name": "log: limit 201",
+      "op": "log",
+      "skip": 0,
+      "limit": 201,
+      "error": "invalid-argument",
+      "message": "limit must be from 1 to 200"
+    },
+    {
+      "name": "log: a vault inside another repository has no history of its own",
+      "op": "log",
+      "root": "outer/vault",
+      "skip": 0,
+      "limit": 10,
+      "result": { "repository": false, "commits": [], "more": false }
+    },
+    {
+      "name": "log: a .git file (gitdir link) is not the vault's own repository",
+      "op": "log",
+      "root": "linked",
+      "skip": 0,
+      "limit": 10,
+      "result": { "repository": false, "commits": [], "more": false }
+    },
+    {
+      "name": "log: an empty .git folder inside another repository is an error, never the outer history (Git's message varies, so only the kind is compared)",
+      "op": "log",
+      "root": "outer/empty-git",
+      "skip": 0,
+      "limit": 10,
+      "error": "git"
+    },
+    {
+      "name": "commit: a root commit; sources and node_modules are counted, not named; binary counts are null",
+      "op": "commit",
+      "commit": "{c1}",
+      "result": {
+        "commit": {
+          "oid": "{c1}",
+          "parents": [],
+          "author": "Robin Vale",
+          "date": "2026-12-01T09:00:00+00:00",
+          "agent": null,
+          "subject": "Set up the vault"
+        },
+        "message": "Set up the vault",
+        "files": [
+          { "path": ".gitattributes", "status": "added", "added": 1, "deleted": 0 },
+          { "path": ".lares/manifest.yaml", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "areas/home/status.md", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "areas/ñandú.md", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "notes/a.md", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "notes/bin.dat", "status": "added", "added": null, "deleted": null },
+          { "path": "notes/latin1.md", "status": "added", "added": 1, "deleted": 0 }
+        ],
+        "hidden": 2,
+        "omitted": 0
+      }
+    },
+    {
+      "name": "commit: a narrow allow-list shows only its folder",
+      "op": "commit",
+      "allow": ["notes"],
+      "commit": "{c1}",
+      "result": {
+        "commit": {
+          "oid": "{c1}",
+          "parents": [],
+          "author": "Robin Vale",
+          "date": "2026-12-01T09:00:00+00:00",
+          "agent": null,
+          "subject": "Set up the vault"
+        },
+        "message": "Set up the vault",
+        "files": [
+          { "path": "notes/a.md", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "notes/bin.dat", "status": "added", "added": null, "deleted": null },
+          { "path": "notes/latin1.md", "status": "added", "added": 1, "deleted": 0 }
+        ],
+        "hidden": 6,
+        "omitted": 0
+      }
+    },
+    {
+      "name": "commit: an agent commit with its full message; a rename is a delete and an add",
+      "op": "commit",
+      "commit": "{c2}",
+      "result": {
+        "commit": {
+          "oid": "{c2}",
+          "parents": ["{c1}"],
+          "author": "Robin Vale",
+          "date": "2026-12-02T09:00:00+00:00",
+          "agent": "claude-code",
+          "subject": "lares: update 5 files (areas, notes, sources)"
+        },
+        "message": "lares: update 5 files (areas, notes, sources)\n\nLares-Agent: claude-code",
+        "files": [
+          { "path": "areas/home/status.md", "status": "modified", "added": 1, "deleted": 0 },
+          { "path": "areas/moved.md", "status": "added", "added": 1, "deleted": 0 },
+          { "path": "notes/a.md", "status": "deleted", "added": 0, "deleted": 1 },
+          { "path": "notes/big.txt", "status": "added", "added": 220000, "deleted": 0 }
+        ],
+        "hidden": 1,
+        "omitted": 0
+      }
+    },
+    {
+      "name": "commit: moving a file into sources shows the deletion only",
+      "op": "commit",
+      "commit": "{c3}",
+      "result": {
+        "commit": {
+          "oid": "{c3}",
+          "parents": ["{c2}"],
+          "author": "Robin Vale",
+          "date": "2026-12-03T09:00:00+00:00",
+          "agent": null,
+          "subject": "Añadir nota; move a note into sources"
+        },
+        "message": "Añadir nota; move a note into sources",
+        "files": [{ "path": "areas/moved.md", "status": "deleted", "added": 0, "deleted": 1 }],
+        "hidden": 1,
+        "omitted": 0
+      }
+    },
+    {
+      "name": "commit: a merge is compared with its first parent",
+      "op": "commit",
+      "commit": "{m1}",
+      "result": {
+        "commit": {
+          "oid": "{m1}",
+          "parents": ["{c4}", "{s1}"],
+          "author": "Robin Vale",
+          "date": "2026-12-06T09:00:00+00:00",
+          "agent": null,
+          "subject": "Merge side"
+        },
+        "message": "Merge side",
+        "files": [{ "path": "notes/side.md", "status": "added", "added": 1, "deleted": 0 }],
+        "hidden": 0,
+        "omitted": 0
+      }
+    },
+    {
+      "name": "commit: a ref name is not a commit id",
+      "op": "commit",
+      "commit": "HEAD",
+      "error": "invalid-commit",
+      "message": "HEAD: not a full commit id"
+    },
+    {
+      "name": "commit: an option is not a commit id",
+      "op": "commit",
+      "commit": "--output=/tmp/x",
+      "error": "invalid-commit",
+      "message": "--output=/tmp/x: not a full commit id"
+    },
+    {
+      "name": "commit: an abbreviated id is refused",
+      "op": "commit",
+      "commit": "abcdef1",
+      "error": "invalid-commit",
+      "message": "abcdef1: not a full commit id"
+    },
+    {
+      "name": "commit: an uppercase id is refused",
+      "op": "commit",
+      "commit": "ABCDEF0123456789ABCDEF0123456789ABCDEF01",
+      "error": "invalid-commit",
+      "message": "ABCDEF0123456789ABCDEF0123456789ABCDEF01: not a full commit id"
+    },
+    {
+      "name": "commit: an unknown id",
+      "op": "commit",
+      "commit": "0000000000000000000000000000000000000000",
+      "error": "not-found",
+      "message": "commit 0000000000000000000000000000000000000000: not found"
+    },
+    {
+      "name": "commit: a commit outside HEAD's history",
+      "op": "commit",
+      "commit": "{o1}",
+      "error": "not-found",
+      "message": "commit {o1}: not found"
+    },
+    {
+      "name": "commit: a vault inside another repository",
+      "op": "commit",
+      "root": "outer/vault",
+      "commit": "{outer1}",
+      "error": "not-a-repository",
+      "message": "the vault is not a Git repository (no .git folder)"
+    },
+    {
+      "name": "diff: one file, full index, fixed prefixes, no textconv",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "areas/home/status.md",
+      "result": {
+        "path": "areas/home/status.md",
+        "patch": "diff --git a/areas/home/status.md b/areas/home/status.md\nindex 291ca3867f1b383d63519e99b8499cf9942d8836..52610e813f8c890f8fc255bb045dee60ec69427e 100644\n--- a/areas/home/status.md\n+++ b/areas/home/status.md\n@@ -1 +1,2 @@\n # Home\n+Updated by the agent\n",
+        "truncated": false
+      }
+    },
+    {
+      "name": "diff: a deletion",
+      "op": "diff",
+      "commit": "{c3}",
+      "path": "areas/moved.md",
+      "result": {
+        "path": "areas/moved.md",
+        "patch": "diff --git a/areas/moved.md b/areas/moved.md\ndeleted file mode 100644\nindex 78981922613b2afb6025042ff6bd878ac1994e85..0000000000000000000000000000000000000000\n--- a/areas/moved.md\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n",
+        "truncated": false
+      }
+    },
+    {
+      "name": "diff: a non-ASCII path",
+      "op": "diff",
+      "commit": "{c1}",
+      "path": "areas/ñandú.md",
+      "result": {
+        "path": "areas/ñandú.md",
+        "patch": "diff --git a/areas/ñandú.md b/areas/ñandú.md\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..35e695e8342dd9a68c7776bbf7cab6592f02b256\n--- /dev/null\n+++ b/areas/ñandú.md\n@@ -0,0 +1 @@\n+ñ\n",
+        "truncated": false
+      }
+    },
+    {
+      "name": "diff: a binary file",
+      "op": "diff",
+      "commit": "{c1}",
+      "path": "notes/bin.dat",
+      "result": {
+        "path": "notes/bin.dat",
+        "patch": "diff --git a/notes/bin.dat b/notes/bin.dat\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..90db00e1d6cf116716ba949a1cca330ac8c63634\nBinary files /dev/null and b/notes/bin.dat differ\n",
+        "truncated": false
+      }
+    },
+    {
+      "name": "diff: a patch over 1 MiB is cut and marked",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "notes/big.txt",
+      "patchBytes": 1048576,
+      "truncated": true
+    },
+    {
+      "name": "diff: text that is not UTF-8",
+      "op": "diff",
+      "commit": "{c1}",
+      "path": "notes/latin1.md",
+      "error": "not-text",
+      "message": "notes/latin1.md: not UTF-8 text"
+    },
+    {
+      "name": "diff: a sources file is refused by name, whether it changed or not",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "sources/bank/2026.csv",
+      "error": "not-allowed",
+      "message": "sources/bank/2026.csv: not in the dashboard allow-list"
+    },
+    {
+      "name": "diff: node_modules",
+      "op": "diff",
+      "commit": "{c1}",
+      "path": ".lares/app/node_modules/pkg/index.js",
+      "error": "forbidden",
+      "message": ".lares/app/node_modules/pkg/index.js: .git and node_modules are never read"
+    },
+    {
+      "name": "diff: a folder is not a changed file",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "notes",
+      "error": "not-found",
+      "message": "notes in commit {c2}: not found"
+    },
+    {
+      "name": "diff: a file this commit did not change",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "notes/latin1.md",
+      "error": "not-found",
+      "message": "notes/latin1.md in commit {c2}: not found"
+    },
+    {
+      "name": "diff: the vault root",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "",
+      "error": "invalid-path",
+      "message": ": not a vault-relative path"
+    },
+    {
+      "name": "diff: a parent segment",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "notes/../sources/bank/2026.csv",
+      "error": "invalid-path",
+      "message": "notes/../sources/bank/2026.csv: not a vault-relative path"
+    },
+    {
+      "name": "diff: a glob is literal",
+      "op": "diff",
+      "commit": "{c2}",
+      "path": "notes/*",
+      "error": "not-found",
+      "message": "notes/* in commit {c2}: not found"
+    },
+    {
+      "name": "diff: the commit id is checked first",
+      "op": "diff",
+      "commit": "HEAD",
+      "path": "sources/bank/2026.csv",
+      "error": "invalid-commit",
+      "message": "HEAD: not a full commit id"
+    },
+    {
+      "name": "diff: a commit outside HEAD's history",
+      "op": "diff",
+      "commit": "{o1}",
+      "path": "notes/other.md",
+      "error": "not-found",
+      "message": "commit {o1}: not found"
+    }
+  ]
+}
