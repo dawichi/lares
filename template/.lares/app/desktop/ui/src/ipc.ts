@@ -51,7 +51,7 @@ async function web<T>(path: string, params: Record<string, string> = {}, payload
   if (token === null) throw new Error("No access token: open the address that `lares serve` printed.");
   const query = new URLSearchParams(params).toString();
   const response = await fetch(`/api/${path}${query === "" ? "" : `?${query}`}`, {
-    headers: { [TOKEN_HEADER]: token },
+    headers: { [TOKEN_HEADER]: token, ...(payload === undefined ? {} : { "Content-Type": "application/json" }) },
     ...(payload === undefined ? {} : { method: "PUT", body: payload }),
   });
   const body = (await response.json()) as Record<string, unknown>;

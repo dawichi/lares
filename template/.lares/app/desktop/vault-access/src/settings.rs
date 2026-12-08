@@ -3,7 +3,9 @@
 //! nothing but a short flat map of lowercase words can land there:
 //!
 //! - the JSON text is at most [`MAX_SETTINGS_BYTES`] and is an object of at most [`MAX_ENTRIES`] entries;
-//! - each key matches `[a-z][a-z0-9_]{0,31}`, and each value is a string matching `[a-z0-9][a-z0-9-]{0,31}`;
+//! - a closed allow-list: each key must be one of `settings-allow.txt` (the dashboard's preferences and the
+//!   sidebar state) and each value a string among that key's allowed values. The TS side reads the same list
+//!   from core (`SETTINGS_ALLOW`), and a test checks the two are identical;
 //! - the file is replaced atomically (written next to it, then renamed).
 //!
 //! JSON parsing happens in the caller (the app uses `serde_json`); this module checks the parsed entries, so it
@@ -20,16 +22,16 @@ pub const MAX_SETTINGS_BYTES: usize = 4096;
 /// The most entries a settings object may have.
 pub const MAX_ENTRIES: usize = 32;
 
-fn word(text: &str, first: fn(u8) -> bool, rest: fn(u8) -> bool) -> bool {
-    let bytes = text.as_bytes();
-    !bytes.is_empty() && bytes.len() <= 32 && first(bytes[0]) && bytes[1..].iter().all(|&b| rest(b))
-}
+/// `key=value|value` lines: the only keys and values a settings file may hold.
+const ALLOW: &str = include_str!("settings-allow.txt");
 
-fn lower(b: u8) -> bool {
-    b.is_ascii_lowercase()
-}
-fn lower_digit(b: u8) -> bool {
-    b.is_ascii_lowercase() || b.is_ascii_digit()
+/// The allowed values of a key, or `None` for a key that isn't on the list.
+fn allowed(key: &str) -> Option<impl Iterator<Item = &'static str>> {
+    ALLOW
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, values)| values.split('|'))
 }
 
 /// Checks the size of the text and every parsed entry; `None` is a value that is not a string.
@@ -46,11 +48,11 @@ pub fn check_settings<'a>(
         return Err(format!("settings have more than {MAX_ENTRIES} entries"));
     }
     for (key, value) in entries {
-        if !word(key, lower, |b| lower_digit(b) || b == b'_') {
+        let Some(mut values) = allowed(key) else {
             return Err(format!("settings key {key:?} is not allowed"));
-        }
+        };
         match value {
-            Some(v) if word(v, lower_digit, |b| lower_digit(b) || b == b'-') => {}
+            Some(v) if values.any(|a| a == v) => {}
             _ => return Err(format!("settings value for {key:?} is not allowed")),
         }
     }

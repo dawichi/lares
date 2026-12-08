@@ -140,7 +140,8 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Saved on this computer, outside the vault. Save them to the vault to version them with it."
+        description="Saved on this computer, outside the vault"
+        lead="Save them to the vault to version them with it: each setting's menu, or Save all."
         actions={
           state.kind === "ready" ? (
             <PromptButton

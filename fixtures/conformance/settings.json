@@ -1,5 +1,5 @@
 {
-  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A setting is a flat JSON object of short lowercase keys and values; anything else is refused before it is written.",
+  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A closed allow-list: only the keys of desktop/vault-access/src/settings-allow.txt (core SETTINGS_ALLOW), each with one of its values; anything else is refused before it is written.",
   "cases": [
     { "name": "empty object", "text": "{}", "ok": true },
     {
@@ -7,20 +7,25 @@
       "text": "{\"theme\":\"dark\",\"agenda_range\":\"30\",\"date_format\":\"day-month\"}",
       "ok": true
     },
-    { "name": "unknown but well-formed key", "text": "{\"sidebar\":\"collapsed\"}", "ok": true },
+    { "name": "the sidebar state", "text": "{\"sidebar\":\"collapsed\"}", "ok": true },
+    {
+      "name": "every key at once",
+      "text": "{\"theme\":\"system\",\"density\":\"compact\",\"date_format\":\"iso\",\"week_start\":\"sunday\",\"agenda_view\":\"board\",\"agenda_range\":\"90\",\"source_references\":\"shown\",\"sidebar\":\"expanded\"}",
+      "ok": true
+    },
+    { "name": "unknown but well-formed key", "text": "{\"colour\":\"red\"}", "ok": false },
+    { "name": "known key, value not on its list", "text": "{\"theme\":\"neon\"}", "ok": false },
+    { "name": "a value of another key", "text": "{\"theme\":\"compact\"}", "ok": false },
     { "name": "not an object", "text": "[\"theme\"]", "ok": false },
     { "name": "not JSON", "text": "theme=dark", "ok": false },
     { "name": "number value", "text": "{\"agenda_range\":30}", "ok": false },
     { "name": "nested value", "text": "{\"theme\":{\"a\":\"b\"}}", "ok": false },
     { "name": "uppercase key", "text": "{\"Theme\":\"dark\"}", "ok": false },
-    { "name": "key with a dot", "text": "{\"a.b\":\"dark\"}", "ok": false },
-    { "name": "proto key", "text": "{\"__proto__\":\"x\"}", "ok": false },
+    { "name": "uppercase value", "text": "{\"theme\":\"Dark\"}", "ok": false },
+    { "name": "proto key", "text": "{\"__proto__\":\"dark\"}", "ok": false },
+    { "name": "constructor key", "text": "{\"constructor\":\"dark\"}", "ok": false },
     { "name": "value with a slash", "text": "{\"theme\":\"../x\"}", "ok": false },
-    { "name": "value with a space", "text": "{\"theme\":\"dark mode\"}", "ok": false },
     { "name": "empty value", "text": "{\"theme\":\"\"}", "ok": false },
-    { "name": "long value", "text": "{\"theme\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}", "ok": false },
-    { "name": "long key", "text": "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":\"x\"}", "ok": false },
-    { "name": "too many entries", "repeat": 33, "ok": false },
-    { "name": "thirty-two entries", "repeat": 32, "ok": true }
+    { "name": "too many entries", "repeat": 33, "ok": false }
   ]
 }

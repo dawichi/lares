@@ -195,7 +195,7 @@ export function SidebarGroupLabel({ className, ...props }: ComponentProps<"h2">)
   return (
     <h2
       className={cn(
-        "flex h-7 shrink-0 items-center px-2 text-[0.6875rem] font-medium tracking-wide text-muted-foreground uppercase group-data-[collapsible=icon]:sr-only",
+        "flex h-7 shrink-0 items-center px-2 font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-muted-foreground uppercase group-data-[collapsible=icon]:sr-only",
         className,
       )}
       {...props}
@@ -217,7 +217,7 @@ export function SidebarMenuItem({ className, ...props }: ComponentProps<"li">) {
 }
 
 const menuButton =
-  "transition-quick peer/menu-button flex h-8 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:[&>span:last-child]:hidden [&>span:last-child]:truncate [&>svg]:size-[18px] [&>svg]:shrink-0";
+  "transition-quick peer/menu-button flex h-8 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md px-2 text-left text-sm outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2 data-[active=true]:bg-card data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:shadow-xs data-[active=true]:ring-1 data-[active=true]:ring-border group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:[&>span:last-child]:hidden [&>span:last-child]:truncate [&>svg]:size-[18px] [&>svg]:shrink-0";
 
 export function SidebarMenuButton({
   asChild = false,
@@ -286,7 +286,7 @@ export function SidebarMenuSubButton({
     <a
       data-active={isActive}
       className={cn(
-        "transition-quick flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[0.8125rem] text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground [&>span:last-child]:truncate",
+        "transition-quick flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-[0.8125rem] text-sidebar-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[active=true]:bg-card data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:shadow-xs data-[active=true]:ring-1 data-[active=true]:ring-border [&>span:last-child]:truncate",
         className,
       )}
       {...props}

@@ -171,7 +171,14 @@ export { parseYamlMapping, updateManifestVersions, type YamlMappingResult } from
 
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";
-export { type CustomizationPrompt, customizationPrompt, namedPaths, type PromptTarget } from "./customize.ts";
+export {
+  type CustomizationPrompt,
+  customizationPrompt,
+  type ItemAction,
+  itemReference,
+  namedPaths,
+  type PromptTarget,
+} from "./customize.ts";
 export { divideDecimal, formatFixed, negateDecimal, sumDecimals, ZERO } from "./decimal.ts";
 export * from "./finance-ledger.ts";
 export * from "./import-mapping.ts";

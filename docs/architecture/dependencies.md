@@ -29,6 +29,8 @@ Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `ve
 | `@radix-ui/react-collapsible` | 1.2.1 (2026-10-12) | Sidebar sections and budget details (LARES-062) | **Installed** |
 | `@radix-ui/react-toast` | 1.3.1 (2026-10-12) | Confirmation toasts (LARES-062). shadcn's current toast, Sonner, injects its stylesheet and is not used | **Installed** |
 | `@radix-ui/react-slot` | 1.5.0 (2026-10-12) | `asChild` composition in shadcn components (LARES-062) | **Installed** |
+| `@fontsource/ibm-plex-sans` | 5.3.0 (2026-07-19) | IBM Plex Sans font files (LARES-063): only the latin and latin-ext `woff2` files of weights 300–600 are bundled, through `ui/src/fonts.css`; no CSS of the package is imported. SIL OFL 1.1, notice in `THIRD-PARTY-NOTICES.md` (5.3.1, 2026-12-06, was too new) | **Installed** |
+| `@fontsource/ibm-plex-mono` | 5.3.0 (2026-07-19) | IBM Plex Mono, weights 400 and 500, the same way (LARES-063; 5.3.2, 2026-12-06, was too new) | **Installed** |
 | `class-variance-authority` | 0.7.1 (2024-11-26) | Component variants (shadcn/ui's helper, LARES-062) | **Installed** |
 | `clsx` | 2.1.1 (2024-04-23) | Class name joining (shadcn/ui's `cn`, LARES-062) | **Installed** |
 | `tailwind-merge` | 3.7.1 (2026-11-19) | Resolves conflicting Tailwind classes in `cn` (LARES-062) | **Installed** |

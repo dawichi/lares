@@ -214,7 +214,7 @@ function Navigation(props: { readonly route: Route }) {
                   <SidebarMenuBadge
                     data-issue-count=""
                     aria-label={errors > 0 ? `${errors} ${errors === 1 ? "error" : "errors"}` : `${warnings} warnings`}
-                    className={errors > 0 ? "bg-destructive/12 text-destructive" : "bg-muted text-muted-foreground"}
+                    className={errors > 0 ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground"}
                   >
                     {errors > 0 ? errors : warnings}
                   </SidebarMenuBadge>

@@ -11,6 +11,7 @@ import type { ChartRow } from "@lares/core";
 import { useEffect, useRef, useState } from "react";
 import { parse, View } from "vega";
 import { expressionInterpreter } from "vega-interpreter";
+import { type ChartTokens, themedSpec } from "./lib/chart-theme.ts";
 import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
 
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
@@ -65,43 +66,18 @@ export async function compileInWorker(spec: Record<string, unknown>): Promise<un
   return answer["vega"];
 }
 
-/** Vega config from the design tokens (spec/ui.md), so charts follow light and dark mode. */
-function themeConfig(): Record<string, unknown> {
+/** The design tokens the chart theme needs (spec/ui.md), read from the page, so charts follow the theme. */
+function tokens(): ChartTokens {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string) => css.getPropertyValue(`--${name}`).trim();
-  const ink = token("foreground");
-  const muted = token("muted-foreground");
-  const line = token("border");
   return {
-    background: null,
-    font: "ui-sans-serif, system-ui, -apple-system, sans-serif",
-    view: { stroke: null },
-    axis: {
-      labelColor: muted,
-      titleColor: ink,
-      domainColor: line,
-      tickColor: line,
-      gridColor: line,
-      labelFontSize: 11,
-      titleFontSize: 12,
-    },
-    legend: { labelColor: muted, titleColor: ink },
-    title: { color: ink },
-    mark: { color: token("primary") },
-    range: { category: [token("primary"), token("success"), token("warning"), token("destructive"), muted] },
-  };
-}
-
-/** A thumbnail (Views grid): the marks only, small, with no axes, legend, title or hover. */
-function thumbnailConfig(config: Record<string, unknown>): Record<string, unknown> {
-  return {
-    ...config,
-    axis: { ...(config["axis"] as Record<string, unknown>), disable: true },
-    legend: { disable: true },
-    padding: 2,
-    mark: { ...(config["mark"] as Record<string, unknown>), opacity: 0.8 },
-    bar: { cornerRadiusEnd: 3 },
-    scale: { bandPaddingInner: 0.35 },
+    foreground: token("foreground"),
+    muted: token("muted-foreground"),
+    faint: token("border-faint"),
+    primary: token("primary"),
+    categorical: [1, 2, 3, 4, 5, 6].map((i) => token(`chart-${i}`)),
+    sequential: [1, 2, 3, 4, 5].map((i) => token(`seq-${i}`)),
+    font: '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif',
   };
 }
 
@@ -118,23 +94,14 @@ export default function Chart(props: {
     let view: View | null = null;
     let cancelled = false;
     const thumbnail = props.thumbnail === true;
-    const { title: _title, ...chart } = props.chart;
-    const spec = thumbnail
-      ? {
-          ...chart,
-          data: { name: DATA_NAME },
-          width: "container",
-          height: 92,
-          autosize: { type: "fit", contains: "padding" },
-          config: thumbnailConfig(themeConfig()),
-        }
-      : {
-          ...props.chart,
-          data: { name: DATA_NAME },
-          width: "container",
-          autosize: { type: "fit-x", contains: "padding" },
-          config: themeConfig(),
-        };
+    const spec = {
+      ...themedSpec(props.chart, props.rows, {
+        tokens: tokens(),
+        width: element.clientWidth || 600,
+        ...(thumbnail ? { thumbnail: true } : {}),
+      }),
+      data: { name: DATA_NAME },
+    };
     compileInWorker(spec)
       .then((compiled) => {
         if (cancelled) return;

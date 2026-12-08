@@ -5,7 +5,8 @@
  * - a random 256-bit token per run is required on every API request (header `X-Lares-Token`; no cookies);
  * - `Host` must be 127.0.0.1:<port> or localhost:<port> (DNS rebinding), and `Origin`, when sent, the same;
  * - GET only, except `PUT /api/settings`: the dashboard's own preferences file, outside the vault, with the
- *   desktop app's rules (./settings.ts). The read API mirrors the desktop commands through the same rules
+ *   desktop app's closed allow-list of keys and values (./settings.ts), and only with
+ *   `Content-Type: application/json` (a cross-site form can't send that without a CORS preflight, which is refused). The read API mirrors the desktop commands through the same rules
  *   (./vault-access.ts, and ./vault-git.ts for the Changes view); nothing in the vault is ever written;
  * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
  */
@@ -138,6 +139,8 @@ export function startServer(options: ServeOptions): RunningServer {
           case "/api/settings": {
             if (!settingsWrite)
               return json(200, { text: settingsDir === null ? memorySettings : readSettings(settingsDir) });
+            const type = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+            if (type !== "application/json") return refuse(415, "Settings must be sent as application/json");
             const body = await request.text();
             const checked = checkSettings(body);
             if (!checked.ok) return refuse(400, checked.message);

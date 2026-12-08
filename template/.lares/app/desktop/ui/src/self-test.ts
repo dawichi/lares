@@ -181,6 +181,21 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     ok: initial.failed === null && initial.title === "Agenda",
     detail: initial.failed ?? `${initial.title} ready in ${Math.round(performance.now() - startup)} ms from mount`,
   });
+  // The bundled IBM Plex fonts load from the app itself (font-src 'self'), and the page uses them.
+  {
+    const sans = await document.fonts.load('400 14px "IBM Plex Sans"').catch(() => []);
+    const mono = await document.fonts.load('400 12px "IBM Plex Mono"').catch(() => []);
+    const family = getComputedStyle(document.body).fontFamily;
+    add(
+      "the bundled IBM Plex fonts load and are used",
+      sans.length === 0 || mono.length === 0
+        ? `loaded: sans ${sans.length}, mono ${mono.length}`
+        : !family.startsWith('"IBM Plex Sans"')
+          ? `body font is ${family}`
+          : null,
+      `${sans.length} sans and ${mono.length} mono faces; body ${family.split(",")[0]}`,
+    );
+  }
   checks.push({
     name: "the Vega chunk is not loaded before a chart opens",
     ok: !chartChunkLoaded(),
@@ -441,6 +456,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       [...root.querySelectorAll<HTMLButtonElement>(`[data-preference="${name}"] button[aria-pressed]`)]
         .find((b) => b.textContent === label)
         ?.click();
+    choose("theme", "Light");
+    await pause(200);
+    const lightBackground = getComputedStyle(document.body).backgroundColor;
     choose("density", "Compact");
     choose("theme", "Dark");
     await pause(300);
@@ -457,12 +475,104 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
         ? `stored: ${stored}`
         : density !== "compact"
           ? `density attribute ${density}`
-          : background !== "rgb(17, 17, 19)"
-            ? `dark background is ${background}`
+          : background !== "rgb(27, 24, 21)" || lightBackground !== "rgb(247, 245, 241)"
+            ? `paper backgrounds are ${lightBackground} (light) and ${background} (dark)`
             : !restored.includes('"density":"comfortable"')
               ? `not restored: ${restored}`
               : null,
       `stored ${stored}`,
+    );
+  }
+
+  // The agenda item sheet: opens from a row, shows the record and its Git history, and its actions are prompts.
+  {
+    await visit(root, "#/agenda/list");
+    root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]")?.click();
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
+    const fields = sheet?.querySelectorAll("[data-item-fields] dt").length ?? 0;
+    const history = await waitFor(
+      () =>
+        sheet?.querySelector('[data-item-history] a[href^="#/changes/"]') ??
+        (sheet?.querySelector("[data-item-history]")?.textContent?.includes("No change") ? sheet : null),
+    );
+    const linked = sheet?.querySelector('[data-item-history] a[href^="#/changes/"]') !== null;
+    const done = [...(sheet?.querySelectorAll<HTMLButtonElement>("[data-item-actions] button") ?? [])].find((b) =>
+      b.textContent?.includes("Mark as done"),
+    );
+    done?.click();
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
+    const prompt = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
+    pressKey(document.activeElement ?? dialog, "Escape");
+    const dialogClosed = await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
+    const sheetStayed = document.querySelector("[data-item-sheet]") !== null;
+    pressKey(document.activeElement ?? sheet, "Escape");
+    const sheetClosed = await waitFor(() => document.querySelector("[data-item-sheet]") === null);
+    add(
+      "an agenda item opens a sheet with its record, history and agent prompts",
+      sheet === null
+        ? "no sheet"
+        : fields === 0
+          ? "no record fields"
+          : history === null || !linked
+            ? "no Git history for the item's file"
+            : done === undefined
+              ? "no Mark as done action"
+              : !/Reference: loops\.md:\d+/.test(prompt)
+                ? "the prompt doesn't cite the reference"
+                : dialogClosed === null || !sheetStayed
+                  ? "Escape didn't close only the prompt"
+                  : sheetClosed === null
+                    ? "Escape didn't close the sheet"
+                    : null,
+      `${fields} fields, history linked, prompt of ${prompt.length} characters`,
+    );
+    // The same sheet from a board card and from a calendar day.
+    await visit(root, "#/agenda/board");
+    root.querySelector<HTMLButtonElement>("[data-board-card] [data-open-item]")?.click();
+    const fromBoard = await waitFor(() => document.querySelector("[data-item-sheet]"));
+    pressKey(document.activeElement, "Escape");
+    await waitFor(() => document.querySelector("[data-item-sheet]") === null);
+    await visit(root, "#/agenda/calendar");
+    root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]")?.click();
+    const fromCalendar = await waitFor(() => document.querySelector("[data-item-sheet]"));
+    pressKey(document.activeElement, "Escape");
+    await waitFor(() => document.querySelector("[data-item-sheet]") === null);
+    add(
+      "the item sheet opens from the board and the calendar too",
+      fromBoard === null ? "not from the board" : fromCalendar === null ? "not from the calendar" : null,
+      "board and calendar",
+    );
+  }
+
+  // The chart theme: Games by status has whole-number ticks, horizontal labels, narrow bars and theme colours.
+  {
+    await visit(root, "#/views/games-by-status");
+    const svg = await waitFor(() =>
+      root.querySelector("[data-chart] .mark-rect path") !== null ? root.querySelector("[data-chart] svg") : null,
+    );
+    const labels = [...(svg?.querySelectorAll(".role-axis-label text") ?? [])];
+    const numbers = labels.map((t) => t.textContent ?? "").filter((t) => /^-?[\d.,]+$/.test(t));
+    const rotated = labels.some((t) => /rotate\((?!0\))/.test(t.getAttribute("transform") ?? ""));
+    const bars = [...(svg?.querySelectorAll(".mark-rect.role-mark path") ?? [])];
+    const widest = Math.max(0, ...bars.map((b) => b.getBoundingClientRect().width));
+    const fills = new Set(bars.map((b) => b.getAttribute("fill")));
+    const font = svg?.querySelector(".role-axis-label text")?.getAttribute("font-family") ?? "";
+    add(
+      "the chart theme: whole-number count ticks, horizontal labels, a maximum bar width, palette and fonts",
+      svg === null
+        ? "no chart"
+        : numbers.length === 0 || numbers.some((n) => n.includes("."))
+          ? `tick labels ${numbers.join(" ")}`
+          : rotated
+            ? "rotated labels"
+            : bars.length === 0 || widest > 49
+              ? `bars up to ${Math.round(widest)} px`
+              : fills.size < 2
+                ? "one colour for every status"
+                : !font.includes("IBM Plex Sans")
+                  ? `font ${font}`
+                  : null,
+      `ticks ${numbers.join(" ")}, bars up to ${Math.round(widest)} px, ${fills.size} colours`,
     );
   }
 
@@ -492,9 +602,13 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
         ).length;
         return n === cards ? n : null;
       })) ?? 0;
+    const coloured = [...root.querySelectorAll("[data-view-card]")].filter(
+      (c) =>
+        new Set([...c.querySelectorAll("[data-chart] .mark-rect path")].map((p) => p.getAttribute("fill"))).size > 1,
+    ).length;
     add(
-      "every view card draws a live thumbnail",
-      cards > 0 && drawn === cards ? null : `${drawn} of ${cards}`,
+      "every view card draws a live thumbnail in the theme's colours",
+      cards > 0 && drawn === cards && coloured === cards ? null : `${drawn} drawn, ${coloured} in colour, of ${cards}`,
       `${drawn} thumbnails`,
     );
   }

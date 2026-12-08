@@ -10,7 +10,10 @@ import { useSettings } from "../settings.tsx";
  */
 export function PageHeader(props: {
   readonly title: ReactNode;
+  /** A short subtitle, in the mono font (a date, a count). */
   readonly description?: ReactNode;
+  /** A prose lead under the title (an area's summary). */
+  readonly lead?: ReactNode;
   readonly back?: { readonly href: string; readonly label: string };
   readonly actions?: ReactNode;
   readonly above?: ReactNode;
@@ -33,9 +36,12 @@ export function PageHeader(props: {
             </a>
           )}
           <div className="min-w-0">
-            <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance">{props.title}</h1>
+            <h1 className="text-[1.625rem] leading-tight font-semibold text-balance">{props.title}</h1>
             {props.description !== undefined && (
-              <p className="mt-1 max-w-prose text-muted-foreground">{props.description}</p>
+              <p className="mt-1.5 max-w-prose font-mono text-[0.8125rem] text-muted-foreground">{props.description}</p>
+            )}
+            {props.lead !== undefined && (
+              <p className="mt-2 max-w-prose text-[0.9375rem] leading-relaxed text-muted-foreground">{props.lead}</p>
             )}
             {props.meta}
           </div>
@@ -76,7 +82,7 @@ export function Segmented<T extends string>(props: {
   const index = props.options.findIndex((o) => o.value === props.value);
   return (
     <fieldset
-      className="inline-flex h-9 items-center rounded-lg bg-muted p-0.5 data-[size=sm]:h-8"
+      className="inline-flex h-9 items-center rounded-lg border border-border-faint bg-muted p-0.5 data-[size=sm]:h-8"
       data-size={props.size ?? "default"}
       onKeyDown={(event) => {
         const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -102,7 +108,9 @@ export function Segmented<T extends string>(props: {
             onClick={() => props.onChange(option.value)}
             className={cn(
               "transition-quick inline-flex h-full items-center gap-1.5 rounded-md px-3 text-[0.8125rem] font-medium [&_svg]:size-4",
-              selected ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              selected
+                ? "bg-card text-foreground shadow-xs ring-1 ring-border"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {option.icon}
@@ -135,7 +143,7 @@ export function Loading(props: { readonly label?: string }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
       <p className="text-muted-foreground">{props.label ?? "Reading the vault…"}</p>
-      <div className="h-24 rounded-xl bg-muted/60" />
+      <div className="h-24 rounded-xl bg-accent/60" />
     </div>
   );
 }
@@ -150,7 +158,7 @@ export function Empty(props: {
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-10 text-center text-muted-foreground",
+        "flex flex-col items-center gap-2 rounded-xl border border-dashed border-input bg-card/60 px-6 py-10 text-center text-muted-foreground",
         props.className,
       )}
     >

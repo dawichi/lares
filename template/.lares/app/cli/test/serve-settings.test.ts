@@ -6,6 +6,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SETTINGS_ALLOW } from "@lares/core";
 import { startServer, TOKEN_HEADER } from "../src/serve/server.ts";
 import { checkSettings, readSettings, SETTINGS_FILE, settingsDir, writeSettings } from "../src/serve/settings.ts";
 import { fullVault } from "./git-vault.ts";
@@ -54,25 +55,67 @@ describe("settings rules", () => {
 });
 
 describe("settings API", () => {
-  test("token required; PUT saves checked settings outside the vault; bad settings are refused", async () => {
+  const json = { "Content-Type": "application/json" };
+
+  test("token required; PUT saves checked settings outside the vault", async () => {
     const dir = join(temp, "api");
     const server = startServer({ vault: vault.dir, allow: ["."], assets: new Map(), settingsDir: dir });
     try {
       const url = `http://127.0.0.1:${server.port}/api/settings`;
       const auth = { [TOKEN_HEADER]: server.token };
       expect((await fetch(url)).status).toBe(401);
-      expect((await fetch(url, { method: "PUT", body: "{}" })).status).toBe(401);
       expect(await (await fetch(url, { headers: auth })).json()).toEqual({ text: "{}" });
-      const saved = await fetch(url, { method: "PUT", headers: auth, body: '{"theme":"dark","agenda_range":"90"}' });
+      const saved = await fetch(url, {
+        method: "PUT",
+        headers: { ...auth, ...json },
+        body: '{"theme":"dark","agenda_range":"90"}',
+      });
       expect(saved.status).toBe(200);
       expect(await (await fetch(url, { headers: auth })).json()).toEqual({
         text: '{"theme":"dark","agenda_range":"90"}',
       });
       expect(readFileSync(join(dir, SETTINGS_FILE), "utf8")).toBe('{"theme":"dark","agenda_range":"90"}');
-      const bad = await fetch(url, { method: "PUT", headers: auth, body: '{"theme":"../../x"}' });
-      expect(bad.status).toBe(400);
-      expect(readFileSync(join(dir, SETTINGS_FILE), "utf8")).toBe('{"theme":"dark","agenda_range":"90"}');
-      const other = await fetch(`http://127.0.0.1:${server.port}/api/read?path=x.md`, { method: "PUT", headers: auth });
+      const charset = await fetch(url, {
+        method: "PUT",
+        headers: { ...auth, "Content-Type": "application/json; charset=utf-8" },
+        body: '{"theme":"light"}',
+      });
+      expect(charset.status).toBe(200);
+    } finally {
+      server.stop();
+    }
+  });
+
+  test("every rejection leaves the file unchanged: token, Host, Origin, cross-site, content type, keys, values", async () => {
+    const dir = join(temp, "reject");
+    const server = startServer({ vault: vault.dir, allow: ["."], assets: new Map(), settingsDir: dir });
+    try {
+      const url = `http://127.0.0.1:${server.port}/api/settings`;
+      const auth = { [TOKEN_HEADER]: server.token };
+      const put = (headers: Record<string, string>, body = '{"theme":"dark"}') =>
+        fetch(url, { method: "PUT", headers, body }).then((r) => r.status);
+      expect(await put({ ...auth, ...json }, '{"theme":"light"}')).toBe(200);
+      const cases: [string, Record<string, string>, string, number][] = [
+        ["no token", { ...json }, '{"theme":"dark"}', 401],
+        ["wrong token", { [TOKEN_HEADER]: "0".repeat(64), ...json }, '{"theme":"dark"}', 401],
+        ["foreign Host", { ...auth, ...json, Host: "attacker.example" }, '{"theme":"dark"}', 421],
+        ["cross Origin", { ...auth, ...json, Origin: "http://attacker.example" }, '{"theme":"dark"}', 403],
+        ["cross-site fetch", { ...auth, ...json, "Sec-Fetch-Site": "cross-site" }, '{"theme":"dark"}', 403],
+        ["no content type", { ...auth }, '{"theme":"dark"}', 415],
+        ["a form", { ...auth, "Content-Type": "application/x-www-form-urlencoded" }, '{"theme":"dark"}', 415],
+        ["plain text", { ...auth, "Content-Type": "text/plain" }, '{"theme":"dark"}', 415],
+        ["multipart", { ...auth, "Content-Type": "multipart/form-data; boundary=x" }, '{"theme":"dark"}', 415],
+        ["unknown key", { ...auth, ...json }, '{"colour":"red"}', 400],
+        ["value not on the list", { ...auth, ...json }, '{"theme":"neon"}', 400],
+        ["not JSON", { ...auth, ...json }, "theme=dark", 400],
+      ];
+      const results = await Promise.all(cases.map(async ([name, h, body]) => [name, await put(h, body)] as const));
+      expect(results).toEqual(cases.map(([name, , , status]) => [name, status] as const));
+      expect(readFileSync(join(dir, SETTINGS_FILE), "utf8")).toBe('{"theme":"light"}');
+      const other = await fetch(`http://127.0.0.1:${server.port}/api/read?path=x.md`, {
+        method: "PUT",
+        headers: { ...auth, ...json },
+      });
       expect(other.status).toBe(405);
     } finally {
       server.stop();
@@ -84,10 +127,24 @@ describe("settings API", () => {
     try {
       const url = `http://127.0.0.1:${server.port}/api/settings`;
       const auth = { [TOKEN_HEADER]: server.token };
-      await fetch(url, { method: "PUT", headers: auth, body: '{"theme":"light"}' });
+      await fetch(url, { method: "PUT", headers: { ...auth, ...json }, body: '{"theme":"light"}' });
       expect(await (await fetch(url, { headers: auth })).json()).toEqual({ text: '{"theme":"light"}' });
     } finally {
       server.stop();
     }
   });
+});
+
+test("the desktop app's allow-list file is the same list as core's", () => {
+  const file = readFileSync(join(import.meta.dir, "../../desktop/vault-access/src/settings-allow.txt"), "utf8");
+  const parsed = Object.fromEntries(
+    file
+      .trim()
+      .split("\n")
+      .map((line) => {
+        const [key, values] = line.split("=");
+        return [key, (values ?? "").split("|")];
+      }),
+  );
+  expect(parsed).toEqual(Object.fromEntries(Object.entries(SETTINGS_ALLOW).map(([k, v]) => [k, [...v]])));
 });

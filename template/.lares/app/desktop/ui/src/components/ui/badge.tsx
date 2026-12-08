@@ -4,16 +4,16 @@ import type { ComponentProps } from "react";
 import { cn } from "../../lib/utils.ts";
 
 export const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center gap-1 rounded-md px-1.5 py-px text-xs leading-5 font-medium whitespace-nowrap [&_svg]:size-3",
+  "inline-flex w-fit shrink-0 items-center gap-1 rounded-md px-1.5 py-px font-mono text-[0.6875rem] leading-5 font-medium whitespace-nowrap [&_svg]:size-3",
   {
     variants: {
       tone: {
         neutral: "bg-muted text-muted-foreground",
-        outline: "border border-border text-muted-foreground",
-        primary: "bg-primary/12 text-primary",
-        success: "bg-success/12 text-success",
-        warning: "bg-warning/12 text-warning",
-        danger: "bg-destructive/12 text-destructive",
+        outline: "border border-border bg-card text-muted-foreground",
+        primary: "bg-primary/8 text-primary",
+        success: "bg-success/10 text-success",
+        warning: "bg-warning/10 text-warning",
+        danger: "bg-destructive/10 text-destructive",
       },
     },
     defaultVariants: { tone: "neutral" },

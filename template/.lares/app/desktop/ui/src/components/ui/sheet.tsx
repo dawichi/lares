@@ -7,12 +7,21 @@ export const Sheet = SheetPrimitive.Root;
 export const SheetTitle = SheetPrimitive.Title;
 export const SheetDescription = SheetPrimitive.Description;
 
-export function SheetContent({ className, children, ...props }: ComponentProps<typeof SheetPrimitive.Content>) {
+export function SheetContent({
+  className,
+  children,
+  side = "left",
+  ...props
+}: ComponentProps<typeof SheetPrimitive.Content> & { side?: "left" | "right" }) {
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay className="animate-fade-in fixed inset-0 z-50 bg-black/40" />
+      <SheetPrimitive.Overlay className="animate-fade-in fixed inset-0 z-50 bg-black/30" />
       <SheetPrimitive.Content
-        className={cn("animate-slide-in fixed inset-y-0 left-0 z-50 flex h-full flex-col shadow-xl", className)}
+        className={cn(
+          "fixed inset-y-0 z-50 flex h-full flex-col shadow-xl",
+          side === "left" ? "animate-slide-in left-0" : "animate-slide-in-right right-0",
+          className,
+        )}
         {...props}
       >
         {children}

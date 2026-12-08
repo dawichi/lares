@@ -1,0 +1,8 @@
+theme=system|light|dark
+density=comfortable|compact
+date_format=iso|day-month|month-day
+week_start=monday|sunday
+agenda_view=list|board|calendar
+agenda_range=7|30|90
+source_references=hidden|shown
+sidebar=expanded|collapsed

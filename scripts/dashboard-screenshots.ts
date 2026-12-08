@@ -67,6 +67,11 @@ const SHOTS: readonly Shot[] = [
     action: `(() => { const t = document.querySelector("[data-row-menu]"); t.focus(); t.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`,
   },
   {
+    name: "item-sheet",
+    hash: "#/agenda/list",
+    action: `document.querySelector("[data-agenda-row] [data-open-item]")?.click()`,
+  },
+  {
     name: "sidebar-collapsed",
     hash: "#/agenda/list",
     action: `document.querySelector('button[aria-label="Collapse the sidebar"]')?.click()`,

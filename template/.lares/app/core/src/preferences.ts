@@ -68,3 +68,13 @@ export function vaultPreferences(manifest: Readonly<Record<string, unknown>> | n
 export function effectivePreferences(local: PartialPreferences, vault: PartialPreferences): Preferences {
   return { ...DEFAULT_PREFERENCES, ...vault, ...local };
 }
+
+/**
+ * Every key the dashboard's own settings file may hold, with its allowed values: the preferences plus the
+ * sidebar's local state. A closed list: the desktop app (desktop/vault-access/src/settings-allow.txt, the same
+ * list, checked by a test) and `lares serve` refuse anything else before writing.
+ */
+export const SETTINGS_ALLOW: Readonly<Record<string, readonly string[]>> = {
+  ...Object.fromEntries(PREFERENCE_KEYS.map((key) => [key, PREFERENCES[key].values])),
+  sidebar: ["expanded", "collapsed"],
+};

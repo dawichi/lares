@@ -2,7 +2,7 @@
  * Agenda (spec/ui.md, Views 1): core's agenda query as a list by day, a time board or a month calendar.
  * The default view and range are settings; the source reference of each item is in its row menu.
  */
-import { type AgendaItem, agenda, type VaultSnapshot } from "@lares/core";
+import { type AgendaItem, agenda, type VaultPath, type VaultSnapshot } from "@lares/core";
 import Bell from "lucide-react/icons/bell";
 import CalendarClock from "lucide-react/icons/calendar-clock";
 import CalendarDays from "lucide-react/icons/calendar-days";
@@ -14,7 +14,7 @@ import Database from "lucide-react/icons/database";
 import Ellipsis from "lucide-react/icons/ellipsis";
 import Kanban from "lucide-react/icons/kanban";
 import List from "lucide-react/icons/list";
-import { type ReactNode, useState } from "react";
+import { createContext, type ReactNode, useContext, useState } from "react";
 import {
   Empty,
   PageHeader,
@@ -41,6 +41,7 @@ import { boardColumns, byDate, monthGrid, type SourceKind, sourceKind, sourceLab
 import { cn } from "../lib/utils.ts";
 import { type AgendaMode, href } from "../router.ts";
 import { useDates, useSettings } from "../settings.tsx";
+import { ItemSheet } from "./ItemSheet.tsx";
 
 type Range = "7" | "30" | "90";
 
@@ -139,12 +140,13 @@ function Row(props: {
 }) {
   const { item, today } = props;
   const references = useShowReferences();
+  const openItem = useContext(OpenItem);
   const meta = [sourceLabel(item), item.area, item.recurrence].filter(Boolean).join(" · ");
   return (
     <li
       data-agenda-row=""
       className={cn(
-        "transition-quick grid min-h-(--row) items-center gap-x-3 border-b px-3 last:border-b-0 hover:bg-muted/40",
+        "transition-quick relative grid min-h-(--row) items-center gap-x-3 border-b border-border-faint px-3 last:border-b-0 hover:bg-accent/50",
         props.lead === undefined
           ? "grid-cols-[1rem_minmax(0,1fr)_auto_2rem] sm:grid-cols-[1rem_minmax(0,1fr)_7rem_6.5rem_2rem]"
           : "grid-cols-[5.5rem_1rem_minmax(0,1fr)_auto_2rem] sm:grid-cols-[5.5rem_1rem_minmax(0,1fr)_7rem_6.5rem_2rem]",
@@ -154,7 +156,18 @@ function Row(props: {
       {props.lead !== undefined && <span className="tabular truncate text-xs text-muted-foreground">{props.lead}</span>}
       <SourceIcon item={item} />
       <span className="flex min-w-0 flex-col py-1.5 sm:flex-row sm:items-baseline sm:gap-2">
-        <span className={cn("truncate", !item.open && "line-through")}>{item.title}</span>
+        {/* The title opens the item sheet; its ::after covers the row, so the whole row is clickable. */}
+        <button
+          type="button"
+          onClick={() => openItem(item)}
+          data-open-item=""
+          className={cn(
+            "truncate text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline",
+            !item.open && "line-through",
+          )}
+        >
+          {item.title}
+        </button>
         <span className="truncate text-xs text-muted-foreground">
           {meta}
           {references && <span className="ml-2 font-mono">{reference(item.path, item.line)}</span>}
@@ -167,7 +180,7 @@ function Row(props: {
           {statusChip(item)}
         </span>
       </span>
-      <ItemMenu item={item} />
+      <ItemMenu item={item} className="relative z-[1]" />
     </li>
   );
 }
@@ -245,9 +258,22 @@ function BoardCard(props: { readonly item: AgendaItem; readonly today: string; r
   const { item, today } = props;
   const dates = useDates();
   const references = useShowReferences();
+  const openItem = useContext(OpenItem);
   return (
-    <li className="group relative rounded-lg border bg-card p-3 shadow-xs" data-board-card="">
-      <p className="pr-7 leading-snug font-medium">{item.title}</p>
+    <li
+      className="transition-quick group relative rounded-lg border bg-card p-3 shadow-xs hover:border-border-strong hover:shadow-md"
+      data-board-card=""
+    >
+      <p className="pr-7 leading-snug font-medium">
+        <button
+          type="button"
+          onClick={() => openItem(item)}
+          data-open-item=""
+          className="text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+        >
+          {item.title}
+        </button>
+      </p>
       <p className="tabular mt-1 text-xs text-muted-foreground">
         {dates.date(item.date, { year: item.date.slice(0, 4) !== today.slice(0, 4) })}
         {item.time !== undefined && ` · ${item.time}`}
@@ -262,7 +288,7 @@ function BoardCard(props: { readonly item: AgendaItem; readonly today: string; r
       {references && (
         <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground">{reference(item.path, item.line)}</p>
       )}
-      <ItemMenu item={item} className="absolute top-2 right-2" />
+      <ItemMenu item={item} className="absolute top-2 right-2 z-[1]" />
     </li>
   );
 }
@@ -278,7 +304,7 @@ function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: st
           <li key={column.id} data-board-column={column.id}>
             <section
               aria-labelledby={`column-${column.id}`}
-              className="flex h-full flex-col rounded-xl bg-muted/60 p-2"
+              className="flex h-full flex-col rounded-xl border border-border-faint bg-accent/60 p-2"
             >
               <h2
                 id={`column-${column.id}`}
@@ -452,18 +478,23 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
   );
 }
 
+/** Opens the item sheet from any row or card. */
+const OpenItem = createContext<(item: AgendaItem) => void>(() => {});
+
 export function AgendaPage(props: {
   readonly snapshot: VaultSnapshot;
+  readonly files: ReadonlyMap<VaultPath, string>;
   readonly today: string;
   readonly mode: AgendaMode | undefined;
 }) {
+  const [selected, setSelected] = useState<AgendaItem | null>(null);
   const { preferences } = useSettings();
   const dates = useDates();
   const mode = props.mode ?? preferences.agenda_view;
   const [range, setRange] = useState<Range | null>(null);
   const shownRange = range ?? preferences.agenda_range;
   return (
-    <>
+    <OpenItem.Provider value={setSelected}>
       <PageHeader
         title="Agenda"
         description={<span className="tabular">{dates.long(props.today)}</span>}
@@ -503,6 +534,13 @@ export function AgendaPage(props: {
       ) : (
         <CalendarView snapshot={props.snapshot} today={props.today} />
       )}
-    </>
+      <ItemSheet
+        item={selected}
+        snapshot={props.snapshot}
+        files={props.files}
+        today={props.today}
+        onClose={() => setSelected(null)}
+      />
+    </OpenItem.Provider>
   );
 }

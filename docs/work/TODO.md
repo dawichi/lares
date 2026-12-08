@@ -9,6 +9,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done:** M1 (contract core), M2 (hooks, adapters, Git floor), M3 (modules, `upstream.lock` and the shim, `/setup`, backup with Restic), M4 (the dashboard: desktop app, web mode, agenda, core views, declarative views, Changes, customization prompts) and M5 (finance-ledger: imports, reconciliation, shared balances, the budget page). The demo vault is doctor-clean; the full suite, the e2e test and both self-tests pass; CI is green on `main`.
 - **Done in M6:** LARES-060 (signed setup, `/upgrade`, `/reset-app`, the change summary gate and migration guides) and LARES-061 (local proposal export with privacy checks).
 - **Done after the rehearsal review:** LARES-062, the dashboard UX overhaul (shadcn/ui on Radix under the strict CSP, a fixed sidebar with Areas and Views submenus, page actions in dialogs, the Agenda time board and month calendar, a chart-first Budget, Raw data paging, in-app links between vault pages, and Settings saved outside the vault). Screenshots for a review: `LARES_CHROME=<chrome> bun scripts/dashboard-screenshots.ts <folder>`.
+- **Done, second review round:** LARES-063, the warm "paper" visual identity with bundled IBM Plex fonts, a global chart theme, the agenda item sheet, the closed allow-list and content-type check for the settings write, and a realistic Wellbeing limit.
 - **Next:** M7 landing, pending maintainer input. The [rehearsal vault and gaps report](../product/rehearsal-gaps.md) are ready for a default UX review before migrating real data.
 - **Publish-gate prep:** README requirements and draft [security reporting](../../SECURITY.md) and [contributing](../../CONTRIBUTING.md) guides are in place. The private reporting channel, response policy and contribution acceptance policy remain maintainer decisions.
 - **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
@@ -139,6 +140,20 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
   - **Demo data:** the Eating out limit is 300.00 (spending averages about 290), and the weekly board-game night belongs to the hobby area.
 - **Verification:** `bun run test`, `cargo test`, `bun run selftest:desktop` (61/61) and `bun run selftest:web` (58/58), `bun run e2e:setup`; screenshots of every page in light and dark mode reviewed.
 - **Follow-ups:** none required. Possible: a date-range filter in Raw data; Windows and Linux runs of the new self-test checks are part of LARES-080.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-08
+
+### [LARES-063] [P1] [feat] Dashboard visual identity, chart theme and agenda item sheet
+
+- **Status:** Done (2026-12-08)
+- **Origin:** the maintainer's second review round of LARES-062.
+- **Done:**
+  - **Visual identity:** the maintainer's warm "paper" tokens through the shadcn variables (light and dark), 12 px cards with warm shadows, sunken segmented tracks with a raised active item, mono chips and subtitles, uppercase table headers, a 3 px accent focus ring. IBM Plex Sans and Mono bundled locally (OFL-1.1 notice and test). A categorical and a sequential chart palette from the accent. WCAG AA checked for every text token and 3:1 for every chart colour; `subtle` and `dot` are decorative only, checked by a test.
+  - **Chart theme** for every view and thumbnail: fonts, palette, tidy gridlines, whole-number count ticks, horizontal labels when they fit, bars at most 48 px, a colour per category. "Games by status" fixed; thumbnails are recognizable mini charts.
+  - **Agenda item sheet** from the list, board and calendar: the record, dates, recurrence, status, area, reference, a note's text and the file's recent Git history; prompt actions "Mark as done", "Postpone", "Tell me more" and "Copy reference".
+  - **Settings write:** a closed allow-list of keys and values shared by Rust and TS; `PUT /api/settings` also requires `Content-Type: application/json`; a test for each rejection; the threat model names web mode's one write.
+  - **Demo data:** the Wellbeing limit is 85.00 (spending averages about 79; 4 of 12 months over).
+- **Verification:** `bun run test`, `cargo test`, `bun run selftest:desktop` and `bun run selftest:web`, `bun run e2e:setup`; screenshots of every page and the sheet in light and dark mode reviewed.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 

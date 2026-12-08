@@ -57,6 +57,10 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 **Implemented.** The UI uses [shadcn/ui](https://ui.shadcn.com)'s components, copied into `desktop/ui/src/components/ui/` and adapted (MIT, listed in `THIRD-PARTY-NOTICES.md`), on Radix primitives: Dialog (prompt dialogs and the narrow-window sidebar), DropdownMenu (row and page menus), Tooltip, Collapsible (sidebar sections, budget details), Toast and Slot, with `class-variance-authority`, `clsx` and `tailwind-merge` ([dependencies](dependencies.md)). The design rules are in [`spec/ui.md`](../../spec/ui.md).
 
+**Fonts (LARES-063):** IBM Plex Sans and IBM Plex Mono are bundled from `@fontsource/ibm-plex-sans` and `@fontsource/ibm-plex-mono` (only the latin and latin-ext `woff2` files, declared in `ui/src/fonts.css`), served by the app itself under `font-src 'self'`; `lares serve` serves `.woff2` as `font/woff2`.
+
+**Chart theme (LARES-063):** `ui/src/lib/chart-theme.ts` adds one Vega-Lite theme to every view before it is compiled in the worker: fonts, palette, tidy gridlines, whole-number ticks for counts, horizontal labels when they fit, a maximum bar width, and a colour per category; thumbnails are the same chart without axes ([`spec/ui.md`](../../spec/ui.md), Charts). The view's own settings win.
+
 They run under the unchanged strict CSP and the frozen intrinsics. What had to change:
 
 - **Radix's scroll lock injects styles.** Dialog and DropdownMenu lock the page scroll with `react-remove-scroll`, which adds a `<style>` element (through `react-style-singleton`) that `style-src 'self'` refuses. `vite.config.ts` aliases the package to `src/vendor/remove-scroll.tsx`, a stand-in with the same props (`as`, `shards`, `allowPinchZoom`, `enabled`) that sets `overflow: hidden` on `<body>` through the CSSOM, which the CSP allows, and counts nested locks.
@@ -72,7 +76,8 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 **Implemented (LARES-062).** Quick UI preferences (theme, density, date format, week start, the Agenda's default view and range, source references) and the sidebar's state are kept by the app **on this computer, outside the vault**. The dashboard still never writes to the vault.
 
 - **Where:** `settings.json` in the app's config folder (Tauri's `app_config_dir()`: `~/Library/Application Support/lares.dashboard/` on macOS, `$XDG_CONFIG_HOME/lares.dashboard/` or `~/.config/lares.dashboard/` on Linux, `%APPDATA%\lares.dashboard\` on Windows). `lares serve` uses the same file (`cli/src/serve/settings.ts`), so both modes share it. The desktop window stays incognito: nothing else is kept.
-- **Narrow by design:** a flat JSON object of at most 32 entries, each key `[a-z][a-z0-9_]{0,31}` and each value a string `[a-z0-9][a-z0-9-]{0,31}`, at most 4 KiB, written to a temporary file and renamed. Rust (`desktop/vault-access/src/settings.rs`, std only) and TS check the same shared cases (`fixtures/conformance/settings.json`). The UI checks every value again against core's preference list (`core/src/preferences.ts`) and ignores anything else.
+- **A closed allow-list (LARES-063):** a flat JSON object, at most 4 KiB, whose keys are only the preferences and the sidebar's state, each with one of its listed values (`theme`: `system`, `light` or `dark`, and so on). The list is core's `SETTINGS_ALLOW` (`core/src/preferences.ts`); Rust embeds the same list from `desktop/vault-access/src/settings-allow.txt`, and a test fails if the two differ. Rust (std only) and TS check the same shared cases (`fixtures/conformance/settings.json`); the file is written to a temporary file and renamed.
+- **Web mode's one write:** `PUT /api/settings` needs the per-run token, a matching `Host` and `Origin` (when sent), no `Sec-Fetch-Site: cross-site`, and `Content-Type: application/json`: a cross-site HTML form can only send form or plain-text types, and a cross-origin `fetch` with JSON would need a CORS preflight, which the server never grants. Each rejection (401, 421, 403, 415, 400) has a test, and the file is unchanged after it.
 - **Versioned preferences:** `.lares/manifest.yaml` may hold `dashboard.preferences` with the same keys ([vault and contract](vault-and-contract.md)). The dashboard only reads it. A local choice wins over the vault's, which wins over the built-in default. Settings turns any preference, or all of them, into a prompt asking the user's agent to write that block.
 - **Self-tests** start from the built-in defaults (they never read a user's file) and write only to their temporary HOME (desktop) or a temporary folder (`lares serve`).
 
@@ -94,7 +99,10 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
   - the sidebar: its order, that it stays fixed while the page scrolls, that Areas and Views list every area and view, and that it collapses and expands;
   - Raw data paging and newest-first sorting, the Budget tiles, a tooltip and a month's transactions;
   - a prompt dialog (opens from the page header, locks the scroll without a `<style>` element, closes with Escape), a row menu with "Copy reference" and its toast, and Markdown links that open inside the app with no raw path shown;
-  - settings saved through `settings_write` and applied at once;
+  - settings saved through `settings_write` and applied at once (the paper backgrounds in light and dark);
+  - the bundled IBM Plex fonts loading and in use;
+  - the agenda item sheet from the list, the board and the calendar, with the record, the file's Git history and a "Mark as done" prompt citing the reference, closing with Escape;
+  - the chart theme on "Games by status" (whole-number ticks, horizontal labels, bars at most 48 px, palette colours, the Plex font) and thumbnails in the palette;
   - no CSP violation and no injected `<style>` element anywhere.
 
   A Rust unit test checks the same on the compiled context: not dev, no devUrl, `index.html` embedded, and the CSP directives.
@@ -104,7 +112,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 ## Views
 
 1. **Core views** (any vault). **Implemented in LARES-041**, following [`spec/ui.md`](../../spec/ui.md):
-   - Agenda (list, a time board and a month calendar, from core's `agenda()`; the board's columns and the calendar grid are in `ui/src/lib/agenda-model.ts`);
+   - Agenda (list, a time board and a month calendar, from core's `agenda()`; the board's columns and the calendar grid are in `ui/src/lib/agenda-model.ts`), and an item sheet (LARES-063) with the item's record from the snapshot and its file's recent commits (`ui/src/lib/history.ts`: the latest 40 commits of `HEAD` through `vault_git_log` and `vault_git_commit`, so the allow-list applies as in Changes);
    - Areas (cards, and a page per `status.md` with a safe Markdown subset whose links between vault pages open inside the app) and linked notes;
    - Raw data, the registry and dataset explorer, with search, value filters, sorting and paging (`ui/src/lib/table-query.ts`);
    - **Data issues**;
@@ -126,6 +134,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 | Customize this view | each view (page or area) | edit only that view file |
 | Add a date source | Agenda | add or adjust `lares:agenda` annotations in the listed schema files |
 | Save to the vault / Save all to the vault | Settings | set `dashboard.preferences` in `.lares/manifest.yaml`, keeping every other key |
+| Mark as done / Postpone / Tell me more | the agenda item sheet | change only that item's status or date field in its file, cited by its reference; or only read and explain |
 
 - **Contents:** the user's request (optional), the vault's real datasets and registries with their fields (enum values or types), the view format and its refused keys, and an example: an existing view of the vault (one with the same kind of placement when there is one) or one generated from its first dataset.
 - **Only what an agent may write.** A prompt asks only for a view file, a schema change or the manifest's `dashboard.preferences`, the files `lares hook pre-write` lets an agent write. It never names dashboard code (`.lares/app/`) or `CUSTOM.md`. `cli/test/customize.test.ts` sends every path every prompt names, on the demo vault and on a vault with no views, through the real pre-write hook.

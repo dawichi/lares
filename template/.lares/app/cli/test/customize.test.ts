@@ -6,6 +6,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
+  agendaRecords,
   buildSnapshot,
   type CustomizationPrompt,
   customizationPrompt,
@@ -47,6 +48,11 @@ function everyPrompt(snapshot: VaultSnapshot, want: string): CustomizationPrompt
     customizationPrompt(snapshot, { kind: "agenda-source" }, want),
     customizationPrompt(snapshot, { kind: "preferences", values: DEFAULT_PREFERENCES }, want),
     customizationPrompt(snapshot, { kind: "preferences", values: { theme: "dark" } }, want),
+    ...agendaRecords(snapshot).flatMap((item) =>
+      (["done", "postpone", "explain"] as const).map((action) =>
+        customizationPrompt(snapshot, { kind: "agenda-item", action, item }, want),
+      ),
+    ),
   ];
 }
 
@@ -60,7 +66,9 @@ async function checkVault(vault: string): Promise<string[]> {
         if (!prompt.paths.includes(path)) failures.push(`${prompt.title}: names ${path} without listing it`);
       }
       for (const path of prompt.paths) {
-        if (!named.includes(path)) failures.push(`${prompt.title}: lists ${path} without naming it in backticks`);
+        // namedPaths finds paths with a folder; a root file (loops.md) is checked by its backticked name.
+        if (!named.includes(path) && !prompt.text.includes(`\`${path}\``))
+          failures.push(`${prompt.title}: lists ${path} without naming it in backticks`);
         const verdict = await allowed(vault, path);
         if (!verdict.ok) failures.push(`${prompt.title}: ${path} is denied by pre-write: ${verdict.reason}`);
       }
@@ -155,5 +163,28 @@ describe("preferences prompt", () => {
     files.set(".lares/manifest.yaml" as never, `${manifest.trimEnd()}\ndashboard:\n  preferences:\n    theme: neon\n`);
     const issues = buildSnapshot(files).issues.filter((i) => i.path === ".lares/manifest.yaml");
     expect(issues.some((i) => i.severity === "error")).toBe(true);
+  });
+});
+
+describe("agenda item prompts", () => {
+  test("each cites the item's reference and changes at most that record", async () => {
+    const snapshot = await snapshotOf(DEMO);
+    const item = agendaRecords(snapshot).find((i) => i.source.name === "loops" && i.status !== undefined);
+    if (item === undefined) throw new Error("no loop in the demo vault");
+    const ref = `loops.md:${item.line}`;
+    const done = customizationPrompt(snapshot, { kind: "agenda-item", action: "done", item });
+    expect(done.paths).toEqual(["loops.md"]);
+    expect(done.text).toContain(`Reference: ${ref}`);
+    expect(done.text).toContain(`line ${item.line} of \`loops.md\``);
+    expect(done.text).toContain("open | waiting | done | dropped");
+    const later = customizationPrompt(snapshot, { kind: "agenda-item", action: "postpone", item }, "to next Friday");
+    expect(later.text).toContain("> to next Friday");
+    expect(later.text).toContain(`Change only its \`${item.source.field}\` field`);
+    expect(customizationPrompt(snapshot, { kind: "agenda-item", action: "postpone", item }).text).toContain(
+      "ask me for the new date",
+    );
+    const more = customizationPrompt(snapshot, { kind: "agenda-item", action: "explain", item });
+    expect(more.text).toContain("Only read: don't change any file.");
+    expect(more.text).toContain(`Reference: ${ref}`);
   });
 });

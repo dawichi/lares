@@ -273,7 +273,10 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[]; read
   return (
     <ul data-month-transactions="" className="rounded-lg border">
       {props.rows.map((t) => (
-        <li key={t.id} className="flex min-h-(--row) items-center gap-3 border-b px-3 last:border-b-0">
+        <li
+          key={t.id}
+          className="flex min-h-(--row) items-center gap-3 border-b border-border-faint px-3 last:border-b-0"
+        >
           <span className="tabular w-24 shrink-0 text-xs text-muted-foreground">
             {dates.date(t.date, { year: false })}
           </span>
@@ -310,7 +313,7 @@ function CategoryRow(props: {
   const left = limit - spent;
   const exceptional = c.exceptional.length > 0;
   return (
-    <li data-category={c.id} className="border-b last:border-b-0">
+    <li data-category={c.id} className="border-b border-border-faint last:border-b-0">
       <Collapsible open={expanded} onOpenChange={setExpanded}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)_auto_auto]">
           <div className="flex min-w-0 flex-col gap-1">
@@ -623,7 +626,7 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
                     return (
                       <li
                         key={`${p.owedTo}-${p.owedBy}`}
-                        className="flex min-h-(--row) items-center gap-3 border-b px-5 last:border-b-0"
+                        className="flex min-h-(--row) items-center gap-3 border-b border-border-faint px-5 last:border-b-0"
                       >
                         <span className="min-w-0 flex-1">
                           {names.get(from) ?? from} owes {names.get(to) ?? to}

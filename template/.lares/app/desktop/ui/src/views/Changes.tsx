@@ -36,7 +36,7 @@ function Who(props: { readonly commit: Commit }) {
 function CommitRow(props: { readonly commit: Commit }) {
   const { commit } = props;
   return (
-    <li className="transition-quick grid min-h-(--row) grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b px-4 last:border-b-0 hover:bg-muted/40 md:grid-cols-[3rem_minmax(0,1fr)_auto_auto_5rem]">
+    <li className="transition-quick grid min-h-(--row) grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b border-border-faint px-4 last:border-b-0 hover:bg-muted/40 md:grid-cols-[3rem_minmax(0,1fr)_auto_auto_5rem]">
       <span className="tabular font-mono text-xs text-muted-foreground">{time(commit)}</span>
       <a
         href={href({ view: "changes", commit: commit.oid })}
@@ -126,8 +126,8 @@ function lineClass(line: string): string {
   if (line.startsWith("@@")) return "text-primary";
   if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file|old mode|new mode|Binary files)/.test(line))
     return "text-muted-foreground";
-  if (line.startsWith("+")) return "bg-success/12";
-  if (line.startsWith("-")) return "bg-destructive/12";
+  if (line.startsWith("+")) return "bg-success/10";
+  if (line.startsWith("-")) return "bg-destructive/10";
   return "";
 }
 
@@ -164,7 +164,7 @@ function FileRow(props: { readonly commit: string; readonly file: ChangedFile })
   const [open, setOpen] = useState(false);
   const counts = file.added === null || file.deleted === null ? "binary" : `+${file.added} −${file.deleted}`;
   return (
-    <li className="border-b last:border-b-0">
+    <li className="border-b border-border-faint last:border-b-0">
       <button
         type="button"
         aria-expanded={open}

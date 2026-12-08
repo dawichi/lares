@@ -144,7 +144,7 @@ export function ViewsPage(props: {
         <PageHeader
           back={{ href: href({ view: "views" }), label: "Back to Views" }}
           title={view.title}
-          {...(view.description !== undefined ? { description: view.description } : {})}
+          {...(view.description !== undefined ? { lead: view.description } : {})}
           meta={
             area !== undefined ? (
               <p className="mt-2 text-xs text-muted-foreground">

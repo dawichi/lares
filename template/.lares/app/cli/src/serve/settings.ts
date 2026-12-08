@@ -1,20 +1,18 @@
 /**
  * The dashboard's own settings file in web mode (spec/ui.md, Settings): the same file and the same rules as the
  * desktop app (`desktop/vault-access/src/settings.rs`), checked against the shared cases in
- * `fixtures/conformance/settings.json`. It lives in the app's config folder, outside the vault, and is the only
+ * `fixtures/conformance/settings.json`: a closed allow-list of keys and values (core `SETTINGS_ALLOW`). It lives in the app's config folder, outside the vault, and is the only
  * thing `lares serve` ever writes.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SETTINGS_ALLOW } from "@lares/core";
 
 export const SETTINGS_FILE = "settings.json";
 export const MAX_SETTINGS_BYTES = 4096;
 export const MAX_ENTRIES = 32;
 /** The Tauri app identifier: the desktop app keeps its settings in `<config dir>/lares.dashboard/`. */
 const APP_ID = "lares.dashboard";
-
-const KEY = /^[a-z][a-z0-9_]{0,31}$/;
-const VALUE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
 /** The folder Tauri's `app_config_dir()` uses, so desktop and web mode share one settings file. */
 export function settingsDir(env: Readonly<Record<string, string | undefined>>, platform: string): string | null {
@@ -40,8 +38,9 @@ export function checkSettings(text: string): { ok: true; text: string } | { ok: 
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > MAX_ENTRIES) return { ok: false, message: `settings have more than ${MAX_ENTRIES} entries` };
   for (const [key, v] of entries) {
-    if (!KEY.test(key)) return { ok: false, message: `settings key ${JSON.stringify(key)} is not allowed` };
-    if (typeof v !== "string" || !VALUE.test(v))
+    const values = Object.hasOwn(SETTINGS_ALLOW, key) ? SETTINGS_ALLOW[key] : undefined;
+    if (values === undefined) return { ok: false, message: `settings key ${JSON.stringify(key)} is not allowed` };
+    if (typeof v !== "string" || !values.includes(v))
       return { ok: false, message: `settings value for ${JSON.stringify(key)} is not allowed` };
   }
   return { ok: true, text: JSON.stringify(Object.fromEntries(entries)) };

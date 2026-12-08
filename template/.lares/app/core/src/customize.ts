@@ -8,6 +8,7 @@
  * `paths`; a test sends each one through the real pre-write hook.
  */
 import { stringify } from "yaml";
+import type { AgendaItem } from "./agenda.ts";
 import type { CompiledSchema } from "./json-schema.ts";
 import { type PartialPreferences, PREFERENCE_KEYS, PREFERENCES, VAULT_PREFERENCES_PATH } from "./preferences.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
@@ -18,7 +19,11 @@ export type PromptTarget =
   | { readonly kind: "new-view"; readonly placement: ViewPlacement }
   | { readonly kind: "edit-view"; readonly view: string }
   | { readonly kind: "agenda-source" }
-  | { readonly kind: "preferences"; readonly values: PartialPreferences };
+  | { readonly kind: "preferences"; readonly values: PartialPreferences }
+  /** The agenda item sheet's actions: the item is cited by its file and line, never changed by the dashboard. */
+  | { readonly kind: "agenda-item"; readonly action: ItemAction; readonly item: AgendaItem };
+
+export type ItemAction = "done" | "postpone" | "explain";
 
 export interface CustomizationPrompt {
   readonly title: string;
@@ -277,6 +282,79 @@ function preferences(values: PartialPreferences, want: string): CustomizationPro
   };
 }
 
+/** `loops.md:10`: the item's reference, as the dashboard's "Copy reference" gives it. */
+export function itemReference(item: Pick<AgendaItem, "path" | "line">): string {
+  return `${item.path}${item.line > 1 ? `:${item.line}` : ""}`;
+}
+
+/** Agenda item sheet: ask the agent to mark an item done, move it, or explain it. Cites the item's reference. */
+function agendaItem(item: AgendaItem, action: ItemAction, want: string): CustomizationPrompt {
+  const where =
+    item.source.kind === "note"
+      ? `the note \`${item.path}\``
+      : `line ${item.line} of \`${item.path}\`${item.id !== "" ? ` (id ${item.id})` : ""}`;
+  const facts = [
+    `- Item: "${item.title}"`,
+    `- Where: ${where}`,
+    `- Reference: ${itemReference(item)}`,
+    `- ${item.source.field}: ${item.date}${item.time !== undefined ? ` ${item.time}` : ""}${item.recurrence !== undefined ? ` (repeats ${item.recurrence})` : ""}`,
+    ...(item.status !== undefined
+      ? [`- Status: ${item.status}${item.statuses !== undefined ? ` (allowed: ${item.statuses.join(" | ")})` : ""}`]
+      : []),
+    ...(item.area !== undefined ? [`- Area: ${item.area}`] : []),
+  ];
+  const check = "Then run `lares doctor` and fix any issue it reports in that file.";
+  switch (action) {
+    case "done":
+      return {
+        title: `Mark "${item.title}" as done`,
+        paths: [item.path],
+        text: [
+          "Mark this item of my Lares vault as done.",
+          "",
+          ...facts,
+          "",
+          ...request(want),
+          "",
+          `Change only its status, in ${where}, to the value that means it is done${item.statuses !== undefined ? ` (one of ${item.statuses.join(" | ")})` : ""}. If the record has a notes field, you may add one short line saying why. Change nothing else.`,
+          noWorkaround("this one change"),
+          check,
+        ].join("\n"),
+      };
+    case "postpone":
+      return {
+        title: `Postpone "${item.title}"`,
+        paths: [item.path],
+        text: [
+          "Postpone this item of my Lares vault.",
+          "",
+          ...facts,
+          "",
+          ...(want.trim() === "" ? ["What I want: ask me for the new date before changing anything."] : request(want)),
+          "",
+          `Change only its \`${item.source.field}\` field, in ${where}, to the new date (YYYY-MM-DD). ${item.recurrence !== undefined ? "It repeats: ask me whether to move only this occurrence or the whole series, and say so plainly if the file can't hold a single moved occurrence. " : ""}Change nothing else.`,
+          noWorkaround("this one change"),
+          check,
+        ].join("\n"),
+      };
+    case "explain":
+      return {
+        title: `Tell me more about "${item.title}"`,
+        paths: [item.path],
+        text: [
+          "Tell me more about this item of my Lares vault. Only read: don't change any file.",
+          "",
+          ...facts,
+          "",
+          ...request(want),
+          "",
+          `Read ${where} and what relates to it: ${item.area !== undefined ? `the area's status note (areas/${item.area}/status.md), ` : ""}notes and records that mention it, and the recent Git history of that file. Summarize what it is, why it is on my agenda, what is still open, and what I could do next.`,
+          "If something can't be found in the vault, tell me so plainly and stop.",
+        ].join("\n"),
+      };
+  }
+}
+
 /** The prompt for one dashboard button. `want` is what the user typed (optional). */
 export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarget, want = ""): CustomizationPrompt {
   switch (target.kind) {
@@ -288,6 +366,8 @@ export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarge
       return agendaSource(snapshot, want);
     case "preferences":
       return preferences(target.values, want);
+    case "agenda-item":
+      return agendaItem(target.item, target.action, want);
   }
 }
 

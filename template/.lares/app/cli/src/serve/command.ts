@@ -16,6 +16,7 @@ const TYPES: Readonly<Record<string, string>> = {
   ".png": "image/png",
   ".ico": "image/x-icon",
   ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
 };
 
 /** The built UI as URL path → bytes. Only files with a known type are served. */

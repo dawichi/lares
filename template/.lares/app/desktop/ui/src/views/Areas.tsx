@@ -139,17 +139,13 @@ function AreaDetail(props: {
       <PageHeader
         back={{ href: href({ view: "areas" }), label: "Back to Areas" }}
         title={area.title}
-        {...(area.summary !== undefined ? { description: area.summary } : {})}
-        meta={
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            {area.updated !== undefined && (
-              <span className="tabular">
-                Updated {dates.date(area.updated, { weekday: false })} · {relative(props.today, area.updated)}
-              </span>
-            )}
-            {references && <SourceRef path={area.note.path} />}
-          </p>
-        }
+        {...(area.updated !== undefined
+          ? {
+              description: `Updated ${dates.date(area.updated, { weekday: false })} · ${relative(props.today, area.updated)}`,
+            }
+          : {})}
+        {...(area.summary !== undefined ? { lead: area.summary } : {})}
+        {...(references ? { meta: <SourceRef path={area.note.path} className="mt-2 block" /> } : {})}
         actions={
           <>
             <PromptButton
@@ -318,7 +314,7 @@ export function NotePage(props: {
         }
         back={{ href: parent, label: `Back to ${parentLabel}` }}
         title={title}
-        {...(summary !== undefined ? { description: summary } : {})}
+        {...(summary !== undefined ? { lead: summary } : {})}
         {...(references ? { meta: <SourceRef path={props.path} className="mt-2 block" /> } : {})}
         actions={<FileMenu path={props.path} label={title} />}
       />

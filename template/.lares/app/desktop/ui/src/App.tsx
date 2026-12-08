@@ -28,7 +28,7 @@ function Page() {
         ) : state.kind === "failed" ? (
           <Failed message={state.message} />
         ) : route.view === "agenda" ? (
-          <AgendaPage snapshot={state.snapshot} today={state.today} mode={route.mode} />
+          <AgendaPage snapshot={state.snapshot} files={state.files} today={state.today} mode={route.mode} />
         ) : route.view === "areas" ? (
           <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} />
         ) : route.view === "note" ? (
@@ -39,7 +39,7 @@ function Page() {
           <BudgetPage snapshot={state.snapshot} today={state.today} />
         ) : route.view === "budget" ? (
           // Without finance-ledger the route doesn't exist: the same as any unknown address.
-          <AgendaPage snapshot={state.snapshot} today={state.today} mode={undefined} />
+          <AgendaPage snapshot={state.snapshot} files={state.files} today={state.today} mode={undefined} />
         ) : route.view === "changes" ? (
           <ChangesPage today={state.today} commit={route.commit} />
         ) : route.view === "data" ? (
