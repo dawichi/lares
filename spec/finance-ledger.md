@@ -27,6 +27,7 @@ All in `areas/finance-ledger/data/`, declared as `finance-ledger.<name>`. Money 
 - **Reconciliation:** for each account, consecutive checkpoints must satisfy `previous balance + sum(amounts after the previous date, up to and including this date) = this balance`. A difference is a doctor error naming the account, the dates and the difference. The first checkpoint is the opening balance.
 - **Shared balances:** a running balance per pair of people, carried month to month. `share` rows add to what the debtor owes the creditor; `settlement` rows record a payment from debtor to creditor and reduce it. Nothing is ever reset or written off automatically. Derived monthly (`derived/finance-ledger/shared-balances.json`): opening, change and closing per pair and month.
 - **Currencies:** totals are per currency; there is no exchange-rate conversion in v1.
+- **Doctor issues** (errors, on the row): `ledger.transfer-mismatch`, `ledger.unreconciled` (with the difference), `ledger.holder-shares`, `ledger.shared-self` and `ledger.limit-currency`. Each checkpoint is checked against the one before it, so a mistake shows once, at the next statement.
 
 ## Links (`lares:links`, core contract)
 

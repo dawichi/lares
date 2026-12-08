@@ -44,6 +44,13 @@ export const ISSUE_CODES = {
     "A `lares:links` value is not a space-separated list of `<dataset>:<key>`, or its dataset has no single-field primary key",
   "link.unknown-dataset": "A `lares:links` reference names a dataset that does not exist",
   "link.unknown-row": "A `lares:links` reference names a row its dataset does not have",
+  "ledger.transfer-mismatch":
+    "finance-ledger: a transfer's pair doesn't point back, has the same sign, or (in one currency) a different amount",
+  "ledger.unreconciled":
+    "finance-ledger: a statement checkpoint differs from the previous one plus the transactions between them",
+  "ledger.holder-shares": "finance-ledger: the holder shares of an account don't add up to 1",
+  "ledger.shared-self": "finance-ledger: a shared-balance row has the same person as creditor and debtor",
+  "ledger.limit-currency": "finance-ledger: a category has a monthly_limit but no currency",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 

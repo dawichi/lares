@@ -3,8 +3,10 @@
  * same snapshot, so a file that is valid for one is valid for all (ADR 0008).
  * Validation never drops data: invalid rows are kept as raw values next to the issues.
  */
+
 import { RESERVED_SCHEMA_NAMES } from "./agenda-annotation.ts";
 import { readCsvTable } from "./csv.ts";
+import { ledgerIssues } from "./finance-ledger.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
 import type { CompiledSchema } from "./json-schema.ts";
@@ -437,6 +439,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   }
   checkForeignKeys(datasets, issues);
   checkLinks(datasets, issues);
+  issues.push(...ledgerIssues(datasets));
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
   const views = readViews(files, schemas, { datasets, registries }, issues);

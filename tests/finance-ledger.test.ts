@@ -1,0 +1,159 @@
+/**
+ * finance-ledger's built-in rules (LARES-050, spec/finance-ledger.md) on the demo vault and on edited copies
+ * of its files: doctor checks, shared balances and the budget figures.
+ */
+import { describe, expect, test } from "bun:test";
+import {
+  budget,
+  buildSnapshot,
+  categoryMonth,
+  sharedBalances,
+  type VaultPath,
+  type VaultSnapshot,
+} from "../template/.lares/app/core/src/index.ts";
+import { DEMO_VAULT, readTree } from "./helpers.ts";
+
+const DATA = "areas/finance-ledger/data/";
+const demo = await readTree(DEMO_VAULT);
+
+/** The demo vault with some ledger files edited: `edit(path, text)` returns the new text. */
+function edited(changes: Record<string, (text: string) => string>): VaultSnapshot {
+  const files = new Map(demo);
+  for (const [name, change] of Object.entries(changes)) {
+    const path = `${DATA}${name}` as VaultPath;
+    files.set(path, change(files.get(path) ?? ""));
+  }
+  return buildSnapshot(files);
+}
+
+const codes = (s: VaultSnapshot) => s.issues.map((i) => `${i.code} ${i.path}:${i.line ?? ""}`);
+const demoSnapshot = buildSnapshot(demo);
+
+describe("doctor checks", () => {
+  test("the demo ledger is clean: transfers pair up, every checkpoint reconciles", () => {
+    expect(codes(demoSnapshot)).toEqual([]);
+  });
+
+  test("a transfer whose pair doesn't point back", () => {
+    const s = edited({
+      "transactions.csv": (t) => t.replace(",To household account,,T-0006,", ",To household account,,T-0007,"),
+    });
+    expect(codes(s)).toContain(`ledger.transfer-mismatch ${DATA}transactions.csv:6`);
+  });
+
+  test("a transfer with a different amount on each side also breaks reconciliation", () => {
+    const s = edited({ "transactions.csv": (t) => t.replace("ACC-02,2026-08-15,300.00", "ACC-02,2026-08-15,290.00") });
+    const found = codes(s);
+    expect(found).toContain(`ledger.transfer-mismatch ${DATA}transactions.csv:6`);
+    // Only the next checkpoint: each checkpoint is checked against the one before it.
+    expect(found.filter((c) => c.startsWith("ledger.unreconciled"))).toEqual([
+      `ledger.unreconciled ${DATA}checkpoints.csv:7`,
+    ]);
+    const message = s.issues.find((i) => i.code === "ledger.unreconciled")?.message ?? "";
+    expect(message).toContain("difference 10.00");
+  });
+
+  test("a missing transaction shows as a reconciliation difference on the next checkpoint", () => {
+    const s = edited({
+      "transactions.csv": (t) =>
+        t
+          .split("\n")
+          .filter((l) => !l.startsWith("T-0018,"))
+          .join("\n"),
+    });
+    const issue = s.issues.find((i) => i.code === "ledger.unreconciled");
+    expect(issue?.message).toBe(
+      "ACC-01 on 2026-09-30: the statement says 4045.86, but 1500.00 on 2026-07-31 plus the transactions after it makes 4685.86 (difference -640.00)",
+    );
+  });
+
+  test("holder shares that don't add up to 1, a person owing themselves, a limit without a currency", () => {
+    const s = edited({
+      "account-holders.csv": (t) => t.replace("ACC-02,P-02,0.5", "ACC-02,P-02,0.6"),
+      "shared.csv": (t) => t.replace("S-001,2026-08-09,P-01,P-02", "S-001,2026-08-09,P-01,P-01"),
+      "categories.csv": (t) => t.replace("games,Games,expense,40.00,EUR", "games,Games,expense,40.00,"),
+    });
+    expect(codes(s)).toEqual(
+      expect.arrayContaining([
+        `ledger.holder-shares ${DATA}account-holders.csv:3`,
+        `ledger.shared-self ${DATA}shared.csv:2`,
+        `ledger.limit-currency ${DATA}categories.csv:5`,
+      ]),
+    );
+  });
+});
+
+describe("shared balances", () => {
+  test("carried month to month, lowered only by a settlement, never reset", () => {
+    const [pair] = sharedBalances(demoSnapshot, "2027-02");
+    expect(pair?.owedTo).toBe("P-01");
+    expect(pair?.owedBy).toBe("P-02");
+    expect(pair?.months.map((m) => [m.month, m.opening, m.change, m.closing])).toEqual([
+      ["2026-08", "0.00", "19.25", "19.25"],
+      ["2026-09", "19.25", "-19.25", "0.00"],
+      ["2026-10", "0.00", "30.00", "30.00"],
+      ["2026-11", "30.00", "30.85", "60.85"],
+      ["2026-12", "60.85", "0.00", "60.85"],
+      ["2027-01", "60.85", "0.00", "60.85"],
+      ["2027-02", "60.85", "0.00", "60.85"],
+    ]);
+  });
+
+  test("a share the other way round counts against the first person", () => {
+    const s = edited({
+      "shared.csv": (t) => `${t}S-006,2026-12-02,P-02,P-01,80.00,share,,Robin's half of the electricity bill\n`,
+    });
+    expect(sharedBalances(s, "2026-12")[0]?.months.at(-1)?.closing).toBe("-19.15");
+  });
+});
+
+describe("budget figures", () => {
+  const category = (s: VaultSnapshot, month: string, id: string, filter: object = {}) =>
+    budget(s, { month, ...filter }).categories.find((c) => c.id === id);
+
+  test("spending vs limit with 3-month, 6-month and all-time averages; transfers are not spending", () => {
+    const groceries = category(demoSnapshot, "2026-11", "groceries");
+    expect(groceries).toMatchObject({ spent: "230.00", limit: "320.00", over: false });
+    // Aug 278.35, Sep 244.50, Oct 206.15, Nov 230.00.
+    expect([groceries?.average3, groceries?.average6, groceries?.averageAll]).toEqual(["226.88", "239.75", "239.75"]);
+    expect(groceries?.months.map((m) => m.month)).toEqual(["2026-08", "2026-09", "2026-10", "2026-11"]);
+  });
+
+  test("a refund nets against its category, and is not income", () => {
+    expect(category(demoSnapshot, "2026-10", "home")?.spent).toBe("35.00");
+  });
+
+  test("an exceptional expense is flagged, with the month's figure without it", () => {
+    const home = category(demoSnapshot, "2026-09", "home");
+    expect(home).toMatchObject({ spent: "640.00", spentWithoutExceptional: "0.00", over: true });
+    expect(home?.exceptional.map((t) => [t.id, t.amount, t.description])).toEqual([
+      ["T-0018", "-640.00", "Washing machine"],
+    ]);
+  });
+
+  test("filters by holder and account type", () => {
+    // The housemate holds only the household account.
+    expect(category(demoSnapshot, "2026-11", "groceries", { holder: "P-02" })?.spent).toBe("148.60");
+    expect(category(demoSnapshot, "2026-11", "eating-out", { holder: "P-02" })?.spent).toBe("0.00");
+    expect(
+      budget(demoSnapshot, { month: "2026-11", accountType: "business" }).categories.every((c) => c.spent === "0.00"),
+    ).toBe(true);
+  });
+
+  test("a month's transactions for a category, for the click-through", () => {
+    expect(
+      categoryMonth(demoSnapshot, "eating-out", { month: "2026-12" }).map((t) => [t.date, t.amount, t.description]),
+    ).toEqual([
+      ["2026-12-05", "-44.10", "Noodle Bar"],
+      ["2026-12-05", "-3.20", "Coffee Cart"],
+      ["2026-12-05", "-3.20", "Coffee Cart"],
+    ]);
+  });
+
+  test("nothing is hard-coded: a vault without the module has no budget categories", () => {
+    const files = new Map([...demo].filter(([p]) => !p.includes("finance-ledger")));
+    const s = buildSnapshot(files);
+    expect(budget(s, { month: "2026-11" }).categories).toEqual([]);
+    expect(sharedBalances(s, "2026-11")).toEqual([]);
+  });
+});

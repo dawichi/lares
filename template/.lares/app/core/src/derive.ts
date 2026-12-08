@@ -7,6 +7,7 @@
  * own without changing this file's callers.
  */
 import { formatDecimal } from "./decimal.ts";
+import { sharedBalances } from "./finance-ledger.ts";
 import type { DatasetRecord, VaultSnapshot } from "./snapshot.ts";
 import type { CellValue } from "./table-schema.ts";
 import { type IsoDate, today } from "./today.ts";
@@ -57,6 +58,16 @@ export const CORE_DERIVATIONS: readonly Derivation[] = [
   () => new Map([["README.md", README]]),
   (snapshot, { date }) => new Map([["today.json", json(today(snapshot, date))]]),
   (snapshot) => new Map([["issues.json", json(snapshot.issues)]]),
+  // finance-ledger (spec/finance-ledger.md): running balances between people, carried through this month.
+  (snapshot, { date }) =>
+    snapshot.datasets.has("finance-ledger.shared")
+      ? new Map([
+          [
+            "finance-ledger/shared-balances.json",
+            json({ through: date.slice(0, 7), pairs: sharedBalances(snapshot, date.slice(0, 7)) }),
+          ],
+        ])
+      : new Map(),
   (snapshot) =>
     new Map([
       [
