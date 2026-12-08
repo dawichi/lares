@@ -12,6 +12,8 @@ interface Ignore {
   readonly crate: string;
   readonly reason: string;
   readonly review: string;
+  /** Who decided: `maintainer <date>`, or `agent <date> …` under the standing policy (data/audit-ignores.json). */
+  readonly approved: string;
 }
 interface IgnoreFile {
   readonly tauri: string;
@@ -27,6 +29,9 @@ export function problems(file: IgnoreFile, lockedTauri: string | null, today: st
   }
   for (const i of file.ignores) {
     if (!/^RUSTSEC-\d{4}-\d{4}$/.test(i.id) || i.reason.trim() === "") found.push(`${i.id}: invalid entry`);
+    if (!/^(maintainer|agent) \d{4}-\d{2}-\d{2}/.test(i.approved ?? "")) {
+      found.push(`${i.id}: \`approved\` must say who decided (maintainer or agent, with the date)`);
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(i.review)) found.push(`${i.id}: review date must be YYYY-MM-DD`);
     else if (i.review < today) found.push(`${i.id} (${i.crate}): review date ${i.review} has passed`);
   }

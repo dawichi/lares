@@ -53,13 +53,25 @@ test("Cargo's compatibility classes", () => {
 test("audit ignores fail after their review date or when tauri changes", () => {
   const file = {
     tauri: "2.12.7",
-    ignores: [{ id: "RUSTSEC-2026-0649", crate: "serde_json", reason: "too new", review: "2026-12-21" }],
+    ignores: [
+      {
+        id: "RUSTSEC-2026-0649",
+        crate: "serde_json",
+        reason: "too new",
+        review: "2026-12-21",
+        approved: "maintainer 2026-12-07",
+      },
+    ],
   };
   expect(problems(file, "2.12.7", "2026-12-21")).toEqual([]);
   expect(problems(file, "2.12.7", "2026-12-22")).toEqual([
     "RUSTSEC-2026-0649 (serde_json): review date 2026-12-21 has passed",
   ]);
   expect(problems(file, "2.13.0", "2026-12-07")[0]).toContain("review every ignore");
+  const unapproved = { ...file, ignores: [{ ...file.ignores[0], approved: "" }] } as typeof file;
+  expect(problems(unapproved, "2.12.7", "2026-12-07")).toEqual([
+    "RUSTSEC-2026-0649: `approved` must say who decided (maintainer or agent, with the date)",
+  ]);
 });
 
 test("the committed record and ignore list are in force", () => {

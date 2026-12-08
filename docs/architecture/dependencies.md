@@ -70,6 +70,10 @@ Installed in LARES-040, for the dashboard UI: `vite` 8.3.8, `@vitejs/plugin-reac
 - **Exceptions** (security fixes newer than 14 days), listed with their reason in `scripts/data/crate-age-exceptions.json`:
   - `pin-project-lite` 0.2.19 (2026-12-02), a soundness fix. Every 0.2.7–0.2.18 release is yanked, so no older usable 0.2.x exists. The entry is removed once the release is 14 days old.
 - **Crate advisories:** CI runs `cargo audit` from the official `cargo-audit` 0.23.0 release binary, pinned by SHA-256. RustSec publishes no checksum file, so the hash was recorded from the downloaded release.
+- **Advisory ignores (`scripts/data/audit-ignores.json`):** every advisory fails CI unless it has a dated ignore with a reason, a review date and who approved it; `scripts/audit-ignores.ts` fails once a review date passes or Tauri changes. Standing rule (maintainer, 2026-12-08):
+  - an agent may add an ignore itself only when **all three** hold: (a) the crate already has a maintainer-approved ignore; (b) the fix exists but is under 14 days old; (c) the reason states why Lares isn't exposed. It reports each one to the maintainer afterwards;
+  - it stops and asks the maintainer if the crate is new to the list, if there is real exposure (input from outside the bundled UI, web mode, or vault content parsed through the affected path), or if the advisory is high or critical severity;
+  - a red CI on `main` is fixed by the next push; no new work is pushed on top of it.
 - **Build-time code:** `CARGO_HOME` isolates downloads, not execution. `build.rs` scripts and proc macros of every crate in the lock run during a build. The controls are the lock (`--locked` everywhere), the age rule, `cargo audit`, and the small direct set above.
 
 - `bun.lock` and `Cargo.lock` committed. CI and `/setup` install with `--frozen-lockfile` (DEP-001/002).
