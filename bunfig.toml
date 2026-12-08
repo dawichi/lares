@@ -4,3 +4,11 @@ exact = true
 # Supply-chain rule: only install releases at least 14 days old (1,209,600 s).
 # See docs/architecture/dependencies.md ("Release age").
 minimumReleaseAge = 1209600
+# No install at run time: a missing package is an error, never a download outside the frozen lockfile.
+auto = "disable"
+
+# Dependency confusion: @lares/* packages exist only in this workspace (workspace:*). Anyone can register the
+# @lares scope on a public registry, so the scope points at a closed loopback port: a lookup outside the
+# workspace fails instead of downloading. Checked by scripts/check-lares-scope.ts.
+[install.scopes]
+"@lares" = "http://127.0.0.1:1/"

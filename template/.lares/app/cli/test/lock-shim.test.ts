@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 import { doctor } from "../src/doctor.ts";
 import { shimBunCheck } from "../src/main.ts";
-import { fullVault, GIT_ENV, tempVault, write } from "./git-vault.ts";
+import { fullVault, GIT_ENV, LARES_DIR, tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -61,6 +61,29 @@ describe("the lares shim", () => {
     });
     return { code: r.exitCode, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
   };
+
+  test("never installs at run time: a missing @lares package fails without any lookup", () => {
+    // A vault before /setup's install: no node_modules anywhere above it, and a CLI importing a missing @lares
+    // package. The default registry points at a closed loopback port too, so even a failing case sends nothing.
+    const v = tempVault({ git: false, hooks: false });
+    cleanups.push(v.cleanup);
+    for (const file of ["bin/lares", "app/bunfig.toml"]) {
+      write(v.dir, `.lares/${file}`, readFileSync(join(LARES_DIR, file), "utf8"));
+    }
+    chmodSync(join(v.dir, ".lares/bin/lares"), 0o755);
+    write(v.dir, ".lares/app/cli/src/main.ts", 'import "@lares/zz-not-installed";\n');
+    const closed = { NPM_CONFIG_REGISTRY: "http://127.0.0.1:2/", BUN_CONFIG_REGISTRY: "http://127.0.0.1:2/" };
+    const guarded = shim(v.dir, [], closed);
+    expect(guarded.code).not.toBe(0);
+    expect(guarded.stderr).toContain("Cannot find module '@lares/zz-not-installed'");
+    expect(guarded.stderr).not.toContain("ConnectionRefused");
+    // Control: with a bunfig lacking the guard, Bun does try to install it (here into the closed port).
+    write(v.dir, ".lares/app/bunfig.toml", "[install]\nexact = true\n");
+    expect(shim(v.dir, [], closed).stderr).toContain("ConnectionRefused");
+    // A missing bunfig stops Bun before anything runs.
+    rmSync(join(v.dir, ".lares/app/bunfig.toml"));
+    expect(shim(v.dir, [], closed).stderr).toContain("while reading config");
+  }, 30_000);
 
   test("runs the vault's CLI from anywhere, finding the vault from its own location", () => {
     const v = fullVault();
