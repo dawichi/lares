@@ -38,7 +38,7 @@ function setup(options: { password?: string | null; platform?: BackupDeps["platf
   write(vault.dir, ".lares/app/node_modules/yaml/index.js", "x");
   let clock = Date.UTC(2026, 11, 7, 12);
   const store = fakeStore();
-  const restic = fakeRestic(store, () => clock);
+  const restic = fakeRestic(store);
   const notifications: string[] = [];
   const temps: string[] = [];
   const deps: BackupDeps = {

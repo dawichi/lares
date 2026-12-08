@@ -40,7 +40,7 @@ test("the 14-day rule is measured from the date the lock changed; exceptions are
   expect(
     checkAges(crates, record, new Date("2026-11-25T00:00:00Z"), { "tauri@2.12.7": "security fix" }).tooNew,
   ).toEqual([]);
-  expect(checkAges(crates, {}, new Date()).missing).toEqual(["serde@1.0.229", "tauri@2.12.7"]);
+  expect(checkAges(crates, {}, new Date("2026-12-07T00:00:00Z")).missing).toEqual(["serde@1.0.229", "tauri@2.12.7"]);
 });
 
 test("Cargo's compatibility classes", () => {
@@ -65,7 +65,8 @@ test("audit ignores fail after their review date or when tauri changes", () => {
 test("the committed record and ignore list are in force", () => {
   const record = JSON.parse(readFileSync(join(import.meta.dir, "../scripts/data/crate-dates.json"), "utf8"));
   const lock = readFileSync(join(import.meta.dir, "../template/.lares/app/desktop/Cargo.lock"), "utf8");
-  expect(checkAges(lockedCrates(lock), record, new Date(), {}).missing).toEqual([]);
+  // Only `missing` is checked here (date-independent); the age rule itself runs in `bun run check`.
+  expect(checkAges(lockedCrates(lock), record, new Date("2026-12-07T00:00:00Z"), {}).missing).toEqual([]);
   const ignores = JSON.parse(readFileSync(join(import.meta.dir, "../scripts/data/audit-ignores.json"), "utf8"));
   expect(ignores.tauri).toBe(lockedVersion(lock, "tauri"));
 });

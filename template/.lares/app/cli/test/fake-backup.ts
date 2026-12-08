@@ -64,7 +64,7 @@ export interface FakeRestic {
   version: string;
 }
 
-export function fakeRestic(store: ReturnType<typeof fakeStore>, clock: () => number): FakeRestic {
+export function fakeRestic(store: ReturnType<typeof fakeStore>): FakeRestic {
   const fake: FakeRestic = {
     calls: [],
     repos: new Map(),
@@ -102,7 +102,9 @@ export function fakeRestic(store: ReturnType<typeof fakeStore>, clock: () => num
           const cwd = options.cwd as string;
           const excludes = rest.flatMap((a, i) => (rest[i - 1] === "--exclude" ? [a] : []));
           const files = new Map<string, { bytes: Buffer; mode: number }>();
+          let newest = 0;
           for (const [path, entry] of readTree(cwd, "linux")) {
+            newest = Math.max(newest, entry.mtimeMs);
             if (entry.kind !== "file") continue;
             const excluded = excludes.some((e) => join(cwd, path).startsWith(`${e}/`) || path.split("/").includes(e));
             if (excluded !== isBackupExcluded(path)) throw new Error(`exclude mismatch for ${path}`);
@@ -110,8 +112,10 @@ export function fakeRestic(store: ReturnType<typeof fakeStore>, clock: () => num
           }
           const id = `${repo.snapshots.length + 1}`.padStart(8, "0").repeat(8);
           repo.snapshots.push({ id, files });
-          // Like Restic, the snapshot's start is real time (vault files have real modification times).
-          const start = new Date(Math.max(clock(), Date.now()) + 1).toISOString();
+          // The snapshot's start is only compared with the vault files' modification times, so it is taken from
+          // them (just after the newest file read), never from a clock: neither the tests' fixed clock nor the real
+          // one (mixing the fixed clock with file times broke once the real date passed it).
+          const start = new Date(newest + 1).toISOString();
           const summary = { message_type: "summary", snapshot_id: id, backup_start: start };
           return { code: 0, stdout: `${JSON.stringify(summary)}\n`, stderr: "" };
         }
