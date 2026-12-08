@@ -1,9 +1,11 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { evolve, parseEvolution } from "../template/.lares/app/cli/src/evolution.ts";
 import type { Runner } from "../template/.lares/app/cli/src/process.ts";
-import { APP, BASE, evolutionFixture, write } from "./evolution-fixture.ts";
+import { APP, BASE, cleanupEvolutionFixtures, evolutionFixture, write } from "./evolution-fixture.ts";
+
+afterEach(cleanupEvolutionFixtures);
 
 const MARKER = ".git/lares-evolution";
 

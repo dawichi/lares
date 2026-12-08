@@ -1,4 +1,3 @@
-import { afterEach } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,9 +11,9 @@ export const APP = ".lares/app/cli/src/today.ts";
 export const BASE = "// First behavior.\n\n// Independent behavior.\n";
 const DATE = "2026-12-07T12:00:00Z";
 const roots: string[] = [];
-afterEach(() => {
+export function cleanupEvolutionFixtures() {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+}
 
 export function write(root: string, path: string, text: string) {
   const file = join(root, path);

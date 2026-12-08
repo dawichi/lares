@@ -1,9 +1,11 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ReleaseCache, SIGNERS_FILE, SIGNERS_PATH } from "../template/.lares/app/cli/src/release.ts";
 import { checkedBase, loadLock, upgradeChanges } from "../template/.lares/app/cli/src/upgrade.ts";
-import { APP, BASE, evolutionFixture, NEXT, OLD, write } from "./evolution-fixture.ts";
+import { APP, BASE, cleanupEvolutionFixtures, evolutionFixture, NEXT, OLD, write } from "./evolution-fixture.ts";
+
+afterEach(cleanupEvolutionFixtures);
 
 test.each([OLD, "v0.9.9"])("refuses target %s before attempting a fetch", (tag) => {
   const f = evolutionFixture();

@@ -1,6 +1,8 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { ReleaseCache } from "../template/.lares/app/cli/src/release.ts";
-import { evolutionFixture, NEXT, OLD } from "./evolution-fixture.ts";
+import { cleanupEvolutionFixtures, evolutionFixture, NEXT, OLD } from "./evolution-fixture.ts";
+
+afterEach(cleanupEvolutionFixtures);
 
 test("a lightweight tag resolves to the commit but cannot authorize a target", () => {
   const f = evolutionFixture();
