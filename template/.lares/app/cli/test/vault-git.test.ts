@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { startServer, TOKEN_HEADER } from "../src/serve/server.ts";
 import { AccessError, Vault } from "../src/serve/vault-access.ts";
-import { gitCommit, gitDiff, gitLog, records, withoutPartialChar } from "../src/serve/vault-git.ts";
+import { commitFrom, gitCommit, gitDiff, gitLog, records, withoutPartialChar } from "../src/serve/vault-git.ts";
 
 type Content = string | { readonly hex: string } | { readonly repeat: string; readonly count: number };
 interface Step {
@@ -263,6 +263,13 @@ describe("helpers (same behaviour as the Rust unit tests)", () => {
     expect(withoutPartialChar(Buffer.from([0x61, 0xff]))).toEqual(Buffer.from([0x61, 0xff]));
     // An invalid sequence at the cut is kept, as in Rust (E0 must be followed by A0..BF).
     expect(withoutPartialChar(Buffer.from([0x61, 0xe0, 0x80]))).toEqual(Buffer.from([0x61, 0xe0, 0x80]));
+  });
+
+  test("a UTC date reads the same from any Git version (newer Git prints Z)", () => {
+    const date = (d: string) => commitFrom(["a", "", "n", d, "", "s"]).date;
+    expect(date("2026-12-01T09:00:00Z")).toBe("2026-12-01T09:00:00+00:00");
+    expect(date("2026-12-01T09:00:00+00:00")).toBe("2026-12-01T09:00:00+00:00");
+    expect(date("2026-12-01T10:00:00+01:00")).toBe("2026-12-01T10:00:00+01:00");
   });
 
   test("records split on NUL with a trailing terminator", () => {

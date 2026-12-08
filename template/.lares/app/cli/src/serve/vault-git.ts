@@ -101,12 +101,13 @@ export function records(bytes: Buffer, fields: number, sub: string): string[][] 
   return out;
 }
 
-function commitFrom(f: readonly string[]): Commit {
+export function commitFrom(f: readonly string[]): Commit {
   return {
     oid: f[0] ?? "",
     parents: (f[1] ?? "").split(" ").filter((p) => p !== ""),
     author: f[2] ?? "",
-    date: f[3] ?? "",
+    // Newer Git prints a zero offset as `Z`; one form everywhere, whatever the Git version.
+    date: (f[3] ?? "").replace(/Z$/, "+00:00"),
     agent: f[4] === "" || f[4] === undefined ? null : f[4],
     subject: f[5] ?? "",
   };

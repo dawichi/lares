@@ -61,7 +61,7 @@ pub struct Commit {
     pub oid: String,
     pub parents: Vec<String>,
     pub author: String,
-    /// Author date, strict ISO 8601 with the author's offset.
+    /// Author date, strict ISO 8601 with the author's offset (`+00:00`, never `Z`).
     pub date: String,
     /// The `Lares-Agent` trailer of an agent turn commit (ADR 0017).
     pub agent: Option<String>,
@@ -170,7 +170,11 @@ fn commit_from(fields: &[String]) -> Commit {
             .map(String::from)
             .collect(),
         author: fields[2].clone(),
-        date: fields[3].clone(),
+        // Newer Git prints a zero offset as `Z`; one form everywhere, whatever the Git version.
+        date: match fields[3].strip_suffix('Z') {
+            Some(local) => format!("{local}+00:00"),
+            None => fields[3].clone(),
+        },
         agent: (!fields[4].is_empty()).then(|| fields[4].clone()),
         subject: fields[5].clone(),
     }
@@ -552,6 +556,23 @@ mod tests {
         assert_eq!(without_partial_char(b"a\xff"), b"a\xff");
         // E0 must be followed by A0..BF: an invalid sequence at the cut is kept too.
         assert_eq!(without_partial_char(b"a\xe0\x80"), b"a\xe0\x80");
+    }
+
+    #[test]
+    fn a_utc_date_reads_the_same_from_any_git_version() {
+        let fields = |date: &str| ["a", "", "n", date, "", "s"].map(String::from);
+        assert_eq!(
+            commit_from(&fields("2026-12-01T09:00:00Z")).date,
+            "2026-12-01T09:00:00+00:00"
+        );
+        assert_eq!(
+            commit_from(&fields("2026-12-01T09:00:00+00:00")).date,
+            "2026-12-01T09:00:00+00:00"
+        );
+        assert_eq!(
+            commit_from(&fields("2026-12-01T10:00:00+01:00")).date,
+            "2026-12-01T10:00:00+01:00"
+        );
     }
 
     #[test]
