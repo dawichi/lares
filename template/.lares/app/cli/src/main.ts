@@ -15,6 +15,7 @@ import { EVOLUTION_USAGE, evolve, parseEvolution } from "./evolution.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
 import { IMPORT_USAGE, importCommand, parseImportArgs } from "./import.ts";
+import { PROPOSE_USAGE, parseProposal, propose } from "./propose.ts";
 import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
@@ -40,6 +41,7 @@ Commands:
                                      Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
   upgrade plan|apply                 Merge an authenticated release into the vault (lares upgrade --help)
+  propose plan|write                 Review and save a local structural proposal (lares propose --help)
   reset-app plan|apply               Restore app files from the locked release (lares reset-app --help)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
                                      (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
@@ -186,6 +188,16 @@ export async function run(
       return problem === null ? evolve(options) : { code: 2, out: problem };
     } catch (error) {
       return { code: 2, out: error instanceof Error ? error.message : EVOLUTION_USAGE };
+    }
+  }
+  if (argv[0] === "propose") {
+    if (argv[1] === "--help") return { code: 0, out: PROPOSE_USAGE };
+    try {
+      const options = parseProposal(argv.slice(1), env["LARES_VAULT"] ?? cwd);
+      const problem = shimBunCheck(options.vault, env, Bun.version);
+      return problem === null ? propose(options) : { code: 2, out: problem };
+    } catch (error) {
+      return { code: 2, out: error instanceof Error ? error.message : PROPOSE_USAGE };
     }
   }
   if (argv[0] === "backup") {

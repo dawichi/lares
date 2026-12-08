@@ -52,6 +52,14 @@ export function resetChanges(vault: string, base: ReadonlyMap<string, FileImage>
       throw new Error("A selected feature must list only app paths. Use --path for its app files.");
     for (const path of section.paths) if (known.has(path)) chosen.add(path);
   }
+  for (const section of sections) {
+    if (selection.full || selection.features.includes(section.title)) continue;
+    const shared = [...section.paths].find((path) => chosen.has(path) && !selection.paths.includes(path));
+    if (shared !== undefined)
+      throw new Error(
+        `The selected feature shares ${shared} with another feature. Select both features or choose the file explicitly.`,
+      );
+  }
   for (const path of chosen) if (!known.has(path)) throw new Error("A selected path is outside the reset inventory.");
   if (!base.has(LICENSE)) throw new Error("The locked release does not supply the app license.");
   chosen.add(LICENSE);

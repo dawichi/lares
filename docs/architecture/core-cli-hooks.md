@@ -76,13 +76,15 @@ Exit code 2 means malformed input, an unknown event, or not a vault. **Adapters 
 
 | Command | Behavior | Blocking? |
 |---|---|---|
-| `lares hook pre-write` | Secret scan of the content about to be written ([rules](../security/secret-scan.md)). Refuse writes into `sources/` other than `_drop/`, into `.git/`, to `.lares/upstream.lock`, into `.lares/app/` (framework code, which the secret scan excludes, is changed only by `lares upgrade`), to `.lares/state/backup-status.json` (doctor trusts it for backup freshness; only `lares backup` writes it), and outside the vault | Yes (deny with reason) |
+| `lares hook pre-write` | Secret scan of the content about to be written ([rules](../security/secret-scan.md)). Refuse writes into `sources/` other than `_drop/`, into `.git/`, to `.lares/upstream.lock` and `.lares/upstream-signers`, into `.lares/app/` (framework code, which the secret scan excludes, is changed only by `lares upgrade`), to `.lares/state/backup-status.json` (doctor trusts it for backup freshness; only `lares backup` writes it), and outside the vault | Yes (deny with reason) |
 | `lares hook pre-bash` | Deny `git push`, `git remote add/set-url/rename`, `--no-verify` and `commit -n`, writes to `core.hooksPath`, `remote.*` and `url.*.insteadOf` (also through `git -c`), `filter-branch` and `filter-repo`, and removing, moving, overwriting or redirecting into committed sources (`rm`, `mv`, `cp`, `tee`, `sed -i`, `>`, …). It looks inside `sh -c`, `eval`, `$(…)` and wrappers such as `sudo` and `env`. It is a best-effort parser for accidents (`core/src/bash-policy.ts`) | Yes |
 | `lares hook post-write` | Record touched paths for this turn in `.lares/state/turn.json` (the folder ignores itself) and give contract feedback on those files | No (feedback only) |
 | `lares hook turn-end` | Stage **only the paths recorded by `post-write`** (`git add -A -- <paths>` with literal pathspecs; never the whole tree) and commit them with `git commit --only`, so changes the user staged or edited stay out of the commit. The message is generated from the paths (`lares: update …`). The Git pre-commit hook runs. If it fails, return `continue` so the agent fixes the issues, **at most 2 retries** per turn. After that, commit nothing, leave the changes staged, and report the exact issues | Continues the turn on failure, capped ([0017](../decisions/0017-turn-end-auto-commit.md)) |
 | `lares hook session-start` | A short context line: vault name, today's overdue and due counts, data-issue counts, safety status, uncommitted agent paths | No |
 
-### Git hooks: the security floor
+#The pre-bash hook refuses terminal setup and terminal apply for upgrades and resets. The CLI accepts command-line approvals only for ordinary plans. Security-relevant plans require terminal confirmation after the CLI displays the summary. See [distribution](distribution.md#change-summary-gate-all-flows-that-apply-upstream-code).
+
+## Git hooks: the security floor
 
 **Implemented (LARES-014).** Installed under `.lares/hooks/` with `core.hooksPath` pointing there (`lares hooks install`, run by `/setup`; `doctor` verifies it). The scripts are POSIX `sh`, so Git for Windows runs them too:
 

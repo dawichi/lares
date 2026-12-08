@@ -1,6 +1,6 @@
 # Distribution and Evolution
 
-**Status:** Proposed design. Decided items: source-only copy-and-own ([0002](../decisions/0002-source-only-copy-and-own-distribution.md)), lockfile and three-way merge ([0010](../decisions/0010-upgrade-lockfile-and-three-way-merge.md)), MIT license copied into each vault ([0012](../decisions/0012-mit-license.md)). Release authenticity and approval are decided in [ADR 0018](../decisions/0018-release-authenticity-and-review.md).
+**Status:** Setup, upgrade, app reset and local proposals are implemented. Decided items: source-only copy-and-own ([0002](../decisions/0002-source-only-copy-and-own-distribution.md)), lockfile and three-way merge ([0010](../decisions/0010-upgrade-lockfile-and-three-way-merge.md)), MIT license copied into each vault ([0012](../decisions/0012-mit-license.md)). Release authenticity and approval are decided in [ADR 0018](../decisions/0018-release-authenticity-and-review.md).
 
 ## Releases
 
@@ -66,7 +66,9 @@ Interview (vault name and location, agents used, modules, backup targets) → pl
 
 Run `lares upgrade plan --tag vX.Y.Z` from a clean vault. Lares verifies the locked base, authenticates the target and merges each framework file against that base. This includes installed upstream modules and active agent configs. Local modules and scaffold data stay in the vault. Review the [migration guides](../../migrations/README.md) printed by the CLI. Perform required manual edits through the normal hooks and commit them before replanning. Any conflict or newly reserved name collision stops the plan before writing vault files.
 
-Repeat the tag with `apply` and the appropriate confirmation. Lares rebuilds the candidate app, checks the resulting contract and safety, writes the upstream lock and commits through the Git hooks. Changed inputs invalidate the plan. If the active Codex hooks changed, review and trust them again with `/hooks`.
+For a legacy vault whose CLI lacks `upgrade`, independently verify the target release using the [setup bootstrap instructions](../../setup/SETUP.md#4-fetch-the-release). Use that verified CLI from its cache with an explicit `--vault`. A vault owner must independently verify and pin the signers file before planning. The old tag may be unsigned if it matches the locked commit and hashes.
+
+Repeat the tag with `apply` and the appropriate confirmation. If the release pins a new Bun version, run the installed CLI entry point directly with that Bun version and the vault’s `bunfig.toml`, passing `--vault`. The current shim checks the old pin until the upgrade commits. Lares rebuilds the candidate app, checks the resulting contract and safety, writes the upstream lock and commits through the Git hooks. Changed inputs invalidate the plan. If the active Codex hooks changed, review and trust them again with `/hooks`.
 
 For an interrupted apply, inspect `.git/lares-evolution/plan.json` and compare the recorded HEAD and paths with `git status` and the current HEAD. If the commit did not complete, restore only the recorded tracked files and index entries from the recorded HEAD after retaining any intervening edits. Remove any reviewed additions left by that apply after checking their contents. If the commit completed, keep it and finish the frozen install and dashboard rebuild. Clear the marker only after verifying the vault with `lares doctor`. A marker directory without a plan means the operation had not started writing reviewed files.
 
@@ -76,8 +78,8 @@ Run `lares reset-app plan` to see modified files and CUSTOM.md feature headings.
 
 ## `/propose`
 
-Turns a local structural change (a module, type, view or skill) into an upstream contribution **without personal data**:
+Run `lares propose plan --path <path>` for each selected schema, view, skill, supported module file or app source file. Lares maps installed paths back to the source repository and builds a patch against the verified locked release for existing upstream files. The selection excludes vault content, scaffold data, local configuration, raw sources, binaries, symlinks and build output.
 
-- Only framework files are eligible (`.lares/` schemas, views, skills, modules, app code). Vault content files are never included.
-- The agent replaces examples with demo-persona data, runs the secret scan and a personal-data heuristic (names from `about/`, account numbers, addresses), and shows the full patch.
-- The output is a local patch plus issue text. Submitting it (for example via `gh`) is a separate step that needs explicit user approval.
+The CLI screens paths, selected text, the patch and the issue draft. It applies the secret rules to app code too. Personal-data heuristics check names from `about/`, addresses, emails, phone numbers and account or identity numbers. Findings give a rule and line number. The heuristics can miss personal data, so review every line and use fictional examples.
+
+If the scan stops, rewrite the examples in conversation and place sanitized files in a named folder under `.lares/state/`. Mirror vault-relative paths and optionally include `issue.md` there with the proposed description and verification steps. Use `--draft .lares/state/<name>` to review those replacements. After reviewing the full patch and issue text, repeat the selection with `write --approve <digest>`. The CLI saves `change.patch` and `issue.md` in the ignored local folder `.lares/state/proposals/<digest>/`. Sending the result upstream is a separate step that requires explicit authorization.

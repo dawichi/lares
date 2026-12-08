@@ -343,6 +343,22 @@ process.exit(result.code);
   must(["git", "add", "--", customized, ".lares/app/CUSTOM.md"], vault);
   must(["git", "commit", "-qm", "Customize the demo app"], vault);
   const before = must(["git", "rev-parse", "HEAD"], vault);
+  const proposal = (sub: string, extra: string[] = []) =>
+    sh([join(bin, "lares"), "propose", sub, "--path", customized, "--source", clone, ...extra], vault);
+  const draft = proposal("plan");
+  const proposalDigest = /Proposal digest: ([a-f0-9]{64})/.exec(draft.out)?.[1] ?? "";
+  check(
+    "proposal uses the authenticated release as an app-code patch base",
+    draft.code === 0 && draft.out.includes("+// Local customization."),
+    draft.out,
+  );
+  const saved = proposal("write", ["--approve", proposalDigest]);
+  const patch = join(vault, ".lares/state/proposals", proposalDigest, "change.patch");
+  check(
+    "the local export applies to the upstream checkout",
+    saved.code === 0 && sh(["git", "apply", "--check", patch], clone).code === 0,
+    saved.out,
+  );
   writeFileSync(appSource, `// Upstream release change.\n${readFileSync(appSource, "utf8")}`);
   writeFileSync(join(clone, "migrations", `${NEXT}.md`), "# Next test release\n\nVerify with lares doctor.\n");
   must(["git", "add", "--", `template/${customized}`, `migrations/${NEXT}.md`], clone);
@@ -482,7 +498,50 @@ process.exit(result.code);
     "upgrade and reset leave the vault with no remote or unstaged files",
     must(["git", "remote"], vault) === "" && must(["git", "status", "--porcelain"], vault) === "",
   );
-  console.log(`\n${checks.join("\n")}\nE2E setup and backup: ${checks.length} checks passed.`);
+  const successor = join(root, "next-release-key");
+  must(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", successor], root);
+  const rotateTag = "v0.0.6-rotation";
+  mkdirSync(join(clone, "release"));
+  writeFileSync(
+    join(clone, "release/allowed-signers"),
+    `next@example.invalid ${readFileSync(`${successor}.pub`, "utf8")}`,
+  );
+  writeFileSync(join(clone, "migrations", `${rotateTag}.md`), "# Release signer rotation\n");
+  must(["git", "add", "--", "release/allowed-signers", `migrations/${rotateTag}.md`], clone);
+  must(["git", "commit", "-qm", "Authorize a new test release signer"], clone);
+  tag(rotateTag);
+  const untrustedTag = "v0.0.7-next-signer";
+  writeFileSync(join(clone, "migrations", `${untrustedTag}.md`), "# First release by the new signer\n");
+  must(["git", "add", "--", `migrations/${untrustedTag}.md`], clone);
+  must(["git", "commit", "-qm", "Prepare the new signer's release"], clone);
+  must(
+    [
+      "git",
+      "-c",
+      "gpg.format=ssh",
+      "-c",
+      `user.signingkey=${successor}`,
+      "tag",
+      "-s",
+      "-m",
+      untrustedTag,
+      untrustedTag,
+    ],
+    clone,
+  );
+  check("a signer cannot authorize itself", evolution(["upgrade", "plan", "--tag", untrustedTag]).code !== 0);
+  const rotate = evolution(["upgrade", "apply", "--tag", rotateTag, "--terminal"]);
+  check(
+    "a currently allowed signer can rotate the pin after terminal confirmation",
+    rotate.code === 0 &&
+      readFileSync(join(vault, ".lares/upstream-signers"), "utf8").startsWith("next@example.invalid"),
+    rotate.out,
+  );
+  check(
+    "the rotated signing key verifies the next release",
+    evolution(["upgrade", "plan", "--tag", untrustedTag]).code === 0,
+  );
+  console.log(`\n${checks.join("\n")}\nE2E setup, backup and evolution: ${checks.length} checks passed.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

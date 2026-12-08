@@ -12,7 +12,7 @@ import { checkedBase, loadLock, loadManifest, lockChange, upgradeChanges } from 
 type Operation = "upgrade" | "reset-app";
 export const EVOLUTION_USAGE = `Usage:
   lares upgrade plan|apply --tag vX.Y.Z [--vault <vault>] [--source <release checkout>]
-  lares reset-app plan|apply [--full | --path <path> ... | --feature <heading> ...] [--vault <vault>]
+  lares reset-app plan|apply [--full | --path <path> ... | --feature <heading> ...] [--vault <vault>] [--source <release checkout>]
   Apply with --approve ordinary:<full digest> for ordinary changes or --terminal for security-relevant changes.`;
 
 export interface EvolutionOptions {
@@ -209,6 +209,11 @@ async function applyPlan(
       .split("\0")
       .filter(Boolean);
     if (staged.some((p) => !paths.includes(p))) throw new Error("Unrelated staged changes appeared during apply.");
+    if (
+      plan.changes.some((change) => !sameImage(readImage(vault, change.path, true), change.after)) ||
+      (await git(["rev-parse", "HEAD"], "Could not verify HEAD.")).trim() !== head
+    )
+      throw new Error("Vault files or HEAD changed while staging. Review the recovery marker.");
     const commit = await run(["git", "commit", "-m", `lares: ${operation} (${plan.digest.slice(0, 12)})`], {
       cwd: vault,
       timeoutMs: 120_000,
@@ -277,7 +282,7 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
     const head = await cleanHead(vault, run);
     const source = options.source === undefined ? lock.upstream.repository : realpathSync(resolve(options.source));
     const local = options.source !== undefined;
-    cache = new ReleaseCache();
+    cache = new ReleaseCache(vault);
     let plan: ChangePlan;
     if (options.operation === "upgrade" && options.tag !== undefined) {
       const data = upgradeChanges(vault, cache, source, local, options.tag);

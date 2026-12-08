@@ -1,8 +1,8 @@
 /** Read tagged release objects without checking out or running any release code. */
 import { Buffer } from "node:buffer";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isLockable, planModuleInstall } from "@lares/core";
 
 export const SIGNERS_PATH = ".lares/upstream-signers";
@@ -96,11 +96,22 @@ export function signerFingerprints(cwd: string, signers: FileImage): string[] {
   });
 }
 
-export class ReleaseCache {
-  readonly dir = mkdtempSync(join(tmpdir(), "lares-release-"));
-  readonly repo = join(this.dir, "objects");
+export function externalTemp(vault: string): string {
+  const temp = realpathSync(tmpdir());
+  const root = existsSync(vault) ? realpathSync(vault) : join(realpathSync(dirname(vault)), basename(vault));
+  const from = relative(root, temp);
+  if (from === "" || (!isAbsolute(from) && from !== ".." && !from.startsWith(`..${sep}`)))
+    throw new Error("Use a temporary directory outside the vault.");
+  return temp;
+}
 
-  constructor() {
+export class ReleaseCache {
+  readonly dir: string;
+  readonly repo: string;
+
+  constructor(vault: string) {
+    this.dir = mkdtempSync(join(externalTemp(vault), "lares-release-"));
+    this.repo = join(this.dir, "objects");
     try {
       mkdirSync(this.repo);
       this.git(["init", "--bare", "--template="]);

@@ -19,7 +19,8 @@ export function securityArea(change: Change): string | null {
   const { path, before, after } = change;
   if (
     /^(?:\.lares\/(?:hooks|adapters|bin)|\.claude|\.codex|\.agents)\//.test(path) ||
-    /\/(?:git-floor|hook|bash-policy|turn-state)\.ts$/.test(path) ||
+    /\/(?:git-floor|hook|bash-policy|turn-state|git-index-reader|secrets)\.ts$/.test(path) ||
+    /^\.lares\/app\/(?:cli\/src\/(?:main|doctor|safety|process)\.ts|core\/src\/(?:index\.ts|safety\/))/.test(path) ||
     path.startsWith(".lares/app/cli/src/adapters/")
   )
     return "Hooks and agent integrations";
@@ -104,7 +105,10 @@ export function reviewPlan(
     safePath(change.path);
     const security = securityArea(change);
     sensitive ||= security !== null;
-    const area = security ?? /^\.lares\/(?:app\/)?([^/]+)\//.exec(change.path)?.[1] ?? "Vault framework";
+    const component = change.path.startsWith(".lares/app/desktop/ui/")
+      ? "ui"
+      : (/^\.lares\/(?:app\/)?([^/]+)\//.exec(change.path)?.[1] ?? "Vault framework");
+    const area = security ?? component;
     const list = grouped.get(area) ?? [];
     const size = `${lines(change.before)} → ${lines(change.after)} lines, ${change.before?.bytes.length ?? 0} → ${change.after?.bytes.length ?? 0} bytes`;
     list.push(

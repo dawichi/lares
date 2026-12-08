@@ -2,7 +2,7 @@
 
 Lares is a framework for a personal knowledge and records vault: one plain-text folder that AI agents write and maintain, that a person reads, and that a local, read-only dashboard visualizes. It is distributed as source code plus a setup guide. Each user's own agent installs it, adapts it and keeps it evolving inside the user's vault.
 
-> **Status: M1 and M2 done, M3 in progress.** Implemented: the contract core, `lares doctor` (contract and safety), `today`, `build`, the agent hooks and Git hooks, the Claude Code and Codex adapters, the module format with `media-log`, `upstream.lock`, and `/setup`. Not implemented yet: backups, the dashboard and the landing page. See [`docs/README.md`](docs/README.md) for the design and [`docs/work/TODO.md`](docs/work/TODO.md) for the implementation plan.
+> **Status:** M1–M6 are implemented. Lares has a local vault CLI, agent and Git hooks, signed source releases, encrypted backups, a read-only dashboard, the finance ledger, and local upgrade, reset and contribution flows. The landing page and public release are pending. See [the documentation](docs/README.md) and [work queue](docs/work/TODO.md).
 
 ## What it is (by design)
 

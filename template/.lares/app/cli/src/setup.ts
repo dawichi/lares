@@ -189,7 +189,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     return { code: 2, out: "Supply --signers <independently checked allowed-signers file>." };
   let cache: ReleaseCache | undefined;
   try {
-    cache = new ReleaseCache();
+    cache = new ReleaseCache(vault);
     const tag = o.tag ?? pre.release.tag;
     const commit = cache.fetch(source, tag, true);
     if (commit !== pre.release.commit) throw new Error("The checkout is not at the requested release.");
@@ -213,9 +213,22 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
       throw new Error("Run setup with the Bun version pinned by this release.");
     const target = files.get(`migrations/${tag}.md`);
     if (target === undefined) throw new Error(`The release is missing migrations/${tag}.md.`);
+    const date = o.date ?? todayIn(o.timezone);
+    if (date === null) throw new Error("Cannot determine the install date.");
+    const binDir = resolve(o.binDir ?? join(homedir(), ".local/bin"));
     const plan = reviewPlan(
       `Set up vault from ${tag}`,
-      [commit, vault, o.name, o.timezone, ...o.agents, ...o.modules, ...signerFingerprints(cache.repo, signers)],
+      [
+        commit,
+        vault,
+        o.name,
+        o.timezone,
+        date,
+        binDir,
+        ...o.agents,
+        ...o.modules,
+        ...signerFingerprints(cache.repo, signers),
+      ],
       [
         ...[...files]
           .filter(([path]) => /^(?:template\/|modules\/)/.test(path))
@@ -233,7 +246,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     if (existsSync(vault) && readdirSync(vault).length > 0) throw new Error("The target now contains files.");
     const repository = upstreamUrl(pre.release.repository) ? pre.release.repository : "unknown";
     return await installSetup(
-      { ...o, source: input },
+      { ...o, source: input, date, binDir },
       vault,
       { ...pre, release: { repository, tag, commit, version: tag.slice(1) } },
       signers.bytes.toString("utf8"),

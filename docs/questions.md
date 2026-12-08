@@ -6,8 +6,14 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 |---|---|---|---|---|
 | Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
 | Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
+| Q-020 | Should security-relevant upgrade approvals require human presence through a hardware key or an OS biometric prompt? | None (post-v1) | Maintainer | Revisit the terminal accident guard and enrollment and recovery requirements after v1 ([ADR 0018](decisions/0018-release-authenticity-and-review.md)) |
 
-| Q-020 | Should security-relevant upgrade approvals require human presence through a hardware key or an OS biometric prompt? | Post-v1 | Maintainer | Revisit the terminal accident guard and enrollment and recovery requirements after v1 ([ADR 0018](decisions/0018-release-authenticity-and-review.md)) |
+## Resolved (2026-12-08)
+
+| ID | Outcome | Recorded in |
+|---|---|---|
+| Q-001 | Signed release tags, a pinned signer file, and signer rotation authorized by a current key. | [ADR 0018](decisions/0018-release-authenticity-and-review.md) |
+| Q-019 | Agent app customizations stay declarative. The built-in finance-ledger UI remains the v1 exception. | [ADR 0018](decisions/0018-release-authenticity-and-review.md) |
 
 ## Resolved (2026-12-07)
 
