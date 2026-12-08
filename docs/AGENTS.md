@@ -4,15 +4,16 @@ This file is the canonical instruction entry point for AI agents working on the 
 
 ## Current state
 
-Milestone **M1 (contract core)** is implemented: core parsers and validation, the snapshot, `lares doctor` (contract and manifest checks), the demo vault and contract fixtures. Everything else under `docs/architecture/`, `docs/security/`, `docs/operations/` and `docs/quality/` is still **proposed design** unless a section says it is implemented. Do not describe any component as existing until it is merged and verified. When you implement something, update the relevant document from "proposed" to "implemented" and note any deviation.
+See **"Current state"** at the top of [`work/TODO.md`](work/TODO.md): milestones done, what's next, blocking questions and known leftovers. A document section describes a component as existing only if it says it is implemented; do not describe anything as existing until it is merged and verified. When you implement something, update the relevant document from "proposed" to "implemented" and note any deviation.
 
 ## Read first
 
-1. This file.
-2. [`README.md`](README.md): documentation index.
-3. [`project-standards.yml`](project-standards.yml): the standards contract (engineering-standards v0.6.0), compliance, exceptions and deferred work.
-4. [`work/TODO.md`](work/TODO.md): the work queue. Pick work only from items marked `Ready` unless the user says otherwise.
-5. The architecture documents and ADRs relevant to your change.
+1. This file, including **"Agent safety rules"** below.
+2. [`development.md`](development.md): setting up and verifying the repository (toolchains, the full local suite, self-tests, the privacy scan).
+3. [`README.md`](README.md): documentation index.
+4. [`project-standards.yml`](project-standards.yml): the standards contract (engineering-standards v0.6.0), compliance, exceptions and deferred work.
+5. [`work/TODO.md`](work/TODO.md): the work queue. Pick work only from items marked `Ready` unless the user says otherwise.
+6. The architecture documents and ADRs relevant to your change.
 
 ## Source of truth
 
@@ -44,6 +45,19 @@ Milestone **M1 (contract core)** is implemented: core parsers and validation, th
 7. **Hook logic lives only in `lares hook <event>` commands.** Agent adapters (Claude Code, Codex) are thin mappings. Anything that must always hold is enforced by Git hooks (the security floor).
 8. **Tests are deterministic.** Inject the clock (`today`), the platform (path style, OS checks) and the filesystem. No network in unit tests.
 
+## Agent safety rules (maintainer)
+
+Standing rules from the maintainer for every agent session. They hold even when a task seems to need an exception: stop and ask instead.
+
+1. **Delete only inside your own scratch folder.** Outside it (the repository working tree, temp folders, home folders, other tools' state), never delete anything, even files or folders you created, such as a test run's leftovers. List exactly what is left and where, and report it; the maintainer cleans up. Changing tracked files through a commit of approved work is not a deletion in this sense; if unsure, ask.
+2. **Never `git clean`, in any form** (`-x`, `-X`, `-d`, `-f`, `-n` included), and never bulk-delete ignored or untracked files. A private, untracked design file is excluded on purpose through `.git/info/exclude`: it must never be committed, copied from, deleted or moved, and `.git/info/exclude` must not be edited. Build output is removed only path by path, and only when the maintainer asks.
+3. **A red `main` is fixed first.** Before pushing new work, check CI on `main` (`gh run list --branch main --limit 1`). If it is red, the next push is the fix; never push new work on top of a red `main`.
+4. **Advisory ignores** follow the standing rule in [`architecture/dependencies.md`](architecture/dependencies.md) ("Advisory ignores"): add a dated ignore yourself only when the crate already has an approved one, the fix is under 14 days old and the reason shows Lares isn't exposed, then report it; otherwise ask.
+5. **Never touch real user or machine state:** the real `~/.claude`, `~/.codex` and `~/.cargo`; the OS keychain, Secret Service or Credential Manager; the scheduler (`launchctl`, `systemctl`, `schtasks`, `crontab`, not even a dry run, outside CI); any existing Restic repository or password; any real vault; the maintainer's private notes. Tests use temporary HOMEs, fake credential stores and generated scheduler text, and test tags exist only in throwaway clones.
+6. **Stop and ask before:** installing a Rust toolchain or any system package; anything that would need the real keychain, scheduler, home folder or a real backup target; any change to an ADR; a dependency beyond what the work item names; resolving a question the maintainer owns.
+7. **Privacy:** everything committed is impersonal, the only persona is Robin Vale (fictional), and `.git/privacy-scan.sh` must pass before every commit ([`development.md`](development.md)). Its term list is private and never goes into the repository.
+8. **Bun only** (never npm, npx or yarn), and no Bun scripts run from folders outside the workspace.
+
 ## Engineering conventions
 
 - Package manager and runtime: **Bun**, pinned version, `bun.lock` committed. Never npm, npx or yarn.
@@ -70,7 +84,7 @@ Run from the repository root. CI runs the same commands on Linux (`.github/workf
 - Contract check: `bun run lares doctor --only contract --vault demo-vault` (exit 0 clean, 1 errors, 2 usage/environment; `--json` for machine output). The demo vault is a folder in this repository, not its own Git repository, so the safety checks are run on temporary vaults in tests instead
 - Performance check: `bun run bench:doctor` (design-scale vault; budget in `docs/quality/testing.md`)
 - Tests in `template/.lares/app/*/test/` ship to users' vaults and must be self-contained; upstream-only tests go in `tests/`.
-- Desktop build: defined in LARES-040
+- Desktop build, self-tests and the full local suite (`.git/full-suite.sh`): [`development.md`](development.md)
 
 ## Keeping documentation current
 

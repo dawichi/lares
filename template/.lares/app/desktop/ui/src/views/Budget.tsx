@@ -112,6 +112,12 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
   };
   const shared = month === undefined ? [] : sharedBalances(snapshot, month);
   const names = new Map(people(snapshot).map((p) => [p.id, p.name]));
+  const accountNames = new Map(
+    (snapshot.datasets.get(`${LEDGER}.accounts`)?.rows ?? []).map((r) => [
+      String(r.values.get("id")?.key ?? ""),
+      String(r.values.get("name")?.key ?? ""),
+    ]),
+  );
 
   return (
     <>
@@ -204,6 +210,12 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
                     </ul>
                   </Panel>
                 </section>
+              )}
+              {result.jointAccounts.length > 0 && (
+                <p role="note" data-joint-note className="text-sm text-muted">
+                  Joint accounts shown at full amount, not this holder's share:{" "}
+                  {result.jointAccounts.map((id) => accountNames.get(id) ?? id).join(", ")}.
+                </p>
               )}
               {result.uncategorized.length > 0 && (
                 <p className="text-sm text-muted">

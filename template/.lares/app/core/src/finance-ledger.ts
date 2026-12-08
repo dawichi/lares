@@ -268,12 +268,17 @@ export interface Budget {
   readonly uncategorized: readonly { readonly currency: string; readonly spent: string }[];
   /** The months that have transactions, for the month picker. */
   readonly availableMonths: readonly string[];
+  /**
+   * With a holder filter: the included accounts that have more than one holder. v1 counts them at their full
+   * amount, not the holder's share, and the page says so (share-weighted view: LARES-095).
+   */
+  readonly jointAccounts: readonly string[];
 }
 
 function filteredTransactions(
   snapshot: VaultSnapshot,
   filter: Omit<BudgetFilter, "month">,
-): { rows: DatasetRow[]; currency: Map<string, string> } {
+): { rows: DatasetRow[]; currency: Map<string, string>; jointAccounts: string[] } {
   const accounts = rowsOf(snapshot.datasets, "accounts");
   const holders = rowsOf(snapshot.datasets, "account-holders");
   const allowed = new Set(
@@ -291,12 +296,14 @@ function filteredTransactions(
   const rows = rowsOf(snapshot.datasets, "transactions").filter(
     (r) => allowed.has(str(r, "account") ?? "") && str(r, "transfer") === undefined,
   );
-  return { rows, currency };
+  const holderCount = (id: string) => holders.filter((h) => str(h, "account") === id).length;
+  const jointAccounts = filter.holder === undefined ? [] : [...allowed].filter((id) => holderCount(id) > 1).sort();
+  return { rows, currency, jointAccounts };
 }
 
 /** The budget page's figures (spec/finance-ledger.md, Budget view). */
 export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
-  const { rows, currency } = filteredTransactions(snapshot, filter);
+  const { rows, currency, jointAccounts } = filteredTransactions(snapshot, filter);
   const availableMonths = [
     ...new Set(rowsOf(snapshot.datasets, "transactions").map((r) => month(str(r, "date")))),
   ].sort();
@@ -345,6 +352,7 @@ export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
     categories,
     uncategorized: [...uncategorized].map(([cur, list]) => ({ currency: cur, spent: money(spentIn(list)) })),
     availableMonths,
+    jointAccounts,
   };
 }
 

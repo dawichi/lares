@@ -157,6 +157,22 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
           : rows === 0
             ? "a month showed no transactions"
             : null);
+    // Filtering by a holder of a joint account says that joint accounts count at their full amount.
+    const holder = [...root.querySelectorAll<HTMLSelectElement>("select")].find((el) =>
+      [...el.options].some((o) => o.text === "Everyone"),
+    );
+    const person = holder === undefined ? undefined : [...holder.options].find((o) => o.value !== "")?.value;
+    if (holder !== undefined && person !== undefined) {
+      holder.value = person;
+      holder.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const note = root.querySelector("[data-joint-note]")?.textContent ?? "";
+    checks.push({
+      name: "a holder filter that includes a joint account says it counts at full amount",
+      ok: note.includes("full amount"),
+      detail: note || "no note",
+    });
     checks.push({
       name: "the budget page renders, and a month opens its transactions",
       ok: problem === null,

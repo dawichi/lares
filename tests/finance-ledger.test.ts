@@ -140,6 +140,14 @@ describe("budget figures", () => {
     ).toBe(true);
   });
 
+  test("a holder filter names the joint accounts it counts at full amount", () => {
+    expect(budget(demoSnapshot, { month: "2026-11", holder: "P-01" }).jointAccounts).toEqual(["ACC-02"]);
+    expect(budget(demoSnapshot, { month: "2026-11", holder: "P-01", accountType: "business" }).jointAccounts).toEqual(
+      [],
+    );
+    expect(budget(demoSnapshot, { month: "2026-11" }).jointAccounts).toEqual([]);
+  });
+
   test("a month's transactions for a category, for the click-through", () => {
     expect(
       categoryMonth(demoSnapshot, "eating-out", { month: "2026-12" }).map((t) => [t.date, t.amount, t.description]),

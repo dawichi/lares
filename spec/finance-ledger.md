@@ -80,3 +80,4 @@ A v1 exception (ADR 0015 amendment): the page is framework code in `desktop/ui`,
 - Per expense category with a `monthly_limit`, for the selected month (default: the last complete month): spent vs the limit; the 3-month, 6-month and all-time monthly averages; exceptional expenses flagged, with "this month without them".
 - Clicking a month shows that month's transactions for the category.
 - Filters by holder and account type; totals per currency; transfers excluded; refunds netted.
+- With a holder filter, a joint account counts at its full amount, not the holder's share, and the page says so, naming the joint accounts it includes (maintainer, 2026-12-08). A share-weighted view is LARES-095 (v1.x).
