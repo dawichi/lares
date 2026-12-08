@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+/**
+ * Third-party code adapted into Lares' own files keeps its notice (Apache-2.0 section 4). Every adapted file is
+ * listed here and in template/.lares/app/THIRD-PARTY-NOTICES.md; the license text it points to must be present
+ * and unchanged. Part of the LARES-080 license check.
+ */
+const APP = new URL("../template/.lares/app/", import.meta.url).pathname;
+const read = (path: string) => readFileSync(APP + path, "utf8");
+
+/** SHA-256 of the Apache-2.0 text as shipped in the SES 2.3.0 package (LICENSE). */
+const APACHE_SHA256 = "597e83726ebc5d154b9c2e4259a35fefa9c054304829b8b5d32190b79d8f27a1";
+
+const ADAPTED = [
+  {
+    file: "desktop/ui/public/harden.js",
+    license: "licenses/Apache-2.0.txt",
+    sha256: APACHE_SHA256,
+    notices: [
+      "Copyright 2018 Endo Contributors",
+      "Copyright (C) 2011 Google Inc.",
+      'Licensed under the Apache License, Version 2.0 (the "License")',
+      "Changed by The Lares Authors",
+    ],
+  },
+];
+
+test.each(ADAPTED)("$file keeps its third-party notice", ({ file, license, sha256, notices }) => {
+  const header = read(file).split("*/")[0] ?? "";
+  for (const notice of notices) expect(header).toContain(notice);
+  expect(header).toContain(license);
+  const text = readFileSync(APP + license);
+  expect(createHash("sha256").update(text).digest("hex")).toBe(sha256);
+  const index = read("THIRD-PARTY-NOTICES.md");
+  expect(index).toContain(`\`${file}\``);
+  expect(index).toContain(`(${license})`);
+});

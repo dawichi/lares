@@ -9,6 +9,21 @@
  * defines an own property there, while the shared prototype itself stays unchanged. Only that list is tamed.
  * The level is SES's "severe" list (moderate plus every property of Object.prototype, %TypedArray%.prototype,
  * Map.prototype and Set.prototype): "moderate" leaves Object.prototype.constructor frozen, which d3-color assigns.
+ *
+ * Third-party notice. The enablement list and the override-taming technique below are adapted from SES 2.3.0
+ * (https://github.com/endojs/endo/tree/master/packages/ses), files src/enablements.js and
+ * src/enable-property-overrides.js:
+ *   Copyright 2018 Endo Contributors
+ *   src/enable-property-overrides.js is itself adapted from SES/Caja, Copyright (C) 2011 Google Inc.
+ *   Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in
+ *   compliance with the License. A copy is in licenses/Apache-2.0.txt (the app root) and at
+ *   http://www.apache.org/licenses/LICENSE-2.0. Unless required by applicable law or agreed to in writing,
+ *   software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+ *   CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing
+ *   permissions and limitations under the License.
+ * Changed by The Lares Authors: rewritten as one standalone classic script; only the "severe" list is kept,
+ * expressed as plain arrays; the freeze, the checks and the reporting are Lares' own. SES has no NOTICE file.
+ * See THIRD-PARTY-NOTICES.md (the app root).
  */
 (() => {
   // biome-ignore lint/suspicious/noRedundantUseStrict: a classic script (not a module) needs strict mode to fail loudly

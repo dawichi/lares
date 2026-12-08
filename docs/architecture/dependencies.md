@@ -28,7 +28,11 @@ Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `ve
 The UI calls Tauri through `window.__TAURI__` (`withGlobalTauri`), so `@tauri-apps/api` is not used.
 
 - **Vega's bundle:** about 800 kB in total, split into the chart chunk and the worker chunk, both loaded on demand; adding them installed 79 packages (Vega's own modules and d3).
-- **Not a dependency:** `ui/public/harden.js` adapts the override-taming technique and enablement list from SES 2.3.0 (`ses/src/enable-property-overrides.js` and `enablements.js`, Apache-2.0, © Agoric); SES itself is not installed.
+- **Not a dependency, but third-party code:** `ui/public/harden.js` adapts the override-taming technique and enablement list from SES 2.3.0 (`src/enable-property-overrides.js` and `src/enablements.js`), Apache-2.0, Copyright 2018 Endo Contributors (the first file is itself adapted from SES/Caja, Copyright (C) 2011 Google Inc.). SES itself is not installed. Apache-2.0 obligations, met in the template so that every vault carries them:
+  - the file header keeps the copyright and license notice and says what Lares changed;
+  - the full license text is in `template/.lares/app/licenses/Apache-2.0.txt`, and `template/.lares/app/THIRD-PARTY-NOTICES.md` lists the adapted file;
+  - no NOTICE entry: neither the SES package nor the Endo repository has a NOTICE file (section 4(d));
+  - `scripts/third-party-notices.test.ts` fails if the notice, the license text (by SHA-256) or the listing goes missing. Any further adapted code is added to that file and that test.
 
 ## Runtime: desktop (Rust)
 
