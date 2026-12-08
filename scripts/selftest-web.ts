@@ -28,6 +28,8 @@ const server = startServer({
   allow: ["."],
   assets: loadAssets(join(REPO, "template/.lares/app/desktop/ui/dist")),
   selfTest: true,
+  // The dashboard's settings file goes to the temporary HOME, never the real config folder.
+  settingsDir: join(home, "settings"),
 });
 const browser = Bun.spawn([BIN, "--web-self-test", server.url], {
   env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home },

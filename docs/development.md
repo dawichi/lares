@@ -111,7 +111,14 @@ bun run selftest:desktop   # the app's --self-test on a throwaway Git copy of th
 bun run selftest:web       # lares serve on the same kind of copy, in the app's no-IPC browser window
 ```
 
-Both print one line per check and exit 0 only when all pass; both use a temporary HOME and delete their temporary vault. Build the UI before `cargo build`: the bundle in `ui/dist` is compiled into the binary. To look at the dashboard yourself: `"$LARES_DASHBOARD_BIN" --vault demo-vault --allow .` (the demo vault has no Git history of its own, so Changes is empty there).
+Both print one line per check and exit 0 only when all pass; both use a temporary HOME (the dashboard's settings file goes there) and delete their temporary vault.
+
+Screenshots of every page in light and dark mode, for a design review (a headless Chrome or Chromium you already have; nothing is installed):
+
+```sh
+LARES_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  bun scripts/dashboard-screenshots.ts "$LARES_DEV_DIR/screenshots"
+``` Build the UI before `cargo build`: the bundle in `ui/dist` is compiled into the binary. To look at the dashboard yourself: `"$LARES_DASHBOARD_BIN" --vault demo-vault --allow .` (the demo vault has no Git history of its own, so Changes is empty there).
 
 ## 7. End-to-end setup and backup test
 

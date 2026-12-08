@@ -23,9 +23,20 @@ Planned: `react`, `react-dom`, `react-router` (or a minimal router), `vega`, `ve
 | `vega` | 6.4.0 | Renders declarative views (LARES-042): interpreter mode, SVG, a loader that refuses every request | **Installed** (LARES-042, approved 2026-12-07) |
 | `vega-lite` | 6.5.0 | Compiles view charts to Vega, in a locked-down worker (it patches `Set.prototype` at import) | **Installed** (LARES-042, approved 2026-12-07) |
 | `vega-interpreter` | 2.3.2 | CSP-safe expression evaluation for Vega (no `eval`) | **Installed** (LARES-042, approved 2026-12-07) |
+| `@radix-ui/react-dialog` | 1.3.1 (2026-10-12) | Prompt dialogs and the narrow-window sidebar (LARES-062, approved 2026-12-08). Its scroll lock (`react-remove-scroll`) injects a `<style>` element the CSP refuses, so `vite.config.ts` aliases that package to a CSSOM stand-in (`ui/src/vendor/remove-scroll.tsx`); the original is installed as Radix's dependency but never bundled | **Installed** |
+| `@radix-ui/react-dropdown-menu` | 2.2.1 (2026-10-12) | Row and page menus (LARES-062); same scroll-lock replacement | **Installed** |
+| `@radix-ui/react-tooltip` | 1.4.1 (2026-10-12) | Tooltips (collapsed sidebar, budget details) (LARES-062) | **Installed** |
+| `@radix-ui/react-collapsible` | 1.2.1 (2026-10-12) | Sidebar sections and budget details (LARES-062) | **Installed** |
+| `@radix-ui/react-toast` | 1.3.1 (2026-10-12) | Confirmation toasts (LARES-062). shadcn's current toast, Sonner, injects its stylesheet and is not used | **Installed** |
+| `@radix-ui/react-slot` | 1.5.0 (2026-10-12) | `asChild` composition in shadcn components (LARES-062) | **Installed** |
+| `class-variance-authority` | 0.7.1 (2024-11-26) | Component variants (shadcn/ui's helper, LARES-062) | **Installed** |
+| `clsx` | 2.1.1 (2024-04-23) | Class name joining (shadcn/ui's `cn`, LARES-062) | **Installed** |
+| `tailwind-merge` | 3.7.1 (2026-11-19) | Resolves conflicting Tailwind classes in `cn` (LARES-062) | **Installed** |
 | `lucide-react` | 1.78.0 | Icons (STYLE-005). Each icon is imported on its own (`lucide-react/icons/<name>`); a Biome rule rejects the barrel, dynamic and dist imports, so only used icons are bundled | **Installed** (LARES-041, approved 2026-12-07) |
 
 The UI calls Tauri through `window.__TAURI__` (`withGlobalTauri`), so `@tauri-apps/api` is not used.
+
+- **shadcn/ui (LARES-062):** not a package. Its component source is copied into `ui/src/components/ui/` and adapted, as shadcn intends (MIT, notice in `THIRD-PARTY-NOTICES.md` and `licenses/MIT-shadcn-ui.txt`). The Radix packages and the three helpers above are what it needs. Versions were the newest at least 14 days old on 2026-12-08 (dates in the table; the newest Radix releases, 2026-12-07, were too new). Adding them installed 47 packages: the Radix primitives they share (`@radix-ui/react-primitive`, `-popper`, `-portal`, `-presence`, `-focus-scope`, `-dismissable-layer` and smaller ones), `@floating-ui/core`, `-dom` and `-react-dom` (menu and tooltip positioning), `aria-hidden`, and `react-remove-scroll` with its helpers (installed, not bundled). Not used, because they inject `<style>` elements the CSP refuses: Radix Select, Radix ScrollArea, Sonner. The calendar view is Lares' own month grid, so `react-day-picker` and `date-fns` (shadcn's Calendar) are not needed.
 
 - **Vega's bundle:** about 800 kB in total, split into the chart chunk and the worker chunk, both loaded on demand; adding them installed 79 packages (Vega's own modules and d3).
 - **Not a dependency, but third-party code:** `ui/public/harden.js` adapts the override-taming technique and enablement list from SES 2.3.0 (`src/enable-property-overrides.js` and `src/enablements.js`), Apache-2.0, Copyright 2018 Endo Contributors (the first file is itself adapted from SES/Caja, Copyright (C) 2011 Google Inc.). SES itself is not installed. Apache-2.0 obligations, met in the template so that every vault carries them:

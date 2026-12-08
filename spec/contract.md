@@ -131,5 +131,5 @@ The agenda skips a record whose date, `time` or `recurrence` value is invalid. B
   - `yearly`: the same month and day, with 29 February falling on 28 February in common years.
 
   A recurring item is never overdue; its next occurrence is shown.
-- **Presentation:** a chronological list by default, and a kanban for status-bearing items. A month grid comes after v1.
+- **Presentation:** a chronological list by default, a board of open items in time columns (Overdue, Today, This week, Later), and a month calendar (LARES-062, reversing the earlier "month grid after v1"). The default view is a dashboard setting ([`ui.md`](ui.md)).
 

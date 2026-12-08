@@ -43,7 +43,7 @@
 └── app/                                  LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/
 ```
 
-`manifest.yaml` is validated by `lares doctor` against `.lares/schemas/framework/manifest.schema.json` (implemented in M1 for `lares`, `bun`, `vault`, `modules`; `dashboard` and `backup` are accepted as objects until their milestones define them). A missing manifest is a warning; an invalid one is an error. Full sketch:
+`manifest.yaml` is validated by `lares doctor` against `.lares/schemas/framework/manifest.schema.json` (implemented in M1 for `lares`, `bun`, `vault`, `modules`; `dashboard` and `backup` are accepted as objects until their milestones define them). A missing manifest is a warning; an invalid one is an error. `dashboard.preferences` (LARES-062) accepts only the keys and values of [`spec/ui.md`](../../spec/ui.md) "Settings": `theme`, `density`, `date_format`, `week_start`, `agenda_view`, `agenda_range` and `source_references`; anything else is a `framework.manifest-invalid` error. The dashboard reads it and never writes it: a user's agent sets it from a Settings prompt. Full sketch:
 
 ```yaml
 lares: 0.1.0            # upstream release installed
@@ -57,6 +57,11 @@ modules:
     source: upstream     # or: local
 dashboard:
   allow: [about, areas, knowledge, derived, loops.md, reminders.md, decisions.md, .lares/views, .lares/schemas]
+  preferences:             # optional UI defaults, versioned with the vault (LARES-062); the dashboard only reads them
+    theme: dark            # system | light | dark
+    date_format: day-month # iso | day-month | month-day
+    agenda_view: calendar  # list | board | calendar
+    agenda_range: 30       # 7 | 30 | 90
 backup:
   targets: [local-disk, cloud-a]   # names only; secrets are never in the manifest
 ```

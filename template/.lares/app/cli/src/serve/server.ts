@@ -4,11 +4,13 @@
  * - binds 127.0.0.1 only, on a random port; the bind address is not configurable;
  * - a random 256-bit token per run is required on every API request (header `X-Lares-Token`; no cookies);
  * - `Host` must be 127.0.0.1:<port> or localhost:<port> (DNS rebinding), and `Origin`, when sent, the same;
- * - GET only; the read API mirrors the desktop commands through the same rules (./vault-access.ts, and
- *   ./vault-git.ts for the Changes view);
+ * - GET only, except `PUT /api/settings`: the dashboard's own preferences file, outside the vault, with the
+ *   desktop app's rules (./settings.ts). The read API mirrors the desktop commands through the same rules
+ *   (./vault-access.ts, and ./vault-git.ts for the Changes view); nothing in the vault is ever written;
  * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { checkSettings, readSettings, writeSettings } from "./settings.ts";
 import { type AccessError, type AccessErrorKind, Vault } from "./vault-access.ts";
 import { gitCommit, gitDiff, gitLog } from "./vault-git.ts";
 
@@ -66,6 +68,11 @@ export interface ServeOptions {
   readonly maxBytes?: number;
   /** Self-test (scripts/selftest-web.ts): the UI runs its checks and reports them to /api/self-test-report. */
   readonly selfTest?: boolean;
+  /**
+   * The dashboard's settings folder, outside the vault (./settings.ts `settingsDir`). `null`: settings are kept
+   * for this run only, in memory.
+   */
+  readonly settingsDir?: string | null;
   /** Tests only: called with "METHOD path status" for every request (no query string, so no secrets). */
   readonly log?: (line: string) => void;
 }
@@ -104,6 +111,8 @@ export function startServer(options: ServeOptions): RunningServer {
   const vault = Vault.open(options.vault, options.allow, options.maxBytes);
   const token = options.token ?? randomBytes(32).toString("hex");
   let port = 0;
+  let memorySettings = "{}";
+  const settingsDir = options.settingsDir ?? null;
   let deliver: (checks: readonly SelfTestCheck[]) => void = () => {};
   const report = new Promise<readonly SelfTestCheck[]>((resolve) => {
     deliver = resolve;
@@ -115,16 +124,27 @@ export function startServer(options: ServeOptions): RunningServer {
     const origin = request.headers.get("origin");
     if (origin !== null && !hosts.some((h) => origin === `http://${h}`)) return refuse(403, "Cross-origin request");
     if (request.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Cross-site request");
-    if (request.method !== "GET") {
+    const url = new URL(request.url);
+    const settingsWrite = request.method === "PUT" && url.pathname === "/api/settings";
+    if (request.method !== "GET" && !settingsWrite) {
       return new Response(null, { status: 405, headers: { ...SECURITY_HEADERS, Allow: "GET" } });
     }
-    const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/")) {
       if (!sameToken(request.headers.get(TOKEN_HEADER), token)) return refuse(401, "Missing or wrong token");
       const path = url.searchParams.get("path") ?? "";
       try {
         switch (url.pathname) {
+          case "/api/settings": {
+            if (!settingsWrite)
+              return json(200, { text: settingsDir === null ? memorySettings : readSettings(settingsDir) });
+            const body = await request.text();
+            const checked = checkSettings(body);
+            if (!checked.ok) return refuse(400, checked.message);
+            if (settingsDir === null) memorySettings = checked.text;
+            else writeSettings(settingsDir, checked.text);
+            return json(200, { saved: true });
+          }
           case "/api/launch":
             return json(200, { mode: options.selfTest === true ? "self-test" : "normal", allow: options.allow });
           case "/api/self-test-report": {

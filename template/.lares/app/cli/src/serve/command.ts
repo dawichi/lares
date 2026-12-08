@@ -5,6 +5,7 @@ import { MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/co
 import type { ForegroundRunner } from "../dashboard.ts";
 import { type CommandResult, isVault } from "../doctor.ts";
 import { type Asset, startServer } from "./server.ts";
+import { settingsDir } from "./settings.ts";
 import { AccessError } from "./vault-access.ts";
 
 const TYPES: Readonly<Record<string, string>> = {
@@ -63,7 +64,12 @@ export async function serve(
     return { code: 2, out: "The UI is not built yet. Run `lares serve --build`." };
   let server: ReturnType<typeof startServer>;
   try {
-    server = startServer({ vault, allow: config.allow, assets: loadAssets(dist) });
+    server = startServer({
+      vault,
+      allow: config.allow,
+      assets: loadAssets(dist),
+      settingsDir: settingsDir(process.env, process.platform),
+    });
   } catch (error) {
     return { code: 2, out: error instanceof AccessError ? error.message : String(error) };
   }

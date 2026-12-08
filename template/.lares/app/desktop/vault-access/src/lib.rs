@@ -13,7 +13,8 @@
 //!   (`sources/notes`), and `sources` itself can't be listed as a prefix.
 //! - Text reads are capped (20 MB by default) and must be valid UTF-8.
 //!
-//! There is no write, rename or delete function, by design. The only program it runs is `git`, with fixed
+//! There is no vault write, rename or delete function, by design. The [`settings`] module writes only the
+//! dashboard's own preferences file, outside the vault. The only program it runs is `git`, with fixed
 //! arguments and no shell, for the Changes view ([`Vault::git_log`], [`Vault::git_commit`],
 //! [`Vault::git_diff`]; rules in the `git` module).
 
@@ -337,6 +338,7 @@ impl Vault {
 }
 
 mod git;
+pub mod settings;
 pub use git::{
     ChangedFile, Commit, CommitDetail, DIFF_MAX_BYTES, Diff, FILES_MAX, FileStatus, LOG_MAX, Log,
 };

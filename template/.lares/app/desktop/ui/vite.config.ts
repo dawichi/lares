@@ -6,6 +6,14 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: "./",
+  resolve: {
+    alias: [
+      // Radix Dialog and DropdownMenu lock the page scroll with react-remove-scroll, which injects a <style>
+      // element that the strict CSP refuses. A CSP-safe stand-in with the same API (src/vendor/remove-scroll.tsx).
+      // A leading "/" is the project root (this folder) for Vite.
+      { find: /^react-remove-scroll$/, replacement: "/src/vendor/remove-scroll.tsx" },
+    ],
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

@@ -68,10 +68,10 @@ export async function compileInWorker(spec: Record<string, unknown>): Promise<un
 /** Vega config from the design tokens (spec/ui.md), so charts follow light and dark mode. */
 function themeConfig(): Record<string, unknown> {
   const css = getComputedStyle(document.documentElement);
-  const token = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
-  const ink = token("ink");
-  const muted = token("muted");
-  const line = token("line");
+  const token = (name: string) => css.getPropertyValue(`--${name}`).trim();
+  const ink = token("foreground");
+  const muted = token("muted-foreground");
+  const line = token("border");
   return {
     background: null,
     font: "ui-sans-serif, system-ui, -apple-system, sans-serif",
@@ -87,14 +87,28 @@ function themeConfig(): Record<string, unknown> {
     },
     legend: { labelColor: muted, titleColor: ink },
     title: { color: ink },
-    mark: { color: token("accent") },
-    range: { category: [token("accent"), token("ok"), token("warning"), token("danger"), muted] },
+    mark: { color: token("primary") },
+    range: { category: [token("primary"), token("success"), token("warning"), token("destructive"), muted] },
+  };
+}
+
+/** A thumbnail (Views grid): the marks only, small, with no axes, legend, title or hover. */
+function thumbnailConfig(config: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...config,
+    axis: { ...(config["axis"] as Record<string, unknown>), disable: true },
+    legend: { disable: true },
+    padding: 2,
+    mark: { ...(config["mark"] as Record<string, unknown>), opacity: 0.8 },
+    bar: { cornerRadiusEnd: 3 },
+    scale: { bandPaddingInner: 0.35 },
   };
 }
 
 export default function Chart(props: {
   readonly chart: Readonly<Record<string, unknown>>;
   readonly rows: readonly ChartRow[];
+  readonly thumbnail?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -103,13 +117,24 @@ export default function Chart(props: {
     if (element === null) return;
     let view: View | null = null;
     let cancelled = false;
-    const spec = {
-      ...props.chart,
-      data: { name: DATA_NAME },
-      width: "container",
-      autosize: { type: "fit-x", contains: "padding" },
-      config: themeConfig(),
-    };
+    const thumbnail = props.thumbnail === true;
+    const { title: _title, ...chart } = props.chart;
+    const spec = thumbnail
+      ? {
+          ...chart,
+          data: { name: DATA_NAME },
+          width: "container",
+          height: 92,
+          autosize: { type: "fit", contains: "padding" },
+          config: thumbnailConfig(themeConfig()),
+        }
+      : {
+          ...props.chart,
+          data: { name: DATA_NAME },
+          width: "container",
+          autosize: { type: "fit-x", contains: "padding" },
+          config: themeConfig(),
+        };
     compileInWorker(spec)
       .then((compiled) => {
         if (cancelled) return;
@@ -119,7 +144,7 @@ export default function Chart(props: {
           loader: noLoading as never,
           renderer: "svg",
           container: element,
-          hover: true,
+          hover: !thumbnail,
         });
         return view.runAsync();
       })
@@ -130,7 +155,7 @@ export default function Chart(props: {
       cancelled = true;
       view?.finalize();
     };
-  }, [props.chart, props.rows]);
+  }, [props.chart, props.rows, props.thumbnail]);
   if (error !== null) {
     return (
       <p role="alert" className="font-mono text-xs text-danger">
@@ -138,5 +163,7 @@ export default function Chart(props: {
       </p>
     );
   }
-  return <div ref={container} data-chart="" className="w-full" />;
+  return (
+    <div ref={container} data-chart="" className="w-full" aria-hidden={props.thumbnail === true ? true : undefined} />
+  );
 }

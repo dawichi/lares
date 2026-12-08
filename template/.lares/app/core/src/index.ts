@@ -175,3 +175,4 @@ export { type CustomizationPrompt, customizationPrompt, namedPaths, type PromptT
 export { divideDecimal, formatFixed, negateDecimal, sumDecimals, ZERO } from "./decimal.ts";
 export * from "./finance-ledger.ts";
 export * from "./import-mapping.ts";
+export * from "./preferences.ts";

@@ -24,7 +24,9 @@ Measured 2026-12-07 on an Apple M4 laptop (Bun 1.4.4):
 
 The pre-commit check at design scale is about 3× under the budget. Re-measure with `bun run bench:doctor` after changes to parsing or validation.
 
-On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bun 1.4.4, five contract-doctor runs took 29–31 ms in-process and 50–60 ms wall clock. Three self-test runs per mode reached Agenda in 115–121 ms from React mount in desktop and 102–114 ms in web mode. These numbers include snapshot loading and the self-test's 50 ms poll interval. The generic table's 500-row display cap can hide newer records until the user applies a filter.
+On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bun 1.4.4, five contract-doctor runs took 29–31 ms in-process and 50–60 ms wall clock. Three self-test runs per mode reached Agenda in 115–121 ms from React mount in desktop and 102–114 ms in web mode. These numbers include snapshot loading and the self-test's 50 ms poll interval. Since LARES-062 the Raw data table pages through every row, newest first, so no record is hidden.
+
+**Dashboard UI checks (LARES-062).** Pure presentation logic has unit tests in `desktop/ui/test/` (agenda board and month grid, date formats, link resolution, table queries, and WCAG AA contrast of every token pair read from `styles.css`). Both self-tests cover every page, the sidebar, dialogs, menus, tooltips, toasts and settings persistence, and fail on any CSP violation or injected `<style>` element. `scripts/dashboard-screenshots.ts` captures every page in light and dark mode at 1440×900 in a headless Chrome or Chromium (`LARES_CHROME`), on a Git copy of the demo vault, for a design review; it is a review aid, not part of the suite.
 
 ## Where tests live
 

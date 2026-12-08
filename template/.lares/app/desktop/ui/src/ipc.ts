@@ -47,11 +47,12 @@ function webToken(): string | null {
 
 const token = DESKTOP ? null : webToken();
 
-async function web<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function web<T>(path: string, params: Record<string, string> = {}, payload?: string): Promise<T> {
   if (token === null) throw new Error("No access token: open the address that `lares serve` printed.");
   const query = new URLSearchParams(params).toString();
   const response = await fetch(`/api/${path}${query === "" ? "" : `?${query}`}`, {
     headers: { [TOKEN_HEADER]: token },
+    ...(payload === undefined ? {} : { method: "PUT", body: payload }),
   });
   const body = (await response.json()) as Record<string, unknown>;
   if (!response.ok) throw new Error(typeof body["message"] === "string" ? body["message"] : `HTTP ${response.status}`);
@@ -78,6 +79,10 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
       return web<T>("git/commit", { commit: String(args?.["commit"] ?? "") });
     case "vault_git_diff":
       return web<T>("git/diff", { commit: String(args?.["commit"] ?? ""), path });
+    case "settings_read":
+      return web<{ text: string }>("settings").then((b) => b.text as T);
+    case "settings_write":
+      return web<T>("settings", {}, String(args?.["settings"] ?? "{}"));
     case "self_test_report":
       return web<T>("self-test-report", { checks: JSON.stringify(args?.["checks"] ?? []) });
     default:

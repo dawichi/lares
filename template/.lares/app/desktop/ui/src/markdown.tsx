@@ -1,9 +1,30 @@
 /**
- * A safe Markdown subset rendered to React elements (spec/ui.md, Components): headings, paragraphs, lists,
- * emphasis, inline code, and links shown as text with their target. Raw HTML is never rendered: everything
- * is text content, so nothing in a note can run or load anything.
+ * A safe Markdown subset rendered to React elements (spec/ui.md, Markdown text): headings, paragraphs, lists
+ * (with task boxes), tables, code, emphasis and links. Raw HTML is never rendered: everything is text content, so
+ * nothing in a note can run or load anything. A link to another vault page opens inside the dashboard
+ * (lib/vault-links.ts); any other link is shown as its text only, never with its raw path.
  */
-import type { ReactNode } from "react";
+import { splitTableLine } from "@lares/core";
+import Check from "lucide-react/icons/check";
+import { createContext, type ReactNode, useContext } from "react";
+import { cn } from "./lib/utils.ts";
+
+/** Resolves a link target to a dashboard address, or null for plain text. */
+export type LinkResolver = (target: string) => string | null;
+
+const Links = createContext<LinkResolver>(() => null);
+
+function InlineLink(props: { readonly text: string; readonly target: string; readonly k: string }) {
+  const resolve = useContext(Links);
+  const to = resolve(props.target);
+  return to === null ? (
+    <span>{inline(props.text, props.k)}</span>
+  ) : (
+    <a href={to} className="font-medium text-primary underline-offset-4 hover:underline">
+      {inline(props.text, props.k)}
+    </a>
+  );
+}
 
 /** Inline: `code`, **strong**, *em* / _em_, [text](target). */
 export function inline(text: string, key = ""): ReactNode[] {
@@ -16,19 +37,13 @@ export function inline(text: string, key = ""): ReactNode[] {
     const k = `${key}-${n++}`;
     if (m[1] !== undefined)
       out.push(
-        <code key={k} className="rounded bg-bg px-1 font-mono text-xs">
+        <code key={k} className="rounded bg-muted px-1 py-px font-mono text-[0.8em]">
           {m[1]}
         </code>,
       );
     else if (m[2] !== undefined) out.push(<strong key={k}>{m[2]}</strong>);
     else if (m[3] !== undefined || m[4] !== undefined) out.push(<em key={k}>{m[3] ?? m[4]}</em>);
-    else if (m[5] !== undefined) {
-      out.push(
-        <span key={k}>
-          <span className="text-accent">{m[5]}</span> <span className="font-mono text-xs text-muted">({m[6]})</span>
-        </span>,
-      );
-    }
+    else if (m[5] !== undefined && m[6] !== undefined) out.push(<InlineLink key={k} k={k} text={m[5]} target={m[6]} />);
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));
@@ -39,7 +54,10 @@ type Block =
   | { kind: "heading"; level: number; text: string }
   | { kind: "list"; ordered: boolean; items: string[] }
   | { kind: "paragraph"; text: string }
+  | { kind: "table"; rows: string[][] }
   | { kind: "pre"; text: string };
+
+const LIST = /^\s*([-*+]|\d+[.)])\s+/;
 
 export function parseBlocks(markdown: string): Block[] {
   const blocks: Block[] = [];
@@ -60,13 +78,15 @@ export function parseBlocks(markdown: string): Block[] {
     } else if (line.trimStart().startsWith("|")) {
       const body: string[] = [];
       for (; i < lines.length && (lines[i] ?? "").trimStart().startsWith("|"); i++) body.push(lines[i] ?? "");
-      blocks.push({ kind: "pre", text: body.join("\n") });
-    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
+      const rows = body.map(splitTableLine);
+      const separator = rows[1]?.every((c) => /^\s*:?-{2,}:?\s*$/.test(c)) === true;
+      blocks.push(
+        separator ? { kind: "table", rows: [rows[0] ?? [], ...rows.slice(2)] } : { kind: "pre", text: body.join("\n") },
+      );
+    } else if (LIST.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const items: string[] = [];
-      for (; i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i] ?? ""); i++) {
-        items.push((lines[i] ?? "").replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
-      }
+      for (; i < lines.length && LIST.test(lines[i] ?? ""); i++) items.push((lines[i] ?? "").replace(LIST, ""));
       blocks.push({ kind: "list", ordered, items });
     } else {
       const body: string[] = [];
@@ -85,6 +105,27 @@ export function parseBlocks(markdown: string): Block[] {
   return blocks;
 }
 
+function ListItem(props: { readonly text: string; readonly k: string }) {
+  const task = /^\[([ xX])\]\s+(.*)$/.exec(props.text);
+  if (task === null) return <li>{inline(props.text, props.k)}</li>;
+  const done = task[1] !== " ";
+  return (
+    <li className="flex list-none items-start gap-2 -ml-5">
+      <span
+        role="img"
+        aria-label={done ? "done" : "not done"}
+        className={cn(
+          "mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-sm border",
+          done ? "border-primary bg-primary text-primary-foreground" : "border-input",
+        )}
+      >
+        {done && <Check aria-hidden="true" size={10} strokeWidth={3} />}
+      </span>
+      <span className={done ? "text-muted-foreground line-through" : ""}>{inline(task[2] ?? "", props.k)}</span>
+    </li>
+  );
+}
+
 function renderBlock(block: Block, key: string): ReactNode {
   switch (block.kind) {
     case "heading": {
@@ -92,7 +133,10 @@ function renderBlock(block: Block, key: string): ReactNode {
       const level = Math.min(6, block.level + 1);
       const Tag = `h${level}` as "h2";
       return (
-        <Tag key={key} className={level === 2 ? "mt-2 text-xl font-semibold" : "mt-1 text-base font-semibold"}>
+        <Tag
+          key={key}
+          className={level === 2 ? "mt-4 text-lg font-semibold tracking-tight" : "mt-2 text-[0.9375rem] font-semibold"}
+        >
           {inline(block.text, key)}
         </Tag>
       );
@@ -100,17 +144,49 @@ function renderBlock(block: Block, key: string): ReactNode {
     case "list": {
       const Tag = block.ordered ? "ol" : "ul";
       return (
-        <Tag key={key} className={`pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}>
+        <Tag key={key} className={cn("flex flex-col gap-1 pl-5", block.ordered ? "list-decimal" : "list-disc")}>
           {block.items.map((item, j) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
-            <li key={j}>{inline(item, `${key}-${j}`)}</li>
+            <ListItem key={j} text={item} k={`${key}-${j}`} />
           ))}
         </Tag>
       );
     }
+    case "table": {
+      const [head, ...rows] = block.rows;
+      return (
+        <div key={key} className="overflow-x-auto rounded-lg border">
+          <table className="w-full border-collapse text-sm">
+            <thead className="bg-muted/50">
+              <tr>
+                {(head ?? []).map((cell, j) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
+                  <th key={j} scope="col" className="px-3 py-2 text-left text-xs font-medium text-muted-foreground">
+                    {inline(cell.trim(), `${key}-h${j}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, r) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
+                <tr key={r} className="border-t">
+                  {row.map((cell, j) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
+                    <td key={j} className="px-3 py-2 align-top">
+                      {inline(cell.trim(), `${key}-${r}-${j}`)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
     case "pre":
       return (
-        <pre key={key} className="overflow-x-auto rounded-control bg-bg p-3 font-mono text-xs">
+        <pre key={key} className="overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">
           {block.text}
         </pre>
       );
@@ -119,10 +195,12 @@ function renderBlock(block: Block, key: string): ReactNode {
   }
 }
 
-export function Markdown(props: { readonly text: string }) {
+export function Markdown(props: { readonly text: string; readonly links?: LinkResolver }) {
   return (
-    <div className="flex flex-col gap-3 leading-relaxed">
-      {parseBlocks(props.text).map((block, i) => renderBlock(block, `b${i}`))}
-    </div>
+    <Links.Provider value={props.links ?? (() => null)}>
+      <div className="flex max-w-[72ch] flex-col gap-3 leading-relaxed">
+        {parseBlocks(props.text).map((block, i) => renderBlock(block, `b${i}`))}
+      </div>
+    </Links.Provider>
   );
 }

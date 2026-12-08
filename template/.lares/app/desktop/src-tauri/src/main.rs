@@ -1,5 +1,6 @@
 //! Lares desktop dashboard (ADR 0005, LARES-040). Every vault read goes through `lares-vault-access`, which
-//! holds all path and allow-list rules; this file only maps them to Tauri commands.
+//! holds all path and allow-list rules; this file only maps them to Tauri commands. The one write is the
+//! dashboard's own settings file in the app's config folder, outside the vault (`settings_write`).
 //!
 //! Usage: lares-dashboard --vault <path> [--allow <prefix>]... [--self-test]
 //!        lares-dashboard --web-self-test http://127.0.0.1:<port>/#token=<64 hex>
@@ -8,12 +9,13 @@
 //! `lares dashboard` starts it with the allow-list from manifest.yaml (`dashboard.allow`, default ".").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use lares_vault_access::settings::{check_settings, read_settings, write_settings};
 use lares_vault_access::{AccessError, Commit, EntryKind, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
-use tauri::{AppHandle, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 /// Exit code of a self-test that never reported (the UI did not load or crashed).
 const SELF_TEST_TIMEOUT: Duration = Duration::from_secs(120);
@@ -178,6 +180,30 @@ async fn vault_git_diff(
     })
 }
 
+/// The app's own settings folder, outside the vault (spec/ui.md, Settings).
+fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
+
+/// The dashboard's preferences: a small JSON object, or `{}` (the UI checks every value again).
+#[tauri::command]
+fn settings_read(app: AppHandle) -> Result<String, String> {
+    Ok(read_settings(&settings_dir(&app)?))
+}
+
+/// Replaces the preferences file. The only write the dashboard makes, and never inside the vault.
+#[tauri::command]
+fn settings_write(app: AppHandle, settings: String) -> Result<(), String> {
+    let value: serde_json::Value = serde_json::from_str(&settings).map_err(|e| e.to_string())?;
+    let map = value.as_object().ok_or("settings must be a JSON object")?;
+    check_settings(
+        settings.len(),
+        map.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+    )?;
+    let text = serde_json::to_string(map).map_err(|e| e.to_string())?;
+    write_settings(&settings_dir(&app)?, &text)
+}
+
 #[tauri::command]
 fn launch_info(launch: State<'_, Launch>) -> LaunchInfo {
     LaunchInfo {
@@ -282,6 +308,8 @@ fn run_web_self_test(url: &str) -> ExitCode {
         .setup(move |app| {
             WebviewWindowBuilder::new(app, "web-self-test", WebviewUrl::External(url.clone()))
                 .title("Lares web self-test")
+                // The same size as the dashboard window, so both self-tests see the same layout.
+                .inner_size(1100.0, 760.0)
                 .incognito(true)
                 .build()?;
             Ok(())
@@ -347,6 +375,8 @@ fn main() -> ExitCode {
             vault_git_commit,
             vault_git_diff,
             launch_info,
+            settings_read,
+            settings_write,
             self_test_report
         ])
         .run(tauri::generate_context!());

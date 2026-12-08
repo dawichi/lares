@@ -8,6 +8,8 @@ fn main() {
         "vault_git_commit",
         "vault_git_diff",
         "launch_info",
+        "settings_read",
+        "settings_write",
         "self_test_report",
     ];
     tauri_build::try_build(

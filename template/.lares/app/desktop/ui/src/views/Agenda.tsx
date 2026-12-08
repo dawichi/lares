@@ -1,204 +1,508 @@
-/** Agenda (spec/ui.md, Views 1): the core agenda query as a list by day, or a board by status. */
-import { type AgendaItem, agenda, kanban, type VaultSnapshot } from "@lares/core";
-import { useState } from "react";
-import { CustomizeButton } from "../components/Customize.tsx";
-import { Badge, Empty, PageHeader, Panel, Segmented, SourceRef, type Tone } from "../components/ui.tsx";
-import { addDays, daysFrom, relative, weekday } from "../dates.ts";
-import { href } from "../router.ts";
-
-const SOURCE_NAMES: Readonly<Record<string, string>> = { loops: "Loop", reminders: "Reminder", events: "Event" };
-export const sourceName = (name: string) => SOURCE_NAMES[name] ?? name;
-const BOARD_NAMES: Readonly<Record<string, string>> = { loops: "Loops", reminders: "Reminders" };
+/**
+ * Agenda (spec/ui.md, Views 1): core's agenda query as a list by day, a time board or a month calendar.
+ * The default view and range are settings; the source reference of each item is in its row menu.
+ */
+import { type AgendaItem, agenda, type VaultSnapshot } from "@lares/core";
+import Bell from "lucide-react/icons/bell";
+import CalendarClock from "lucide-react/icons/calendar-clock";
+import CalendarDays from "lucide-react/icons/calendar-days";
+import ChevronLeft from "lucide-react/icons/chevron-left";
+import ChevronRight from "lucide-react/icons/chevron-right";
+import CircleDot from "lucide-react/icons/circle-dot";
+import Copy from "lucide-react/icons/copy";
+import Database from "lucide-react/icons/database";
+import Ellipsis from "lucide-react/icons/ellipsis";
+import Kanban from "lucide-react/icons/kanban";
+import List from "lucide-react/icons/list";
+import { type ReactNode, useState } from "react";
+import {
+  Empty,
+  PageHeader,
+  reference,
+  SectionTitle,
+  Segmented,
+  Toolbar,
+  useShowReferences,
+} from "../components/common.tsx";
+import { PromptButton } from "../components/PromptDialog.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "../components/ui/dropdown-menu.tsx";
+import { useCopy } from "../components/ui/toast.tsx";
+import { addDays, addMonths, daysFrom, relative, WEEKDAY_NAMES, weekdayIndex } from "../dates.ts";
+import { boardColumns, byDate, monthGrid, type SourceKind, sourceKind, sourceLabel } from "../lib/agenda-model.ts";
+import { cn } from "../lib/utils.ts";
+import { type AgendaMode, href } from "../router.ts";
+import { useDates, useSettings } from "../settings.tsx";
 
 type Range = "7" | "30" | "90";
 
-function statusTone(item: AgendaItem): Tone {
-  return item.status !== undefined && !item.open ? "ok" : "neutral";
+const KIND_ICON: Record<SourceKind, typeof Bell> = {
+  loop: CircleDot,
+  reminder: Bell,
+  event: CalendarClock,
+  other: CalendarDays,
+};
+
+const KIND_COLOUR: Record<SourceKind, string> = {
+  loop: "text-primary",
+  reminder: "text-warning",
+  event: "text-success",
+  other: "text-muted-foreground",
+};
+
+function SourceIcon(props: { readonly item: AgendaItem; readonly className?: string }) {
+  const kind = sourceKind(props.item);
+  const Icon = KIND_ICON[kind];
+  return <Icon aria-hidden="true" size={15} strokeWidth={1.75} className={cn(KIND_COLOUR[kind], props.className)} />;
 }
 
-function Row(props: { readonly item: AgendaItem; readonly today: string; readonly late?: boolean }) {
+/** The source type as a tag: the icon, and the name in words (never the colour alone). */
+function SourceTag(props: { readonly item: AgendaItem }) {
+  return (
+    <Badge tone="outline" className="gap-1 font-normal">
+      <SourceIcon item={props.item} />
+      {sourceLabel(props.item)}
+    </Badge>
+  );
+}
+
+/** The row menu: the source reference (for the agent) and the item's table in Raw data. */
+function ItemMenu(props: { readonly item: AgendaItem; readonly className?: string }) {
+  const copy = useCopy();
+  const { item } = props;
+  const ref = reference(item.path, item.line);
+  const table = item.source.kind === "note" ? null : { kind: item.source.kind, name: item.source.name };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`More for ${item.title}`}
+          data-row-menu=""
+          className={cn("text-muted-foreground", props.className)}
+        >
+          <Ellipsis aria-hidden="true" size={16} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel className="font-mono">{ref}</DropdownMenuLabel>
+        <DropdownMenuItem onSelect={() => copy(ref, "Reference")}>
+          <Copy aria-hidden="true" />
+          Copy reference
+        </DropdownMenuItem>
+        {table !== null && (
+          <DropdownMenuItem asChild>
+            <a href={href({ view: "data", kind: table.kind, name: table.name })}>
+              <Database aria-hidden="true" />
+              Open in Raw data
+            </a>
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The time chip: late or due today. Only status-bearing items can be late. */
+function timeChip(item: AgendaItem, today: string, late: boolean): ReactNode {
+  if (late) {
+    const days = -daysFrom(today, item.date);
+    return <Badge tone="danger">{days === 1 ? "1 day late" : `${days} days late`}</Badge>;
+  }
+  if (item.open && item.status !== undefined && item.date === today) return <Badge tone="warning">due today</Badge>;
+  return null;
+}
+
+function statusChip(item: AgendaItem): ReactNode {
+  if (item.status === undefined) return null;
+  return <Badge tone={item.open ? "neutral" : "success"}>{item.status}</Badge>;
+}
+
+/**
+ * One row in a fixed grid, so chips line up across rows: an optional lead column (the time, or the due date of an
+ * overdue item), the title with its source and area, the time chip, the status chip and the menu.
+ */
+function Row(props: {
+  readonly item: AgendaItem;
+  readonly today: string;
+  readonly lead?: ReactNode;
+  readonly late?: boolean;
+}) {
   const { item, today } = props;
-  const dueToday = item.open && item.status !== undefined && item.date === today;
+  const references = useShowReferences();
+  const meta = [sourceLabel(item), item.area, item.recurrence].filter(Boolean).join(" · ");
   return (
     <li
-      className={`flex h-9 items-center gap-3 border-b border-line px-3 last:border-b-0 ${item.open ? "" : "opacity-60"}`}
+      data-agenda-row=""
+      className={cn(
+        "transition-quick grid min-h-(--row) items-center gap-x-3 border-b px-3 last:border-b-0 hover:bg-muted/40",
+        props.lead === undefined
+          ? "grid-cols-[1rem_minmax(0,1fr)_auto_2rem] sm:grid-cols-[1rem_minmax(0,1fr)_7rem_6.5rem_2rem]"
+          : "grid-cols-[5.5rem_1rem_minmax(0,1fr)_auto_2rem] sm:grid-cols-[5.5rem_1rem_minmax(0,1fr)_7rem_6.5rem_2rem]",
+        !item.open && "text-muted-foreground",
+      )}
     >
-      <span className="tabular w-11 shrink-0 font-mono text-xs text-muted">{item.time ?? ""}</span>
-      <span className={`min-w-0 flex-1 truncate ${item.open ? "" : "line-through"}`}>{item.title}</span>
-      <span className="hidden shrink-0 text-xs text-muted sm:inline">
-        {sourceName(item.source.name)}
-        {item.area !== undefined ? ` · ${item.area}` : ""}
-        {item.recurrence !== undefined ? ` · ${item.recurrence}` : ""}
+      {props.lead !== undefined && <span className="tabular truncate text-xs text-muted-foreground">{props.lead}</span>}
+      <SourceIcon item={item} />
+      <span className="flex min-w-0 flex-col py-1.5 sm:flex-row sm:items-baseline sm:gap-2">
+        <span className={cn("truncate", !item.open && "line-through")}>{item.title}</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {meta}
+          {references && <span className="ml-2 font-mono">{reference(item.path, item.line)}</span>}
+        </span>
       </span>
-      {props.late === true && <Badge tone="danger">{-daysFrom(today, item.date)} days late</Badge>}
-      {dueToday && <Badge tone="warning">due today</Badge>}
-      {item.status !== undefined && <Badge tone={statusTone(item)}>{item.status}</Badge>}
-      <span className="hidden w-40 shrink-0 text-right md:block">
-        <SourceRef path={item.path} line={item.line} />
+      <span className="hidden justify-end sm:flex">{timeChip(item, today, props.late === true)}</span>
+      <span className="flex justify-end">
+        <span className="sm:hidden">{timeChip(item, today, props.late === true)}</span>
+        <span className={cn(props.late === true || item.date === today ? "hidden sm:inline-flex" : "inline-flex")}>
+          {statusChip(item)}
+        </span>
       </span>
+      <ItemMenu item={item} />
     </li>
+  );
+}
+
+function DayHeading(props: { readonly date: string; readonly today: string; readonly id: string }) {
+  const dates = useDates();
+  return (
+    <h2
+      id={props.id}
+      className="tabular sticky top-0 z-[5] -mx-1 mb-2 flex items-baseline gap-2 bg-background/95 px-1 py-1.5 text-sm font-semibold"
+    >
+      {dates.date(props.date)}
+      <span className="font-normal text-muted-foreground">{relative(props.today, props.date)}</span>
+    </h2>
   );
 }
 
 function ListView(props: { readonly snapshot: VaultSnapshot; readonly today: string; readonly range: Range }) {
   const { snapshot, today } = props;
+  const dates = useDates();
   const result = agenda(snapshot, { today, from: today, to: addDays(today, Number(props.range) - 1) });
-  const days = new Map<string, AgendaItem[]>();
-  for (const item of result.items) days.set(item.date, [...(days.get(item.date) ?? []), item]);
+  const days = byDate(result.items);
   if (result.overdue.length === 0 && days.size === 0) {
     return (
-      <Empty>
-        Nothing dated in the next {props.range} days. Events go in <code className="font-mono">events.csv</code>,
-        reminders in <code className="font-mono">reminders.md</code>, loops with a review date in{" "}
+      <Empty icon={<CalendarDays />} title={`Nothing dated in the next ${props.range} days`}>
+        Events go in <code className="font-mono">events.csv</code>, reminders in{" "}
+        <code className="font-mono">reminders.md</code>, loops with a review date in{" "}
         <code className="font-mono">loops.md</code>.
       </Empty>
     );
   }
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       {result.overdue.length > 0 && (
         <section aria-labelledby="overdue">
-          <h2 id="overdue" className="mb-2 text-sm font-semibold text-danger">
-            Overdue ({result.overdue.length})
+          <h2 id="overdue" className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-destructive">
+            Overdue <span className="tabular font-normal text-muted-foreground">{result.overdue.length}</span>
           </h2>
-          <Panel>
+          <Card className="overflow-hidden">
             <ul>
               {result.overdue.map((item) => (
-                <Row key={item.key} item={item} today={today} late />
+                <Row
+                  key={item.key}
+                  item={item}
+                  today={today}
+                  late
+                  lead={dates.date(item.date, { year: item.date.slice(0, 4) !== today.slice(0, 4) })}
+                />
               ))}
             </ul>
-          </Panel>
+          </Card>
         </section>
       )}
-      {[...days].map(([date, items]) => (
-        <section key={date} aria-labelledby={`day-${date}`}>
-          <h2 id={`day-${date}`} className="tabular sticky top-0 z-10 mb-2 bg-bg py-1 text-sm font-semibold">
-            {weekday(date)} {date} <span className="font-normal text-muted">· {relative(today, date)}</span>
-          </h2>
-          <Panel>
-            <ul>
-              {items.map((item) => (
-                <Row key={item.key} item={item} today={today} />
-              ))}
-            </ul>
-          </Panel>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: string }) {
-  const boards = kanban(props.snapshot);
-  if (boards.length === 0) {
-    return <Empty>No source with a status yet. Loops and reminders appear here once they have rows.</Empty>;
-  }
-  return (
-    <div className="flex flex-col gap-8">
-      {boards.map((board) => (
-        <section key={board.name} aria-labelledby={`board-${board.name}`}>
-          <h2 id={`board-${board.name}`} className="mb-3 text-xl font-semibold">
-            {BOARD_NAMES[board.name] ?? board.name}
-          </h2>
-          <ul className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(220px,1fr))]">
-            {board.columns.map((column) => {
-              const done = column.items.length > 0 && column.items.every((i) => !i.open);
-              return (
-                <li key={column.status}>
-                  <Panel className="p-3">
-                    <h3 className="mb-2 flex items-center justify-between text-xs font-semibold tracking-wide text-muted uppercase">
-                      {column.status} <span className="tabular">{column.items.length}</span>
-                    </h3>
-                    {done ? (
-                      <details>
-                        <summary className="cursor-pointer text-xs text-muted">Show {column.items.length} done</summary>
-                        <Cards items={column.items} today={props.today} />
-                      </details>
-                    ) : (
-                      <Cards items={column.items} today={props.today} />
-                    )}
-                  </Panel>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function Cards(props: { readonly items: readonly AgendaItem[]; readonly today: string }) {
-  if (props.items.length === 0) return <p className="text-xs text-muted">None</p>;
-  return (
-    <ul className="flex flex-col gap-2">
-      {props.items.map((item) => {
-        const late = item.open && item.recurrence === undefined && item.date < props.today;
+      {[...days].map(([date, items]) => {
+        // A time column only where the day has timed items, so untimed days don't get an empty gutter.
+        const timed = items.some((i) => i.time !== undefined);
         return (
-          <li key={item.key} className="rounded-control border border-line bg-bg px-2.5 py-2">
-            <p className="leading-snug">{item.title}</p>
-            <p className="tabular mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
-              {item.date} {late && <Badge tone="danger">late</Badge>}
-              <SourceRef path={item.path} line={item.line} />
-            </p>
-          </li>
+          <section key={date} aria-labelledby={`day-${date}`}>
+            <DayHeading id={`day-${date}`} date={date} today={today} />
+            <Card className="overflow-hidden">
+              <ul>
+                {items.map((item) => (
+                  <Row key={item.key} item={item} today={today} {...(timed ? { lead: item.time ?? "all day" } : {})} />
+                ))}
+              </ul>
+            </Card>
+          </section>
         );
       })}
-    </ul>
+    </div>
+  );
+}
+
+function BoardCard(props: { readonly item: AgendaItem; readonly today: string; readonly late: boolean }) {
+  const { item, today } = props;
+  const dates = useDates();
+  const references = useShowReferences();
+  return (
+    <li className="group relative rounded-lg border bg-card p-3 shadow-xs" data-board-card="">
+      <p className="pr-7 leading-snug font-medium">{item.title}</p>
+      <p className="tabular mt-1 text-xs text-muted-foreground">
+        {dates.date(item.date, { year: item.date.slice(0, 4) !== today.slice(0, 4) })}
+        {item.time !== undefined && ` · ${item.time}`}
+        {props.late ? "" : ` · ${relative(today, item.date)}`}
+        {item.area !== undefined && ` · ${item.area}`}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <SourceTag item={item} />
+        {timeChip(item, today, props.late)}
+        {item.status !== undefined && !props.late && item.date !== today && statusChip(item)}
+      </div>
+      {references && (
+        <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground">{reference(item.path, item.line)}</p>
+      )}
+      <ItemMenu item={item} className="absolute top-2 right-2" />
+    </li>
+  );
+}
+
+function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: string; readonly range: Range }) {
+  const { today } = props;
+  const result = agenda(props.snapshot, { today, from: today, to: addDays(today, Number(props.range) - 1) });
+  const { columns, done } = boardColumns(result, today);
+  return (
+    <>
+      <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        {columns.map((column) => (
+          <li key={column.id} data-board-column={column.id}>
+            <section
+              aria-labelledby={`column-${column.id}`}
+              className="flex h-full flex-col rounded-xl bg-muted/60 p-2"
+            >
+              <h2
+                id={`column-${column.id}`}
+                className={cn(
+                  "flex items-center justify-between px-1.5 pt-1 pb-2 text-sm font-semibold",
+                  column.id === "overdue" && column.items.length > 0 && "text-destructive",
+                )}
+              >
+                {column.title}
+                <span className="tabular rounded-md bg-card px-1.5 text-xs font-medium text-muted-foreground">
+                  {column.items.length}
+                </span>
+              </h2>
+              {column.items.length === 0 ? (
+                <p className="px-1.5 pb-2 text-xs text-muted-foreground">Nothing here.</p>
+              ) : (
+                <ul className="flex flex-col gap-2">
+                  {column.items.map((item) => (
+                    <BoardCard key={item.key} item={item} today={today} late={column.id === "overdue"} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 text-xs text-muted-foreground">
+        Open items in the next {props.range} days; a recurring item shows its next date only.
+        {done > 0 && ` ${done} done ${done === 1 ? "item is" : "items are"} not shown.`}
+      </p>
+    </>
+  );
+}
+
+function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today: string }) {
+  const { today } = props;
+  const dates = useDates();
+  const { preferences } = useSettings();
+  const weekStart = preferences.week_start;
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [selected, setSelected] = useState<string>(today);
+  const weeks = monthGrid(month, weekStart);
+  const from = weeks[0]?.[0] ?? `${month}-01`;
+  const to = weeks.at(-1)?.at(-1) ?? `${month}-28`;
+  const days = byDate(agenda(props.snapshot, { today, from, to }).items);
+  const names = (weeks[0] ?? []).map((d) => WEEKDAY_NAMES[weekdayIndex(d)] ?? "");
+  const selectedItems = days.get(selected) ?? [];
+  const go = (m: string) => {
+    setMonth(m);
+    setSelected(m === today.slice(0, 7) ? today : `${m}-01`);
+  };
+  return (
+    <div className="flex flex-col gap-5">
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b px-4 py-3">
+          <h2 className="text-base font-semibold" aria-live="polite">
+            {dates.month(month, true)}
+          </h2>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="sm" onClick={() => go(today.slice(0, 7))}>
+              Today
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => go(addMonths(month, -1))}>
+              <ChevronLeft aria-hidden="true" size={16} />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => go(addMonths(month, 1))}>
+              <ChevronRight aria-hidden="true" size={16} />
+            </Button>
+          </div>
+        </div>
+        <table className="w-full table-fixed border-collapse" data-calendar="">
+          <caption className="sr-only">{dates.month(month, true)}: select a day to list its items</caption>
+          <thead>
+            <tr>
+              {names.map((name) => (
+                <th key={name} scope="col" className="py-2 text-center text-xs font-medium text-muted-foreground">
+                  <span aria-hidden="true">{name.slice(0, 3)}</span>
+                  <span className="sr-only">{name}</span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {weeks.map((week) => (
+              <tr key={week[0]}>
+                {week.map((day) => {
+                  const items = days.get(day) ?? [];
+                  const inMonth = day.slice(0, 7) === month;
+                  const isToday = day === today;
+                  const isSelected = day === selected;
+                  return (
+                    <td key={day} className="h-24 border-t border-r p-0 align-top last:border-r-0 sm:h-28">
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        aria-label={`${dates.date(day)}, ${items.length === 0 ? "nothing" : `${items.length} ${items.length === 1 ? "item" : "items"}`}`}
+                        onClick={() => setSelected(day)}
+                        className={cn(
+                          "transition-quick flex h-full w-full flex-col items-stretch gap-1 p-1.5 text-left hover:bg-muted/50",
+                          !inMonth && "bg-muted/30 text-muted-foreground",
+                          isSelected && "bg-primary/6 ring-2 ring-primary ring-inset",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "tabular flex size-6 items-center justify-center self-end rounded-full text-xs",
+                            isToday && "bg-primary font-semibold text-primary-foreground",
+                          )}
+                        >
+                          {Number(day.slice(8))}
+                        </span>
+                        {items.slice(0, 3).map((item) => (
+                          <span
+                            key={item.key}
+                            className={cn(
+                              "hidden min-w-0 items-center gap-1 truncate rounded px-1 text-[0.6875rem] leading-4 sm:flex",
+                              item.open ? "bg-muted" : "text-muted-foreground line-through",
+                            )}
+                          >
+                            <SourceIcon item={item} className="size-3 shrink-0" />
+                            <span className="truncate">
+                              {item.time !== undefined && <span className="tabular mr-1">{item.time}</span>}
+                              {item.title}
+                            </span>
+                          </span>
+                        ))}
+                        {items.length > 3 && (
+                          <span className="hidden px-1 text-[0.6875rem] text-muted-foreground sm:block">
+                            +{items.length - 3} more
+                          </span>
+                        )}
+                        {items.length > 0 && (
+                          <span
+                            aria-hidden="true"
+                            className="mx-auto mt-auto size-1.5 rounded-full bg-primary sm:hidden"
+                          />
+                        )}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+      <section aria-labelledby="selected-day">
+        <SectionTitle id="selected-day" aside={relative(today, selected)}>
+          {dates.date(selected)}
+        </SectionTitle>
+        {selectedItems.length === 0 ? (
+          <p className="rounded-xl border border-dashed px-4 py-4 text-sm text-muted-foreground">
+            Nothing on this day.
+          </p>
+        ) : (
+          <Card className="overflow-hidden">
+            <ul>
+              {selectedItems.map((item) => (
+                <Row
+                  key={item.key}
+                  item={item}
+                  today={today}
+                  {...(selectedItems.some((i) => i.time !== undefined) ? { lead: item.time ?? "all day" } : {})}
+                />
+              ))}
+            </ul>
+          </Card>
+        )}
+      </section>
+    </div>
   );
 }
 
 export function AgendaPage(props: {
   readonly snapshot: VaultSnapshot;
   readonly today: string;
-  readonly mode: "list" | "board";
+  readonly mode: AgendaMode | undefined;
 }) {
-  const [range, setRange] = useState<Range>("30");
+  const { preferences } = useSettings();
+  const dates = useDates();
+  const mode = props.mode ?? preferences.agenda_view;
+  const [range, setRange] = useState<Range | null>(null);
+  const shownRange = range ?? preferences.agenda_range;
   return (
     <>
       <PageHeader
         title="Agenda"
-        context={
-          <span className="tabular">
-            {weekday(props.today)} {props.today}
-          </span>
-        }
-        controls={
-          <div className="flex flex-wrap gap-2">
-            {props.mode === "list" && (
-              <Segmented
-                label="Range"
-                value={range}
-                onChange={setRange}
-                options={[
-                  { value: "7", label: "7 days" },
-                  { value: "30", label: "30 days" },
-                  { value: "90", label: "90 days" },
-                ]}
-              />
-            )}
-            <Segmented
-              label="View"
-              value={props.mode}
-              onChange={(mode) => {
-                window.location.hash = href({ view: "agenda", mode });
-              }}
-              options={[
-                { value: "list", label: "List" },
-                { value: "board", label: "Board" },
-              ]}
-            />
-          </div>
-        }
+        description={<span className="tabular">{dates.long(props.today)}</span>}
+        actions={<PromptButton label="Add a date source" target={{ kind: "agenda-source" }} />}
       />
-      {props.mode === "list" ? (
-        <ListView snapshot={props.snapshot} today={props.today} range={range} />
+      <Toolbar>
+        <Segmented
+          label="View"
+          value={mode}
+          onChange={(m) => {
+            window.location.hash = href({ view: "agenda", mode: m });
+          }}
+          options={[
+            { value: "list", label: "List", icon: <List aria-hidden="true" /> },
+            { value: "board", label: "Board", icon: <Kanban aria-hidden="true" /> },
+            { value: "calendar", label: "Calendar", icon: <CalendarDays aria-hidden="true" /> },
+          ]}
+        />
+        {mode !== "calendar" && (
+          <Segmented
+            label="Range"
+            size="sm"
+            value={shownRange}
+            onChange={setRange}
+            options={[
+              { value: "7", label: "7 days" },
+              { value: "30", label: "30 days" },
+              { value: "90", label: "90 days" },
+            ]}
+          />
+        )}
+      </Toolbar>
+      {mode === "list" ? (
+        <ListView snapshot={props.snapshot} today={props.today} range={shownRange} />
+      ) : mode === "board" ? (
+        <BoardView snapshot={props.snapshot} today={props.today} range={shownRange} />
       ) : (
-        <BoardView snapshot={props.snapshot} today={props.today} />
+        <CalendarView snapshot={props.snapshot} today={props.today} />
       )}
-      <div className="mt-8">
-        <CustomizeButton label="Add a date source" snapshot={props.snapshot} target={{ kind: "agenda-source" }} />
-      </div>
     </>
   );
 }

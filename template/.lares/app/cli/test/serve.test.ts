@@ -139,9 +139,16 @@ describe("lares serve hardening", () => {
     expect((await api({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
   });
 
-  test("only GET: writes and other methods are refused", async () => {
+  test("only GET: writes and other methods are refused (the settings PUT is the one exception)", async () => {
     for (const method of ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
       const response = await api({}, { method });
+      expect(response.status, method).toBe(405);
+    }
+    for (const method of ["POST", "DELETE", "PATCH"]) {
+      const response = await fetch(`http://127.0.0.1:${server.port}/api/settings`, {
+        method,
+        headers: { [TOKEN_HEADER]: server.token },
+      });
       expect(response.status, method).toBe(405);
     }
   });

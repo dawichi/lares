@@ -1,20 +1,40 @@
 /** Hash routes (spec/ui.md, Layout): back, forward and reload keep the view. */
 import { useEffect, useState } from "react";
 
+export type AgendaMode = "list" | "board" | "calendar";
+
 export type Route =
-  | { readonly view: "agenda"; readonly mode: "list" | "board" }
+  /** `mode` is absent on `#/agenda`: the Agenda view setting decides. */
+  | { readonly view: "agenda"; readonly mode?: AgendaMode }
   | { readonly view: "areas"; readonly area?: string }
+  | { readonly view: "note"; readonly path: string }
   | { readonly view: "data"; readonly kind?: "registry" | "dataset"; readonly name?: string }
   | { readonly view: "views"; readonly name?: string }
   | { readonly view: "issues" }
   | { readonly view: "budget" }
-  | { readonly view: "changes"; readonly commit?: string };
+  | { readonly view: "changes"; readonly commit?: string }
+  | { readonly view: "settings" };
+
+const MODES: readonly string[] = ["list", "board", "calendar"];
 
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
+  const parts = hash
+    .replace(/^#\/?/, "")
+    .split("/")
+    .map((p) => {
+      try {
+        return decodeURIComponent(p);
+      } catch {
+        return p;
+      }
+    });
   switch (parts[0]) {
     case "areas":
       return parts[1] ? { view: "areas", area: parts[1] } : { view: "areas" };
+    case "notes": {
+      const path = parts.slice(1).join("/");
+      return path.endsWith(".md") ? { view: "note", path } : { view: "areas" };
+    }
     case "data":
       return (parts[1] === "registry" || parts[1] === "dataset") && parts[2]
         ? { view: "data", kind: parts[1], name: parts[2] }
@@ -23,21 +43,27 @@ export function parseRoute(hash: string): Route {
       return { view: "issues" };
     case "budget":
       return { view: "budget" };
+    case "settings":
+      return { view: "settings" };
     case "changes":
       return parts[1] ? { view: "changes", commit: parts[1] } : { view: "changes" };
     case "views":
       return parts[1] ? { view: "views", name: parts[1] } : { view: "views" };
     default:
-      return { view: "agenda", mode: parts[1] === "board" ? "board" : "list" };
+      return parts[0] === "agenda" && MODES.includes(parts[1] ?? "")
+        ? { view: "agenda", mode: parts[1] as AgendaMode }
+        : { view: "agenda" };
   }
 }
 
 export function href(route: Route): string {
   switch (route.view) {
     case "agenda":
-      return route.mode === "board" ? "#/agenda/board" : "#/agenda";
+      return route.mode === undefined ? "#/agenda" : `#/agenda/${route.mode}`;
     case "areas":
       return route.area === undefined ? "#/areas" : `#/areas/${encodeURIComponent(route.area)}`;
+    case "note":
+      return `#/notes/${route.path.split("/").map(encodeURIComponent).join("/")}`;
     case "data":
       return route.kind === undefined || route.name === undefined
         ? "#/data"
@@ -48,6 +74,8 @@ export function href(route: Route): string {
       return "#/issues";
     case "budget":
       return "#/budget";
+    case "settings":
+      return "#/settings";
     case "changes":
       return route.commit === undefined ? "#/changes" : `#/changes/${encodeURIComponent(route.commit)}`;
   }
@@ -56,7 +84,11 @@ export function href(route: Route): string {
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
-    const onChange = () => setRoute(parseRoute(window.location.hash));
+    const onChange = () => {
+      setRoute(parseRoute(window.location.hash));
+      // A new page starts at the top, like any navigation.
+      window.scrollTo(0, 0);
+    };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);

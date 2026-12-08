@@ -9,9 +9,12 @@ import {
   buildSnapshot,
   type CustomizationPrompt,
   customizationPrompt,
+  DEFAULT_PREFERENCES,
   namedPaths,
+  parseYamlMapping,
   readVaultFiles,
   type VaultSnapshot,
+  vaultPreferences,
 } from "@lares/core";
 import { BunVaultReader } from "../src/fs-reader.ts";
 import { hook } from "../src/hook.ts";
@@ -42,6 +45,8 @@ function everyPrompt(snapshot: VaultSnapshot, want: string): CustomizationPrompt
     ...areas.map((area) => customizationPrompt(snapshot, { kind: "new-view", placement: { area } }, want)),
     ...snapshot.views.map((v) => customizationPrompt(snapshot, { kind: "edit-view", view: v.name }, want)),
     customizationPrompt(snapshot, { kind: "agenda-source" }, want),
+    customizationPrompt(snapshot, { kind: "preferences", values: DEFAULT_PREFERENCES }, want),
+    customizationPrompt(snapshot, { kind: "preferences", values: { theme: "dark" } }, want),
   ];
 }
 
@@ -120,5 +125,35 @@ describe("prompt content", () => {
     const prompt = customizationPrompt(snapshot, { kind: "agenda-source" });
     expect(prompt.paths).toContain(".lares/schemas/registries/loops.schema.json");
     expect(prompt.text).toMatch(/registry loops .*review \(on the agenda\)/);
+  });
+});
+
+describe("preferences prompt", () => {
+  test("the YAML it asks for is valid in the manifest and reads back as the same preferences", async () => {
+    const snapshot = await snapshotOf(DEMO);
+    const values = { ...DEFAULT_PREFERENCES, theme: "dark", agenda_range: "90", agenda_view: "calendar" } as const;
+    const prompt = customizationPrompt(snapshot, { kind: "preferences", values });
+    expect(prompt.paths).toEqual([".lares/manifest.yaml"]);
+    expect(prompt.title).toBe("Save settings to the vault");
+    const yaml = /```yaml\n([\s\S]*?)\n```/.exec(prompt.text)?.[1] ?? "";
+    const added = parseYamlMapping(yaml);
+    if (!added.ok) throw new Error(added.message);
+    const files = new Map(await readVaultFiles(new BunVaultReader(DEMO)));
+    const manifest = files.get(".lares/manifest.yaml" as never) ?? "";
+    files.set(".lares/manifest.yaml" as never, `${manifest.trimEnd()}\n${yaml}\n`);
+    const changed = buildSnapshot(files);
+    expect(changed.issues.filter((i) => i.path === ".lares/manifest.yaml")).toEqual([]);
+    expect(vaultPreferences(changed.manifest).preferences).toEqual(values);
+    expect(customizationPrompt(snapshot, { kind: "preferences", values: { theme: "dark" } }).title).toBe(
+      'Save "Theme" to the vault',
+    );
+  });
+
+  test("a value outside the schema is a contract error", async () => {
+    const files = new Map(await readVaultFiles(new BunVaultReader(DEMO)));
+    const manifest = files.get(".lares/manifest.yaml" as never) ?? "";
+    files.set(".lares/manifest.yaml" as never, `${manifest.trimEnd()}\ndashboard:\n  preferences:\n    theme: neon\n`);
+    const issues = buildSnapshot(files).issues.filter((i) => i.path === ".lares/manifest.yaml");
+    expect(issues.some((i) => i.severity === "error")).toBe(true);
   });
 });

@@ -3,11 +3,17 @@
  * files and diffs. Every read goes through Rust (desktop) or `lares serve` (web), which hide what the
  * allow-list hides; this page only shows what came back.
  */
+
+import GitCommitHorizontal from "lucide-react/icons/git-commit-horizontal";
 import { useEffect, useState } from "react";
-import { Badge, Empty, Failed, Loading, PageHeader, Panel } from "../components/ui.tsx";
-import { relative, weekday } from "../dates.ts";
+import { Empty, Failed, Loading, PageHeader } from "../components/common.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import { relative } from "../dates.ts";
 import { type ChangedFile, type Commit, type CommitDetail, type FileDiff, type GitLog, invoke } from "../ipc.ts";
 import { href } from "../router.ts";
+import { useDates } from "../settings.tsx";
 
 const PAGE = 50;
 
@@ -21,23 +27,28 @@ const time = (commit: Commit) => commit.date.slice(11, 16);
 
 function Who(props: { readonly commit: Commit }) {
   return props.commit.agent !== null ? (
-    <Badge>agent: {props.commit.agent}</Badge>
+    <Badge tone="primary">agent: {props.commit.agent}</Badge>
   ) : props.commit.subject.startsWith("lares:") ? (
-    <Badge>agent</Badge>
+    <Badge tone="primary">agent</Badge>
   ) : null;
 }
 
 function CommitRow(props: { readonly commit: Commit }) {
   const { commit } = props;
   return (
-    <li className="flex h-9 items-center gap-3 border-b border-line px-3 last:border-b-0">
-      <span className="tabular w-11 shrink-0 font-mono text-xs text-muted">{time(commit)}</span>
-      <a href={href({ view: "changes", commit: commit.oid })} className="min-w-0 flex-1 truncate hover:underline">
+    <li className="transition-quick grid min-h-(--row) grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-3 border-b px-4 last:border-b-0 hover:bg-muted/40 md:grid-cols-[3rem_minmax(0,1fr)_auto_auto_5rem]">
+      <span className="tabular font-mono text-xs text-muted-foreground">{time(commit)}</span>
+      <a
+        href={href({ view: "changes", commit: commit.oid })}
+        className="min-w-0 truncate hover:text-primary hover:underline"
+      >
         {commit.subject}
       </a>
-      <span className="hidden shrink-0 text-xs text-muted sm:inline">{commit.author}</span>
-      <Who commit={commit} />
-      <span className="hidden w-20 shrink-0 text-right font-mono text-xs text-muted md:block">
+      <span className="hidden text-xs text-muted-foreground md:inline">{commit.author}</span>
+      <span className="flex justify-end">
+        <Who commit={commit} />
+      </span>
+      <span className="hidden text-right font-mono text-xs text-muted-foreground md:block">
         {commit.oid.slice(0, 8)}
       </span>
     </li>
@@ -45,6 +56,7 @@ function CommitRow(props: { readonly commit: Commit }) {
 }
 
 function History(props: { readonly today: string }) {
+  const dates = useDates();
   const [pages, setPages] = useState<Load<GitLog>>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -57,13 +69,18 @@ function History(props: { readonly today: string }) {
   const log = pages.value;
   if (!log.repository) {
     return (
-      <Empty>
+      <Empty icon={<GitCommitHorizontal />} title="No history">
         This vault has no Git history of its own (no <code className="font-mono">.git</code> folder), so there are no
         changes to show. <code className="font-mono">lares doctor</code> reports it.
       </Empty>
     );
   }
-  if (log.commits.length === 0) return <Empty>No commits yet: agent turns are committed when they end.</Empty>;
+  if (log.commits.length === 0)
+    return (
+      <Empty icon={<GitCommitHorizontal />} title="No commits yet">
+        Agent turns are committed when they end.
+      </Empty>
+    );
   const days = new Map<string, Commit[]>();
   for (const commit of log.commits) days.set(day(commit), [...(days.get(day(commit)) ?? []), commit]);
   const more = async () => {
@@ -81,39 +98,36 @@ function History(props: { readonly today: string }) {
     <div className="flex flex-col gap-6">
       {[...days].map(([date, commits]) => (
         <section key={date} aria-labelledby={`day-${date}`}>
-          <h2 id={`day-${date}`} className="tabular sticky top-0 z-10 mb-2 bg-bg py-1 text-sm font-semibold">
-            {weekday(date)} {date} <span className="font-normal text-muted">· {relative(props.today, date)}</span>
+          <h2
+            id={`day-${date}`}
+            className="tabular sticky top-0 z-[5] -mx-1 mb-2 flex items-baseline gap-2 bg-background/95 px-1 py-1.5 text-sm font-semibold"
+          >
+            {dates.date(date)} <span className="font-normal text-muted-foreground">{relative(props.today, date)}</span>
           </h2>
-          <Panel>
+          <Card className="overflow-hidden">
             <ul>
               {commits.map((commit) => (
                 <CommitRow key={commit.oid} commit={commit} />
               ))}
             </ul>
-          </Panel>
+          </Card>
         </section>
       ))}
       {log.more && (
-        <button
-          type="button"
-          onClick={more}
-          disabled={busy}
-          aria-busy={busy}
-          className="transition-quick self-start rounded-control border border-line bg-surface px-3 py-1 text-sm hover:border-accent"
-        >
+        <Button variant="outline" onClick={more} disabled={busy} aria-busy={busy} className="self-start">
           {busy ? "Reading the vault…" : `Show ${PAGE} more`}
-        </button>
+        </Button>
       )}
     </div>
   );
 }
 
 function lineClass(line: string): string {
-  if (line.startsWith("@@")) return "text-accent";
+  if (line.startsWith("@@")) return "text-primary";
   if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file|old mode|new mode|Binary files)/.test(line))
-    return "text-muted";
-  if (line.startsWith("+")) return "bg-ok/10";
-  if (line.startsWith("-")) return "bg-danger/10";
+    return "text-muted-foreground";
+  if (line.startsWith("+")) return "bg-success/12";
+  if (line.startsWith("-")) return "bg-destructive/12";
   return "";
 }
 
@@ -130,7 +144,7 @@ function Patch(props: { readonly commit: string; readonly path: string }) {
   const lines = diff.value.patch.replace(/\n$/, "").split("\n");
   return (
     <div data-diff>
-      <pre className="overflow-x-auto rounded-control border border-line bg-bg py-2 font-mono text-xs leading-5">
+      <pre className="overflow-x-auto rounded-lg border bg-muted/40 py-2 font-mono text-xs leading-5">
         {lines.map((line, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: patch lines have no identity beyond their position
           <span key={i} className={`block px-3 whitespace-pre ${lineClass(line)}`}>
@@ -139,7 +153,7 @@ function Patch(props: { readonly commit: string; readonly path: string }) {
         ))}
       </pre>
       {diff.value.truncated && (
-        <p className="mt-1 text-xs text-muted">The diff is cut at 1 MB; open the file to see all of it.</p>
+        <p className="mt-1 text-xs text-muted-foreground">The diff is cut at 1 MB; open the file to see all of it.</p>
       )}
     </div>
   );
@@ -150,19 +164,24 @@ function FileRow(props: { readonly commit: string; readonly file: ChangedFile })
   const [open, setOpen] = useState(false);
   const counts = file.added === null || file.deleted === null ? "binary" : `+${file.added} −${file.deleted}`;
   return (
-    <li className="border-b border-line last:border-b-0">
+    <li className="border-b last:border-b-0">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="transition-quick flex h-9 w-full items-center gap-3 px-3 text-left hover:bg-bg"
+        className="transition-quick flex min-h-(--row) w-full items-center gap-3 px-4 text-left hover:bg-muted/40"
       >
-        <Badge>{file.status}</Badge>
+        <Badge
+          tone={file.status === "added" ? "success" : file.status === "deleted" ? "danger" : "neutral"}
+          className="w-16 justify-center"
+        >
+          {file.status}
+        </Badge>
         <span className="min-w-0 flex-1 truncate font-mono text-xs">{file.path}</span>
-        <span className="tabular shrink-0 font-mono text-xs text-muted">{counts}</span>
+        <span className="tabular shrink-0 font-mono text-xs text-muted-foreground">{counts}</span>
       </button>
       {open && (
-        <div className="px-3 pb-3">
+        <div className="px-4 pb-4">
           <Patch commit={props.commit} path={file.path} />
         </div>
       )}
@@ -171,6 +190,7 @@ function FileRow(props: { readonly commit: string; readonly file: ChangedFile })
 }
 
 function CommitPage(props: { readonly oid: string }) {
+  const dates = useDates();
   const [detail, setDetail] = useState<Load<CommitDetail>>({ kind: "loading" });
   useEffect(() => {
     setDetail({ kind: "loading" });
@@ -178,15 +198,11 @@ function CommitPage(props: { readonly oid: string }) {
       .then((value) => setDetail({ kind: "ready", value }))
       .catch((error: unknown) => setDetail({ kind: "failed", message: message(error) }));
   }, [props.oid]);
-  const back = (
-    <a href={href({ view: "changes" })} className="text-sm text-accent hover:underline">
-      ← Changes
-    </a>
-  );
+  const back = { href: href({ view: "changes" }), label: "Back to Changes" };
   if (detail.kind !== "ready") {
     return (
       <>
-        <PageHeader title="Commit" context={<span className="font-mono text-xs">{props.oid}</span>} controls={back} />
+        <PageHeader title="Commit" description={<span className="font-mono text-xs">{props.oid}</span>} back={back} />
         {detail.kind === "loading" ? <Loading /> : <Failed message={detail.message} />}
       </>
     );
@@ -196,19 +212,17 @@ function CommitPage(props: { readonly oid: string }) {
   return (
     <>
       <PageHeader
+        back={back}
         title={commit.subject}
-        context={
-          <span className="tabular">
-            {weekday(day(commit))} {day(commit)} {time(commit)} · {commit.author}
-            {commit.agent !== null ? ` · agent: ${commit.agent}` : ""} ·{" "}
+        description={
+          <span className="tabular flex flex-wrap items-center gap-x-2 gap-y-1">
+            {dates.date(day(commit))} {time(commit)} · {commit.author}
+            <Who commit={commit} />
             <span className="font-mono text-xs">{commit.oid.slice(0, 12)}</span>
           </span>
         }
-        controls={back}
       />
-      {body !== "" && (
-        <p className="mb-6 rounded-panel border border-line bg-surface px-4 py-3 whitespace-pre-wrap">{body}</p>
-      )}
+      {body !== "" && <Card className="mb-6 px-5 py-4 whitespace-pre-wrap">{body}</Card>}
       <section aria-labelledby="files">
         <h2 id="files" className="mb-2 text-sm font-semibold">
           {files.length + omitted} {files.length + omitted === 1 ? "file" : "files"} changed
@@ -217,17 +231,17 @@ function CommitPage(props: { readonly oid: string }) {
         {files.length === 0 ? (
           <Empty>No changed file is in the dashboard allow-list.</Empty>
         ) : (
-          <Panel>
+          <Card className="overflow-hidden">
             <ul>
               {files.map((file) => (
                 <FileRow key={file.path} commit={commit.oid} file={file} />
               ))}
             </ul>
-          </Panel>
+          </Card>
         )}
-        {omitted > 0 && <p className="mt-2 text-sm text-muted">{omitted} more files are not listed.</p>}
+        {omitted > 0 && <p className="mt-2 text-sm text-muted-foreground">{omitted} more files are not listed.</p>}
         {hidden > 0 && (
-          <p className="mt-2 text-sm text-muted">
+          <p className="mt-2 text-sm text-muted-foreground">
             {hidden} changed {hidden === 1 ? "file is" : "files are"} outside the dashboard allow-list and not shown (
             <code className="font-mono">dashboard.allow</code> in <code className="font-mono">manifest.yaml</code>).
           </p>
@@ -241,7 +255,7 @@ export function ChangesPage(props: { readonly today: string; readonly commit: st
   if (props.commit !== undefined) return <CommitPage oid={props.commit} />;
   return (
     <>
-      <PageHeader title="Changes" context="What changed in the vault, newest first. Agent turns are marked." />
+      <PageHeader title="Changes" description="What changed in the vault, newest first. Agent turns are marked." />
       <History today={props.today} />
     </>
   );

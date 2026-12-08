@@ -9,6 +9,7 @@
  */
 import { stringify } from "yaml";
 import type { CompiledSchema } from "./json-schema.ts";
+import { type PartialPreferences, PREFERENCE_KEYS, PREFERENCES, VAULT_PREFERENCES_PATH } from "./preferences.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
 import type { FieldDescriptor } from "./table-schema.ts";
 import { VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
@@ -16,7 +17,8 @@ import { VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
 export type PromptTarget =
   | { readonly kind: "new-view"; readonly placement: ViewPlacement }
   | { readonly kind: "edit-view"; readonly view: string }
-  | { readonly kind: "agenda-source" };
+  | { readonly kind: "agenda-source" }
+  | { readonly kind: "preferences"; readonly values: PartialPreferences };
 
 export interface CustomizationPrompt {
   readonly title: string;
@@ -236,6 +238,45 @@ function agendaSource(snapshot: VaultSnapshot, want: string): CustomizationPromp
   };
 }
 
+/** Settings: save dashboard preferences in the vault, so they are versioned and shared by every copy. */
+function preferences(values: PartialPreferences, want: string): CustomizationPrompt {
+  const keys = PREFERENCE_KEYS.filter((k) => values[k] !== undefined);
+  const yaml = stringify(
+    // Numbers stay numbers in YAML (agenda_range: 30), as the manifest schema expects.
+    {
+      dashboard: {
+        preferences: Object.fromEntries(
+          keys.map((k) => [k, /^\d+$/.test(values[k] ?? "") ? Number(values[k]) : values[k]]),
+        ),
+      },
+    },
+    { lineWidth: 0 },
+  ).trimEnd();
+  return {
+    title:
+      keys.length === 1 && keys[0] !== undefined
+        ? `Save "${PREFERENCES[keys[0]].label}" to the vault`
+        : "Save settings to the vault",
+    paths: [VAULT_PREFERENCES_PATH],
+    text: [
+      "Save my Lares dashboard preferences in the vault, so they are versioned with it.",
+      "",
+      ...request(want),
+      "",
+      `In \`${VAULT_PREFERENCES_PATH}\`, set these keys under \`dashboard.preferences\` (create the mapping if it is missing). Keep every other key of the file, including \`dashboard.allow\`, exactly as it is. Change nothing else.`,
+      noWorkaround("this change to the manifest"),
+      "Then run `lares doctor` and fix any issue it reports in that file.",
+      "",
+      ...block(yaml),
+      "",
+      "Allowed values:",
+      ...PREFERENCE_KEYS.map((k) => `- ${k}: ${PREFERENCES[k].values.join(" | ")}`),
+      "",
+      "The dashboard only reads this file. A choice made in the dashboard's own Settings still wins on that computer.",
+    ].join("\n"),
+  };
+}
+
 /** The prompt for one dashboard button. `want` is what the user typed (optional). */
 export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarget, want = ""): CustomizationPrompt {
   switch (target.kind) {
@@ -245,6 +286,8 @@ export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarge
       return editView(snapshot, target.view, want);
     case "agenda-source":
       return agendaSource(snapshot, want);
+    case "preferences":
+      return preferences(target.values, want);
   }
 }
 

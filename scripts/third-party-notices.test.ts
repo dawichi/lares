@@ -37,3 +37,17 @@ test.each(ADAPTED)("$file keeps its third-party notice", ({ file, license, sha25
   expect(index).toContain(`\`${file}\``);
   expect(index).toContain(`(${license})`);
 });
+
+/** shadcn/ui components copied into the UI (MIT): each says so, and the notice and license text are present. */
+test("every shadcn/ui component file keeps its notice", () => {
+  const dir = "desktop/ui/src/components/ui/";
+  const files = [...new Bun.Glob("*.tsx").scanSync(APP + dir)];
+  expect(files.length).toBeGreaterThan(5);
+  for (const file of files) expect(read(dir + file).split("*/")[0], file).toContain("shadcn/ui");
+  const license = read("licenses/MIT-shadcn-ui.txt");
+  expect(license).toContain("Copyright (c) 2023 shadcn");
+  expect(license).toContain("The above copyright notice and this permission notice shall be included");
+  const index = read("THIRD-PARTY-NOTICES.md");
+  expect(index).toContain(`\`${dir}\``);
+  expect(index).toContain("(licenses/MIT-shadcn-ui.txt)");
+});

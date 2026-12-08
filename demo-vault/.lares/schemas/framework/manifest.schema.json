@@ -33,7 +33,7 @@
     },
     "dashboard": {
       "type": "object",
-      "description": "Desktop dashboard (LARES-040). `allow`: vault-relative folders it may read; \".\" is the whole vault except sources/, whose subfolders are opted in one by one (sources/<name>). .git and node_modules are never read.",
+      "description": "Desktop dashboard (LARES-040). `preferences`: UI defaults versioned with the vault. `allow`: vault-relative folders it may read; \".\" is the whole vault except sources/, whose subfolders are opted in one by one (sources/<name>). .git and node_modules are never read.",
       "additionalProperties": false,
       "properties": {
         "allow": {
@@ -43,6 +43,20 @@
             "type": "string",
             "pattern": "^(\\.|[^/\\\\:]+(/[^/\\\\:]+)*)$",
             "not": { "enum": ["sources", ".git", "node_modules"] }
+          }
+        },
+        "preferences": {
+          "type": "object",
+          "description": "Dashboard preferences versioned with the vault (spec/ui.md, Settings). The dashboard only reads them; a choice made in its own Settings wins on that computer.",
+          "additionalProperties": false,
+          "properties": {
+            "theme": { "enum": ["system", "light", "dark"] },
+            "density": { "enum": ["comfortable", "compact"] },
+            "date_format": { "enum": ["iso", "day-month", "month-day"] },
+            "week_start": { "enum": ["monday", "sunday"] },
+            "agenda_view": { "enum": ["list", "board", "calendar"] },
+            "agenda_range": { "enum": [7, 30, 90] },
+            "source_references": { "enum": ["hidden", "shown"] }
           }
         }
       }

@@ -49,44 +49,123 @@ function inlineScriptRuns(): Promise<boolean> {
 async function settled(root: HTMLElement): Promise<{ title: string; failed: string | null }> {
   for (let i = 0; i < 100; i++) {
     await new Promise((r) => setTimeout(r, 50));
-    const failed = root.querySelector('[role="alert"]');
+    const failed = root.querySelector('main [role="alert"]');
     if (failed !== null) return { title: "", failed: failed.textContent ?? "failed" };
-    const h1 = root.querySelector("h1");
+    const h1 = root.querySelector("main h1");
     if (h1 !== null && root.querySelector('[aria-busy="true"]') === null)
       return { title: h1.textContent ?? "", failed: null };
   }
   return { title: "", failed: "timed out" };
 }
 
-/** Mounts the real app and visits every view of LARES-041 (spec/ui.md, Views). */
+/** Polls until `found` returns something other than null, undefined, false or 0 (or about 5 s pass). */
+async function waitFor<T>(found: () => T | null | undefined | false | 0, tries = 100): Promise<T | null> {
+  for (let i = 0; i < tries; i++) {
+    const value = found();
+    if (value !== null && value !== undefined && value !== false && value !== 0) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return null;
+}
+
+const pause = (ms = 100) => new Promise((r) => setTimeout(r, ms));
+
+/** Radix menus open from the keyboard (they ignore a synthetic click): Enter on the focused trigger. */
+function pressKey(element: Element | null, key: string) {
+  if (!(element instanceof HTMLElement)) return;
+  element.focus();
+  element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
+
+async function visit(root: HTMLElement, hash: string) {
+  window.location.hash = hash;
+  return settled(root);
+}
+
+/** Mounts the real app and visits every view (spec/ui.md, Views), its dialogs, menus, tooltips and toasts. */
 export async function checkViews(root: HTMLElement, mount: () => void): Promise<Check[]> {
   const checks: Check[] = [];
+  const add = (name: string, problem: string | null, detail: string) =>
+    checks.push({ name, ok: problem === null, detail: problem ?? detail });
+  const text = (r: ParentNode) => (r as HTMLElement).textContent ?? "";
   const views: [string, string, (root: HTMLElement) => string | null][] = [
     [
       "#/agenda",
       "Agenda",
       (r) =>
-        r.querySelector("h2") === null && r.textContent?.includes("Nothing dated") !== true ? "no day groups" : null,
+        r.querySelector("[data-agenda-row]") === null && !text(r).includes("Nothing dated") ? "no agenda rows" : null,
     ],
-    ["#/agenda/board", "Agenda", (r) => (r.querySelectorAll("h3").length === 0 ? "no board columns" : null)],
-    ["#/areas", "Areas", (r) => (r.querySelector('a[href^="#/areas/"]') === null ? "no area links" : null)],
-    ["#/areas/media-log", "media-log", (r) => (r.querySelector("dl") === null ? "no status fields" : null)],
-    ["#/data", "Data", (r) => (r.querySelector('a[href^="#/data/"]') === null ? "no tables listed" : null)],
+    [
+      "#/agenda/board",
+      "Agenda",
+      (r) => {
+        const columns = [...r.querySelectorAll("[data-board-column] h2")].map((h) => h.firstChild?.textContent ?? "");
+        return columns.join("|") !== "Overdue|Today|This week|Later" ? `columns: ${columns.join("|")}` : null;
+      },
+    ],
+    [
+      "#/agenda/calendar",
+      "Agenda",
+      (r) => (r.querySelectorAll('table[data-calendar] th[scope="col"]').length !== 7 ? "no week header" : null),
+    ],
+    [
+      "#/areas",
+      "Areas",
+      (r) => (r.querySelector('[data-area-cards] a[href^="#/areas/"]') === null ? "no area cards" : null),
+    ],
+    ["#/areas/media-log", "Media log", (r) => (r.querySelector("[data-note-body]") === null ? "no status text" : null)],
+    [
+      "#/areas/finance-ledger",
+      "Finance",
+      (r) => {
+        const body = r.querySelector("[data-note-body]");
+        if (body === null) return "no status text";
+        if (body.querySelector('a[href="#/areas/car"]') === null) return "the link to the car area doesn't open it";
+        return /\.md\)|\(\.\.\//.test(text(body)) ? "a raw path is shown" : null;
+      },
+    ],
+    [
+      "#/areas/documents",
+      "Document index",
+      (r) => (/\.pdf\)|sources\//.test(text(r.querySelector("[data-note-body]") ?? r)) ? "a raw path is shown" : null),
+    ],
+    [
+      "#/notes/areas/career/interviews/rook.md",
+      "Rookglass Editions",
+      (r) =>
+        r.querySelector('nav[aria-label="Breadcrumb"] a[href="#/areas/career"]') === null ? "no breadcrumb" : null,
+    ],
+    ["#/data", "Raw data", (r) => (r.querySelector('main a[href^="#/data/"]') === null ? "no tables listed" : null)],
     ["#/data/registry/loops", "loops", (r) => (r.querySelector("table th") === null ? "no table" : null)],
     [
       "#/data/dataset/events",
       "events",
-      (r) => (r.querySelector("table") === null && r.textContent?.includes("No rows") !== true ? "no table" : null),
+      (r) => (r.querySelector("table") === null && !text(r).includes("No rows") ? "no table" : null),
     ],
     ["#/issues", "Data issues", () => null],
-    ["#/views", "Views", (r) => (r.querySelector('a[href^="#/views/"]') === null ? "no views listed" : null)],
-    ["#/changes", "Changes", (r) => (r.querySelector('a[href^="#/changes/"]') === null ? "no commits listed" : null)],
+    [
+      "#/views",
+      "Views",
+      (r) => (r.querySelector('[data-view-card] a[href^="#/views/"]') === null ? "no view cards" : null),
+    ],
+    [
+      "#/changes",
+      "Changes",
+      (r) => (r.querySelector('main a[href^="#/changes/"]') === null ? "no commits listed" : null),
+    ],
+    ["#/settings", "Settings", (r) => (r.querySelectorAll("[data-preference]").length < 7 ? "missing settings" : null)],
   ];
-  // Any CSP violation from here on (for example eval inside Vega) fails the chart checks below.
+  // Any CSP violation from here on (eval in Vega, a <style> from a component) fails the checks at the end.
   const violations: string[] = [];
   document.addEventListener("securitypolicyviolation", (e) =>
     violations.push(`${e.effectiveDirective} ${e.blockedURI}`),
   );
+  // A component that injects a <style> element would need 'unsafe-inline': count every one added.
+  const styles: string[] = [];
+  new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) if (node.nodeName === "STYLE") styles.push(node.parentNode?.nodeName ?? "");
+  }).observe(document.documentElement, { childList: true, subtree: true });
   // chart.tsx announces its own evaluation; resource timing doesn't record the tauri:// protocol.
   let chartModuleLoaded = false;
   document.addEventListener("lares:chart-module-loaded", () => {
@@ -108,61 +187,169 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     detail: chartChunkLoaded() ? "loaded at startup" : "not loaded",
   });
   for (const [hash, title, check] of views) {
-    window.location.hash = hash;
-    const page = await settled(root);
+    const page = await visit(root, hash);
     const problem = page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : check(root));
     checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
   }
+
+  // The sidebar: a fixed panel with its own scroll, content sections on top and utilities below.
+  {
+    const nav = root.querySelector<HTMLElement>('nav[aria-label="Main"]');
+    const labels = [...(nav?.querySelectorAll("a[aria-label]") ?? [])].map((a) => a.getAttribute("aria-label"));
+    const expected = ["Agenda", "Areas", "Views", "Budget", "Raw data", "Data issues", "Changes", "Settings"];
+    add(
+      "the sidebar lists content first, then Raw data, Data issues and Changes, then Settings",
+      labels.join("|") === expected.join("|") ? null : `links: ${labels.join("|")}`,
+      labels.join(" · "),
+    );
+    await visit(root, "#/data/dataset/finance-ledger.transactions");
+    const size = root.querySelector<HTMLSelectElement>("[data-pager] select");
+    if (size !== null) {
+      size.value = "100";
+      size.dispatchEvent(new Event("change", { bubbles: true }));
+      await pause();
+    }
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    await pause();
+    const panel = nav?.parentElement;
+    const top = nav?.getBoundingClientRect().top ?? -1;
+    const scrolled = window.scrollY;
+    add(
+      "the sidebar stays in place while the page scrolls",
+      panel === null || panel === undefined
+        ? "no sidebar"
+        : getComputedStyle(panel).position !== "fixed"
+          ? `position ${getComputedStyle(panel).position}`
+          : scrolled === 0
+            ? "the page didn't scroll"
+            : Math.abs(top) > 1
+              ? `the sidebar moved to ${top}px`
+              : null,
+      `page scrolled ${Math.round(scrolled)} px, sidebar top ${Math.round(top)} px`,
+    );
+    window.scrollTo(0, 0);
+    // Areas and Views open their submenus; every area and every view is listed.
+    await visit(root, "#/areas");
+    const areaCount = root.querySelectorAll("[data-area-cards] li").length;
+    const areaToggle = nav?.querySelector<HTMLButtonElement>('[data-section="Areas"] button[aria-expanded]');
+    if (areaToggle?.getAttribute("aria-expanded") === "false") areaToggle.click();
+    await pause();
+    const areaLinks = nav?.querySelectorAll('[data-section="Areas"] ul a[href^="#/areas/"]').length ?? 0;
+    await visit(root, "#/views");
+    const viewCount = root.querySelectorAll("[data-view-card]").length;
+    const viewToggle = nav?.querySelector<HTMLButtonElement>('[data-section="Views"] button[aria-expanded]');
+    if (viewToggle?.getAttribute("aria-expanded") === "false") viewToggle.click();
+    await pause();
+    const viewLinks = nav?.querySelectorAll('[data-section="Views"] ul a[href^="#/views/"]').length ?? 0;
+    add(
+      "the sidebar's Areas and Views list every area and every view",
+      areaCount > 0 && areaLinks === areaCount && viewCount > 0 && viewLinks === viewCount
+        ? null
+        : `areas ${areaLinks}/${areaCount}, views ${viewLinks}/${viewCount}`,
+      `${areaLinks} areas, ${viewLinks} views`,
+    );
+    // Collapsing keeps every section reachable by its label, then it expands again.
+    const collapse = nav?.querySelector<HTMLButtonElement>('button[aria-label="Collapse the sidebar"]');
+    collapse?.click();
+    await pause(250);
+    const narrow = panel?.getBoundingClientRect().width ?? 0;
+    nav?.querySelector<HTMLButtonElement>('button[aria-label="Expand the sidebar"]')?.click();
+    await pause(250);
+    const wide = panel?.getBoundingClientRect().width ?? 0;
+    add(
+      "the sidebar collapses to icons and expands again",
+      collapse === null || collapse === undefined
+        ? "no collapse button"
+        : narrow >= 80 || wide < 200
+          ? `widths ${Math.round(narrow)} and ${Math.round(wide)} px`
+          : null,
+      `${Math.round(narrow)} px collapsed, ${Math.round(wide)} px open`,
+    );
+  }
+
+  // Raw data: every row is reachable through pages, newest first where there is a date.
+  {
+    await visit(root, "#/data/dataset/finance-ledger.transactions");
+    const pager = root.querySelector("[data-pager]");
+    const pages = /Page 1 of (\d+)/.exec(text(pager ?? root))?.[1];
+    const sorted = [...root.querySelectorAll("main thead th")].findIndex(
+      (th) => th.getAttribute("aria-sort") === "descending",
+    );
+    const firstDate = root.querySelector(`main tbody tr td:nth-child(${sorted + 1})`)?.textContent ?? "";
+    root.querySelector<HTMLButtonElement>("[data-next-page]")?.click();
+    await pause();
+    const second = /Page (\d+) of/.exec(text(root.querySelector("[data-pager]") ?? root))?.[1];
+    add(
+      "raw data pages through every row, newest first",
+      pager === null
+        ? "no pager"
+        : Number(pages ?? 0) < 2
+          ? "a single page"
+          : second !== "2"
+            ? "the next page didn't open"
+            : sorted < 0
+              ? "no column sorted newest first"
+              : !firstDate.startsWith("2026-12")
+                ? `first row is ${firstDate}`
+                : null,
+      `${pages} pages, first row ${firstDate}`,
+    );
+  }
+
   // Changes: an agent commit opens with its files, and a file's diff loads when opened (LARES-043).
   {
-    window.location.hash = "#/changes";
-    await settled(root);
-    const agentRow = [...root.querySelectorAll("li")].find((li) => li.textContent?.includes("agent:"));
+    await visit(root, "#/changes");
+    const agentRow = [...root.querySelectorAll("main li")].find((li) => li.textContent?.includes("agent:"));
     const link = agentRow?.querySelector<HTMLAnchorElement>('a[href^="#/changes/"]');
     let problem: string | null = link === undefined || link === null ? "no agent commit listed" : null;
     let detail = "";
     if (problem === null && link) {
-      window.location.hash = link.getAttribute("href") ?? "";
-      const page = await settled(root);
-      const file = root.querySelector<HTMLButtonElement>("button[aria-expanded]");
+      const page = await visit(root, link.getAttribute("href") ?? "");
+      const file = root.querySelector<HTMLButtonElement>("main button[aria-expanded]");
       const hidden = root.textContent?.includes("outside the dashboard allow-list") === true;
       problem = page.failed ?? (file === null ? "no changed files" : !hidden ? "no hidden-files note" : null);
       if (problem === null && file !== null) {
         file.click();
-        let lines = 0;
-        for (let i = 0; i < 100 && lines === 0; i++) {
-          await new Promise((r) => setTimeout(r, 50));
-          lines = root.querySelectorAll("[data-diff] pre span").length;
-        }
-        const failed = root.querySelector('[role="alert"]');
+        const lines = (await waitFor(() => root.querySelectorAll("[data-diff] pre span").length)) ?? 0;
+        const failed = root.querySelector('main [role="alert"]');
         problem = failed !== null ? (failed.textContent ?? "failed") : lines === 0 ? "no diff lines" : null;
         detail = `${page.title}: ${lines} diff lines`;
       }
     }
-    checks.push({
-      name: "an agent commit opens with its files and a diff",
-      ok: problem === null,
-      detail: problem ?? detail,
-    });
+    add("an agent commit opens with its files and a diff", problem, detail);
   }
-  // Budget (LARES-050): finance-ledger's built-in page renders its categories, and a month opens its transactions.
+
+  // Budget (LARES-050): tiles, categories with bars; details open on demand, and a month opens its transactions.
   {
-    window.location.hash = "#/budget";
-    const page = await settled(root);
+    const page = await visit(root, "#/budget");
+    const tiles = root.querySelectorAll("[data-budget-tile]").length;
     const categories = root.querySelectorAll("[data-category]").length;
-    const month = root.querySelector<HTMLButtonElement>("[data-category] button[aria-pressed]");
+    const bar = root.querySelector<HTMLButtonElement>("[data-category] [data-limit-bar]");
+    // A tooltip on hover (the averages). Pointer events, so it doesn't depend on the window having focus.
+    bar?.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }));
+    const tooltip = await waitFor(() => document.querySelector('[role="tooltip"]'), 40);
+    add(
+      "a tooltip opens on a budget bar, with the averages",
+      tooltip === null ? "no tooltip" : !text(tooltip).includes("average") ? `tooltip: ${text(tooltip)}` : null,
+      text(tooltip ?? document).slice(0, 80),
+    );
+    bar?.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse", bubbles: false }));
+    bar?.click();
+    const month = await waitFor(() => root.querySelector<HTMLButtonElement>("[data-category] button[aria-pressed]"));
     month?.click();
-    await new Promise((r) => setTimeout(r, 100));
-    const rows = root.querySelectorAll("[data-month-transactions] li").length;
+    const rows = (await waitFor(() => root.querySelectorAll("[data-month-transactions] li").length)) ?? 0;
     const problem =
       page.failed ??
       (page.title !== "Budget"
         ? `h1 is "${page.title}"`
-        : categories === 0
-          ? "no categories"
-          : rows === 0
-            ? "a month showed no transactions"
-            : null);
+        : tiles !== 4
+          ? `${tiles} summary tiles`
+          : categories === 0
+            ? "no categories"
+            : rows === 0
+              ? `a month showed no transactions (${month === null ? "no month button" : "month pressed"})`
+              : null);
+    const exceptional = root.querySelector("[data-exceptional]");
     // Filtering by a holder of a joint account says that joint accounts count at their full amount.
     const holder = [...root.querySelectorAll<HTMLSelectElement>("select")].find((el) =>
       [...el.options].some((o) => o.text === "Everyone"),
@@ -171,66 +358,145 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     if (holder !== undefined && person !== undefined) {
       holder.value = person;
       holder.dispatchEvent(new Event("change", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 100));
+      await pause();
     }
     const note = root.querySelector("[data-joint-note]")?.textContent ?? "";
-    checks.push({
-      name: "a holder filter that includes a joint account says it counts at full amount",
-      ok: note.includes("full amount"),
-      detail: note || "no note",
-    });
-    checks.push({
-      name: "the budget page renders, and a month opens its transactions",
-      ok: problem === null,
-      detail: problem ?? `${categories} categories, ${rows} transactions`,
-    });
+    add(
+      "a holder filter that includes a joint account says it counts at full amount",
+      note.includes("full amount") ? null : "no note",
+      note,
+    );
+    add(
+      "the budget page renders tiles and bars, and a month opens its transactions",
+      problem,
+      `${tiles} tiles, ${categories} categories, ${rows} transactions${exceptional === null ? "" : ", exceptional marked"}`,
+    );
   }
-  // Customization prompts (LARES-044): the panel opens with a prompt for the agent, naming only view files.
+
+  // Customization prompts (LARES-044) in a dialog: it opens, names only view files, locks the page scroll
+  // through the CSSOM (no <style>), and closes with Escape.
   {
-    window.location.hash = "#/views";
-    await settled(root);
-    const button = root.querySelector<HTMLButtonElement>("[data-customize] button[aria-expanded]");
+    await visit(root, "#/views");
+    const button = root.querySelector<HTMLButtonElement>("[data-page-actions] [data-customize] button");
     button?.click();
-    await new Promise((r) => setTimeout(r, 100));
-    const text = root.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
-    const problem =
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
+    const prompt = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
+    const locked = document.body.style.overflow === "hidden";
+    pressKey(document.activeElement ?? dialog, "Escape");
+    const closed = await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
+    add(
+      "a prompt dialog opens from the page header, naming only view files, and closes with Escape",
       button === null
-        ? "no New view button"
-        : !text.includes("`.lares/views/`")
-          ? "no prompt naming .lares/views/"
-          : text.includes(".lares/app")
-            ? "the prompt names the dashboard's code"
-            : null;
-    checks.push({
-      name: "a customization prompt opens, naming only view files",
-      ok: problem === null,
-      detail: problem ?? `${text.length} characters`,
-    });
+        ? "no New view button in the page actions"
+        : dialog === null
+          ? "no dialog"
+          : !prompt.includes("`.lares/views/`")
+            ? "no prompt naming .lares/views/"
+            : prompt.includes(".lares/app")
+              ? "the prompt names the dashboard's code"
+              : !locked
+                ? "the page scroll wasn't locked"
+                : closed === null
+                  ? "Escape didn't close it"
+                  : document.body.style.overflow === "hidden"
+                    ? "the scroll lock stayed"
+                    : null,
+      `${prompt.length} characters`,
+    );
   }
+
+  // A row menu (Radix DropdownMenu) copies an item's reference, confirmed by a toast (copied, or refused).
+  {
+    await visit(root, "#/agenda/list");
+    const trigger = root.querySelector("[data-row-menu]");
+    pressKey(trigger, "Enter");
+    const menu = await waitFor(() => document.querySelector('[role="menu"]'));
+    const item = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find((i) =>
+      i.textContent?.includes("Copy reference"),
+    );
+    const label = menu?.querySelector('[role="menu"] > *')?.textContent ?? "";
+    item?.click();
+    const toast = await waitFor(() => document.querySelector("[data-toast]"));
+    add(
+      "a row menu copies the item's reference, with a toast",
+      trigger === null
+        ? "no row menu"
+        : menu === null
+          ? "the menu didn't open"
+          : item === undefined
+            ? "no Copy reference item"
+            : toast === null
+              ? "no toast"
+              : null,
+      `${label}: ${text(toast ?? document).slice(0, 60)}`,
+    );
+    const references = [...root.querySelectorAll("[data-agenda-row]")].some((r) => /\.(md|csv):\d+/.test(text(r)));
+    add("agenda rows hide source references by default", references ? "a reference is shown" : null, "hidden");
+  }
+
+  // Settings are saved by the app outside the vault, and applied at once (theme, density).
+  {
+    await visit(root, "#/settings");
+    const choose = (name: string, label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>(`[data-preference="${name}"] button[aria-pressed]`)]
+        .find((b) => b.textContent === label)
+        ?.click();
+    choose("density", "Compact");
+    choose("theme", "Dark");
+    await pause(300);
+    const stored = await invoke<string>("settings_read").catch((e: unknown) => `error: ${String(e)}`);
+    const density = document.documentElement.dataset["density"];
+    const background = getComputedStyle(document.body).backgroundColor;
+    choose("density", "Comfortable");
+    choose("theme", "System");
+    await pause(300);
+    const restored = await invoke<string>("settings_read").catch(() => "");
+    add(
+      "settings are saved outside the vault and applied at once",
+      !stored.includes('"density":"compact"') || !stored.includes('"theme":"dark"')
+        ? `stored: ${stored}`
+        : density !== "compact"
+          ? `density attribute ${density}`
+          : background !== "rgb(17, 17, 19)"
+            ? `dark background is ${background}`
+            : !restored.includes('"density":"comfortable"')
+              ? `not restored: ${restored}`
+              : null,
+      `stored ${stored}`,
+    );
+  }
+
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title, chart] of [
     ["#/views/games-by-status", "Games by status", null],
-    ["#/areas/media-log", "media-log", "Spend by platform"],
-    ["#/areas/media-log", "media-log", "Books and films finished"],
-    ["#/areas/car", "car", "Car costs by kind"],
-    ["#/areas/hobby", "hobby", "Hobby spend by kind"],
-    ["#/areas/career", "career", "Interview activity"],
+    ["#/areas/media-log", "Media log", "Spend by platform"],
+    ["#/areas/media-log", "Media log", "Books and films finished"],
+    ["#/areas/car", "Car", "Car costs by kind"],
+    ["#/areas/hobby", "Hobby purchases", "Hobby spend by kind"],
+    ["#/areas/career", "Career", "Interview activity"],
   ] as const) {
-    window.location.hash = hash;
-    const page = await settled(root);
+    const page = await visit(root, hash);
     const scope = chart === null ? "[data-chart]" : `section[aria-label="${chart}"] [data-chart]`;
-    let marks = 0;
-    for (let i = 0; i < 100 && marks === 0; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      marks = root.querySelectorAll(`${scope} svg path, ${scope} svg rect`).length;
-    }
+    const marks = (await waitFor(() => root.querySelectorAll(`${scope} svg path, ${scope} svg rect`).length)) ?? 0;
     const failed =
       page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : marks === 0 ? "no chart marks drawn" : null);
-    checks.push({
-      name: `chart renders on ${hash}${chart === null ? "" : ` (${chart})`}`,
-      ok: failed === null,
-      detail: failed ?? `${marks} SVG marks`,
-    });
+    add(`chart renders on ${hash}${chart === null ? "" : ` (${chart})`}`, failed, `${marks} SVG marks`);
+  }
+  {
+    await visit(root, "#/views");
+    const cards = root.querySelectorAll("[data-view-card]").length;
+    const drawn =
+      (await waitFor(() => {
+        const n = [...root.querySelectorAll("[data-view-card]")].filter(
+          (c) => c.querySelector("[data-chart] svg path, [data-chart] svg rect") !== null,
+        ).length;
+        return n === cards ? n : null;
+      })) ?? 0;
+    add(
+      "every view card draws a live thumbnail",
+      cards > 0 && drawn === cards ? null : `${drawn} of ${cards}`,
+      `${drawn} thumbnails`,
+    );
   }
   checks.push({
     name: "the Vega chunk loads on demand",
@@ -247,16 +513,14 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     detail: JSON.stringify(reach),
   });
   checks.push({
-    name: "charts cause no CSP violation (no eval, no loading)",
+    name: "no CSP violation on any page, chart, dialog, menu, tooltip or toast",
     ok: violations.length === 0,
     detail: violations.length === 0 ? "none" : violations.join("; "),
   });
-
-  const nav = root.querySelector('nav[aria-label="Main"]');
   checks.push({
-    name: "navigation landmark with the seven sections (Budget, as finance-ledger is installed)",
-    ok: nav?.querySelectorAll("a").length === 7 && nav.querySelector('a[href="#/budget"]') !== null,
-    detail: `${nav?.querySelectorAll("a").length ?? 0} links`,
+    name: "no component injected a <style> element",
+    ok: styles.length === 0,
+    detail: styles.length === 0 ? "none" : `${styles.length} in ${styles.join(", ")}`,
   });
   return checks;
 }

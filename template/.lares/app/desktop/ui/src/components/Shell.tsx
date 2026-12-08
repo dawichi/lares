@@ -1,66 +1,276 @@
-/** The shell: a navigation rail and the main column (spec/ui.md, Layout). */
-
+/**
+ * The shell (spec/ui.md, Layout): a fixed sidebar with its own scroll, and the page beside it.
+ * Content sections on top (Agenda, Areas with its areas, Views with every view, Budget); utilities at the bottom
+ * (Raw data, Data issues with a count, Changes), then Settings and the collapse button.
+ */
+import type { ViewRecord } from "@lares/core";
 import CalendarDays from "lucide-react/icons/calendar-days";
 import ChartColumn from "lucide-react/icons/chart-column";
+import ChevronRight from "lucide-react/icons/chevron-right";
 import Database from "lucide-react/icons/database";
 import FolderOpen from "lucide-react/icons/folder-open";
 import History from "lucide-react/icons/history";
+import House from "lucide-react/icons/house";
 import PiggyBank from "lucide-react/icons/piggy-bank";
+import Settings from "lucide-react/icons/settings";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
+import { cn } from "../lib/utils.ts";
+import { type Area, areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
+import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "./ui/sidebar.tsx";
 
-const ITEMS = [
-  { view: "agenda", label: "Agenda", icon: CalendarDays, to: { view: "agenda", mode: "list" } },
-  { view: "areas", label: "Areas", icon: FolderOpen, to: { view: "areas" } },
-  { view: "views", label: "Views", icon: ChartColumn, to: { view: "views" } },
-  { view: "data", label: "Data", icon: Database, to: { view: "data" } },
-  // Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed.
-  { view: "budget", label: "Budget", icon: PiggyBank, to: { view: "budget" }, module: "finance-ledger" },
-  { view: "issues", label: "Data issues", icon: TriangleAlert, to: { view: "issues" } },
-  { view: "changes", label: "Changes", icon: History, to: { view: "changes" } },
-] as const satisfies readonly { view: Route["view"]; label: string; icon: unknown; to: Route; module?: string }[];
+const ICON = { "aria-hidden": true, strokeWidth: 1.75 } as const;
+
+function Item(props: {
+  readonly to: Route;
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly active: boolean;
+  readonly badge?: ReactNode;
+}) {
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={props.active} tooltip={props.label}>
+        <a href={href(props.to)} aria-current={props.active ? "page" : undefined} aria-label={props.label}>
+          {props.icon}
+          <span>{props.label}</span>
+        </a>
+      </SidebarMenuButton>
+      {props.badge}
+    </SidebarMenuItem>
+  );
+}
+
+/** A section with a submenu (Areas, Views): the label opens the section's page, the chevron shows its pages. */
+function Section(props: {
+  readonly to: Route;
+  readonly label: string;
+  readonly icon: ReactNode;
+  readonly active: boolean;
+  readonly items: readonly {
+    readonly key: string;
+    readonly label: string;
+    readonly to: Route;
+    readonly active: boolean;
+  }[];
+}) {
+  const inside = props.items.some((i) => i.active);
+  const [open, setOpen] = useState(props.active || inside);
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+  return (
+    <Collapsible asChild open={open} onOpenChange={setOpen}>
+      <SidebarMenuItem data-section={props.label}>
+        <SidebarMenuButton asChild isActive={props.active && !inside} tooltip={props.label}>
+          <a href={href(props.to)} aria-current={props.active && !inside ? "page" : undefined} aria-label={props.label}>
+            {props.icon}
+            <span>{props.label}</span>
+          </a>
+        </SidebarMenuButton>
+        {props.items.length > 0 && (
+          <>
+            <CollapsibleTrigger asChild>
+              <SidebarMenuAction aria-label={`${open ? "Hide" : "Show"} ${props.label.toLowerCase()}`}>
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn("transition-transform duration-150", open && "rotate-90")}
+                />
+              </SidebarMenuAction>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <SidebarMenuSub>
+                {props.items.map((item) => (
+                  <li key={item.key}>
+                    <SidebarMenuSubButton
+                      href={href(item.to)}
+                      isActive={item.active}
+                      aria-current={item.active ? "page" : undefined}
+                    >
+                      <span>{item.label}</span>
+                    </SidebarMenuSubButton>
+                  </li>
+                ))}
+              </SidebarMenuSub>
+            </CollapsibleContent>
+          </>
+        )}
+      </SidebarMenuItem>
+    </Collapsible>
+  );
+}
+
+function VaultName() {
+  const { state } = useVault();
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <House aria-hidden="true" size={16} strokeWidth={2} />
+      </span>
+      <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
+        <span className="truncate text-sm font-semibold text-foreground">
+          {state.kind === "ready" ? state.name : "Lares"}
+        </span>
+        <span className="truncate text-xs text-muted-foreground">Lares · read only</span>
+      </span>
+    </div>
+  );
+}
+
+function Navigation(props: { readonly route: Route }) {
+  const { state } = useVault();
+  const { route } = props;
+  const ready = state.kind === "ready" ? state : null;
+  const areaList: Area[] = ready === null ? [] : areas(ready.snapshot, ready.files);
+  const views: readonly ViewRecord[] = ready?.snapshot.views ?? [];
+  const errors = ready?.snapshot.issues.filter((i) => i.severity === "error").length ?? 0;
+  const warnings = (ready?.snapshot.issues.length ?? 0) - errors;
+  const ledger = ready?.snapshot.modules.has("finance-ledger") === true;
+  const noteArea = route.view === "note" ? /^areas\/([^/]+)\//.exec(route.path)?.[1] : undefined;
+
+  return (
+    <>
+      <SidebarHeader>
+        <VaultName />
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Vault</SidebarGroupLabel>
+          <SidebarMenu>
+            <Item
+              to={{ view: "agenda" }}
+              label="Agenda"
+              icon={<CalendarDays {...ICON} />}
+              active={route.view === "agenda"}
+            />
+            <Section
+              to={{ view: "areas" }}
+              label="Areas"
+              icon={<FolderOpen {...ICON} />}
+              active={route.view === "areas" || route.view === "note"}
+              items={areaList.map((a) => ({
+                key: a.name,
+                label: a.title,
+                to: { view: "areas", area: a.name },
+                active: (route.view === "areas" && route.area === a.name) || noteArea === a.name,
+              }))}
+            />
+            <Section
+              to={{ view: "views" }}
+              label="Views"
+              icon={<ChartColumn {...ICON} />}
+              active={route.view === "views"}
+              items={views.map((v) => ({
+                key: v.name,
+                label: v.title,
+                to: { view: "views", name: v.name },
+                active: route.view === "views" && route.name === v.name,
+              }))}
+            />
+            {/* Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed. */}
+            {ledger && (
+              <Item
+                to={{ view: "budget" }}
+                label="Budget"
+                icon={<PiggyBank {...ICON} />}
+                active={route.view === "budget"}
+              />
+            )}
+          </SidebarMenu>
+        </SidebarGroup>
+        <SidebarGroup className="mt-auto">
+          <SidebarGroupLabel>Data</SidebarGroupLabel>
+          <SidebarMenu>
+            <Item to={{ view: "data" }} label="Raw data" icon={<Database {...ICON} />} active={route.view === "data"} />
+            <Item
+              to={{ view: "issues" }}
+              label="Data issues"
+              icon={<TriangleAlert {...ICON} />}
+              active={route.view === "issues"}
+              badge={
+                errors + warnings > 0 ? (
+                  <SidebarMenuBadge
+                    data-issue-count=""
+                    aria-label={errors > 0 ? `${errors} ${errors === 1 ? "error" : "errors"}` : `${warnings} warnings`}
+                    className={errors > 0 ? "bg-destructive/12 text-destructive" : "bg-muted text-muted-foreground"}
+                  >
+                    {errors > 0 ? errors : warnings}
+                  </SidebarMenuBadge>
+                ) : undefined
+              }
+            />
+            <Item
+              to={{ view: "changes" }}
+              label="Changes"
+              icon={<History {...ICON} />}
+              active={route.view === "changes"}
+            />
+          </SidebarMenu>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter className="border-t border-sidebar-border">
+        <SidebarMenu className="flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col">
+          <Item
+            to={{ view: "settings" }}
+            label="Settings"
+            icon={<Settings {...ICON} />}
+            active={route.view === "settings"}
+          />
+          <li className="ml-auto group-data-[collapsible=icon]:ml-0">
+            <SidebarTrigger />
+          </li>
+        </SidebarMenu>
+      </SidebarFooter>
+    </>
+  );
+}
+
+/** The narrow-window top bar: the menu button and the vault name. */
+function MobileBar() {
+  const { isMobile } = useSidebar();
+  const { state } = useVault();
+  if (!isMobile) return null;
+  return (
+    <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b bg-background/95 px-3">
+      <SidebarTrigger />
+      <span className="truncate text-sm font-semibold">{state.kind === "ready" ? state.name : "Lares"}</span>
+    </div>
+  );
+}
 
 export function Shell(props: { readonly route: Route; readonly children: ReactNode }) {
-  const { state } = useVault();
-  const errors = state.kind === "ready" ? state.snapshot.issues.filter((i) => i.severity === "error").length : 0;
+  const { sidebarOpen, setSidebarOpen } = useSettings();
   return (
-    <div className="flex min-h-screen">
-      <nav aria-label="Main" className="w-14 shrink-0 border-r border-line bg-surface py-4 min-[900px]:w-56">
-        <p className="mb-4 hidden truncate px-4 text-xs font-semibold tracking-wide text-muted uppercase min-[900px]:block">
-          {state.kind === "ready" ? state.name : "Lares"}
-        </p>
-        <ul className="flex flex-col gap-0.5 px-2">
-          {ITEMS.filter(
-            (item) => !("module" in item) || (state.kind === "ready" && state.snapshot.modules.has(item.module)),
-          ).map((item) => {
-            const current = props.route.view === item.view;
-            const Icon = item.icon;
-            return (
-              <li key={item.view}>
-                <a
-                  href={href(item.to)}
-                  aria-current={current ? "page" : undefined}
-                  aria-label={item.label}
-                  className={`transition-quick flex items-center gap-2.5 rounded-control px-2.5 py-1.5 ${current ? "bg-accent/10 font-medium text-accent" : "text-ink hover:bg-bg"}`}
-                >
-                  <Icon aria-hidden="true" size={18} strokeWidth={1.75} className="shrink-0" />
-                  <span className="hidden min-[900px]:inline">{item.label}</span>
-                  {item.view === "issues" && errors > 0 && (
-                    <span className="ml-auto hidden rounded-control border border-danger/40 px-1.5 text-xs text-danger min-[900px]:inline">
-                      {errors} {errors === 1 ? "error" : "errors"}
-                    </span>
-                  )}
-                </a>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      <main className="min-w-0 flex-1 px-6 py-8 min-[900px]:px-10">
-        <div className="mx-auto max-w-[1120px]">{props.children}</div>
-      </main>
-    </div>
+    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
+      <Sidebar label="Main">
+        <Navigation route={props.route} />
+      </Sidebar>
+      <SidebarInset>
+        <MobileBar />
+        <div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10">{props.children}</div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

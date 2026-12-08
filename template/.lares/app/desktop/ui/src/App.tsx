@@ -1,14 +1,18 @@
+import { Failed, Loading } from "./components/common.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { Shell } from "./components/Shell.tsx";
-import { Failed, Loading } from "./components/ui.tsx";
+import { Toaster } from "./components/ui/toast.tsx";
+import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { useRoute } from "./router.ts";
+import { type LocalSettings, SettingsProvider } from "./settings.tsx";
 import { useVault, VaultProvider } from "./vault.tsx";
 import { AgendaPage } from "./views/Agenda.tsx";
-import { AreasPage } from "./views/Areas.tsx";
+import { AreasPage, NotePage } from "./views/Areas.tsx";
 import { BudgetPage, LEDGER } from "./views/Budget.tsx";
 import { ChangesPage } from "./views/Changes.tsx";
 import { DataPage } from "./views/Data.tsx";
 import { IssuesPage } from "./views/Issues.tsx";
+import { SettingsPage } from "./views/Settings.tsx";
 import { ViewsPage } from "./views/Views.tsx";
 
 function Page() {
@@ -17,7 +21,9 @@ function Page() {
   return (
     <Shell route={route}>
       <ErrorBoundary resetKey={window.location.hash} fallback={(message) => <Failed message={message} />}>
-        {state.kind === "loading" ? (
+        {route.view === "settings" ? (
+          <SettingsPage />
+        ) : state.kind === "loading" ? (
           <Loading />
         ) : state.kind === "failed" ? (
           <Failed message={state.message} />
@@ -25,13 +31,15 @@ function Page() {
           <AgendaPage snapshot={state.snapshot} today={state.today} mode={route.mode} />
         ) : route.view === "areas" ? (
           <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} />
+        ) : route.view === "note" ? (
+          <NotePage snapshot={state.snapshot} files={state.files} path={route.path} />
         ) : route.view === "views" ? (
-          <ViewsPage snapshot={state.snapshot} name={route.name} />
+          <ViewsPage snapshot={state.snapshot} files={state.files} name={route.name} />
         ) : route.view === "budget" && state.snapshot.modules.has(LEDGER) ? (
           <BudgetPage snapshot={state.snapshot} today={state.today} />
         ) : route.view === "budget" ? (
           // Without finance-ledger the route doesn't exist: the same as any unknown address.
-          <AgendaPage snapshot={state.snapshot} today={state.today} mode="list" />
+          <AgendaPage snapshot={state.snapshot} today={state.today} mode={undefined} />
         ) : route.view === "changes" ? (
           <ChangesPage today={state.today} commit={route.commit} />
         ) : route.view === "data" ? (
@@ -44,10 +52,16 @@ function Page() {
   );
 }
 
-export function App() {
+export function App(props: { readonly settings: LocalSettings }) {
   return (
-    <VaultProvider>
-      <Page />
-    </VaultProvider>
+    <Toaster>
+      <TooltipProvider delayDuration={300}>
+        <VaultProvider>
+          <SettingsProvider initial={props.settings}>
+            <Page />
+          </SettingsProvider>
+        </VaultProvider>
+      </TooltipProvider>
+    </Toaster>
   );
 }

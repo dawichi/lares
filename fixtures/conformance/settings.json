@@ -1,0 +1,26 @@
+{
+  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A setting is a flat JSON object of short lowercase keys and values; anything else is refused before it is written.",
+  "cases": [
+    { "name": "empty object", "text": "{}", "ok": true },
+    {
+      "name": "known preferences",
+      "text": "{\"theme\":\"dark\",\"agenda_range\":\"30\",\"date_format\":\"day-month\"}",
+      "ok": true
+    },
+    { "name": "unknown but well-formed key", "text": "{\"sidebar\":\"collapsed\"}", "ok": true },
+    { "name": "not an object", "text": "[\"theme\"]", "ok": false },
+    { "name": "not JSON", "text": "theme=dark", "ok": false },
+    { "name": "number value", "text": "{\"agenda_range\":30}", "ok": false },
+    { "name": "nested value", "text": "{\"theme\":{\"a\":\"b\"}}", "ok": false },
+    { "name": "uppercase key", "text": "{\"Theme\":\"dark\"}", "ok": false },
+    { "name": "key with a dot", "text": "{\"a.b\":\"dark\"}", "ok": false },
+    { "name": "proto key", "text": "{\"__proto__\":\"x\"}", "ok": false },
+    { "name": "value with a slash", "text": "{\"theme\":\"../x\"}", "ok": false },
+    { "name": "value with a space", "text": "{\"theme\":\"dark mode\"}", "ok": false },
+    { "name": "empty value", "text": "{\"theme\":\"\"}", "ok": false },
+    { "name": "long value", "text": "{\"theme\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}", "ok": false },
+    { "name": "long key", "text": "{\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\":\"x\"}", "ok": false },
+    { "name": "too many entries", "repeat": 33, "ok": false },
+    { "name": "thirty-two entries", "repeat": 32, "ok": true }
+  ]
+}

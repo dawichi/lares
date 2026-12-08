@@ -118,6 +118,12 @@
       "includes": ["template/.lares/app/desktop/ui/**"],
       "linter": {
         "rules": {
+          "a11y": {
+            "noLabelWithoutControl": {
+              "level": "error",
+              "options": { "inputComponents": ["Input", "NativeSelect", "Textarea"] }
+            }
+          },
           "style": {
             "noRestrictedImports": {
               "level": "error",

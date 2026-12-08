@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "The dashboard window may call the seven Lares commands and nothing else: no core plugin permissions.",
+  "description": "The dashboard window may call the nine Lares commands (seven vault reads and launch commands, plus its own settings file outside the vault) and nothing else: no core plugin permissions.",
   "windows": ["main"],
   "permissions": [
     "allow-vault-list",
@@ -10,6 +10,8 @@
     "allow-vault-git-commit",
     "allow-vault-git-diff",
     "allow-launch-info",
+    "allow-settings-read",
+    "allow-settings-write",
     "allow-self-test-report"
   ]
 }

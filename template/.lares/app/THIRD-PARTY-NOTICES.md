@@ -10,3 +10,11 @@ Lares is MIT-licensed ([LICENSE](LICENSE)). This file lists third-party code tha
 - **License:** Apache License 2.0, full text in [`licenses/Apache-2.0.txt`](licenses/Apache-2.0.txt).
 - **Changes:** rewritten as one standalone classic script by The Lares Authors; only the "severe" list is kept.
 - **NOTICE:** neither the SES package nor the Endo repository has a NOTICE file, so there is no NOTICE text to carry over (Apache-2.0 section 4(d)).
+
+## shadcn/ui
+
+- **Used in:** `desktop/ui/src/components/ui/` (the component files, each marked "shadcn/ui" in its header comment).
+- **Source:** shadcn/ui, <https://github.com/shadcn-ui/ui> (components copied into the project as its documentation intends).
+- **Copyright:** Copyright (c) 2023 shadcn.
+- **License:** MIT License, full text in [`licenses/MIT-shadcn-ui.txt`](licenses/MIT-shadcn-ui.txt).
+- **Changes:** adapted by The Lares Authors to the Lares design tokens, trimmed (the sidebar keeps only what the dashboard uses; its state is a setting, not a cookie), and made to work under the dashboard's strict CSP (no injected styles).

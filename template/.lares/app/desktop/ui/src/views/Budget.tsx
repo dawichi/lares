@@ -1,23 +1,64 @@
 /**
  * Budget (LARES-050, spec/finance-ledger.md "Budget view"): finance-ledger's built-in page, a v1 exception
- * (ADR 0015 amendment). It reads nothing of its own: every figure comes from core over the snapshot the read
- * API and allow-list already served, and nothing vault-specific is coded here.
+ * (ADR 0015 amendment). Chart first: summary tiles, then per category a bar against its limit and a trend over
+ * the months, with exceptional spending marked and the figure without it. Details are on hover and in each
+ * category's expandable panel, where a month opens its transactions. Every figure comes from core over the
+ * snapshot the read API and allow-list already served; nothing vault-specific is coded here.
  */
 import {
   type BudgetCategory,
   type BudgetTransaction,
   budget,
   categoryMonth,
+  formatFixed,
+  parseDecimal,
   sharedBalances,
+  sumDecimals,
   type VaultSnapshot,
+  ZERO,
 } from "@lares/core";
-import { useState } from "react";
-import { Badge, Empty, PageHeader, Panel, Segmented, SourceRef } from "../components/ui.tsx";
+import ChevronDown from "lucide-react/icons/chevron-down";
+import PiggyBank from "lucide-react/icons/piggy-bank";
+import TrendingDown from "lucide-react/icons/trending-down";
+import TrendingUp from "lucide-react/icons/trending-up";
+import TriangleAlert from "lucide-react/icons/triangle-alert";
+import { type ReactNode, useMemo, useState } from "react";
+import {
+  Empty,
+  PageHeader,
+  reference,
+  SectionTitle,
+  Segmented,
+  Toolbar,
+  useShowReferences,
+} from "../components/common.tsx";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/ui/collapsible.tsx";
+import { NativeSelect } from "../components/ui/input.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
+import { monthInitial } from "../dates.ts";
+import { cn } from "../lib/utils.ts";
+import { useDates } from "../settings.tsx";
 
 export const LEDGER = "finance-ledger";
 const TRANSACTIONS = "areas/finance-ledger/data/transactions.csv";
 
 type AccountType = "all" | "personal" | "business";
+type Filter = { accountType?: "personal" | "business"; holder?: string };
+
+const num = (value: string) => Number.parseFloat(value) || 0;
+const sum = (values: readonly string[]) => formatFixed(sumDecimals(values.map((v) => parseDecimal(v) ?? ZERO)));
+
+/** An amount with its currency: `€1,234.50`, or `1234.50 XYZ` when the code isn't one Intl knows. */
+function money(amount: string, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en", { style: "currency", currency }).format(num(amount));
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
 
 /** The month before today's, when it has data; otherwise the latest month with data. */
 function defaultMonth(available: readonly string[], today: string): string | undefined {
@@ -33,18 +74,220 @@ function people(snapshot: VaultSnapshot): { id: string; name: string }[] {
   }));
 }
 
-function Transactions(props: { readonly rows: readonly BudgetTransaction[] }) {
-  if (props.rows.length === 0) return <p className="px-3 py-2 text-muted">No transactions in this month.</p>;
+interface MonthPoint {
+  readonly month: string;
+  readonly spent: number;
+  readonly exceptional: number;
+  readonly exceptionalItems: readonly BudgetTransaction[];
+}
+
+/** Each month's spending and its exceptional part (from core's transactions for that month). */
+function monthPoints(snapshot: VaultSnapshot, c: BudgetCategory, filter: Filter): MonthPoint[] {
+  return c.months.map((m) => {
+    const items = categoryMonth(snapshot, c.id, { month: m.month, ...filter }).filter((t) => t.exceptional);
+    return {
+      month: m.month,
+      spent: num(m.spent),
+      exceptional: items.reduce((total, t) => total + Math.abs(num(t.amount)), 0),
+      exceptionalItems: items,
+    };
+  });
+}
+
+function Tile(props: {
+  readonly label: string;
+  readonly value: ReactNode;
+  readonly detail?: ReactNode;
+  readonly children?: ReactNode;
+  readonly tone?: "danger" | "warning";
+}) {
   return (
-    <ul data-month-transactions>
+    <Card className="flex flex-col gap-1 p-4" data-budget-tile="">
+      <p className="text-xs font-medium text-muted-foreground">{props.label}</p>
+      <p
+        className={cn(
+          "tabular text-2xl leading-tight font-semibold tracking-tight",
+          props.tone === "danger" && "text-destructive",
+          props.tone === "warning" && "text-warning",
+        )}
+      >
+        {props.value}
+      </p>
+      {props.detail !== undefined && <p className="text-xs text-muted-foreground">{props.detail}</p>}
+      {props.children}
+    </Card>
+  );
+}
+
+/** Spent against the limit: the bar fills to the spending, the tick marks the limit, overspend is red. */
+function LimitBar(props: { readonly spent: number; readonly limit: number; readonly label: string }) {
+  const scale = Math.max(props.spent, props.limit, 0.01);
+  const fill = Math.min(props.spent, props.limit) / scale;
+  const over = Math.max(0, props.spent - props.limit) / scale;
+  return (
+    <div className="relative h-2 w-full overflow-hidden rounded-full bg-track" role="img" aria-label={props.label}>
+      <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: `${fill * 100}%` }} />
+      {over > 0 && (
+        <div
+          className="absolute inset-y-0 bg-destructive"
+          style={{ left: `${fill * 100}%`, width: `${over * 100}%` }}
+        />
+      )}
+      {props.spent > props.limit && (
+        <div
+          className="absolute inset-y-0 w-0.5 bg-foreground"
+          style={{ left: `calc(${(props.limit / scale) * 100}% - 1px)` }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** The trend over the months: spending as a line, the limit dashed, exceptional months as warning dots. */
+function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly limit: number; readonly label: string }) {
+  const w = 132;
+  const h = 36;
+  const pad = 3;
+  const max = Math.max(props.limit, ...props.points.map((p) => p.spent), 0.01);
+  const x = (i: number) => pad + (props.points.length <= 1 ? 0 : (i * (w - 2 * pad)) / (props.points.length - 1));
+  const y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
+  const path = props.points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.spent).toFixed(1)}`).join("");
+  const last = props.points.length - 1;
+  return (
+    <svg
+      width={w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      role="img"
+      aria-label={props.label}
+      className="shrink-0 overflow-visible"
+    >
+      <line
+        x1={pad}
+        x2={w - pad}
+        y1={y(props.limit)}
+        y2={y(props.limit)}
+        className="stroke-muted-foreground"
+        strokeWidth={1}
+        strokeDasharray="3 3"
+        opacity={0.6}
+      />
+      <path
+        d={path}
+        fill="none"
+        className="stroke-primary"
+        strokeWidth={1.75}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {props.points.map((p, i) =>
+        p.exceptional > 0 ? (
+          <circle
+            key={p.month}
+            cx={x(i)}
+            cy={y(p.spent)}
+            r={3}
+            className="fill-warning stroke-card"
+            strokeWidth={1.5}
+          />
+        ) : null,
+      )}
+      {last >= 0 && props.points[last] !== undefined && (
+        <circle
+          cx={x(last)}
+          cy={y(props.points[last].spent)}
+          r={2.75}
+          className={props.points[last].spent > props.limit ? "fill-destructive" : "fill-primary"}
+        />
+      )}
+    </svg>
+  );
+}
+
+/** The month bars in a category's details: each month is a button that opens its transactions. */
+function MonthBars(props: {
+  readonly points: readonly MonthPoint[];
+  readonly limit: number;
+  readonly currency: string;
+  readonly open: string | null;
+  readonly onOpen: (month: string | null) => void;
+}) {
+  const dates = useDates();
+  const max = Math.max(props.limit, ...props.points.map((p) => p.spent), 0.01);
+  return (
+    <div className="relative">
+      <div
+        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/50"
+        style={{ bottom: `calc(1.25rem + ${(props.limit / max) * 6}rem)` }}
+        aria-hidden="true"
+      />
+      <ul className="flex items-end gap-1" aria-label="Spending by month">
+        {props.points.map((p) => {
+          const pressed = props.open === p.month;
+          const regular = p.spent - p.exceptional;
+          return (
+            <li key={p.month} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+              <button
+                type="button"
+                aria-pressed={pressed}
+                aria-label={`${dates.month(p.month, true)}: ${money(String(p.spent), props.currency)}${p.exceptional > 0 ? `, of which ${money(String(p.exceptional), props.currency)} exceptional` : ""}`}
+                onClick={() => props.onOpen(pressed ? null : p.month)}
+                className={cn(
+                  "transition-quick flex h-24 w-full max-w-9 flex-col justify-end rounded-t-sm outline-none hover:bg-muted focus-visible:outline-2",
+                  pressed && "bg-primary/10 ring-1 ring-primary/40",
+                )}
+              >
+                {p.exceptional > 0 && (
+                  <span
+                    className="w-full rounded-t-sm bg-warning"
+                    style={{ height: `${(p.exceptional / max) * 6}rem` }}
+                  />
+                )}
+                <span
+                  className={cn(
+                    "w-full",
+                    p.exceptional > 0 ? "" : "rounded-t-sm",
+                    p.spent > props.limit ? "bg-destructive/80" : pressed ? "bg-primary" : "bg-primary/55",
+                  )}
+                  style={{ height: `${(Math.max(regular, 0) / max) * 6}rem` }}
+                />
+              </button>
+              <span
+                className={cn("text-[0.6875rem] text-muted-foreground", pressed && "font-semibold text-foreground")}
+              >
+                {monthInitial(p.month)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Transactions(props: { readonly rows: readonly BudgetTransaction[]; readonly currency: string }) {
+  const dates = useDates();
+  const references = useShowReferences();
+  if (props.rows.length === 0)
+    return <p className="px-1 py-2 text-sm text-muted-foreground">No transactions in this month.</p>;
+  return (
+    <ul data-month-transactions="" className="rounded-lg border">
       {props.rows.map((t) => (
-        <li key={t.id} className="flex h-9 items-center gap-3 border-t border-line px-3">
-          <span className="tabular w-24 shrink-0 font-mono text-xs text-muted">{t.date}</span>
+        <li key={t.id} className="flex min-h-(--row) items-center gap-3 border-b px-3 last:border-b-0">
+          <span className="tabular w-24 shrink-0 text-xs text-muted-foreground">
+            {dates.date(t.date, { year: false })}
+          </span>
           <span className="min-w-0 flex-1 truncate">{t.description}</span>
+          {references && (
+            <span className="hidden font-mono text-xs text-muted-foreground lg:inline">
+              {reference(TRANSACTIONS, t.line)}
+            </span>
+          )}
           {t.exceptional && <Badge tone="warning">exceptional</Badge>}
-          <span className="tabular w-24 shrink-0 text-right font-mono">{t.amount}</span>
-          <span className="hidden w-48 shrink-0 text-right md:block">
-            <SourceRef path={TRANSACTIONS} line={t.line} />
+          {/* Spending as a positive amount; a refund or other money back is marked with a plus. */}
+          <span className={cn("tabular w-24 shrink-0 text-right", num(t.amount) > 0 && "text-success")}>
+            {num(t.amount) > 0 ? "+" : ""}
+            {money(String(Math.abs(num(t.amount))), props.currency)}
           </span>
         </li>
       ))}
@@ -54,62 +297,137 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[] }) {
 
 function CategoryRow(props: {
   readonly category: BudgetCategory;
-  readonly open: string | null;
-  readonly onOpen: (month: string | null) => void;
+  readonly points: readonly MonthPoint[];
+  readonly month: string;
   readonly rows: (month: string) => BudgetTransaction[];
 }) {
   const c = props.category;
+  const dates = useDates();
+  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const spent = num(c.spent);
+  const limit = num(c.limit);
+  const left = limit - spent;
+  const exceptional = c.exceptional.length > 0;
   return (
-    <li className="border-b border-line last:border-b-0" data-category={c.id}>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2">
-        <span className="min-w-0 flex-1 font-medium">{c.name}</span>
-        <span className="tabular font-mono">
-          {c.spent}{" "}
-          <span className="text-muted">
-            of {c.limit} {c.currency}
-          </span>
-        </span>
-        {c.over && <Badge tone="danger">over the limit</Badge>}
-        <span className="tabular w-full text-xs text-muted sm:w-auto">
-          averages: 3 months {c.average3} · 6 months {c.average6} · all {c.averageAll}
-        </span>
-      </div>
-      {c.exceptional.length > 0 && (
-        <p className="px-3 pb-2 text-sm">
-          <Badge tone="warning">exceptional</Badge>{" "}
-          {c.exceptional.map((t) => `${t.description} (${t.amount})`).join(", ")}. This month without it:{" "}
-          <span className="tabular font-mono">{c.spentWithoutExceptional}</span>
-        </p>
-      )}
-      <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-        {c.months.map((m) => (
-          <button
-            key={m.month}
-            type="button"
-            aria-pressed={props.open === m.month}
-            onClick={() => props.onOpen(props.open === m.month ? null : m.month)}
-            className={`transition-quick tabular rounded-control border px-2 py-0.5 font-mono text-xs ${props.open === m.month ? "border-accent text-accent" : "border-line text-muted hover:text-ink"}`}
-          >
-            {m.month}: {m.spent}
-          </button>
-        ))}
-      </div>
-      {props.open !== null && <Transactions rows={props.rows(props.open)} />}
+    <li data-category={c.id} className="border-b last:border-b-0">
+      <Collapsible open={expanded} onOpenChange={setExpanded}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)_auto_auto]">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="truncate font-medium">{c.name}</span>
+            <span className="flex flex-wrap gap-1">
+              {c.over && <Badge tone="danger">over the limit</Badge>}
+              {exceptional && <Badge tone="warning">exceptional</Badge>}
+            </span>
+          </div>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="sm" className="justify-self-end text-muted-foreground md:order-last">
+              Details
+              <ChevronDown
+                aria-hidden="true"
+                size={14}
+                className={cn("transition-transform duration-150", expanded && "rotate-180")}
+              />
+            </Button>
+          </CollapsibleTrigger>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={`${c.name}: ${money(c.spent, c.currency)} of ${money(c.limit, c.currency)}. Show details`}
+                onClick={() => setExpanded(!expanded)}
+                className="col-span-2 flex flex-col gap-1.5 rounded-md text-left outline-none focus-visible:outline-2 md:col-span-1"
+                data-limit-bar=""
+              >
+                <div className="flex items-baseline justify-between gap-3 text-[0.8125rem]">
+                  <span className="tabular font-medium">
+                    {money(c.spent, c.currency)}{" "}
+                    <span className="font-normal text-muted-foreground">of {money(c.limit, c.currency)}</span>
+                  </span>
+                  <span className={cn("tabular text-xs", left < 0 ? "text-destructive" : "text-muted-foreground")}>
+                    {left >= 0 ? `${money(String(left), c.currency)} left` : `${money(String(-left), c.currency)} over`}
+                  </span>
+                </div>
+                <LimitBar
+                  spent={spent}
+                  limit={limit}
+                  label={`${c.name}: ${money(c.spent, c.currency)} of a ${money(c.limit, c.currency)} limit`}
+                />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className="tabular">
+              Monthly average: 3 months {money(c.average3, c.currency)} · 6 months {money(c.average6, c.currency)} · all{" "}
+              {money(c.averageAll, c.currency)}
+            </TooltipContent>
+          </Tooltip>
+          <div className="col-span-2 hidden md:col-span-1 md:block">
+            <Sparkline
+              points={props.points}
+              limit={limit}
+              label={`${c.name} by month, up to ${dates.month(props.month, true)}`}
+            />
+          </div>
+        </div>
+        {exceptional && (
+          <p className="-mt-1 px-5 pb-4 text-[0.8125rem]" data-exceptional="">
+            <TriangleAlert aria-hidden="true" size={14} className="mr-1.5 inline -translate-y-px text-warning" />
+            Includes{" "}
+            {c.exceptional
+              .map((t) => `${t.description} (${money(String(Math.abs(num(t.amount))), c.currency)})`)
+              .join(", ")}
+            . <span className="text-muted-foreground">This month without it:</span>{" "}
+            <span className="tabular font-medium">{money(c.spentWithoutExceptional, c.currency)}</span>
+          </p>
+        )}
+        <CollapsibleContent>
+          <div className="flex flex-col gap-4 border-t bg-muted/30 px-5 py-4">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
+              <MonthBars points={props.points} limit={limit} currency={c.currency} open={open} onOpen={setOpen} />
+              <dl className="tabular grid grid-cols-[1fr_auto] content-start gap-x-4 gap-y-1 text-[0.8125rem]">
+                <dt className="text-muted-foreground">Limit</dt>
+                <dd>{money(c.limit, c.currency)}</dd>
+                <dt className="text-muted-foreground">3-month average</dt>
+                <dd>{money(c.average3, c.currency)}</dd>
+                <dt className="text-muted-foreground">6-month average</dt>
+                <dd>{money(c.average6, c.currency)}</dd>
+                <dt className="text-muted-foreground">All-time average</dt>
+                <dd>{money(c.averageAll, c.currency)}</dd>
+              </dl>
+            </div>
+            {open === null ? (
+              <p className="text-xs text-muted-foreground">Select a month to list its transactions.</p>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">{dates.month(open, true)}</p>
+                <Transactions rows={props.rows(open)} currency={c.currency} />
+              </div>
+            )}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
     </li>
   );
 }
 
 export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly today: string }) {
   const { snapshot } = props;
+  const dates = useDates();
   const [type, setType] = useState<AccountType>("all");
   const [holder, setHolder] = useState("");
   const base = budget(snapshot, { month: props.today.slice(0, 7) });
   const [month, setMonth] = useState(() => defaultMonth(base.availableMonths, props.today));
-  const [open, setOpen] = useState<{ category: string; month: string } | null>(null);
-  const filter = {
-    ...(type !== "all" ? { accountType: type } : {}),
-    ...(holder !== "" ? { holder } : {}),
-  };
+  const filter = useMemo<Filter>(
+    () => ({ ...(type !== "all" ? { accountType: type } : {}), ...(holder !== "" ? { holder } : {}) }),
+    [type, holder],
+  );
+  const result = useMemo(
+    () => (month === undefined ? null : budget(snapshot, { month, ...filter })),
+    [snapshot, month, filter],
+  );
+  const points = useMemo(
+    () => new Map((result?.categories ?? []).map((c) => [c.id, monthPoints(snapshot, c, filter)])),
+    [snapshot, result, filter],
+  );
   const shared = month === undefined ? [] : sharedBalances(snapshot, month);
   const names = new Map(people(snapshot).map((p) => [p.id, p.name]));
   const accountNames = new Map(
@@ -119,137 +437,206 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
     ]),
   );
 
+  const header = (
+    <PageHeader
+      title="Budget"
+      description={
+        month === undefined
+          ? "No transactions yet"
+          : `${dates.month(month, true)}, without transfers between your accounts`
+      }
+    />
+  );
+  if (month === undefined || result === null) {
+    return (
+      <>
+        {header}
+        <Empty icon={<PiggyBank />} title="No transactions yet">
+          Record them in <code className="font-mono">areas/finance-ledger/data/transactions.csv</code> or import a
+          statement with <code className="font-mono">lares import</code>.
+        </Empty>
+      </>
+    );
+  }
+
+  // Summary tiles in the currency most categories use.
+  const currencies = new Map<string, number>();
+  for (const c of result.categories) currencies.set(c.currency, (currencies.get(c.currency) ?? 0) + 1);
+  const currency = [...currencies].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "EUR";
+  const inCurrency = result.categories.filter((c) => c.currency === currency);
+  const spent = sum(inCurrency.map((c) => c.spent));
+  const limit = sum(inCurrency.map((c) => c.limit));
+  const average = sum(inCurrency.map((c) => c.average6));
+  const over = result.categories.filter((c) => c.over);
+  const exceptional = inCurrency.flatMap((c) => c.exceptional);
+  const exceptionalTotal = exceptional.reduce((t, x) => t + Math.abs(num(x.amount)), 0);
+  const change = num(average) > 0 ? (num(spent) - num(average)) / num(average) : 0;
+
   return (
     <>
-      <PageHeader
-        title="Budget"
-        context={
-          month === undefined
-            ? "No transactions yet"
-            : `Spending by category in ${month}, without transfers between your accounts`
-        }
-        controls={
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-1 text-sm">
-              <span className="text-muted">Month</span>
-              <select
-                value={month ?? ""}
-                onChange={(e) => {
-                  setMonth(e.target.value);
-                  setOpen(null);
-                }}
-                className="rounded-control border border-line bg-surface px-2 py-1"
-              >
-                {[...base.availableMonths].reverse().map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-sm">
-              <span className="text-muted">Holder</span>
-              <select
-                value={holder}
-                onChange={(e) => setHolder(e.target.value)}
-                className="rounded-control border border-line bg-surface px-2 py-1"
-              >
-                <option value="">Everyone</option>
-                {people(snapshot).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Segmented
-              label="Account type"
-              value={type}
-              onChange={setType}
-              options={[
-                { value: "all", label: "All" },
-                { value: "personal", label: "Personal" },
-                { value: "business", label: "Business" },
-              ]}
-            />
-          </div>
-        }
-      />
-      {month === undefined ? (
-        <Empty>
-          No transactions yet: record them in{" "}
-          <code className="font-mono">areas/finance-ledger/data/transactions.csv</code> or import a statement with{" "}
-          <code className="font-mono">lares import</code>.
+      {header}
+      <Toolbar>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Month</span>
+            <NativeSelect value={month} onChange={(e) => setMonth(e.target.value)}>
+              {[...base.availableMonths].reverse().map((m) => (
+                <option key={m} value={m}>
+                  {dates.month(m, true)}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Holder</span>
+            <NativeSelect value={holder} onChange={(e) => setHolder(e.target.value)}>
+              <option value="">Everyone</option>
+              {people(snapshot).map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
+        </div>
+        <Segmented
+          label="Account type"
+          size="sm"
+          value={type}
+          onChange={setType}
+          options={[
+            { value: "all", label: "All accounts" },
+            { value: "personal", label: "Personal" },
+            { value: "business", label: "Business" },
+          ]}
+        />
+      </Toolbar>
+      {result.categories.length === 0 ? (
+        <Empty icon={<PiggyBank />} title="No category has a monthly limit">
+          Set <code className="font-mono">monthly_limit</code> and <code className="font-mono">currency</code> in{" "}
+          <code className="font-mono">categories.csv</code>.
         </Empty>
       ) : (
-        (() => {
-          const result = budget(snapshot, { month, ...filter });
-          return (
-            <div className="flex flex-col gap-6">
-              {result.categories.length === 0 ? (
-                <Empty>
-                  No category has a monthly limit: set <code className="font-mono">monthly_limit</code> and{" "}
-                  <code className="font-mono">currency</code> in <code className="font-mono">categories.csv</code>.
-                </Empty>
-              ) : (
-                <section aria-labelledby="categories">
-                  <h2 id="categories" className="mb-2 text-sm font-semibold">
-                    Categories with a monthly limit
-                  </h2>
-                  <Panel>
-                    <ul>
-                      {result.categories.map((c) => (
-                        <CategoryRow
-                          key={c.id}
-                          category={c}
-                          open={open?.category === c.id ? open.month : null}
-                          onOpen={(m) => setOpen(m === null ? null : { category: c.id, month: m })}
-                          rows={(m) => categoryMonth(snapshot, c.id, { month: m, ...filter })}
-                        />
-                      ))}
-                    </ul>
-                  </Panel>
-                </section>
-              )}
+        <div className="flex flex-col gap-8">
+          <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <Tile
+              label="Spent"
+              value={money(spent, currency)}
+              detail={`of ${money(limit, currency)} across ${inCurrency.length} limits`}
+            >
+              <div className="mt-2">
+                <LimitBar
+                  spent={num(spent)}
+                  limit={num(limit)}
+                  label={`${money(spent, currency)} of ${money(limit, currency)}`}
+                />
+              </div>
+            </Tile>
+            <Tile
+              label="Over the limit"
+              value={`${over.length} of ${result.categories.length}`}
+              detail={over.length === 0 ? "Every category is within its limit" : over.map((c) => c.name).join(", ")}
+              {...(over.length > 0 ? { tone: "danger" as const } : {})}
+            />
+            <Tile
+              label="Against the 6-month average"
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  {change >= 0 ? (
+                    <TrendingUp aria-hidden="true" size={20} />
+                  ) : (
+                    <TrendingDown aria-hidden="true" size={20} />
+                  )}
+                  {`${change >= 0 ? "+" : "−"}${Math.abs(Math.round(change * 100))}%`}
+                </span>
+              }
+              detail={`Average ${money(average, currency)} a month`}
+            />
+            <Tile
+              label="Exceptional"
+              value={money(String(exceptionalTotal), currency)}
+              detail={
+                exceptional.length === 0
+                  ? "No one-off expenses this month"
+                  : `${exceptional.length} one-off ${exceptional.length === 1 ? "expense" : "expenses"}; without: ${money(String(num(spent) - exceptionalTotal), currency)}`
+              }
+              {...(exceptional.length > 0 ? { tone: "warning" as const } : {})}
+            />
+          </section>
+          <section aria-labelledby="categories">
+            <SectionTitle
+              id="categories"
+              aside={
+                <span className="inline-flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1">
+                    <span
+                      aria-hidden="true"
+                      className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground"
+                    />{" "}
+                    limit
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span aria-hidden="true" className="size-2 rounded-full bg-warning" /> exceptional
+                  </span>
+                </span>
+              }
+            >
+              Categories
+            </SectionTitle>
+            <Card className="overflow-hidden">
+              <ul>
+                {result.categories.map((c) => (
+                  <CategoryRow
+                    key={c.id}
+                    category={c}
+                    points={points.get(c.id) ?? []}
+                    month={month}
+                    rows={(m) => categoryMonth(snapshot, c.id, { month: m, ...filter })}
+                  />
+                ))}
+              </ul>
+            </Card>
+            <div className="mt-3 flex flex-col gap-1 text-[0.8125rem] text-muted-foreground">
               {result.jointAccounts.length > 0 && (
-                <p role="note" data-joint-note className="text-sm text-muted">
+                <p role="note" data-joint-note="">
                   Joint accounts shown at full amount, not this holder's share:{" "}
                   {result.jointAccounts.map((id) => accountNames.get(id) ?? id).join(", ")}.
                 </p>
               )}
               {result.uncategorized.length > 0 && (
-                <p className="text-sm text-muted">
+                <p>
                   Without a category this month:{" "}
-                  {result.uncategorized.map((u) => `${u.spent} ${u.currency}`).join(", ")}.
+                  {result.uncategorized.map((u) => money(u.spent, u.currency)).join(", ")}.
                 </p>
               )}
-              {shared.length > 0 && (
-                <section aria-labelledby="shared">
-                  <h2 id="shared" className="mb-2 text-sm font-semibold">
-                    Shared balances at the end of {month}
-                  </h2>
-                  <Panel>
-                    <ul>
-                      {shared.map((p) => {
-                        const closing = p.months.at(-1)?.closing ?? "0.00";
-                        const negative = closing.startsWith("-");
-                        const [from, to] = negative ? [p.owedTo, p.owedBy] : [p.owedBy, p.owedTo];
-                        return (
-                          <li key={`${p.owedTo}-${p.owedBy}`} className="flex h-9 items-center gap-3 px-3">
-                            <span className="min-w-0 flex-1">
-                              {names.get(from) ?? from} owes {names.get(to) ?? to}
-                            </span>
-                            <span className="tabular font-mono">{closing.replace(/^-/, "")}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </Panel>
-                </section>
-              )}
             </div>
-          );
-        })()
+          </section>
+          {shared.length > 0 && (
+            <section aria-labelledby="shared">
+              <SectionTitle id="shared">Shared balances at the end of {dates.month(month, true)}</SectionTitle>
+              <Card className="overflow-hidden">
+                <ul>
+                  {shared.map((p) => {
+                    const closing = p.months.at(-1)?.closing ?? "0.00";
+                    const negative = closing.startsWith("-");
+                    const [from, to] = negative ? [p.owedTo, p.owedBy] : [p.owedBy, p.owedTo];
+                    return (
+                      <li
+                        key={`${p.owedTo}-${p.owedBy}`}
+                        className="flex min-h-(--row) items-center gap-3 border-b px-5 last:border-b-0"
+                      >
+                        <span className="min-w-0 flex-1">
+                          {names.get(from) ?? from} owes {names.get(to) ?? to}
+                        </span>
+                        <span className="tabular font-medium">{money(closing.replace(/^-/, ""), currency)}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+            </section>
+          )}
+        </div>
       )}
     </>
   );
