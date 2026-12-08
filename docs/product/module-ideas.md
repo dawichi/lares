@@ -29,7 +29,7 @@ An agenda of everything dated: events, reminders, deadlines, renewals, exams, du
 
 ### Finance → one finance-ledger (household, personal and business accounts)
 
-There is **no separate freelancer or business module**. finance-ledger (ADR 0013, M5) holds many accounts in one vault. Each account has **holders** (one or more people) and a **type**: `personal`, `joint` or `business`. One vault can hold, for example:
+There is **no separate freelancer or business module**. finance-ledger (ADR 0013, M5) holds many accounts in one vault. Each account has **holders** (one or more people, so a joint account is one with several holders) and a **type**: `personal` or `business`. One vault can hold, for example:
 
 - the user's personal account;
 - a partner's account, so a household view can combine both;
@@ -45,7 +45,7 @@ Views filter by holder and type, so the household view and the business view com
 - **Importers:** a declarative CSV mapping engine. Real bank mappings stay in user vaults.
 - **Country-specific tax rules** (VAT or sales-tax rates, filing calendars, deductibility) stay in user vaults, like bank mappings. Upstream ships only generic fields and an invented example.
 - **Agenda:** invoice and bill due dates feed it (Q-018).
-- **Fit:** planned. It needs importers and a module view (M5). The account type and the business datasets are additions to finance-ledger's design, to settle when M5 is specified.
+- **Fit:** the core ledger is LARES-050 ([`spec/finance-ledger.md`](../../spec/finance-ledger.md)); the business datasets are LARES-094 (v1.x).
 
 ### Studies
 

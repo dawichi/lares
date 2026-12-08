@@ -59,3 +59,8 @@ Vaults without a manifest (bare contract checks) skip these checks.
 - **A single flat schemas folder without prefixes:** name collisions and unclear ownership.
 - **Per-module schema folders:** a second loader, and foreign-key names that no longer match file names.
 - **`AGENTS.md` as a user-owned scaffold file:** upstream fixes would never reach existing vaults, and instructions would drift from upgraded schemas.
+
+## Amendment (2026-12-08, maintainer, LARES-050)
+
+- **`importers/`** is defined as **declarative mappings only** (`*.mapping.yaml`), interpreted by a generic engine in core. No module code runs at import. Format and rules: [`spec/finance-ledger.md`](../../spec/finance-ledger.md) (Imports).
+- **Built-in module pages and logic, a v1 exception.** finance-ledger's budget page and its ledger checks and derivations are framework code in the app (`desktop/ui`, core), active only when the module is installed. The page reads only through the dashboard's read API and allow-list. The `ui/` package part stays deferred; it is revisited with [Q-019](../questions.md) (code customization), so finance-ledger is no longer its first user.

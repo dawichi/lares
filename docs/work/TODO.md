@@ -71,13 +71,40 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 
+## M5: in progress
+
+### [LARES-050] [P1] [feat] finance-ledger: one household ledger with imports, reconciliation, shared balances and a budget view
+
+- **Status:** Active
+- **Origin:** ADR 0013, `architecture/vault-and-contract.md`, `product/module-ideas.md`; maintainer decisions 2026-12-08
+- **Goal:** The second v1 module, proving cross-dataset references, deterministic imports, reconciliation, shared balances and a module page. Normative spec: [`spec/finance-ledger.md`](../../spec/finance-ledger.md).
+- **Why now:** Marked Ready by the maintainer (2026-12-08); M4 is done.
+- **Decisions (maintainer, 2026-12-08):**
+  - **Importers:** declarative mappings only, run by a core engine. Two documented import paths, mappings and the user's agent, both ending in schema validation and doctor. Every import shows a dry-run preview; a row that fails to parse is an error, never skipped; re-importing doesn't duplicate (dedupe key, tested).
+  - **`lares import` writes,** with the exact pre-write functions (tested), only engine rows, only to a dataset marked as an import target, only from `sources/`; atomic (tested for interruption); a `Lares-Import:` trailer with the mapping and the source's SHA-256, shown in Changes.
+  - **The budget view is built into the app** (ADR 0015 amendment, a v1 exception revisited with Q-019): same read API and allow-list, nothing vault-specific, no route without the module. Requirements: per category, last month vs limit plus 3-month, 6-month and all-time averages; exceptional expenses flagged with "this month without it"; a month opens its transactions.
+  - **Scope:** the core ledger, with transfers between own accounts excluded from totals, an optional one-way links column validated by doctor, shared balances carried month to month and never reset, and refunds netted against their category. Business extras are LARES-094 (v1.x).
+- **Plan:** (1) module package, schemas, demo data and the `lares:links` and `lares:import` contract keywords; (2) the mapping engine and `lares import`; (3) ledger checks and derivations (transfers, reconciliation, shared balances); (4) the budget view.
+- **Acceptance criteria:**
+  - the demo ledger (Robin Vale, fictional, with a demo-bank statement) reconciles and is doctor-clean;
+  - importing the demo statement twice adds its rows once; a bad row stops the import with its line;
+  - the budget view renders on the demo vault in both modes (`--self-test`, `selftest:web`);
+  - each condition above has a test.
+- **Verification:** `bun run test`, `bun run e2e:setup`, `cargo test`, both self-tests.
+- **Affected areas:** `modules/finance-ledger/`, core, cli, `desktop/ui`, `spec/`, demo vault, docs.
+- **Dependencies:** LARES-030, LARES-042 (done).
+- **Risks:** Bank CSV variety beyond the mapping options: the agent path covers it.
+- **Blocker or question:** None.
+- **Next action:** Part 1.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-08
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-050 | P1 | finance-ledger: mapping engine, demo-bank mapping, reconciliation, shared balances, budget view | M5 | LARES-030, LARES-042 |
 | LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md); decide Q-019 (code customization by agents) | M6 | LARES-033 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
@@ -91,3 +118,4 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-091 | Propose a `react-application` profile to engineering-standards | Follow-up of ADR 0006. Do it after M4, when real conventions exist |
 | LARES-092 | Propose a Tauri/Rust desktop guidance profile to engineering-standards | No Rust profile exists. Do it after M4 |
 | LARES-093 | `career` and `home` modules | v1.x (ADR 0013) |
+| LARES-094 | finance-ledger business extras: clients, invoices with VAT lines, invoice due dates on the agenda | v1.x (maintainer, 2026-12-08). Country tax rules stay in user vaults |

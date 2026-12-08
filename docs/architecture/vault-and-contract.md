@@ -93,7 +93,7 @@ A module is a domain package. **Implemented (LARES-030):** the package layout, `
 ### v1 catalog (Decided order: media-log, then finance-ledger)
 
 - **media-log:** games and books datasets, a log typed note, simple views. Its purpose is to prove the module format with minimal logic.
-- **finance-ledger:** proves the hard parts:
+- **finance-ledger** (specified in [`spec/finance-ledger.md`](../../spec/finance-ledger.md), which supersedes the outline below where they differ): proves the hard parts:
   - datasets: `accounts` (with holders as data), `people`, `transactions`, `categories`, `balances` (statement checkpoints), `shared_balance` (derived);
   - **declarative CSV import mappings** (`*.mapping.yaml`): column mapping, date format, decimal and thousands separators, sign convention (single amount column vs debit/credit), encoding, header offset, the dedupe key, and the target account. Upstream ships the generic mapping engine plus **one example mapping for an invented demo bank**. Real bank mappings are written by each user's agent inside their vault and never upstream;
   - multiple accounts and multiple holders. Ownership is data (`account_holders` with shares), not configuration;
