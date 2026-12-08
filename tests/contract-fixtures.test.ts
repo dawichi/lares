@@ -42,7 +42,7 @@ test("the snapshot keeps the demo data: notes, registries, typed dataset rows", 
   expect(games?.rows?.length).toBe(5);
   expect(games?.rows?.[0]?.values.get("price_eur")?.key).toBe("19.99");
   const ledger = snapshot.datasets.get("finance-ledger.transactions");
-  expect(ledger?.rows?.length).toBe(39);
+  expect(ledger?.rows?.length).toBe(45); // 39 recorded by hand, 6 imported from the demo-bank statement
   expect(ledger?.resource.importTarget).toEqual({ key: "import_key", source: "source" });
   expect(ledger?.resource.links).toEqual(["links"]);
   expect(snapshot.manifest?.["vault"]).toEqual({ name: "demo-vault", timezone: "Europe/Lisbon" });

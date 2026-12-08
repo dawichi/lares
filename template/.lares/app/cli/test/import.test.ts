@@ -1,0 +1,219 @@
+/**
+ * `lares import` (LARES-050) on throwaway copies of the demo vault: the maintainer's conditions, one by one.
+ */
+import { afterAll, describe, expect, test } from "bun:test";
+import {
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as hookModule from "../src/hook.ts";
+import { hook } from "../src/hook.ts";
+import { IMPORT_CHECKS, importCommand, writeAtomic } from "../src/import.ts";
+import { readTurnState } from "../src/turn-state.ts";
+import { GIT_ENV, git } from "./git-vault.ts";
+
+const DEMO = join(import.meta.dir, "../../../../../demo-vault");
+const LEDGER = "areas/finance-ledger/data/transactions.csv";
+const STATEMENT = "sources/demo-bank/2026-12-07.csv";
+const temps: string[] = [];
+afterAll(() => {
+  for (const t of temps) rmSync(t, { recursive: true, force: true });
+});
+
+/** A copy of the demo vault without the December import, so it can be imported again. */
+function vault(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-import-")));
+  temps.push(root);
+  const dir = join(root, "vault");
+  cpSync(DEMO, dir, { recursive: true });
+  const text = readFileSync(join(dir, LEDGER), "utf8");
+  writeFileSync(
+    join(dir, LEDGER),
+    text
+      .split("\n")
+      .filter((l) => !l.startsWith("IMP-"))
+      .join("\n"),
+  );
+  const checkpoints = join(dir, "areas/finance-ledger/data/checkpoints.csv");
+  writeFileSync(
+    checkpoints,
+    readFileSync(checkpoints, "utf8")
+      .split("\n")
+      .filter((l) => !l.includes(STATEMENT))
+      .join("\n"),
+  );
+  return dir;
+}
+
+const imp = (dir: string, extra: Partial<Parameters<typeof importCommand>[0]> = {}) =>
+  importCommand({ vault: dir, mapping: "demo-bank", file: STATEMENT, write: false, json: false, ...extra });
+
+function addSource(dir: string, name: string, text: string): string {
+  const path = `sources/demo-bank/${name}`;
+  writeFileSync(join(dir, path), text);
+  return path;
+}
+
+describe("lares import", () => {
+  test("previews first and writes nothing without --write", async () => {
+    const dir = vault();
+    const before = readFileSync(join(dir, LEDGER), "utf8");
+    const r = await imp(dir);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain("6 new rows, 0 duplicates skipped, 0 rows failed");
+    expect(r.out).toContain("Run again with --write");
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(before);
+  });
+
+  test("--write appends once; importing the same statement again adds nothing", async () => {
+    const dir = vault();
+    const r = await imp(dir, { write: true });
+    expect(r.code).toBe(0);
+    const after = readFileSync(join(dir, LEDGER), "utf8");
+    expect(after.split("\n").filter((l) => l.startsWith("IMP-"))).toHaveLength(6);
+    const again = await imp(dir, { write: true });
+    expect(again.out).toContain("0 new rows, 6 duplicates skipped");
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(after);
+  });
+
+  test("a row that fails stops the whole import, even with --write", async () => {
+    const dir = vault();
+    const before = readFileSync(join(dir, LEDGER), "utf8");
+    const bad = addSource(
+      dir,
+      "bad.csv",
+      "Demo Bank\nx\nDate;Description;Amount;Balance\n01/12/2026;Fine;-1,00;0\n32/12/2026;Bad;-1,00;0\n",
+    );
+    const r = await imp(dir, { file: bad, write: true });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('line 5: date: "32/12/2026" is not a DD/MM/YYYY date');
+    expect(r.out).toContain("Nothing was written");
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(before);
+  });
+
+  test("the input must be inside sources/, links included", async () => {
+    const dir = vault();
+    writeFileSync(join(dir, "notes.csv"), "x");
+    expect((await imp(dir, { file: "notes.csv" })).out).toContain("must be a file inside the vault's sources/");
+    const outside = join(dir, "..", "outside.csv");
+    writeFileSync(outside, "x");
+    symlinkSync(outside, join(dir, "sources/demo-bank/link.csv"));
+    expect((await imp(dir, { file: "sources/demo-bank/link.csv" })).out).toContain("must be a file inside");
+  });
+
+  test("only a module dataset marked as an import target can be written", async () => {
+    const dir = vault();
+    const mappings = join(dir, "areas/finance-ledger/mappings");
+    const mapping = (name: string, target: string) =>
+      writeFileSync(
+        join(mappings, `${name}.mapping.yaml`),
+        `name: ${name}\ntarget: ${target}\ninput: { encoding: utf-8, delimiter: ";" }\ncolumns:\n  title: { column: Description }\ndedupe: [title]\n`,
+      );
+    mapping("games", "media-log.games");
+    expect((await imp(dir, { mapping: "games" })).out).toContain("is not marked as an import target");
+    mapping("events", "events");
+    expect((await imp(dir, { mapping: "events" })).out).toContain("is not an installed module's dataset");
+    mapping("demo-bank", "finance-ledger.transactions");
+    expect((await imp(dir)).out).toContain("Two mappings are named demo-bank");
+  });
+
+  test("a secret in a row is refused by the pre-write hook's own check", async () => {
+    const dir = vault();
+    const iban = "DE44500105175407324931";
+    const file = addSource(
+      dir,
+      "secret.csv",
+      `Demo Bank\nx\nDate;Description;Amount;Balance\n01/12/2026;Transfer ${iban};-1,00;0\n`,
+    );
+    const r = await imp(dir, { file, write: true });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Not written, the write was refused");
+    const hookSays = await hook("pre-write", JSON.stringify({ writes: [{ path: LEDGER, content: `x ${iban}\n` }] }), {
+      vault: dir,
+    });
+    const reason = (JSON.parse(hookSays.out) as { reason: string }).reason;
+    expect(reason).toContain("Possible secrets");
+    expect(r.out).toContain(reason.split("\n")[0] as string);
+    expect(readFileSync(join(dir, LEDGER), "utf8")).not.toContain(iban);
+  });
+
+  test("the checks are the hook's own functions, not copies", () => {
+    expect(IMPORT_CHECKS.writeProblems).toBe(hookModule.writeProblems);
+    expect(IMPORT_CHECKS.contractErrors).toBe(hookModule.contractErrors);
+  });
+
+  test("a row that would break the contract is refused by the post-write check", async () => {
+    const dir = vault();
+    // An account that doesn't exist: a foreign-key error only the contract check can see.
+    writeFileSync(
+      join(dir, "areas/finance-ledger/mappings/ghost.mapping.yaml"),
+      readFileSync(join(dir, ".lares/modules/finance-ledger/importers/demo-bank.mapping.yaml"), "utf8")
+        .replace("name: demo-bank", "name: ghost")
+        .replace("account: ACC-01", "account: ACC-99"),
+    );
+    const r = await imp(dir, { mapping: "ghost", write: true });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("dataset.foreign-key-violation");
+  });
+
+  test("an interrupted write leaves the ledger whole and no temporary file", () => {
+    const dir = vault();
+    const path = join(dir, LEDGER);
+    const before = readFileSync(path, "utf8");
+    const failing = {
+      writeFileSync: (p: string, t: string) => writeFileSync(p, t),
+      renameSync: () => {
+        throw new Error("disk full");
+      },
+      rmSync: (p: string, o: { force: true }) => rmSync(p, o),
+    };
+    expect(() => writeAtomic(path, `${before}extra\n`, failing)).toThrow("disk full");
+    expect(readFileSync(path, "utf8")).toBe(before);
+    expect(readdirSync(join(dir, "areas/finance-ledger/data")).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
+  test("windows-1252 exports are decoded as declared", async () => {
+    const dir = vault();
+    writeFileSync(
+      join(dir, "areas/finance-ledger/mappings/latin.mapping.yaml"),
+      readFileSync(join(dir, ".lares/modules/finance-ledger/importers/demo-bank.mapping.yaml"), "utf8")
+        .replace("name: demo-bank", "name: latin")
+        .replace("encoding: utf-8", "encoding: windows-1252"),
+    );
+    const bytes = Buffer.concat([
+      Buffer.from("Demo Bank\nx\nDate;Description;Amount;Balance\n01/12/2026;Caf"),
+      Buffer.from([0xe9]),
+      Buffer.from(";-2,00;0\n"),
+    ]);
+    writeFileSync(join(dir, "sources/demo-bank/latin.csv"), bytes);
+    const r = await imp(dir, { mapping: "latin", file: "sources/demo-bank/latin.csv" });
+    expect(r.out).toContain("Café");
+    const utf8 = await imp(dir, { file: "sources/demo-bank/latin.csv" });
+    expect(utf8.out).toContain("not valid utf-8 text");
+  });
+
+  test("the turn-end commit records the import in a Lares-Import trailer", async () => {
+    const dir = vault();
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "demo");
+    const r = await imp(dir, { write: true });
+    const sha = /sha256 ([0-9a-f]{64})/.exec(r.out)?.[1];
+    expect(readTurnState(dir).imports).toEqual([{ mapping: "demo-bank", sha256: sha as string }]);
+    const end = await hook("turn-end", JSON.stringify({ agent: "claude-code" }), { vault: dir });
+    expect(JSON.parse(end.out).decision).toBe("done");
+    const body = Bun.spawnSync(["git", "log", "-1", "--format=%B"], { cwd: dir, env: { ...process.env, ...GIT_ENV } })
+      .stdout.toString()
+      .trim();
+    expect(body).toBe(`lares: update ${LEDGER}\n\nLares-Agent: claude-code\nLares-Import: demo-bank ${sha}`);
+    expect(readTurnState(dir).imports).toEqual([]);
+  }, 30_000);
+});

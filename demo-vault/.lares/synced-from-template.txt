@@ -10,6 +10,7 @@ bin/lares.cmd
 hooks/pre-commit
 hooks/pre-push
 modules/finance-ledger/README.md
+modules/finance-ledger/importers/demo-bank.mapping.yaml
 modules/finance-ledger/module.yaml
 modules/media-log/README.md
 modules/media-log/module.yaml

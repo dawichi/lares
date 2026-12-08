@@ -38,3 +38,9 @@ T-0036,ACC-01,2026-11-15,-19.99,"Lanterns of Vell, game store",games,,,media-log
 T-0037,ACC-02,2026-11-21,-148.60,Fresh Grocer weekly shop,groceries,,,,,Robin
 T-0038,ACC-03,2026-11-25,950.00,"Invoice 2026-10, design work",freelance,,,,,Robin
 T-0039,ACC-03,2026-11-29,-29.00,Design software subscription,business-tools,,,,,Robin
+IMP-e1ac49a615ae,ACC-01,2026-12-01,2100.00,Salary December,salary,,,,e1ac49a615ae6a87945f2bc549d540ccbf7b39955171e77568dea0345893c5dd,sources/demo-bank/2026-12-07.csv:4
+IMP-1136a5a4900b,ACC-01,2026-12-03,-58.30,Corner Market,groceries,,,,1136a5a4900bf2fd6f0f7bd504f9d0e85e4370885b055ab4e4eed7e84fdd31e8,sources/demo-bank/2026-12-07.csv:5
+IMP-3466422e03ef,ACC-01,2026-12-04,-45.00,Monthly transit pass,transport,,,,3466422e03ef3358514d3663afc798e6ea249ad8c683efa87d0be332f1633c0a,sources/demo-bank/2026-12-07.csv:6
+IMP-1308aafbcc80,ACC-01,2026-12-05,-44.10,Noodle Bar,eating-out,,,,1308aafbcc80923f0ee5db163c52f6842ed66e5332b2770fe654b602891c5754,sources/demo-bank/2026-12-07.csv:7
+IMP-dffcad7f861a,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,dffcad7f861a4b0954a04e218bf4da51e44590f34c60739bf14a03ab922665f7,sources/demo-bank/2026-12-07.csv:8
+IMP-f0e9e32859b3,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,f0e9e32859b31425ca66496c47d33aa1de7f1786dafc3fd3bf12fcf4032673c3,sources/demo-bank/2026-12-07.csv:9

@@ -172,3 +172,4 @@ export { parseYamlMapping, type YamlMappingResult } from "./yaml-file.ts";
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";
 export { type CustomizationPrompt, customizationPrompt, namedPaths, type PromptTarget } from "./customize.ts";
+export * from "./import-mapping.ts";

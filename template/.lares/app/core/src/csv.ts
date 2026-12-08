@@ -13,11 +13,15 @@ export type CsvParseResult =
   | { readonly ok: false; readonly line: number; readonly message: string };
 
 /**
- * Strict RFC 4180 parser (comma separator, double-quote quoting, `""` escapes, quoted newlines).
+ * Strict RFC 4180 parser (comma separator by default, double-quote quoting, `""` escapes, quoted newlines).
+ * Import mappings may name another one-character separator (spec/finance-ledger.md).
  * Input is normalized to LF first. Blank lines (including a final newline) are not records.
  * Never throws: malformed input returns `ok: false` with the line where the bad record starts.
  */
-export function parseCsv(rawText: string): CsvParseResult {
+export function parseCsv(rawText: string, separator = ","): CsvParseResult {
+  if (separator.length !== 1 || separator === '"' || separator === "\n" || separator === "\r") {
+    throw new Error(`Invalid CSV separator ${JSON.stringify(separator)}`);
+  }
   const text = normalizeText(rawText);
   const records: CsvRecord[] = [];
   if (text === "") return { ok: true, records };
@@ -67,13 +71,13 @@ export function parseCsv(rawText: string): CsvParseResult {
       }
       if (!closed) return { ok: false, line: recordLine, message: "Unclosed quoted field" };
       const next = text.charAt(i);
-      if (next !== "," && next !== "\n" && next !== "") {
+      if (next !== separator && next !== "\n" && next !== "") {
         return { ok: false, line: recordLine, message: "Unexpected character after closing quote" };
       }
       fieldStart = false;
       continue;
     }
-    if (char === ",") {
+    if (char === separator) {
       fields.push(field);
       field = "";
       fieldStart = true;
@@ -147,4 +151,9 @@ export function readCsvTable(path: VaultPath, rawText: string): { table: CsvTabl
     rows.push({ line: record.line, values });
   }
   return { table: { header, rows }, issues };
+}
+
+/** One CSV record (RFC 4180): fields with a comma, quote or line break are quoted, quotes doubled. */
+export function formatCsvRecord(fields: readonly string[]): string {
+  return fields.map((f) => (/[",\n\r]/.test(f) ? `"${f.replaceAll('"', '""')}"` : f)).join(",");
 }

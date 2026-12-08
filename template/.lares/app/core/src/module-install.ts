@@ -9,9 +9,11 @@
  *   schemas/registries/<n>.schema.json      → .lares/schemas/registries/<name>.<n>.schema.json
  *   AGENTS.md                               → areas/<name>/AGENTS.md             framework (upstream-owned, merged on upgrade)
  *   skills/<s>/**                           → .lares/skills/<name>-<s>/…         framework
+ *   importers/<n>.mapping.yaml              → .lares/modules/<name>/importers/…  framework (declarative only, LARES-050)
  *   scaffold/**                             → areas/<name>/…                    scaffold (user-owned once created;
  *                                                                               `{{install-date}}`-style placeholders filled)
  */
+import { parseMapping } from "./import-mapping.ts";
 import { compileJsonSchema } from "./json-schema.ts";
 import { type ModuleManifest, moduleFromYaml, moduleManifestPath } from "./modules.ts";
 import { parseResourceDescriptor } from "./table-schema.ts";
@@ -42,6 +44,7 @@ export type PlanResult =
   | { readonly ok: false; readonly problems: readonly string[] };
 
 const SKILL_FILE = /^skills\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(.+)$/;
+const IMPORTER_FILE = /^importers\/([a-z0-9]+(?:-[a-z0-9]+)*)\.mapping\.yaml$/;
 
 /** Replaces `{{key}}` placeholders; unknown keys are left as they are. */
 export function fillTemplate(text: string, vars: Readonly<Record<string, string>>): string {
@@ -145,6 +148,18 @@ export function planModuleInstall(
       }
       if (existing.has(path)) kept.push(path);
       else files.push({ path, text: fillTemplate(text, vars), kind: "scaffold" });
+      continue;
+    }
+    const importer = IMPORTER_FILE.exec(rel);
+    if (importer !== null) {
+      // Importers are declarative mappings only (ADR 0015 amendment): validated here, run by core's engine.
+      const { mapping, problems: found } = parseMapping(text);
+      if (mapping === null) problems.push(...found.map((p) => `${rel}: ${p}`));
+      else {
+        if (mapping.name !== importer[1]) problems.push(`${rel}: name must be "${importer[1]}"`);
+        if (!mapping.target.startsWith(`${name}.`)) problems.push(`${rel}: target must be one of ${name}'s datasets`);
+      }
+      files.push({ path: vaultPath(`.lares/modules/${name}/${rel}`), text, kind: "framework" });
       continue;
     }
     const skill = SKILL_FILE.exec(rel);

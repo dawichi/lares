@@ -9,6 +9,7 @@ import {
   analyzeBash,
   BACKUP_STATUS_PATH,
   buildSnapshot,
+  type DataIssue,
   MANIFEST_PATH,
   parseYamlMapping,
   readVaultFiles,
@@ -17,6 +18,7 @@ import {
   type SecretFinding,
   scanText,
   today,
+  type VaultPath,
 } from "@lares/core";
 import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader, hostPathStyle } from "./fs-reader.ts";
@@ -71,10 +73,14 @@ function describeFindings(findings: readonly SecretFinding[]): string {
   ].join("\n");
 }
 
-function preWrite(input: HookInput, vault: string): HookDecision {
+/**
+ * The pre-write rules: where an agent may write, and the secret scan of the content. Exported because
+ * `lares import` must run exactly these checks before it writes (spec/finance-ledger.md, Imports).
+ */
+export function writeProblems(vault: string, writes: readonly { path: string; content?: string }[]): string[] {
   const problems: string[] = [];
   const findings: SecretFinding[] = [];
-  for (const write of input.writes ?? []) {
+  for (const write of writes) {
     const rel = toVaultRelative(vault, write.path);
     if (rel === null) {
       problems.push(`${write.path}: outside the vault. Agents write only inside the vault.`);
@@ -107,7 +113,27 @@ function preWrite(input: HookInput, vault: string): HookDecision {
     findings.push(...scanText(rel, write.content ?? ""));
   }
   if (findings.length > 0) problems.push(describeFindings(findings));
+  return problems;
+}
+
+function preWrite(input: HookInput, vault: string): HookDecision {
+  const problems = writeProblems(vault, input.writes ?? []);
   return problems.length > 0 ? { decision: "deny", reason: problems.join("\n") } : { decision: "allow" };
+}
+
+/**
+ * Contract errors in the given files, after applying `overrides` (vault-relative path → new text) to the
+ * vault as read from disk. The post-write check, exported for `lares import`.
+ */
+export async function contractErrors(
+  vault: string,
+  paths: readonly string[],
+  overrides: ReadonlyMap<string, string> = new Map(),
+): Promise<DataIssue[]> {
+  const files = new Map(await readVaultFiles(new BunVaultReader(vault)));
+  for (const [path, text] of overrides) files.set(path as VaultPath, text);
+  const touched = new Set(paths);
+  return buildSnapshot(files).issues.filter((i) => touched.has(i.path) && i.severity === "error");
 }
 
 function preBash(input: HookInput, vault: string): HookDecision {
@@ -123,9 +149,7 @@ async function postWrite(input: HookInput, vault: string): Promise<HookDecision>
   const written = (input.paths ?? []).map((p) => toVaultRelative(vault, p)).filter((p): p is string => p !== null);
   const state = readTurnState(vault);
   writeTurnState(vault, { ...state, paths: [...state.paths, ...written] });
-  const touched = new Set(written);
-  const snapshot = buildSnapshot(await readVaultFiles(new BunVaultReader(vault)));
-  const issues = snapshot.issues.filter((i) => touched.has(i.path) && i.severity === "error");
+  const issues = await contractErrors(vault, written);
   if (issues.length === 0) return { decision: "allow" };
   return {
     decision: "allow",
@@ -138,6 +162,8 @@ async function postWrite(input: HookInput, vault: string): Promise<HookDecision>
 
 /** The commit trailer naming the agent of a turn (ADR 0017); read by the Changes view (LARES-043). */
 export const AGENT_TRAILER = "Lares-Agent";
+/** The trailer of a commit that includes a `lares import` (spec/finance-ledger.md). */
+export const IMPORT_TRAILER = "Lares-Import";
 
 /** A deterministic commit message from the committed paths. */
 export function commitMessage(paths: readonly string[]): string {
@@ -194,7 +220,12 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   const message = commitMessage(staged.length > 0 ? staged : paths);
   // `--only` commits just these paths, so changes the user staged themselves stay out of the commit.
   // ADR 0017: the agent's name goes in a trailer, which the dashboard's Changes view shows.
-  const trailer = /^[a-z0-9-]{1,40}$/.test(input.agent ?? "") ? ["-m", `${AGENT_TRAILER}: ${input.agent}`] : [];
+  // `lares import` runs since the last commit add one `Lares-Import:` trailer each (mapping, source SHA-256).
+  const trailers = [
+    ...(/^[a-z0-9-]{1,40}$/.test(input.agent ?? "") ? [`${AGENT_TRAILER}: ${input.agent}`] : []),
+    ...(state.imports ?? []).map((i) => `${IMPORT_TRAILER}: ${i.mapping} ${i.sha256}`),
+  ];
+  const trailer = trailers.length > 0 ? ["-m", trailers.join("\n")] : [];
   const commit =
     add?.code === 0 ? await git(["commit", "-q", "--only", "-m", message, ...trailer, "--", ...paths]) : add;
   if (commit !== null && commit.code === 0) {
@@ -205,13 +236,13 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   const output = `${commit?.stdout ?? ""}${commit?.stderr ?? ""}`.trim() || "git commit could not be run";
   const attempts = retries + 1;
   if (attempts <= MAX_COMMIT_RETRIES) {
-    writeTurnState(vault, { paths: state.paths, retries: attempts });
+    writeTurnState(vault, { ...state, retries: attempts });
     return {
       decision: "continue",
       reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}`,
     };
   }
-  writeTurnState(vault, { paths: state.paths, retries: 0 });
+  writeTurnState(vault, { ...state, retries: 0 });
   return {
     decision: "done",
     reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries. The changes are staged and waiting. Tell the user about these issues:\n${output}`,

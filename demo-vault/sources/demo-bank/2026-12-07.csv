@@ -1,0 +1,9 @@
+Demo Bank - account statement (fictional)
+Everyday account ending in 0001, 01/12/2026 to 07/12/2026
+Date;Description;Amount;Balance
+01/12/2026;Salary December;2.100,00;9.286,52
+03/12/2026;Corner Market;-58,30;9.228,22
+04/12/2026;Monthly transit pass;-45,00;9.183,22
+05/12/2026;Noodle Bar;-44,10;9.139,12
+05/12/2026;Coffee Cart;-3,20;9.135,92
+05/12/2026;Coffee Cart;-3,20;9.132,72

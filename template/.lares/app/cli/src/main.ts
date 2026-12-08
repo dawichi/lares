@@ -13,6 +13,7 @@ import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
+import { IMPORT_USAGE, importCommand, parseImportArgs } from "./import.ts";
 import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
@@ -32,6 +33,8 @@ Commands:
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
   dashboard [--build] [--self-test]   Build (from source: vite and cargo) and open the read-only desktop dashboard
   serve [--build]                    Web mode (fallback): the dashboard on 127.0.0.1 with a per-run token
+  import <mapping> <file> [--write]  Preview, then append, the rows a bank-export mapping produces
+                                     (lares import --help)
   backup init|run|check|status|schedule
                                      Encrypted backups with Restic (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
@@ -180,6 +183,14 @@ export async function run(
     const problem = shimBunCheck(options.vault, env, Bun.version);
     if (problem !== null) return { code: 2, out: problem };
     return backup(options.vault, options, defaultBackupDeps(env), cwd);
+  }
+  if (argv[0] === "import") {
+    if (argv[1] === "--help") return { code: 0, out: IMPORT_USAGE };
+    const options = parseImportArgs(argv.slice(1), env["LARES_VAULT"] ?? cwd);
+    if ("error" in options) return { code: 2, out: `${options.error}\n\n${IMPORT_USAGE}` };
+    const problem = shimBunCheck(options.vault, env, Bun.version);
+    if (problem !== null) return { code: 2, out: problem };
+    return importCommand(options);
   }
   // The shim knows its vault; an explicit --vault still wins.
   const args = parseArgs(argv, env["LARES_VAULT"] ?? cwd);

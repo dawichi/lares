@@ -1,6 +1,6 @@
 # Modules
 
-**Status:** Implemented in core (`module-install.ts`, `modules.ts`) with one module, [`media-log`](../modules/media-log/). The format is decided in [ADR 0015](../docs/decisions/0015-module-package-format.md) (Accepted).
+**Status:** Implemented in core (`module-install.ts`, `modules.ts`) with two modules, [`media-log`](../modules/media-log/) and [`finance-ledger`](../modules/finance-ledger/). The format is decided in [ADR 0015](../docs/decisions/0015-module-package-format.md) (Accepted).
 
 A module is a domain package: datasets, typed notes or registries for one area of life, plus the agent instructions for that area. Installing it copies its files into a vault. After that, the vault owns its area content, and upstream owns the module's framework files.
 
@@ -15,17 +15,19 @@ modules/<name>/
 │   ├── datasets/<n>.resource.json      Tabular Data Resources (spec/contract.md)
 │   ├── types/<n>.schema.json           typed-note schemas
 │   └── registries/<n>.schema.json      registry row schemas
+├── skills/<s>/SKILL.md …              agent skills, installed as .lares/skills/<name>-<s>/ (LARES-031)
+├── importers/<n>.mapping.yaml          declarative import mappings (LARES-050), installed into .lares/modules/<name>/importers/
 └── scaffold/**                         starting files for areas/<name>/
 ```
+
+**Importers** are declarative mappings only, never code ([ADR 0015 amendment](../docs/decisions/0015-module-package-format.md#amendment-2026-12-08-maintainer-lares-050)). Each is validated at install: its `name` must match the file name and its `target` must be one of the module's own datasets. The format and `lares import` are in [`finance-ledger.md`](finance-ledger.md) (Imports).
 
 Part of the target format, but **deferred**. A package that contains any of these is rejected until its milestone defines it:
 
 | Folder | Purpose | Defined in |
 |---|---|---|
-| `skills/` | Agent skills | M3 (LARES-031, with skill links) |
-| `views/` | Declarative dashboard views | M4 (LARES-042) |
-| `ui/` | Module UI components | M4 (LARES-041); first used in M5 (LARES-050) |
-| `importers/` | Deterministic import code and mappings | M5 (LARES-050) |
+| `views/` | Declarative dashboard views | Not yet: views live in the vault's `.lares/views/` (LARES-042) |
+| `ui/` | Module UI components | Deferred with [Q-019](../docs/questions.md); v1's built-in module pages are framework code (ADR 0015 amendment) |
 
 ## `module.yaml`
 

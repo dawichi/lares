@@ -1,0 +1,14 @@
+# Example mapping for Demo Bank, an invented bank (spec/finance-ledger.md, Imports). Real bank mappings are
+# written in your vault, in areas/finance-ledger/mappings/, never upstream.
+name: demo-bank
+target: finance-ledger.transactions
+account: ACC-01
+input:
+  encoding: utf-8
+  delimiter: ";"
+  skip: 2
+columns:
+  date: { column: Date, format: DD/MM/YYYY }
+  description: { column: Description }
+  amount: { column: Amount, decimal: ",", thousands: "." }
+dedupe: [date, amount, description]
