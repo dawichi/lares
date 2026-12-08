@@ -54,3 +54,10 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 GitHub Actions on every push and PR, **Linux only**: `bun install --frozen-lockfile`, `bun run check` (Biome with `--error-on-warnings`, links, demo sync, crate age, audit-ignore review dates), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`. Configured in `.github/workflows/ci.yml`. Branch protection (required checks, CI-004) is not available for private repositories on the current plan and is part of the publish gate. Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
 
 **Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.
+
+
+## Focused evolution tests
+
+The digest and classification tests run against the review planner and the pre-bash entry point. Release-object and merge tests use throwaway clones, fixed Git timestamps and temporary SSH keys, with no network. Git and OpenSSH are required to exercise object types, tag aliases, signature verification and the real three-way merge. The interruption test injects a process failure after vault writes and a failed HEAD check, verifies the retained marker, then follows the documented manual recovery and retries. Build and install are stubbed there. The setup E2E covers the installed CLI, Git floor and Restic. Native desktop builds and self-tests run separately.
+
+Linux GitHub Actions runs the frozen install, check, typecheck, Bun tests and audit, contract check, setup/backup/evolution E2E, Rust format, Clippy, path-rule tests and Rust advisories without adding OS packages. The private privacy scan runs locally. A second local Linux run was unavailable on the macOS development host because the installed Docker CLI could not connect to a running Linux engine. A running Linux engine or an isolated Linux host with the pinned tools is needed for that repeat. Full Linux desktop builds and self-tests remain in LARES-080.

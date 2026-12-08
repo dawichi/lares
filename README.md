@@ -23,13 +23,27 @@ Lares is a framework for a personal knowledge and records vault: one plain-text 
 | `setup/` | The `/setup` install guide for a user's agent |
 | `template/` | Files copied into a new vault: `.lares/` (framework, including `app/` with core and CLI) and `vault/` (starting files) |
 | `modules/` | Module catalog |
-| `migrations/` | Agent-readable upgrade guides, one per release (planned) |
+| `migrations/` | Agent-readable upgrade guides, one per release |
 | `demo-vault/` | Fictional persona used for development, tests, screenshots and examples |
 | `landing/` | Static Astro landing page (planned) |
 
-## Commands
+## Requirements
 
-Requires [Bun](https://bun.sh) at the version pinned in `package.json`.
+- Claude Code or Codex is recommended for the Lares skills and agent hooks. Other agents get only the Git-hook floor.
+- Use [Bun](https://bun.sh) at the version pinned in [package.json](package.json), and Git 2.32 or newer with a configured user name and email.
+- Enable full-disk encryption and choose a vault folder outside cloud-synced locations.
+- Configure at least one encrypted backup target with Restic. Write the Restic password on paper and keep it somewhere safe so that you can restore the vault.
+- Build the default Tauri desktop dashboard from source with the pinned Rust toolchain and the platform’s webview prerequisites. If the desktop build is blocked, `lares serve` is an opt-in fallback. It serves the read-only dashboard over loopback with a per-run token. Other local processes can reach the listener, and the browser and its extensions can see the vault data you open. The desktop app avoids that browser exposure. [Development environment](docs/development.md) · [Web-mode security](docs/architecture/dashboard.md#web-mode-lares-serve-opt-in)
+
+| Desktop OS | Supported build targets | Verified desktop targets |
+|---|---|---|
+| macOS | 13 and later | macOS with WKWebView |
+| Windows | Windows 10 22H2 and Windows 11 with WebView2 | Pending |
+| Linux | Ubuntu 22.04 and later, Debian 12 and later, Fedora 40 and later with WebKitGTK 4.1 | Desktop verification pending |
+
+Linux CI separately runs CLI, contract and Rust path checks, and setup, backup and evolution end-to-end tests. [Setup guide](setup/SETUP.md) · [Platform verification](docs/work/TODO.md#current-state)
+
+## Development commands
 
 ```sh
 bun install --frozen-lockfile
@@ -45,7 +59,8 @@ bun run e2e:setup   # end-to-end /setup in a throwaway clone and temporary HOME 
 
 [MIT](LICENSE).
 
-
 ## Release signing
 
 Before the first public release, the maintainer publishes the authorized SSH signing-key fingerprints here and on the landing page. Cross-check those fingerprints against the upstream owner's GitHub-published SSH signing keys. The signers file is reviewed and pinned during setup. [Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)
+
+See [contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md).

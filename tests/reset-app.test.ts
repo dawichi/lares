@@ -43,3 +43,22 @@ test("full reset includes the license and declared additions while preserving ch
   write(".lares/app/cli/src/undeclared.ts", "// other local addition\n");
   expect(() => resetChanges(vault, clean, selection)).toThrow("Declare undeclared app additions");
 });
+
+test("selective reset keeps undeclared files out of the plan and refuses direct selection of them", () => {
+  const vault = mkdtempSync(join(tmpdir(), "lares-reset-test-"));
+  dirs.push(vault);
+  mkdirSync(join(vault, ".lares/app"), { recursive: true });
+  const locked = ".lares/app/known.ts";
+  const undeclared = ".lares/app/extra.ts";
+  writeFileSync(join(vault, locked), "// Local edit\n");
+  writeFileSync(join(vault, undeclared), "// Undeclared addition\n");
+  const base = new Map([
+    [locked, textImage("// Upstream\n")],
+    [".lares/app/LICENSE", textImage("MIT license fixture\n")],
+  ]);
+  const selection = { full: false, paths: [locked], features: [] };
+  const plan = resetChanges(vault, base, selection);
+  expect(plan.changes.map((item) => item.path)).toEqual([locked, ".lares/app/LICENSE"]);
+  expect(() => resetChanges(vault, base, { ...selection, paths: [undeclared] })).toThrow("outside the reset inventory");
+  expect(() => resetChanges(vault, base, { full: true, paths: [], features: [] })).toThrow(undeclared);
+});
