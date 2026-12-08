@@ -5,6 +5,7 @@ import { useRoute } from "./router.ts";
 import { useVault, VaultProvider } from "./vault.tsx";
 import { AgendaPage } from "./views/Agenda.tsx";
 import { AreasPage } from "./views/Areas.tsx";
+import { BudgetPage, LEDGER } from "./views/Budget.tsx";
 import { ChangesPage } from "./views/Changes.tsx";
 import { DataPage } from "./views/Data.tsx";
 import { IssuesPage } from "./views/Issues.tsx";
@@ -26,6 +27,11 @@ function Page() {
           <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} />
         ) : route.view === "views" ? (
           <ViewsPage snapshot={state.snapshot} name={route.name} />
+        ) : route.view === "budget" && state.snapshot.modules.has(LEDGER) ? (
+          <BudgetPage snapshot={state.snapshot} today={state.today} />
+        ) : route.view === "budget" ? (
+          // Without finance-ledger the route doesn't exist: the same as any unknown address.
+          <AgendaPage snapshot={state.snapshot} today={state.today} mode="list" />
         ) : route.view === "changes" ? (
           <ChangesPage today={state.today} commit={route.commit} />
         ) : route.view === "data" ? (

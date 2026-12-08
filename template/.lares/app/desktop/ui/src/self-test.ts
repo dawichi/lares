@@ -139,6 +139,30 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       detail: problem ?? detail,
     });
   }
+  // Budget (LARES-050): finance-ledger's built-in page renders its categories, and a month opens its transactions.
+  {
+    window.location.hash = "#/budget";
+    const page = await settled(root);
+    const categories = root.querySelectorAll("[data-category]").length;
+    const month = root.querySelector<HTMLButtonElement>("[data-category] button[aria-pressed]");
+    month?.click();
+    await new Promise((r) => setTimeout(r, 100));
+    const rows = root.querySelectorAll("[data-month-transactions] li").length;
+    const problem =
+      page.failed ??
+      (page.title !== "Budget"
+        ? `h1 is "${page.title}"`
+        : categories === 0
+          ? "no categories"
+          : rows === 0
+            ? "a month showed no transactions"
+            : null);
+    checks.push({
+      name: "the budget page renders, and a month opens its transactions",
+      ok: problem === null,
+      detail: problem ?? `${categories} categories, ${rows} transactions`,
+    });
+  }
   // Customization prompts (LARES-044): the panel opens with a prompt for the agent, naming only view files.
   {
     window.location.hash = "#/views";
@@ -199,8 +223,8 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
 
   const nav = root.querySelector('nav[aria-label="Main"]');
   checks.push({
-    name: "navigation landmark with the six sections",
-    ok: nav?.querySelectorAll("a").length === 6,
+    name: "navigation landmark with the seven sections (Budget, as finance-ledger is installed)",
+    ok: nav?.querySelectorAll("a").length === 7 && nav.querySelector('a[href="#/budget"]') !== null,
     detail: `${nav?.querySelectorAll("a").length ?? 0} links`,
   });
   return checks;

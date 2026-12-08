@@ -15,9 +15,9 @@ The dashboard is a **read-only window onto the vault**. It never writes, never r
 ## Layout
 
 - **Shell:** a left navigation rail (224 px, collapsible to icons at < 900 px window width) and a main column, max 1120 px of content, centered in the remaining space.
-- **Navigation, in order:** Agenda (home) · Areas · Views · Data · Data issues (with an error count badge when > 0) · Changes. The vault name sits at the top of the rail.
+- **Navigation, in order:** Agenda (home) · Areas · Views · Data · Budget (only when finance-ledger is installed) · Data issues (with an error count badge when > 0) · Changes. The vault name sits at the top of the rail.
 - **Page header:** title (h1), one line of context (for example the date range), and the page's controls on the right (segmented controls, filters).
-- **Routing:** hash routes (`#/agenda`, `#/agenda/board`, `#/areas/<name>`, `#/views/<name>`, `#/data/<kind>/<name>`, `#/issues`, `#/changes`, `#/changes/<commit>`). The back and forward keys work; a reload keeps the view.
+- **Routing:** hash routes (`#/agenda`, `#/agenda/board`, `#/areas/<name>`, `#/views/<name>`, `#/data/<kind>/<name>`, `#/budget` (finance-ledger only), `#/issues`, `#/changes`, `#/changes/<commit>`). The back and forward keys work; a reload keeps the view.
 
 ## Typography
 
@@ -103,5 +103,7 @@ Lucide, **each icon imported on its own** (`import CalendarDays from "lucide-rea
    - an optional "What do you want?" text box;
    - the full prompt in a read-only monospace text area, so the user sees exactly what they will paste;
    - a primary "Copy prompt" button with a `role="status"` result: "Copied", or, when the clipboard is refused, the prompt is selected for a manual copy and the status says so.
+
+7. **Budget (LARES-050, finance-ledger installed).** A month picker (default: the last complete month), a holder picker and an account-type segmented control. Per category with a monthly limit: spent of the limit, an "over the limit" `danger` badge, and the 3-month, 6-month and all-time averages; exceptional expenses with a `warning` badge and "this month without them"; one button per month that opens that month's transactions below (date, description, amount, `path:line`). Spending without a category is stated under the list, and shared balances ("X owes Y") follow. Figures are computed by core ([`finance-ledger.md`](finance-ledger.md)).
 
 Declarative views (LARES-042) follow [`views.md`](views.md).

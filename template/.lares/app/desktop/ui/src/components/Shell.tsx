@@ -5,6 +5,7 @@ import ChartColumn from "lucide-react/icons/chart-column";
 import Database from "lucide-react/icons/database";
 import FolderOpen from "lucide-react/icons/folder-open";
 import History from "lucide-react/icons/history";
+import PiggyBank from "lucide-react/icons/piggy-bank";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
 import type { ReactNode } from "react";
 import { href, type Route } from "../router.ts";
@@ -15,9 +16,11 @@ const ITEMS = [
   { view: "areas", label: "Areas", icon: FolderOpen, to: { view: "areas" } },
   { view: "views", label: "Views", icon: ChartColumn, to: { view: "views" } },
   { view: "data", label: "Data", icon: Database, to: { view: "data" } },
+  // Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed.
+  { view: "budget", label: "Budget", icon: PiggyBank, to: { view: "budget" }, module: "finance-ledger" },
   { view: "issues", label: "Data issues", icon: TriangleAlert, to: { view: "issues" } },
   { view: "changes", label: "Changes", icon: History, to: { view: "changes" } },
-] as const satisfies readonly { view: Route["view"]; label: string; icon: unknown; to: Route }[];
+] as const satisfies readonly { view: Route["view"]; label: string; icon: unknown; to: Route; module?: string }[];
 
 export function Shell(props: { readonly route: Route; readonly children: ReactNode }) {
   const { state } = useVault();
@@ -29,7 +32,9 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
           {state.kind === "ready" ? state.name : "Lares"}
         </p>
         <ul className="flex flex-col gap-0.5 px-2">
-          {ITEMS.map((item) => {
+          {ITEMS.filter(
+            (item) => !("module" in item) || (state.kind === "ready" && state.snapshot.modules.has(item.module)),
+          ).map((item) => {
             const current = props.route.view === item.view;
             const Icon = item.icon;
             return (

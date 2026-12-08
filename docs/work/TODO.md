@@ -71,11 +71,11 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 
-## M5: in progress
+## M5: done
 
 ### [LARES-050] [P1] [feat] finance-ledger: one household ledger with imports, reconciliation, shared balances and a budget view
 
-- **Status:** Active
+- **Status:** Done (2026-12-08)
 - **Origin:** ADR 0013, `architecture/vault-and-contract.md`, `product/module-ideas.md`; maintainer decisions 2026-12-08
 - **Goal:** The second v1 module, proving cross-dataset references, deterministic imports, reconciliation, shared balances and a module page. Normative spec: [`spec/finance-ledger.md`](../../spec/finance-ledger.md).
 - **Why now:** Marked Ready by the maintainer (2026-12-08); M4 is done.
@@ -95,7 +95,7 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Dependencies:** LARES-030, LARES-042 (done).
 - **Risks:** Bank CSV variety beyond the mapping options: the agent path covers it.
 - **Blocker or question:** None.
-- **Next action:** Part 1.
+- **Next action:** None. Done in four parts: the package and contract keywords, the mapping engine and `lares import`, the ledger checks and derivations, the budget page.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 

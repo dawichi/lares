@@ -7,6 +7,7 @@ export type Route =
   | { readonly view: "data"; readonly kind?: "registry" | "dataset"; readonly name?: string }
   | { readonly view: "views"; readonly name?: string }
   | { readonly view: "issues" }
+  | { readonly view: "budget" }
   | { readonly view: "changes"; readonly commit?: string };
 
 export function parseRoute(hash: string): Route {
@@ -20,6 +21,8 @@ export function parseRoute(hash: string): Route {
         : { view: "data" };
     case "issues":
       return { view: "issues" };
+    case "budget":
+      return { view: "budget" };
     case "changes":
       return parts[1] ? { view: "changes", commit: parts[1] } : { view: "changes" };
     case "views":
@@ -43,6 +46,8 @@ export function href(route: Route): string {
       return route.name === undefined ? "#/views" : `#/views/${encodeURIComponent(route.name)}`;
     case "issues":
       return "#/issues";
+    case "budget":
+      return "#/budget";
     case "changes":
       return route.commit === undefined ? "#/changes" : `#/changes/${encodeURIComponent(route.commit)}`;
   }

@@ -78,6 +78,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
    - the registry and dataset explorer;
    - **Data issues**.
 
+   - **Budget** (**Implemented in LARES-050**, finance-ledger only): a built-in module page (ADR 0015 amendment) over the same snapshot, with no route or navigation entry without the module ([`spec/finance-ledger.md`](../../spec/finance-ledger.md));
    - **Changes** (**Implemented in LARES-043**): the commits of `HEAD`, agent turns marked by their `Lares-Agent` trailer (ADR 0017), each with its files and per-file diffs, through the Git reads above.
 2. **Declarative views** (**Implemented in LARES-042**, [`spec/views.md`](../../spec/views.md), with frozen intrinsics and a compile worker): `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
 3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
