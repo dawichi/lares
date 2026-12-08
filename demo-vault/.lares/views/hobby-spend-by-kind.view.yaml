@@ -1,0 +1,10 @@
+title: Hobby spend by kind
+placement:
+  area: hobby
+source:
+  dataset: hobby-purchases
+chart:
+  mark: bar
+  encoding:
+    y: { field: kind, type: nominal, sort: "-x" }
+    x: { aggregate: sum, type: quantitative, field: amount_eur, title: Net cost (EUR) }

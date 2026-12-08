@@ -1,0 +1,10 @@
+title: Car costs by kind
+placement:
+  area: car
+source:
+  dataset: car-costs
+chart:
+  mark: bar
+  encoding:
+    y: { field: kind, type: nominal, sort: "-x" }
+    x: { aggregate: sum, type: quantitative, field: amount_eur, title: Net cost (EUR) }

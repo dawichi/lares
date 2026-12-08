@@ -1,0 +1,13 @@
+id,company,role,date,stage,status,source
+I-001,Rookglass Editions,staff illustrator,2026-03-09,Contact,active,areas/career/interviews/rook.md
+I-002,Rookglass Editions,staff illustrator,2026-03-20,Screen,active,areas/career/interviews/rook.md
+I-003,Rookglass Editions,staff illustrator,2026-04-04,Portfolio,active,areas/career/interviews/rook.md
+I-004,Rookglass Editions,staff illustrator,2026-04-21,Offer declined,closed,areas/career/interviews/rook.md
+I-005,Willowspindle Press,editorial illustrator,2026-06-08,Outreach,active,areas/career/interviews/willow.md
+I-006,Willowspindle Press,editorial illustrator,2026-06-19,Screen paused,waiting,areas/career/interviews/willow.md
+I-007,Willowspindle Press,editorial illustrator,2026-07-14,Follow-up,waiting,areas/career/interviews/willow.md
+I-008,Willowspindle Press,editorial illustrator,2026-08-03,Process on hold,waiting,areas/career/interviews/willow.md
+I-009,Wrenfoil Workshop,learning materials illustrator,2026-10-19,Screen,active,areas/career/interviews/wren.md
+I-010,Wrenfoil Workshop,learning materials illustrator,2026-10-28,Creative brief,active,areas/career/interviews/wren.md
+I-011,Wrenfoil Workshop,learning materials illustrator,2026-11-17,Portfolio panel,active,areas/career/interviews/wren.md
+I-012,Wrenfoil Workshop,learning materials illustrator,2026-12-02,Panel decision pending,waiting,areas/career/interviews/wren.md

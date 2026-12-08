@@ -1,0 +1,10 @@
+title: Books and films finished
+placement:
+  area: media-log
+source:
+  dataset: media-diary-entries
+chart:
+  mark: bar
+  encoding:
+    y: { field: kind, type: nominal, sort: "-x" }
+    x: { aggregate: count, type: quantitative, title: Entries }

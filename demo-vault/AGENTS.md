@@ -18,5 +18,10 @@ Read an area's `AGENTS.md` only when a task touches that area.
 
 | Area | Purpose |
 |---|---|
-| [`areas/media-log/`](areas/media-log/AGENTS.md) | Games played and owned |
-| [`areas/home/`](areas/home/status.md) | The flat, its contracts and upkeep |
+| [`areas/media-log/`](areas/media-log/AGENTS.md) | Games, books, films and reviews |
+| [`areas/home/`](areas/home/status.md) | The flat, its contracts and renovation |
+| [Finance ledger](areas/finance-ledger/AGENTS.md) | Accounts, spending, statements and shared expenses |
+| [Career](areas/career/status.md) | Staff-role interviews grouped by company |
+| [Journal](areas/journal/status.md) and [side projects](areas/side-projects/status.md) | Personal reflections and project logs |
+| [Car](areas/car/status.md) and [hobby](areas/hobby/status.md) | Cost and purchase logs linked from the ledger |
+| [Documents](areas/documents/status.md) | Index of fictional source PDFs |

@@ -14,13 +14,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as hookModule from "../src/hook.ts";
-import { hook } from "../src/hook.ts";
-import { IMPORT_CHECKS, importCommand, writeAtomic } from "../src/import.ts";
-import { readTurnState } from "../src/turn-state.ts";
-import { GIT_ENV, git } from "./git-vault.ts";
+import * as hookModule from "../template/.lares/app/cli/src/hook.ts";
+import { hook } from "../template/.lares/app/cli/src/hook.ts";
+import { IMPORT_CHECKS, importCommand, writeAtomic } from "../template/.lares/app/cli/src/import.ts";
+import { readTurnState } from "../template/.lares/app/cli/src/turn-state.ts";
+import { GIT_ENV, git } from "../template/.lares/app/cli/test/git-vault.ts";
+import { DEMO_VAULT } from "./helpers.ts";
 
-const DEMO = join(import.meta.dir, "../../../../../demo-vault");
 const LEDGER = "areas/finance-ledger/data/transactions.csv";
 const STATEMENT = "sources/demo-bank/2026-12-07.csv";
 const temps: string[] = [];
@@ -33,13 +33,13 @@ function vault(): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-import-")));
   temps.push(root);
   const dir = join(root, "vault");
-  cpSync(DEMO, dir, { recursive: true });
+  cpSync(DEMO_VAULT, dir, { recursive: true });
   const text = readFileSync(join(dir, LEDGER), "utf8");
   writeFileSync(
     join(dir, LEDGER),
     text
       .split("\n")
-      .filter((l) => !l.startsWith("IMP-"))
+      .filter((l) => !l.includes(`,${STATEMENT}:`))
       .join("\n"),
   );
   const checkpoints = join(dir, "areas/finance-ledger/data/checkpoints.csv");
@@ -78,10 +78,18 @@ describe("lares import", () => {
     const r = await imp(dir, { write: true });
     expect(r.code).toBe(0);
     const after = readFileSync(join(dir, LEDGER), "utf8");
-    expect(after.split("\n").filter((l) => l.startsWith("IMP-"))).toHaveLength(6);
+    expect(after.split("\n").filter((l) => l.includes(`,${STATEMENT}:`))).toHaveLength(6);
     const again = await imp(dir, { write: true });
     expect(again.out).toContain("0 new rows, 6 duplicates skipped");
     expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(after);
+  });
+
+  test("both full monthly statements are already imported", async () => {
+    for (const month of ["2026-10", "2026-11"]) {
+      const result = await imp(DEMO_VAULT, { file: `sources/demo-bank/${month}-statement.csv` });
+      expect(result.code).toBe(0);
+      expect(result.out).toContain("0 new rows, 10 duplicates skipped, 0 rows failed");
+    }
   });
 
   test("a row that fails stops the whole import, even with --write", async () => {
@@ -206,6 +214,7 @@ describe("lares import", () => {
     git(dir, "add", "-A");
     git(dir, "commit", "-q", "-m", "demo");
     const r = await imp(dir, { write: true });
+    expect(r.code).toBe(0);
     const sha = /sha256 ([0-9a-f]{64})/.exec(r.out)?.[1];
     expect(readTurnState(dir).imports).toEqual([{ mapping: "demo-bank", sha256: sha as string }]);
     const end = await hook("turn-end", JSON.stringify({ agent: "claude-code" }), { vault: dir });

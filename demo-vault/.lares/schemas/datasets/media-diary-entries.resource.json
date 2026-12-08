@@ -1,0 +1,44 @@
+{
+  "name": "media-diary-entries",
+  "path": "areas/media-diary/data/entries.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "primaryKey": "id"
+  }
+}

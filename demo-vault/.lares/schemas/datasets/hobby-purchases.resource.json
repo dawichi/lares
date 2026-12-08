@@ -1,0 +1,51 @@
+{
+  "name": "hobby-purchases",
+  "path": "areas/hobby/data/purchases.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "amount_eur",
+        "type": "number",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "primaryKey": "id"
+  }
+}

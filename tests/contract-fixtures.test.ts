@@ -28,21 +28,31 @@ test("the demo vault has no issues at all (errors or warnings)", async () => {
 
 test("the snapshot keeps the demo data: notes, registries, typed dataset rows", async () => {
   const snapshot = buildSnapshot(await readTree(DEMO_VAULT));
-  expect(snapshot.notes.map((n) => n.path)).toEqual([
+  expect(snapshot.notes.map((n) => String(n.path)).sort()).toEqual([
+    "areas/car/status.md",
+    "areas/career/status.md",
+    "areas/documents/status.md",
     "areas/finance-ledger/status.md",
+    "areas/hobby/status.md",
     "areas/home/status.md",
+    "areas/journal/status.md",
     "areas/media-log/status.md",
-  ] as never);
-  expect(snapshot.registries.map((r) => [r.path, r.rows.length])).toEqual([
-    ["decisions.md", 2],
-    ["loops.md", 4],
-    ["reminders.md", 4],
-  ] as never);
+    "areas/side-projects/status.md",
+  ]);
+  expect(snapshot.registries.map((r) => [String(r.path), r.rows.length])).toEqual([
+    ["decisions.md", 6],
+    ["loops.md", 18],
+    ["reminders.md", 8],
+  ]);
   const games = snapshot.datasets.get("media-log.games");
   expect(games?.rows?.length).toBe(5);
   expect(games?.rows?.[0]?.values.get("price_eur")?.key).toBe("19.99");
   const ledger = snapshot.datasets.get("finance-ledger.transactions");
-  expect(ledger?.rows?.length).toBe(45); // 39 recorded by hand, 6 imported from the demo-bank statement
+  expect(ledger?.rows?.length ?? 0).toBeGreaterThanOrEqual(950);
+  const statementMonths = new Set(
+    ledger?.rows?.filter((r) => r.values.has("import_key")).map((r) => r.values.get("date")?.key.slice(0, 7)),
+  );
+  expect(statementMonths).toEqual(new Set(["2026-10", "2026-11", "2026-12"]));
   expect(ledger?.resource.importTarget).toEqual({ key: "import_key", source: "source" });
   expect(ledger?.resource.links).toEqual(["links"]);
   expect(snapshot.manifest?.["vault"]).toEqual({ name: "demo-vault", timezone: "Europe/Lisbon" });

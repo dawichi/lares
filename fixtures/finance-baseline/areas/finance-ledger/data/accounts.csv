@@ -1,0 +1,4 @@
+id,name,type,currency,institution
+ACC-01,Everyday account,personal,EUR,Demo Bank
+ACC-02,Household account,personal,EUR,Demo Bank
+ACC-03,Freelance account,business,EUR,Demo Bank

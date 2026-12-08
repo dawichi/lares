@@ -1,0 +1,30 @@
+id,date,kind,description,odometer_km,amount_eur,source
+C-001,2025-12-06,fuel,Fill-up at Brindlecoil Fuel,38600,57.43,Robin
+C-002,2025-12-20,fuel,Fill-up at Brindlecoil Fuel,38950,55.65,Robin
+C-003,2026-01-06,fuel,Fill-up at Brindlecoil Fuel,39320,54.77,Robin
+C-004,2026-01-20,fuel,Fill-up at Brindlecoil Fuel,39670,53.05,Robin
+C-005,2026-02-06,fuel,Fill-up at Brindlecoil Fuel,40040,52.57,Robin
+C-006,2026-02-20,fuel,Fill-up at Brindlecoil Fuel,40390,61.55,Robin
+C-007,2026-02-20,maintenance,Battery replacement,40390,138.40,Robin
+C-008,2026-03-06,fuel,Fill-up at Brindlecoil Fuel,40760,62.22,Robin
+C-009,2026-03-20,fuel,Fill-up at Brindlecoil Fuel,41110,48.46,Robin
+C-010,2026-03-19,insurance,Annual cover from Redspindle Mutual,41085,382.00,Robin
+C-011,2026-04-06,fuel,Fill-up at Brindlecoil Fuel,41480,51.31,Robin
+C-012,2026-04-20,fuel,Fill-up at Brindlecoil Fuel,41830,55.84,Robin
+C-013,2026-05-06,fuel,Fill-up at Brindlecoil Fuel,42200,58.24,Robin
+C-014,2026-05-20,fuel,Fill-up at Brindlecoil Fuel,42550,55.74,Robin
+C-015,2026-05-22,tax,Annual vehicle tax,42600,123.00,Robin
+C-016,2026-06-06,fuel,Fill-up at Brindlecoil Fuel,42920,54.39,Robin
+C-017,2026-06-20,fuel,Fill-up at Brindlecoil Fuel,43270,52.84,Robin
+C-018,2026-07-06,fuel,Fill-up at Brindlecoil Fuel,43640,63.28,Robin
+C-019,2026-07-20,fuel,Fill-up at Brindlecoil Fuel,43990,50.04,Robin
+C-020,2026-07-24,maintenance,Rear brake service,44090,286.70,Robin
+C-021,2026-08-06,fuel,Fill-up at Brindlecoil Fuel,44360,62.48,Robin
+C-022,2026-08-20,fuel,Fill-up at Brindlecoil Fuel,44710,49.82,Robin
+C-023,2026-09-06,fuel,Fill-up at Brindlecoil Fuel,45080,60.55,Robin
+C-024,2026-09-20,fuel,Fill-up at Brindlecoil Fuel,45430,55.67,Robin
+C-025,2026-10-06,fuel,Fill-up at Brindlecoil Fuel,45800,55.70,Robin
+C-026,2026-10-20,fuel,Fill-up at Brindlecoil Fuel,46150,62.53,Robin
+C-027,2026-10-16,maintenance,Winter inspection and wiper blades,46050,78.80,Robin
+C-028,2026-11-06,fuel,Fill-up at Brindlecoil Fuel,46520,62.44,Robin
+C-029,2026-11-20,fuel,Fill-up at Brindlecoil Fuel,46870,62.59,sources/documents/2026-11-20-fuel.pdf

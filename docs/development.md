@@ -124,3 +124,94 @@ It clones the repository into a temporary folder, tags the clone locally (test t
 ## 8. After a session
 
 Check that nothing was left behind: `ls "$TMPDIR" | grep -i lares` should print nothing. Report anything left outside `$LARES_DEV_DIR` to the maintainer; don't delete it.
+
+## 9. Rehearse the demo and setup
+
+Run these commands from the Lares checkout with Bash or Zsh. Use a fresh scratch directory for each run. The two exercises are independent.
+
+### Desktop dashboard on a Git copy
+
+Build the app as in [section 6](#6-dashboard-builds-and-self-tests). Then run:
+
+```sh
+export LARES_DEV_DIR=/tmp/codex-lares-dev
+mkdir -p "$LARES_DEV_DIR"
+demo_run=$(mktemp -d "$LARES_DEV_DIR/demo-review.XXXXXX")
+mkdir -p "$demo_run/home"
+git archive HEAD demo-vault | tar -xf - -C "$demo_run"
+export LARES_DASHBOARD_BIN="$LARES_DEV_DIR/cargo-target/release/lares-dashboard"
+(
+  set -e
+  export HOME="$demo_run/home" CFFIXED_USER_HOME="$demo_run/home"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  git -C "$demo_run/demo-vault" init -q -b main
+  git -C "$demo_run/demo-vault" add -A
+  git -C "$demo_run/demo-vault" -c user.name="Robin Vale" \
+    -c user.email=robin@example.invalid commit -qm "Set up the fictional rehearsal vault"
+  "$LARES_DASHBOARD_BIN" --vault "$demo_run/demo-vault" --allow .
+)
+```
+
+The copy has its own Changes history. The data is anchored to 2026-12-08, so the agenda's overdue and upcoming sections change with the current date. Select November 2026 in Budget when comparing the last full sample month.
+
+### Run the setup interview with a fresh agent home
+
+This prepares a local signed rehearsal release and a fresh home for Codex. The tag and the key belong to this scratch clone. Start in the repository root:
+
+```sh
+export LARES_DEV_DIR=/tmp/codex-lares-dev
+mkdir -p "$LARES_DEV_DIR"
+setup_repo=$(pwd -P)
+setup_run=$(mktemp -d "$LARES_DEV_DIR/setup-review.XXXXXX")
+(
+  set -e
+  export HOME="$setup_run/home" CFFIXED_USER_HOME="$setup_run/home" USERPROFILE="$setup_run/home"
+  export CODEX_HOME="$HOME/.codex" CLAUDE_CONFIG_DIR="$HOME/.claude"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+  export TMPDIR="$setup_run/tmp" BUN_INSTALL_CACHE_DIR="$HOME/.bun/install/cache"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
+  export PATH="$HOME/.local/bin:$PATH"
+  unset SSH_AUTH_SOCK
+  mkdir -p "$HOME/.local/bin" "$TMPDIR" "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
+  printf '%s\n' 'cli_auth_credentials_store = "file"' > "$CODEX_HOME/config.toml"
+  git config --global user.name "Robin Vale"
+  git config --global user.email robin@example.invalid
+  git clone -q --no-hardlinks --no-tags "$setup_repo" "$setup_run/release"
+  git -C "$setup_run/release" remote remove origin
+  printf '%s\n' '# Fictional rehearsal release' 'Verify the new vault with lares doctor.' \
+    > "$setup_run/release/migrations/v0.0.1.md"
+  git -C "$setup_run/release" add migrations/v0.0.1.md
+  git -C "$setup_run/release" commit -qm "Describe the local rehearsal release"
+  ssh-keygen -q -t ed25519 -N '' -f "$setup_run/release-key"
+  sed 's/^/rehearsal@example.invalid /' "$setup_run/release-key.pub" > "$setup_run/allowed-signers"
+  git -C "$setup_run/release" -c gpg.format=ssh -c user.signingkey="$setup_run/release-key" \
+    tag -s -m "Fictional setup rehearsal" v0.0.1
+  git -C "$setup_run/release" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$setup_run/allowed-signers" \
+    verify-tag v0.0.1
+  (cd "$setup_run/release/template/.lares/app" && bun install --frozen-lockfile) || exit 1
+  cd "$setup_run" || exit 1
+  codex "Read $setup_run/release/setup/SETUP.md and run the /setup interview with me for a fictional rehearsal. Use the local signed tag v0.0.1 in $setup_run/release and the independently supplied signers file $setup_run/allowed-signers. Use only a new vault under $HOME. Stop before any live backup or scheduler setup. Give me the exact setup command to run for the terminal confirmation."
+)
+```
+
+Use a fresh sign-in if Codex prompts. Answer the interview with **brain**, **Europe/Lisbon**, **Codex**, **media-log and finance-ledger**, and **defer backups for this disposable exercise**. Run the command the agent gives you in a terminal with the isolated environment. The exact equivalent after those choices is:
+
+```sh
+(
+  set -e
+  export HOME="$setup_run/home" CFFIXED_USER_HOME="$setup_run/home" USERPROFILE="$setup_run/home"
+  export CODEX_HOME="$HOME/.codex" CLAUDE_CONFIG_DIR="$HOME/.claude"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+  export TMPDIR="$setup_run/tmp" BUN_INSTALL_CACHE_DIR="$HOME/.bun/install/cache"
+  export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$HOME/.gitconfig"
+  export PATH="$HOME/.local/bin:$PATH"
+  unset SSH_AUTH_SOCK
+  cd "$setup_run/release" || exit 1
+  bun template/.lares/app/cli/src/main.ts setup \
+    --source "$setup_run/release" --tag v0.0.1 --signers "$setup_run/allowed-signers" \
+    --vault "$HOME/brain" --name brain --timezone Europe/Lisbon --agents codex --modules media-log,finance-ledger
+  "$HOME/brain/.lares/bin/lares" doctor --only contract
+)
+```
+
+The scripted `LARES_E2E_RESTIC="$LARES_DEV_DIR/restic/restic" bun run e2e:setup` exercises backup and restore with an isolated fake credential store and a throwaway Restic repository. The agent exercise stops at setup.

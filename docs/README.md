@@ -14,7 +14,7 @@ The design and AI-agent handoff package for the Lares upstream repository. **Sta
 
 How to read the labels: **Decided** means it is in an accepted ADR. **Proposed** means it is a design recommendation awaiting confirmation or implementation. **Open** means it is in `questions.md`.
 
-- Product: [`product/vision.md`](product/vision.md)
+- Product: [`product/vision.md`](product/vision.md), [`product/rehearsal-gaps.md`](product/rehearsal-gaps.md)
 - Architecture:
   - [`architecture/overview.md`](architecture/overview.md): components, layers, dependency direction, technology choices
   - [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md): vault layout, contract shapes, modules, manifest, lockfile

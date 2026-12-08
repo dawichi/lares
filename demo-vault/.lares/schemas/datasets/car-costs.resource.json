@@ -1,0 +1,58 @@
+{
+  "name": "car-costs",
+  "path": "areas/car/data/costs.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "date",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "description",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "odometer_km",
+        "type": "integer",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "amount_eur",
+        "type": "number",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "primaryKey": "id"
+  }
+}

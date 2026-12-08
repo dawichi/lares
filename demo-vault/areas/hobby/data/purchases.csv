@@ -1,0 +1,10 @@
+id,date,kind,description,amount_eur,source
+H-001,2025-12-24,game,Tidewright,39.99,Robin
+H-002,2026-04-21,hardware,Ternspindle wireless controller,64.90,sources/documents/2026-04-21-controller.pdf
+H-003,2026-05-03,game,"Orchard, Inc.",34.50,Robin
+H-004,2026-06-12,hardware,Farskein handheld carrying case,28.90,Robin
+H-005,2026-06-19,hardware,Returned Farskein carrying case,-28.90,Robin
+H-006,2026-08-30,game,Paper Comets,9.99,Robin
+H-007,2026-08-09,hardware,Lowwick mechanical keypad,52.90,Robin
+H-008,2026-10-11,game,The Quiet Signal,24.99,Robin
+H-009,2026-11-15,game,Lanterns of Vell,19.99,Robin

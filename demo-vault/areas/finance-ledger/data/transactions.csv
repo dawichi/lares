@@ -1,43 +1,974 @@
 id,account,date,amount,description,category,transfer,exceptional,links,import_key,source
-T-0001,ACC-01,2026-08-01,2100.00,Salary August,salary,,,,,Robin
-T-0002,ACC-01,2026-08-03,-64.20,Corner Market,groceries,,,,,Robin
-T-0003,ACC-01,2026-08-09,-38.50,Trattoria Sol,eating-out,,,,,Robin
-T-0004,ACC-01,2026-08-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0005,ACC-01,2026-08-15,-300.00,To household account,,T-0006,,,,Robin
-T-0006,ACC-02,2026-08-15,300.00,From everyday account,,T-0005,,,,Robin
-T-0007,ACC-02,2026-08-18,-142.80,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0008,ACC-03,2026-08-20,850.00,"Invoice 2026-07, design work",freelance,,,,,Robin
-T-0009,ACC-01,2026-08-24,-71.35,Corner Market,groceries,,,,,Robin
-T-0010,ACC-01,2026-08-30,-9.99,"Paper Comets, game store",games,,,media-log.games:G-004,,Robin
-T-0011,ACC-01,2026-09-01,2100.00,Salary September,salary,,,,,Robin
-T-0012,ACC-01,2026-09-04,-88.10,Corner Market,groceries,,,,,Robin
-T-0013,ACC-01,2026-09-10,-52.00,Noodle Bar,eating-out,,,,,Robin
-T-0014,ACC-01,2026-09-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0015,ACC-01,2026-09-15,-300.00,To household account,,T-0016,,,,Robin
-T-0016,ACC-02,2026-09-15,300.00,From everyday account,,T-0015,,,,Robin
-T-0017,ACC-02,2026-09-19,-156.40,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0018,ACC-01,2026-09-26,-640.00,Washing machine,home,,true,,,Robin
-T-0019,ACC-03,2026-09-28,1200.00,"Invoice 2026-08, illustrations",freelance,,,,,Robin
-T-0020,ACC-01,2026-10-01,2100.00,Salary October,salary,,,,,Robin
-T-0021,ACC-01,2026-10-05,-74.90,Corner Market,groceries,,,,,Robin
-T-0022,ACC-01,2026-10-11,-96.30,"Birthday dinner, Trattoria Sol",eating-out,,,,,Robin
-T-0023,ACC-01,2026-10-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0024,ACC-01,2026-10-15,-300.00,To household account,,T-0025,,,,Robin
-T-0025,ACC-02,2026-10-15,300.00,From everyday account,,T-0024,,,,Robin
-T-0026,ACC-02,2026-10-17,-131.25,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0027,ACC-01,2026-10-22,24.90,Refund: returned cookware,home,,,,,Robin
-T-0028,ACC-01,2026-10-25,-59.90,Shelf and brackets,home,,,,,Robin
-T-0029,ACC-03,2026-10-30,-29.00,Design software subscription,business-tools,,,,,Robin
-T-0030,ACC-01,2026-11-01,2100.00,Salary November,salary,,,,,Robin
-T-0031,ACC-01,2026-11-06,-81.40,Corner Market,groceries,,,,,Robin
-T-0032,ACC-01,2026-11-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0033,ACC-01,2026-11-14,-61.75,Noodle Bar,eating-out,,,,,Robin
-T-0034,ACC-01,2026-11-15,-300.00,To household account,,T-0035,,,,Robin
-T-0035,ACC-02,2026-11-15,300.00,From everyday account,,T-0034,,,,Robin
-T-0036,ACC-01,2026-11-15,-19.99,"Lanterns of Vell, game store",games,,,media-log.games:G-001,,Robin
-T-0037,ACC-02,2026-11-21,-148.60,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0038,ACC-03,2026-11-25,950.00,"Invoice 2026-10, design work",freelance,,,,,Robin
-T-0039,ACC-03,2026-11-29,-29.00,Design software subscription,business-tools,,,,,Robin
+T-0001,ACC-01,2025-12-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0002,ACC-01,2025-12-02,-186.40,Card statement payment,,T-0003,,,,Robin
+T-0003,ACC-05,2025-12-02,186.40,Card statement payment,,T-0002,,,,Robin
+T-0022,ACC-02,2025-12-02,-43.78,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0025,ACC-05,2025-12-02,-3.83,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0004,ACC-01,2025-12-03,-990.00,Robin household contribution,,T-0005,,,,Robin
+T-0005,ACC-02,2025-12-03,990.00,Robin household contribution,,T-0004,,,,Robin
+T-0006,ACC-02,2025-12-03,660.00,Sam household contribution,,,,,,Robin
+T-0023,ACC-05,2025-12-03,-21.66,Vetchwheel Grocer,groceries,,,,,Robin
+T-0026,ACC-05,2025-12-03,-5.36,Thimblewick Noodles,eating-out,,,,,Robin
+T-0028,ACC-05,2025-12-03,-8.52,Local transit and parking,transport,,,,,Robin
+T-0018,ACC-03,2025-12-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0027,ACC-05,2025-12-04,-32.64,Saltspool Kitchen,eating-out,,,,,Robin
+T-0032,ACC-05,2025-12-04,-2.55,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0007,ACC-02,2025-12-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0014,ACC-01,2025-12-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0029,ACC-01,2025-12-05,-6.60,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0008,ACC-01,2025-12-06,-160.00,Reserve contribution,,T-0009,,,,Robin
+T-0009,ACC-04,2025-12-06,160.00,Reserve contribution,,T-0008,,,,Robin
+T-0024,ACC-05,2025-12-06,-11.14,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0033,ACC-05,2025-12-06,-7.60,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0034,ACC-02,2025-12-06,-7.65,Weftspindle household supplies,home,,,,,Robin
+T-0035,ACC-05,2025-12-06,-57.43,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-001,,Robin
+T-0030,ACC-03,2025-12-07,-10.65,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0010,ACC-04,2025-12-08,-70.00,Investment contribution,,T-0011,,,,Robin
+T-0011,ACC-06,2025-12-08,70.00,Investment contribution,,T-0010,,,,Robin
+T-0031,ACC-05,2025-12-08,-3.96,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0036,ACC-02,2025-12-09,-35.00,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0039,ACC-05,2025-12-09,-6.59,Thimblewick Noodles,eating-out,,,,,Robin
+T-0012,ACC-02,2025-12-10,-118.79,Mothwire Energy bill,utilities,,,,,Robin
+T-0037,ACC-05,2025-12-10,-21.21,Vetchwheel Grocer,groceries,,,,,Robin
+T-0040,ACC-05,2025-12-10,-9.53,Fennelglass Bakery,eating-out,,,,,Robin
+T-0043,ACC-05,2025-12-10,-8.88,Local transit and parking,transport,,,,,Robin
+T-0041,ACC-05,2025-12-11,-8.69,Fennelglass Bakery,eating-out,,,,,Robin
+T-0042,ACC-05,2025-12-11,-39.30,Saltspool Kitchen,eating-out,,,,,Robin
+T-0044,ACC-01,2025-12-12,-4.50,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0048,ACC-05,2025-12-12,-5.11,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0078,ACC-05,2025-12-12,-64.99,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0013,ACC-02,2025-12-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0038,ACC-05,2025-12-13,-4.00,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0049,ACC-02,2025-12-13,-5.30,Weftspindle household supplies,home,,,,,Robin
+T-0045,ACC-03,2025-12-14,-14.32,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0047,ACC-05,2025-12-14,-6.85,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0046,ACC-05,2025-12-15,-9.64,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0015,ACC-05,2025-12-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0050,ACC-02,2025-12-16,-42.94,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0053,ACC-05,2025-12-16,-5.07,Thimblewick Noodles,eating-out,,,,,Robin
+T-0016,ACC-05,2025-12-17,-45.00,Transit pass,transport,,,,,Robin
+T-0051,ACC-05,2025-12-17,-17.07,Vetchwheel Grocer,groceries,,,,,Robin
+T-0054,ACC-05,2025-12-17,-4.24,Fennelglass Bakery,eating-out,,,,,Robin
+T-0056,ACC-05,2025-12-17,-2.26,Local transit and parking,transport,,,,,Robin
+T-0019,ACC-03,2025-12-18,-31.70,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0055,ACC-05,2025-12-18,-23.96,Saltspool Kitchen,eating-out,,,,,Robin
+T-0057,ACC-01,2025-12-19,-8.36,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0060,ACC-05,2025-12-19,-8.57,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0020,ACC-03,2025-12-20,758.78,Editorial illustration invoice,freelance,,,,,Robin
+T-0052,ACC-05,2025-12-20,-8.79,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0061,ACC-05,2025-12-20,-8.16,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0063,ACC-05,2025-12-20,-55.65,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-002,,Robin
+T-0058,ACC-03,2025-12-21,-12.53,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0062,ACC-02,2025-12-21,-6.60,Weftspindle household supplies,home,,,,,Robin
+T-0059,ACC-05,2025-12-22,-10.56,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0064,ACC-02,2025-12-23,-47.23,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0067,ACC-05,2025-12-23,-5.94,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0077,ACC-02,2025-12-23,-9.68,Weftspindle household supplies,home,,,,,Robin
+T-0017,ACC-05,2025-12-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0065,ACC-05,2025-12-24,-33.20,Vetchwheel Grocer,groceries,,,,,Robin
+T-0068,ACC-05,2025-12-24,-8.43,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0071,ACC-05,2025-12-24,-7.36,Local transit and parking,transport,,,,,Robin
+T-0076,ACC-05,2025-12-24,-13.28,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0079,ACC-05,2025-12-24,-39.99,Tidewright,games,,,hobby-purchases:H-001 media-log.games:G-002,,Robin
+T-0069,ACC-05,2025-12-25,-7.17,Thimblewick Noodles,eating-out,,,,,Robin
+T-0070,ACC-05,2025-12-25,-31.52,Saltspool Kitchen,eating-out,,,,,Robin
+T-0072,ACC-01,2025-12-26,-9.68,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0021,ACC-04,2025-12-27,3.89,Reserve interest,interest,,,,,Robin
+T-0066,ACC-05,2025-12-27,-5.52,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0073,ACC-03,2025-12-28,-14.67,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0075,ACC-05,2025-12-28,-8.11,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0074,ACC-05,2025-12-29,-6.95,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0080,ACC-01,2026-01-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0081,ACC-01,2026-01-02,-740.18,Card statement payment,,T-0082,,,,Robin
+T-0082,ACC-05,2026-01-02,740.18,Card statement payment,,T-0081,,,,Robin
+T-0105,ACC-02,2026-01-02,-28.62,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0108,ACC-05,2026-01-02,-8.98,Fennelglass Bakery,eating-out,,,,,Robin
+T-0116,ACC-05,2026-01-02,-6.74,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0083,ACC-01,2026-01-03,-990.00,Robin household contribution,,T-0084,,,,Robin
+T-0084,ACC-02,2026-01-03,990.00,Robin household contribution,,T-0083,,,,Robin
+T-0085,ACC-02,2026-01-03,660.00,Sam household contribution,,,,,,Robin
+T-0106,ACC-05,2026-01-03,-18.14,Vetchwheel Grocer,groceries,,,,,Robin
+T-0109,ACC-05,2026-01-03,-5.02,Fennelglass Bakery,eating-out,,,,,Robin
+T-0111,ACC-05,2026-01-03,-8.40,Local transit and parking,transport,,,,,Robin
+T-0115,ACC-05,2026-01-03,-6.15,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0097,ACC-03,2026-01-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0110,ACC-05,2026-01-04,-14.66,Saltspool Kitchen,eating-out,,,,,Robin
+T-0086,ACC-02,2026-01-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0093,ACC-01,2026-01-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0112,ACC-01,2026-01-05,-7.82,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0087,ACC-01,2026-01-06,-160.00,Reserve contribution,,T-0088,,,,Robin
+T-0088,ACC-04,2026-01-06,160.00,Reserve contribution,,T-0087,,,,Robin
+T-0107,ACC-05,2026-01-06,-4.33,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0117,ACC-02,2026-01-06,-9.11,Weftspindle household supplies,home,,,,,Robin
+T-0118,ACC-05,2026-01-06,-54.77,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-003,,Robin
+T-0113,ACC-05,2026-01-07,-3.56,Quillfen paper and supplies,home,,,,,Robin
+T-0089,ACC-04,2026-01-08,-70.00,Investment contribution,,T-0090,,,,Robin
+T-0090,ACC-06,2026-01-08,70.00,Investment contribution,,T-0089,,,,Robin
+T-0114,ACC-05,2026-01-08,-12.22,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0119,ACC-02,2026-01-09,-38.71,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0122,ACC-05,2026-01-09,-6.07,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0091,ACC-02,2026-01-10,-78.79,Mothwire Energy bill,utilities,,,,,Robin
+T-0120,ACC-05,2026-01-10,-16.73,Vetchwheel Grocer,groceries,,,,,Robin
+T-0123,ACC-05,2026-01-10,-8.80,Fennelglass Bakery,eating-out,,,,,Robin
+T-0126,ACC-05,2026-01-10,-4.24,Local transit and parking,transport,,,,,Robin
+T-0124,ACC-05,2026-01-11,-9.21,Fennelglass Bakery,eating-out,,,,,Robin
+T-0125,ACC-05,2026-01-11,-45.29,Saltspool Kitchen,eating-out,,,,,Robin
+T-0131,ACC-05,2026-01-11,-20.98,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0127,ACC-01,2026-01-12,-5.61,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0130,ACC-05,2026-01-12,-8.52,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0161,ACC-05,2026-01-12,-44.81,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0092,ACC-02,2026-01-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0121,ACC-05,2026-01-13,-11.67,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0128,ACC-05,2026-01-14,-4.82,Quillfen paper and supplies,home,,,,,Robin
+T-0132,ACC-02,2026-01-14,-9.98,Weftspindle household supplies,home,,,,,Robin
+T-0129,ACC-05,2026-01-15,-12.48,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0094,ACC-05,2026-01-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0133,ACC-02,2026-01-16,-47.24,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0136,ACC-05,2026-01-16,-6.54,Fennelglass Bakery,eating-out,,,,,Robin
+T-0095,ACC-05,2026-01-17,-45.00,Transit pass,transport,,,,,Robin
+T-0134,ACC-05,2026-01-17,-17.27,Vetchwheel Grocer,groceries,,,,,Robin
+T-0137,ACC-05,2026-01-17,-8.96,Thimblewick Noodles,eating-out,,,,,Robin
+T-0139,ACC-05,2026-01-17,-2.68,Local transit and parking,transport,,,,,Robin
+T-0098,ACC-03,2026-01-18,-6.86,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0138,ACC-05,2026-01-18,-26.60,Saltspool Kitchen,eating-out,,,,,Robin
+T-0140,ACC-01,2026-01-19,-4.21,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0099,ACC-03,2026-01-20,1196.32,Editorial illustration invoice,freelance,,,,,Robin
+T-0135,ACC-05,2026-01-20,-10.80,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0144,ACC-05,2026-01-20,-20.23,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0145,ACC-02,2026-01-20,-8.86,Weftspindle household supplies,home,,,,,Robin
+T-0146,ACC-05,2026-01-20,-53.05,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-004,,Robin
+T-0141,ACC-05,2026-01-21,-4.47,Quillfen paper and supplies,home,,,,,Robin
+T-0143,ACC-05,2026-01-21,-4.46,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0100,ACC-03,2026-01-22,-500.00,Freelance owner draw,,T-0101,,,,Robin
+T-0101,ACC-01,2026-01-22,500.00,Freelance owner draw,,T-0100,,,,Robin
+T-0142,ACC-05,2026-01-22,-7.34,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0147,ACC-02,2026-01-23,-44.00,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0150,ACC-05,2026-01-23,-4.58,Fennelglass Bakery,eating-out,,,,,Robin
+T-0096,ACC-05,2026-01-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0148,ACC-05,2026-01-24,-29.14,Vetchwheel Grocer,groceries,,,,,Robin
+T-0151,ACC-05,2026-01-24,-6.03,Fennelglass Bakery,eating-out,,,,,Robin
+T-0154,ACC-05,2026-01-24,-8.43,Local transit and parking,transport,,,,,Robin
+T-0152,ACC-05,2026-01-25,-4.66,Thimblewick Noodles,eating-out,,,,,Robin
+T-0153,ACC-05,2026-01-25,-36.19,Saltspool Kitchen,eating-out,,,,,Robin
+T-0159,ACC-05,2026-01-25,-16.55,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0102,ACC-03,2026-01-26,-185.00,Freelance estimated tax,business-tax,,,,,Robin
+T-0155,ACC-01,2026-01-26,-9.37,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0103,ACC-06,2026-01-27,15.23,Index basket cash distribution,interest,,,,,Robin
+T-0104,ACC-04,2026-01-27,3.27,Reserve interest,interest,,,,,Robin
+T-0149,ACC-05,2026-01-27,-10.58,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0160,ACC-02,2026-01-27,-6.62,Weftspindle household supplies,home,,,,,Robin
+T-0156,ACC-05,2026-01-28,-12.60,Quillfen paper and supplies,home,,,,,Robin
+T-0158,ACC-05,2026-01-28,-5.49,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0157,ACC-05,2026-01-29,-3.23,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0162,ACC-01,2026-02-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0163,ACC-01,2026-02-02,-725.37,Card statement payment,,T-0164,,,,Robin
+T-0164,ACC-05,2026-02-02,725.37,Card statement payment,,T-0163,,,,Robin
+T-0182,ACC-02,2026-02-02,-34.94,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0185,ACC-05,2026-02-02,-4.51,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0192,ACC-05,2026-02-02,-4.82,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0165,ACC-01,2026-02-03,-990.00,Robin household contribution,,T-0166,,,,Robin
+T-0166,ACC-02,2026-02-03,990.00,Robin household contribution,,T-0165,,,,Robin
+T-0167,ACC-02,2026-02-03,660.00,Sam household contribution,,,,,,Robin
+T-0183,ACC-05,2026-02-03,-14.54,Vetchwheel Grocer,groceries,,,,,Robin
+T-0186,ACC-05,2026-02-03,-6.22,Thimblewick Noodles,eating-out,,,,,Robin
+T-0188,ACC-05,2026-02-03,-8.68,Local transit and parking,transport,,,,,Robin
+T-0179,ACC-03,2026-02-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0187,ACC-05,2026-02-04,-17.54,Saltspool Kitchen,eating-out,,,,,Robin
+T-0168,ACC-02,2026-02-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0175,ACC-01,2026-02-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0189,ACC-01,2026-02-05,-6.81,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0169,ACC-01,2026-02-06,-160.00,Reserve contribution,,T-0170,,,,Robin
+T-0170,ACC-04,2026-02-06,160.00,Reserve contribution,,T-0169,,,,Robin
+T-0184,ACC-05,2026-02-06,-8.10,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0195,ACC-05,2026-02-06,-52.57,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-005,,Robin
+T-0190,ACC-05,2026-02-07,-13.53,Quillfen paper and supplies,home,,,,,Robin
+T-0193,ACC-05,2026-02-07,-5.43,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0194,ACC-02,2026-02-07,-6.82,Weftspindle household supplies,home,,,,,Robin
+T-0171,ACC-04,2026-02-08,-70.00,Investment contribution,,T-0172,,,,Robin
+T-0172,ACC-06,2026-02-08,70.00,Investment contribution,,T-0171,,,,Robin
+T-0191,ACC-05,2026-02-08,-4.08,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0196,ACC-02,2026-02-09,-32.09,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0199,ACC-05,2026-02-09,-5.02,Thimblewick Noodles,eating-out,,,,,Robin
+T-0173,ACC-02,2026-02-10,-125.96,Mothwire Energy bill,utilities,,,,,Robin
+T-0197,ACC-05,2026-02-10,-31.59,Vetchwheel Grocer,groceries,,,,,Robin
+T-0200,ACC-05,2026-02-10,-3.44,Thimblewick Noodles,eating-out,,,,,Robin
+T-0203,ACC-05,2026-02-10,-5.92,Local transit and parking,transport,,,,,Robin
+T-0201,ACC-05,2026-02-11,-6.54,Fennelglass Bakery,eating-out,,,,,Robin
+T-0202,ACC-05,2026-02-11,-39.34,Saltspool Kitchen,eating-out,,,,,Robin
+T-0208,ACC-05,2026-02-11,-12.27,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0204,ACC-01,2026-02-12,-6.53,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0209,ACC-02,2026-02-12,-12.98,Weftspindle household supplies,home,,,,,Robin
+T-0238,ACC-05,2026-02-12,-62.96,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0174,ACC-02,2026-02-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0198,ACC-05,2026-02-13,-9.25,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0207,ACC-05,2026-02-13,-5.62,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0205,ACC-05,2026-02-14,-15.20,Quillfen paper and supplies,home,,,,,Robin
+T-0206,ACC-05,2026-02-15,-7.77,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0176,ACC-05,2026-02-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0210,ACC-02,2026-02-16,-49.45,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0213,ACC-05,2026-02-16,-5.02,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0177,ACC-05,2026-02-17,-45.00,Transit pass,transport,,,,,Robin
+T-0211,ACC-05,2026-02-17,-23.34,Vetchwheel Grocer,groceries,,,,,Robin
+T-0214,ACC-05,2026-02-17,-3.26,Fennelglass Bakery,eating-out,,,,,Robin
+T-0216,ACC-05,2026-02-17,-9.57,Local transit and parking,transport,,,,,Robin
+T-0222,ACC-02,2026-02-17,-6.06,Weftspindle household supplies,home,,,,,Robin
+T-0180,ACC-03,2026-02-18,-10.44,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0215,ACC-05,2026-02-18,-43.00,Saltspool Kitchen,eating-out,,,,,Robin
+T-0217,ACC-01,2026-02-19,-10.53,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0221,ACC-05,2026-02-19,-13.27,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0212,ACC-05,2026-02-20,-8.31,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0223,ACC-05,2026-02-20,-61.55,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-006,,Robin
+T-0240,ACC-05,2026-02-20,-138.40,Battery replacement,car-care,,,car-costs:C-007,,Robin
+T-0218,ACC-05,2026-02-21,-10.35,Quillfen paper and supplies,home,,,,,Robin
+T-0220,ACC-05,2026-02-21,-8.43,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0219,ACC-05,2026-02-22,-7.19,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0224,ACC-02,2026-02-23,-46.94,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0227,ACC-05,2026-02-23,-7.79,Thimblewick Noodles,eating-out,,,,,Robin
+T-0178,ACC-05,2026-02-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0225,ACC-05,2026-02-24,-35.98,Vetchwheel Grocer,groceries,,,,,Robin
+T-0228,ACC-05,2026-02-24,-7.43,Fennelglass Bakery,eating-out,,,,,Robin
+T-0231,ACC-05,2026-02-24,-8.98,Local transit and parking,transport,,,,,Robin
+T-0229,ACC-05,2026-02-25,-3.74,Fennelglass Bakery,eating-out,,,,,Robin
+T-0230,ACC-05,2026-02-25,-41.38,Saltspool Kitchen,eating-out,,,,,Robin
+T-0237,ACC-02,2026-02-25,-12.33,Weftspindle household supplies,home,,,,,Robin
+T-0232,ACC-01,2026-02-26,-7.62,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0239,ACC-01,2026-02-26,86.37,Sam: dinner reimbursements,,,,,,Robin
+T-0181,ACC-04,2026-02-27,3.94,Reserve interest,interest,,,,,Robin
+T-0226,ACC-05,2026-02-27,-11.20,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0233,ACC-05,2026-02-28,-9.82,Quillfen paper and supplies,home,,,,,Robin
+T-0234,ACC-05,2026-02-28,-12.19,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0235,ACC-05,2026-02-28,-3.34,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0236,ACC-05,2026-02-28,-6.32,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0241,ACC-01,2026-03-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0242,ACC-01,2026-03-02,-913.70,Card statement payment,,T-0243,,,,Robin
+T-0243,ACC-05,2026-03-02,913.70,Card statement payment,,T-0242,,,,Robin
+T-0262,ACC-02,2026-03-02,-49.38,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0265,ACC-05,2026-03-02,-6.01,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0244,ACC-01,2026-03-03,-990.00,Robin household contribution,,T-0245,,,,Robin
+T-0245,ACC-02,2026-03-03,990.00,Robin household contribution,,T-0244,,,,Robin
+T-0246,ACC-02,2026-03-03,660.00,Sam household contribution,,,,,,Robin
+T-0263,ACC-05,2026-03-03,-27.75,Vetchwheel Grocer,groceries,,,,,Robin
+T-0266,ACC-05,2026-03-03,-6.06,Thimblewick Noodles,eating-out,,,,,Robin
+T-0268,ACC-05,2026-03-03,-4.31,Local transit and parking,transport,,,,,Robin
+T-0272,ACC-05,2026-03-03,-2.82,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0258,ACC-03,2026-03-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0267,ACC-05,2026-03-04,-32.10,Saltspool Kitchen,eating-out,,,,,Robin
+T-0247,ACC-02,2026-03-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0254,ACC-01,2026-03-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0269,ACC-01,2026-03-05,-4.61,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0248,ACC-01,2026-03-06,-160.00,Reserve contribution,,T-0249,,,,Robin
+T-0249,ACC-04,2026-03-06,160.00,Reserve contribution,,T-0248,,,,Robin
+T-0264,ACC-05,2026-03-06,-7.00,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0273,ACC-05,2026-03-06,-13.36,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0275,ACC-05,2026-03-06,-62.22,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-008,,Robin
+T-0270,ACC-03,2026-03-07,-15.80,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0274,ACC-02,2026-03-07,-3.76,Weftspindle household supplies,home,,,,,Robin
+T-0250,ACC-04,2026-03-08,-70.00,Investment contribution,,T-0251,,,,Robin
+T-0251,ACC-06,2026-03-08,70.00,Investment contribution,,T-0250,,,,Robin
+T-0271,ACC-05,2026-03-08,-9.21,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0276,ACC-02,2026-03-09,-36.43,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0279,ACC-05,2026-03-09,-8.83,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0288,ACC-05,2026-03-09,-7.40,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0289,ACC-02,2026-03-09,-3.83,Weftspindle household supplies,home,,,,,Robin
+T-0252,ACC-02,2026-03-10,-74.17,Mothwire Energy bill,utilities,,,,,Robin
+T-0277,ACC-05,2026-03-10,-23.65,Vetchwheel Grocer,groceries,,,,,Robin
+T-0280,ACC-05,2026-03-10,-9.13,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0283,ACC-05,2026-03-10,-8.73,Local transit and parking,transport,,,,,Robin
+T-0287,ACC-05,2026-03-10,-4.01,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0281,ACC-05,2026-03-11,-8.09,Fennelglass Bakery,eating-out,,,,,Robin
+T-0282,ACC-05,2026-03-11,-20.02,Saltspool Kitchen,eating-out,,,,,Robin
+T-0284,ACC-01,2026-03-12,-8.98,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0318,ACC-05,2026-03-12,-42.06,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0253,ACC-02,2026-03-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0278,ACC-05,2026-03-13,-8.35,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0285,ACC-03,2026-03-14,-14.71,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0286,ACC-05,2026-03-15,-4.23,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0255,ACC-05,2026-03-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0290,ACC-02,2026-03-16,-39.06,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0293,ACC-05,2026-03-16,-3.18,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0256,ACC-05,2026-03-17,-45.00,Transit pass,transport,,,,,Robin
+T-0291,ACC-05,2026-03-17,-22.43,Vetchwheel Grocer,groceries,,,,,Robin
+T-0294,ACC-05,2026-03-17,-8.23,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0296,ACC-05,2026-03-17,-9.09,Local transit and parking,transport,,,,,Robin
+T-0259,ACC-03,2026-03-18,-20.86,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0295,ACC-05,2026-03-18,-35.27,Saltspool Kitchen,eating-out,,,,,Robin
+T-0301,ACC-05,2026-03-18,-17.62,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0297,ACC-01,2026-03-19,-5.17,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0319,ACC-05,2026-03-19,-382.00,Annual cover from Redspindle Mutual,car-care,,true,car-costs:C-010,,sources/documents/2026-03-19-motor-cover.pdf
+T-0260,ACC-03,2026-03-20,692.33,Editorial illustration invoice,freelance,,,,,Robin
+T-0292,ACC-05,2026-03-20,-10.99,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0300,ACC-05,2026-03-20,-5.31,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0303,ACC-05,2026-03-20,-48.46,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-009,,Robin
+T-0298,ACC-03,2026-03-21,-9.75,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0302,ACC-02,2026-03-21,-4.56,Weftspindle household supplies,home,,,,,Robin
+T-0299,ACC-05,2026-03-22,-6.58,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0304,ACC-02,2026-03-23,-39.28,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0307,ACC-05,2026-03-23,-4.76,Thimblewick Noodles,eating-out,,,,,Robin
+T-0257,ACC-05,2026-03-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0305,ACC-05,2026-03-24,-28.28,Vetchwheel Grocer,groceries,,,,,Robin
+T-0308,ACC-05,2026-03-24,-6.91,Fennelglass Bakery,eating-out,,,,,Robin
+T-0311,ACC-05,2026-03-24,-9.97,Local transit and parking,transport,,,,,Robin
+T-0317,ACC-02,2026-03-24,-8.63,Weftspindle household supplies,home,,,,,Robin
+T-0309,ACC-05,2026-03-25,-8.44,Thimblewick Noodles,eating-out,,,,,Robin
+T-0310,ACC-05,2026-03-25,-37.52,Saltspool Kitchen,eating-out,,,,,Robin
+T-0312,ACC-01,2026-03-26,-8.20,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0315,ACC-05,2026-03-26,-2.82,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0261,ACC-04,2026-03-27,3.29,Reserve interest,interest,,,,,Robin
+T-0306,ACC-05,2026-03-27,-3.84,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0316,ACC-05,2026-03-27,-20.38,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0313,ACC-03,2026-03-28,-14.38,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0314,ACC-05,2026-03-29,-10.10,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0320,ACC-01,2026-04-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0321,ACC-01,2026-04-02,-1086.42,Card statement payment,,T-0322,,,,Robin
+T-0322,ACC-05,2026-04-02,1086.42,Card statement payment,,T-0321,,,,Robin
+T-0345,ACC-02,2026-04-02,-27.50,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0348,ACC-05,2026-04-02,-7.16,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0323,ACC-01,2026-04-03,-990.00,Robin household contribution,,T-0324,,,,Robin
+T-0324,ACC-02,2026-04-03,990.00,Robin household contribution,,T-0323,,,,Robin
+T-0325,ACC-02,2026-04-03,660.00,Sam household contribution,,,,,,Robin
+T-0346,ACC-05,2026-04-03,-30.54,Vetchwheel Grocer,groceries,,,,,Robin
+T-0349,ACC-05,2026-04-03,-6.11,Fennelglass Bakery,eating-out,,,,,Robin
+T-0351,ACC-05,2026-04-03,-6.28,Local transit and parking,transport,,,,,Robin
+T-0355,ACC-05,2026-04-03,-8.96,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0337,ACC-03,2026-04-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0350,ACC-05,2026-04-04,-38.86,Saltspool Kitchen,eating-out,,,,,Robin
+T-0357,ACC-02,2026-04-04,-7.21,Weftspindle household supplies,home,,,,,Robin
+T-0326,ACC-02,2026-04-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0333,ACC-01,2026-04-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0352,ACC-01,2026-04-05,-10.00,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0356,ACC-05,2026-04-05,-7.64,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0327,ACC-01,2026-04-06,-160.00,Reserve contribution,,T-0328,,,,Robin
+T-0328,ACC-04,2026-04-06,160.00,Reserve contribution,,T-0327,,,,Robin
+T-0347,ACC-05,2026-04-06,-5.04,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0358,ACC-05,2026-04-06,-51.31,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-011,,Robin
+T-0353,ACC-05,2026-04-07,-4.15,Quillfen paper and supplies,home,,,,,Robin
+T-0329,ACC-04,2026-04-08,-70.00,Investment contribution,,T-0330,,,,Robin
+T-0330,ACC-06,2026-04-08,70.00,Investment contribution,,T-0329,,,,Robin
+T-0354,ACC-05,2026-04-08,-9.49,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0359,ACC-02,2026-04-09,-48.56,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0362,ACC-05,2026-04-09,-5.01,Fennelglass Bakery,eating-out,,,,,Robin
+T-0372,ACC-02,2026-04-09,-6.80,Weftspindle household supplies,home,,,,,Robin
+T-0331,ACC-02,2026-04-10,-111.10,Mothwire Energy bill,utilities,,,,,Robin
+T-0360,ACC-05,2026-04-10,-33.06,Vetchwheel Grocer,groceries,,,,,Robin
+T-0363,ACC-05,2026-04-10,-5.08,Thimblewick Noodles,eating-out,,,,,Robin
+T-0366,ACC-05,2026-04-10,-2.27,Local transit and parking,transport,,,,,Robin
+T-0371,ACC-05,2026-04-10,-13.57,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0364,ACC-05,2026-04-11,-2.90,Fennelglass Bakery,eating-out,,,,,Robin
+T-0365,ACC-05,2026-04-11,-14.46,Saltspool Kitchen,eating-out,,,,,Robin
+T-0367,ACC-01,2026-04-12,-4.89,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0370,ACC-05,2026-04-12,-8.14,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0401,ACC-05,2026-04-12,-56.00,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0332,ACC-02,2026-04-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0361,ACC-05,2026-04-13,-6.32,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0368,ACC-05,2026-04-14,-14.57,Quillfen paper and supplies,home,,,,,Robin
+T-0369,ACC-05,2026-04-15,-6.58,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0334,ACC-05,2026-04-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0373,ACC-02,2026-04-16,-38.33,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0376,ACC-05,2026-04-16,-5.82,Fennelglass Bakery,eating-out,,,,,Robin
+T-0335,ACC-05,2026-04-17,-45.00,Transit pass,transport,,,,,Robin
+T-0374,ACC-05,2026-04-17,-14.23,Vetchwheel Grocer,groceries,,,,,Robin
+T-0377,ACC-05,2026-04-17,-3.04,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0379,ACC-05,2026-04-17,-6.72,Local transit and parking,transport,,,,,Robin
+T-0384,ACC-05,2026-04-17,-15.51,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0338,ACC-03,2026-04-18,-7.62,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0378,ACC-05,2026-04-18,-30.17,Saltspool Kitchen,eating-out,,,,,Robin
+T-0380,ACC-01,2026-04-19,-3.73,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0383,ACC-05,2026-04-19,-5.91,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0339,ACC-03,2026-04-20,589.73,Editorial illustration invoice,freelance,,,,,Robin
+T-0375,ACC-05,2026-04-20,-12.22,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0386,ACC-05,2026-04-20,-55.84,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-012,,Robin
+T-0381,ACC-05,2026-04-21,-13.70,Quillfen paper and supplies,home,,,,,Robin
+T-0385,ACC-02,2026-04-21,-7.25,Weftspindle household supplies,home,,,,,Robin
+T-0402,ACC-05,2026-04-21,-64.90,Ternspindle wireless controller,hobby-hardware,,,hobby-purchases:H-002,,sources/documents/2026-04-21-controller.pdf
+T-0340,ACC-03,2026-04-22,-500.00,Freelance owner draw,,T-0341,,,,Robin
+T-0341,ACC-01,2026-04-22,500.00,Freelance owner draw,,T-0340,,,,Robin
+T-0382,ACC-05,2026-04-22,-5.07,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0387,ACC-02,2026-04-23,-32.32,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0390,ACC-05,2026-04-23,-6.21,Thimblewick Noodles,eating-out,,,,,Robin
+T-0336,ACC-05,2026-04-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0388,ACC-05,2026-04-24,-20.80,Vetchwheel Grocer,groceries,,,,,Robin
+T-0391,ACC-05,2026-04-24,-6.62,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0394,ACC-05,2026-04-24,-6.57,Local transit and parking,transport,,,,,Robin
+T-0398,ACC-05,2026-04-24,-5.33,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0392,ACC-05,2026-04-25,-3.73,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0393,ACC-05,2026-04-25,-26.34,Saltspool Kitchen,eating-out,,,,,Robin
+T-0399,ACC-05,2026-04-25,-13.65,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0342,ACC-03,2026-04-26,-185.00,Freelance estimated tax,business-tax,,,,,Robin
+T-0395,ACC-01,2026-04-26,-4.44,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0343,ACC-06,2026-04-27,20.71,Index basket cash distribution,interest,,,,,Robin
+T-0344,ACC-04,2026-04-27,3.51,Reserve interest,interest,,,,,Robin
+T-0389,ACC-05,2026-04-27,-9.31,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0396,ACC-05,2026-04-28,-12.97,Quillfen paper and supplies,home,,,,,Robin
+T-0400,ACC-02,2026-04-28,-9.11,Weftspindle household supplies,home,,,,,Robin
+T-0397,ACC-05,2026-04-29,-11.64,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0403,ACC-01,2026-05-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0404,ACC-01,2026-05-02,-788.70,Card statement payment,,T-0405,,,,Robin
+T-0405,ACC-05,2026-05-02,788.70,Card statement payment,,T-0404,,,,Robin
+T-0424,ACC-02,2026-05-02,-39.96,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0427,ACC-05,2026-05-02,-4.60,Thimblewick Noodles,eating-out,,,,,Robin
+T-0406,ACC-01,2026-05-03,-990.00,Robin household contribution,,T-0407,,,,Robin
+T-0407,ACC-02,2026-05-03,990.00,Robin household contribution,,T-0406,,,,Robin
+T-0408,ACC-02,2026-05-03,660.00,Sam household contribution,,,,,,Robin
+T-0425,ACC-05,2026-05-03,-30.76,Vetchwheel Grocer,groceries,,,,,Robin
+T-0428,ACC-05,2026-05-03,-8.97,Fennelglass Bakery,eating-out,,,,,Robin
+T-0430,ACC-05,2026-05-03,-3.90,Local transit and parking,transport,,,,,Robin
+T-0435,ACC-05,2026-05-03,-8.89,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0482,ACC-05,2026-05-03,-34.50,"Orchard, Inc.",games,,,hobby-purchases:H-003 media-log.games:G-003,,Robin
+T-0420,ACC-03,2026-05-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0429,ACC-05,2026-05-04,-32.39,Saltspool Kitchen,eating-out,,,,,Robin
+T-0436,ACC-02,2026-05-04,-10.94,Weftspindle household supplies,home,,,,,Robin
+T-0409,ACC-02,2026-05-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0416,ACC-01,2026-05-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0431,ACC-01,2026-05-05,-6.66,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0410,ACC-01,2026-05-06,-160.00,Reserve contribution,,T-0411,,,,Robin
+T-0411,ACC-04,2026-05-06,160.00,Reserve contribution,,T-0410,,,,Robin
+T-0426,ACC-05,2026-05-06,-9.83,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0437,ACC-05,2026-05-06,-58.24,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-013,,Robin
+T-0432,ACC-05,2026-05-07,-14.52,Quillfen paper and supplies,home,,,,,Robin
+T-0434,ACC-05,2026-05-07,-4.15,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0412,ACC-04,2026-05-08,-70.00,Investment contribution,,T-0413,,,,Robin
+T-0413,ACC-06,2026-05-08,70.00,Investment contribution,,T-0412,,,,Robin
+T-0433,ACC-05,2026-05-08,-9.34,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0438,ACC-02,2026-05-09,-41.08,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0441,ACC-05,2026-05-09,-6.98,Fennelglass Bakery,eating-out,,,,,Robin
+T-0414,ACC-02,2026-05-10,-66.10,Mothwire Energy bill,utilities,,,,,Robin
+T-0439,ACC-05,2026-05-10,-34.44,Vetchwheel Grocer,groceries,,,,,Robin
+T-0442,ACC-05,2026-05-10,-5.90,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0445,ACC-05,2026-05-10,-9.34,Local transit and parking,transport,,,,,Robin
+T-0443,ACC-05,2026-05-11,-9.31,Thimblewick Noodles,eating-out,,,,,Robin
+T-0444,ACC-05,2026-05-11,-30.49,Saltspool Kitchen,eating-out,,,,,Robin
+T-0450,ACC-05,2026-05-11,-12.15,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0446,ACC-01,2026-05-12,-5.83,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0451,ACC-02,2026-05-12,-12.48,Weftspindle household supplies,home,,,,,Robin
+T-0480,ACC-05,2026-05-12,-42.32,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0415,ACC-02,2026-05-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0440,ACC-05,2026-05-13,-12.16,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0449,ACC-05,2026-05-13,-7.33,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0447,ACC-05,2026-05-14,-8.34,Quillfen paper and supplies,home,,,,,Robin
+T-0448,ACC-05,2026-05-15,-6.26,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0417,ACC-05,2026-05-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0452,ACC-02,2026-05-16,-43.85,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0455,ACC-05,2026-05-16,-9.21,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0464,ACC-02,2026-05-16,-9.74,Weftspindle household supplies,home,,,,,Robin
+T-0418,ACC-05,2026-05-17,-45.00,Transit pass,transport,,,,,Robin
+T-0453,ACC-05,2026-05-17,-21.52,Vetchwheel Grocer,groceries,,,,,Robin
+T-0456,ACC-05,2026-05-17,-8.66,Thimblewick Noodles,eating-out,,,,,Robin
+T-0458,ACC-05,2026-05-17,-5.68,Local transit and parking,transport,,,,,Robin
+T-0463,ACC-05,2026-05-17,-8.41,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0421,ACC-03,2026-05-18,-19.34,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0457,ACC-05,2026-05-18,-44.02,Saltspool Kitchen,eating-out,,,,,Robin
+T-0459,ACC-01,2026-05-19,-4.24,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0422,ACC-03,2026-05-20,1327.59,Editorial illustration invoice,freelance,,,,,Robin
+T-0454,ACC-05,2026-05-20,-10.58,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0465,ACC-05,2026-05-20,-55.74,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-014,,Robin
+T-0460,ACC-05,2026-05-21,-11.94,Quillfen paper and supplies,home,,,,,Robin
+T-0462,ACC-05,2026-05-21,-5.91,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0461,ACC-05,2026-05-22,-4.10,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0483,ACC-05,2026-05-22,-123.00,Annual vehicle tax,car-care,,,car-costs:C-015,,Robin
+T-0466,ACC-02,2026-05-23,-44.90,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0469,ACC-05,2026-05-23,-4.94,Thimblewick Noodles,eating-out,,,,,Robin
+T-0419,ACC-05,2026-05-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0467,ACC-05,2026-05-24,-26.72,Vetchwheel Grocer,groceries,,,,,Robin
+T-0470,ACC-05,2026-05-24,-9.34,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0473,ACC-05,2026-05-24,-5.06,Local transit and parking,transport,,,,,Robin
+T-0471,ACC-05,2026-05-25,-8.53,Fennelglass Bakery,eating-out,,,,,Robin
+T-0472,ACC-05,2026-05-25,-41.49,Saltspool Kitchen,eating-out,,,,,Robin
+T-0478,ACC-05,2026-05-25,-9.86,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0479,ACC-02,2026-05-25,-13.06,Weftspindle household supplies,home,,,,,Robin
+T-0474,ACC-01,2026-05-26,-5.84,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0481,ACC-01,2026-05-26,70.19,Sam: dinner reimbursements,,,,,,Robin
+T-0423,ACC-04,2026-05-27,4.17,Reserve interest,interest,,,,,Robin
+T-0468,ACC-05,2026-05-27,-11.37,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0477,ACC-05,2026-05-27,-5.57,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0475,ACC-05,2026-05-28,-10.08,Quillfen paper and supplies,home,,,,,Robin
+T-0476,ACC-05,2026-05-29,-5.06,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0484,ACC-01,2026-06-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0485,ACC-01,2026-06-02,-940.80,Card statement payment,,T-0486,,,,Robin
+T-0486,ACC-05,2026-06-02,940.80,Card statement payment,,T-0485,,,,Robin
+T-0504,ACC-02,2026-06-02,-30.97,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0507,ACC-05,2026-06-02,-6.75,Fennelglass Bakery,eating-out,,,,,Robin
+T-0514,ACC-05,2026-06-02,-7.67,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0487,ACC-01,2026-06-03,-990.00,Robin household contribution,,T-0488,,,,Robin
+T-0488,ACC-02,2026-06-03,990.00,Robin household contribution,,T-0487,,,,Robin
+T-0489,ACC-02,2026-06-03,660.00,Sam household contribution,,,,,,Robin
+T-0505,ACC-05,2026-06-03,-34.67,Vetchwheel Grocer,groceries,,,,,Robin
+T-0508,ACC-05,2026-06-03,-5.13,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0510,ACC-05,2026-06-03,-5.16,Local transit and parking,transport,,,,,Robin
+T-0501,ACC-03,2026-06-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0509,ACC-05,2026-06-04,-23.58,Saltspool Kitchen,eating-out,,,,,Robin
+T-0515,ACC-05,2026-06-04,-7.08,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0490,ACC-02,2026-06-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0497,ACC-01,2026-06-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0511,ACC-01,2026-06-05,-4.12,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0491,ACC-01,2026-06-06,-160.00,Reserve contribution,,T-0492,,,,Robin
+T-0492,ACC-04,2026-06-06,160.00,Reserve contribution,,T-0491,,,,Robin
+T-0506,ACC-05,2026-06-06,-8.82,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0517,ACC-05,2026-06-06,-54.39,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-016,,Robin
+T-0512,ACC-03,2026-06-07,-11.15,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0516,ACC-02,2026-06-07,-4.78,Weftspindle household supplies,home,,,,,Robin
+T-0493,ACC-04,2026-06-08,-70.00,Investment contribution,,T-0494,,,,Robin
+T-0494,ACC-06,2026-06-08,70.00,Investment contribution,,T-0493,,,,Robin
+T-0513,ACC-05,2026-06-08,-7.84,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0518,ACC-02,2026-06-09,-38.97,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0521,ACC-05,2026-06-09,-7.75,Thimblewick Noodles,eating-out,,,,,Robin
+T-0495,ACC-02,2026-06-10,-136.09,Mothwire Energy bill,utilities,,,,,Robin
+T-0519,ACC-05,2026-06-10,-30.95,Vetchwheel Grocer,groceries,,,,,Robin
+T-0522,ACC-05,2026-06-10,-7.43,Fennelglass Bakery,eating-out,,,,,Robin
+T-0525,ACC-05,2026-06-10,-6.34,Local transit and parking,transport,,,,,Robin
+T-0523,ACC-05,2026-06-11,-6.06,Thimblewick Noodles,eating-out,,,,,Robin
+T-0524,ACC-05,2026-06-11,-35.04,Saltspool Kitchen,eating-out,,,,,Robin
+T-0531,ACC-02,2026-06-11,-5.93,Weftspindle household supplies,home,,,,,Robin
+T-0526,ACC-01,2026-06-12,-5.85,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0530,ACC-05,2026-06-12,-7.14,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0560,ACC-05,2026-06-12,-45.47,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0561,ACC-05,2026-06-12,-28.90,Farskein handheld carrying case,hobby-hardware,,,hobby-purchases:H-004,,Robin
+T-0496,ACC-02,2026-06-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0520,ACC-05,2026-06-13,-8.20,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0529,ACC-05,2026-06-13,-4.85,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0527,ACC-03,2026-06-14,-7.63,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0528,ACC-05,2026-06-15,-9.45,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0498,ACC-05,2026-06-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0532,ACC-02,2026-06-16,-36.84,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0535,ACC-05,2026-06-16,-3.63,Thimblewick Noodles,eating-out,,,,,Robin
+T-0499,ACC-05,2026-06-17,-45.00,Transit pass,transport,,,,,Robin
+T-0533,ACC-05,2026-06-17,-27.46,Vetchwheel Grocer,groceries,,,,,Robin
+T-0536,ACC-05,2026-06-17,-7.00,Fennelglass Bakery,eating-out,,,,,Robin
+T-0538,ACC-05,2026-06-17,-2.26,Local transit and parking,transport,,,,,Robin
+T-0502,ACC-03,2026-06-18,-24.95,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0537,ACC-05,2026-06-18,-30.63,Saltspool Kitchen,eating-out,,,,,Robin
+T-0539,ACC-01,2026-06-19,-3.80,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0562,ACC-05,2026-06-19,28.90,Returned Farskein carrying case,hobby-hardware,,,hobby-purchases:H-005,,Robin
+T-0534,ACC-05,2026-06-20,-12.12,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0542,ACC-05,2026-06-20,-8.26,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0544,ACC-02,2026-06-20,-9.90,Weftspindle household supplies,home,,,,,Robin
+T-0545,ACC-05,2026-06-20,-52.84,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-017,,Robin
+T-0540,ACC-03,2026-06-21,-8.70,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0543,ACC-05,2026-06-21,-12.60,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0541,ACC-05,2026-06-22,-13.37,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0546,ACC-02,2026-06-23,-37.22,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0549,ACC-05,2026-06-23,-4.69,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0557,ACC-05,2026-06-23,-7.55,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0500,ACC-05,2026-06-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0547,ACC-05,2026-06-24,-28.28,Vetchwheel Grocer,groceries,,,,,Robin
+T-0550,ACC-05,2026-06-24,-3.95,Fennelglass Bakery,eating-out,,,,,Robin
+T-0553,ACC-05,2026-06-24,-4.12,Local transit and parking,transport,,,,,Robin
+T-0551,ACC-05,2026-06-25,-3.06,Fennelglass Bakery,eating-out,,,,,Robin
+T-0552,ACC-05,2026-06-25,-14.23,Saltspool Kitchen,eating-out,,,,,Robin
+T-0554,ACC-01,2026-06-26,-6.48,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0503,ACC-04,2026-06-27,3.96,Reserve interest,interest,,,,,Robin
+T-0548,ACC-05,2026-06-27,-7.44,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0558,ACC-05,2026-06-27,-20.85,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0559,ACC-02,2026-06-27,-6.98,Weftspindle household supplies,home,,,,,Robin
+T-0555,ACC-03,2026-06-28,-8.01,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0556,ACC-05,2026-06-29,-4.05,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0563,ACC-01,2026-07-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0564,ACC-01,2026-07-02,-687.06,Card statement payment,,T-0565,,,,Robin
+T-0565,ACC-05,2026-07-02,687.06,Card statement payment,,T-0564,,,,Robin
+T-0588,ACC-02,2026-07-02,-36.83,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0591,ACC-05,2026-07-02,-5.76,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0566,ACC-01,2026-07-03,-990.00,Robin household contribution,,T-0567,,,,Robin
+T-0567,ACC-02,2026-07-03,990.00,Robin household contribution,,T-0566,,,,Robin
+T-0568,ACC-02,2026-07-03,660.00,Sam household contribution,,,,,,Robin
+T-0589,ACC-05,2026-07-03,-28.27,Vetchwheel Grocer,groceries,,,,,Robin
+T-0592,ACC-05,2026-07-03,-4.39,Thimblewick Noodles,eating-out,,,,,Robin
+T-0594,ACC-05,2026-07-03,-3.13,Local transit and parking,transport,,,,,Robin
+T-0580,ACC-03,2026-07-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0593,ACC-05,2026-07-04,-19.64,Saltspool Kitchen,eating-out,,,,,Robin
+T-0600,ACC-02,2026-07-04,-4.95,Weftspindle household supplies,home,,,,,Robin
+T-0569,ACC-02,2026-07-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0576,ACC-01,2026-07-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0595,ACC-01,2026-07-05,-8.81,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0570,ACC-01,2026-07-06,-160.00,Reserve contribution,,T-0571,,,,Robin
+T-0571,ACC-04,2026-07-06,160.00,Reserve contribution,,T-0570,,,,Robin
+T-0590,ACC-05,2026-07-06,-9.08,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0598,ACC-05,2026-07-06,-3.45,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0601,ACC-05,2026-07-06,-63.28,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-018,,Robin
+T-0596,ACC-05,2026-07-07,-16.23,Quillfen paper and supplies,home,,,,,Robin
+T-0599,ACC-05,2026-07-07,-11.40,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0572,ACC-04,2026-07-08,-70.00,Investment contribution,,T-0573,,,,Robin
+T-0573,ACC-06,2026-07-08,70.00,Investment contribution,,T-0572,,,,Robin
+T-0597,ACC-05,2026-07-08,-11.13,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0602,ACC-02,2026-07-09,-34.09,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0605,ACC-05,2026-07-09,-6.79,Fennelglass Bakery,eating-out,,,,,Robin
+T-0615,ACC-02,2026-07-09,-12.56,Weftspindle household supplies,home,,,,,Robin
+T-0574,ACC-02,2026-07-10,-116.93,Mothwire Energy bill,utilities,,,,,Robin
+T-0603,ACC-05,2026-07-10,-19.84,Vetchwheel Grocer,groceries,,,,,Robin
+T-0606,ACC-05,2026-07-10,-6.51,Fennelglass Bakery,eating-out,,,,,Robin
+T-0609,ACC-05,2026-07-10,-4.66,Local transit and parking,transport,,,,,Robin
+T-0607,ACC-05,2026-07-11,-3.32,Fennelglass Bakery,eating-out,,,,,Robin
+T-0608,ACC-05,2026-07-11,-14.60,Saltspool Kitchen,eating-out,,,,,Robin
+T-0610,ACC-01,2026-07-12,-6.48,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0644,ACC-05,2026-07-12,-65.73,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0575,ACC-02,2026-07-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0604,ACC-05,2026-07-13,-7.18,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0611,ACC-05,2026-07-14,-9.00,Quillfen paper and supplies,home,,,,,Robin
+T-0613,ACC-05,2026-07-14,-4.88,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0614,ACC-05,2026-07-14,-14.52,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0612,ACC-05,2026-07-15,-8.29,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0577,ACC-05,2026-07-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0616,ACC-02,2026-07-16,-42.00,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0619,ACC-05,2026-07-16,-7.82,Fennelglass Bakery,eating-out,,,,,Robin
+T-0578,ACC-05,2026-07-17,-45.00,Transit pass,transport,,,,,Robin
+T-0617,ACC-05,2026-07-17,-24.98,Vetchwheel Grocer,groceries,,,,,Robin
+T-0620,ACC-05,2026-07-17,-4.77,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0622,ACC-05,2026-07-17,-9.44,Local transit and parking,transport,,,,,Robin
+T-0581,ACC-03,2026-07-18,-9.44,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0621,ACC-05,2026-07-18,-40.93,Saltspool Kitchen,eating-out,,,,,Robin
+T-0626,ACC-05,2026-07-18,-3.30,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0623,ACC-01,2026-07-19,-7.90,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0582,ACC-03,2026-07-20,705.98,Editorial illustration invoice,freelance,,,,,Robin
+T-0618,ACC-05,2026-07-20,-10.19,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0627,ACC-05,2026-07-20,-13.04,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0628,ACC-02,2026-07-20,-11.56,Weftspindle household supplies,home,,,,,Robin
+T-0629,ACC-05,2026-07-20,-50.04,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-019,,Robin
+T-0624,ACC-05,2026-07-21,-11.08,Quillfen paper and supplies,home,,,,,Robin
+T-0583,ACC-03,2026-07-22,-500.00,Freelance owner draw,,T-0584,,,,Robin
+T-0584,ACC-01,2026-07-22,500.00,Freelance owner draw,,T-0583,,,,Robin
+T-0625,ACC-05,2026-07-22,-6.99,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0630,ACC-02,2026-07-23,-44.28,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0633,ACC-05,2026-07-23,-5.94,Fennelglass Bakery,eating-out,,,,,Robin
+T-0642,ACC-05,2026-07-23,-9.91,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0579,ACC-05,2026-07-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0631,ACC-05,2026-07-24,-31.52,Vetchwheel Grocer,groceries,,,,,Robin
+T-0634,ACC-05,2026-07-24,-5.11,Fennelglass Bakery,eating-out,,,,,Robin
+T-0637,ACC-05,2026-07-24,-2.66,Local transit and parking,transport,,,,,Robin
+T-0641,ACC-05,2026-07-24,-6.69,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0645,ACC-05,2026-07-24,-286.70,Rear brake service,car-care,,true,car-costs:C-020,,Robin
+T-0635,ACC-05,2026-07-25,-6.77,Fennelglass Bakery,eating-out,,,,,Robin
+T-0636,ACC-05,2026-07-25,-25.42,Saltspool Kitchen,eating-out,,,,,Robin
+T-0643,ACC-02,2026-07-25,-6.20,Weftspindle household supplies,home,,,,,Robin
+T-0585,ACC-03,2026-07-26,-185.00,Freelance estimated tax,business-tax,,,,,Robin
+T-0638,ACC-01,2026-07-26,-4.60,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0586,ACC-06,2026-07-27,16.14,Index basket cash distribution,interest,,,,,Robin
+T-0587,ACC-04,2026-07-27,3.97,Reserve interest,interest,,,,,Robin
+T-0632,ACC-05,2026-07-27,-6.21,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0639,ACC-05,2026-07-28,-13.19,Quillfen paper and supplies,home,,,,,Robin
+T-0640,ACC-05,2026-07-29,-12.99,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0646,ACC-01,2026-08-01,2100.00,Rillweft Studio payroll,salary,,,,,Robin
+T-0647,ACC-01,2026-08-02,-1025.67,Card statement payment,,T-0648,,,,Robin
+T-0648,ACC-05,2026-08-02,1025.67,Card statement payment,,T-0647,,,,Robin
+T-0667,ACC-02,2026-08-02,-28.92,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0670,ACC-05,2026-08-02,-4.49,Thimblewick Noodles,eating-out,,,,,Robin
+T-0677,ACC-05,2026-08-02,-6.32,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0649,ACC-01,2026-08-03,-990.00,Robin household contribution,,T-0650,,,,Robin
+T-0650,ACC-02,2026-08-03,990.00,Robin household contribution,,T-0649,,,,Robin
+T-0651,ACC-02,2026-08-03,660.00,Sam household contribution,,,,,,Robin
+T-0668,ACC-05,2026-08-03,-20.79,Vetchwheel Grocer,groceries,,,,,Robin
+T-0671,ACC-05,2026-08-03,-6.69,Fennelglass Bakery,eating-out,,,,,Robin
+T-0673,ACC-05,2026-08-03,-8.68,Local transit and parking,transport,,,,,Robin
+T-0663,ACC-03,2026-08-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0672,ACC-05,2026-08-04,-15.77,Saltspool Kitchen,eating-out,,,,,Robin
+T-0652,ACC-02,2026-08-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0659,ACC-01,2026-08-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0674,ACC-01,2026-08-05,-4.57,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0678,ACC-05,2026-08-05,-13.45,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0653,ACC-01,2026-08-06,-160.00,Reserve contribution,,T-0654,,,,Robin
+T-0654,ACC-04,2026-08-06,160.00,Reserve contribution,,T-0653,,,,Robin
+T-0669,ACC-05,2026-08-06,-11.75,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0680,ACC-05,2026-08-06,-62.48,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-021,,Robin
+T-0675,ACC-05,2026-08-07,-8.74,Quillfen paper and supplies,home,,,,,Robin
+T-0679,ACC-02,2026-08-07,-7.97,Weftspindle household supplies,home,,,,,Robin
+T-0655,ACC-04,2026-08-08,-70.00,Investment contribution,,T-0656,,,,Robin
+T-0656,ACC-06,2026-08-08,70.00,Investment contribution,,T-0655,,,,Robin
+T-0676,ACC-05,2026-08-08,-13.73,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0681,ACC-02,2026-08-09,-30.35,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0684,ACC-05,2026-08-09,-3.68,Thimblewick Noodles,eating-out,,,,,Robin
+T-0726,ACC-05,2026-08-09,-52.90,Lowwick mechanical keypad,hobby-hardware,,,hobby-purchases:H-007,,Robin
+T-0657,ACC-02,2026-08-10,-89.70,Mothwire Energy bill,utilities,,,,,Robin
+T-0682,ACC-05,2026-08-10,-28.13,Vetchwheel Grocer,groceries,,,,,Robin
+T-0685,ACC-05,2026-08-10,-6.03,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0688,ACC-05,2026-08-10,-6.72,Local transit and parking,transport,,,,,Robin
+T-0686,ACC-05,2026-08-11,-4.26,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0687,ACC-05,2026-08-11,-35.72,Saltspool Kitchen,eating-out,,,,,Robin
+T-0692,ACC-05,2026-08-11,-3.13,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0693,ACC-05,2026-08-11,-14.86,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0689,ACC-01,2026-08-12,-10.25,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0694,ACC-02,2026-08-12,-10.02,Weftspindle household supplies,home,,,,,Robin
+T-0723,ACC-05,2026-08-12,-66.59,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0658,ACC-02,2026-08-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0683,ACC-05,2026-08-13,-4.04,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0690,ACC-05,2026-08-14,-12.63,Quillfen paper and supplies,home,,,,,Robin
+T-0691,ACC-05,2026-08-15,-14.17,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0660,ACC-05,2026-08-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0695,ACC-02,2026-08-16,-27.50,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0698,ACC-05,2026-08-16,-5.98,Thimblewick Noodles,eating-out,,,,,Robin
+T-0661,ACC-05,2026-08-17,-45.00,Transit pass,transport,,,,,Robin
+T-0696,ACC-05,2026-08-17,-35.78,Vetchwheel Grocer,groceries,,,,,Robin
+T-0699,ACC-05,2026-08-17,-4.93,Thimblewick Noodles,eating-out,,,,,Robin
+T-0701,ACC-05,2026-08-17,-4.12,Local transit and parking,transport,,,,,Robin
+T-0707,ACC-02,2026-08-17,-9.92,Weftspindle household supplies,home,,,,,Robin
+T-0664,ACC-03,2026-08-18,-15.42,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0700,ACC-05,2026-08-18,-42.57,Saltspool Kitchen,eating-out,,,,,Robin
+T-0706,ACC-05,2026-08-18,-8.93,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0702,ACC-01,2026-08-19,-10.28,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0665,ACC-03,2026-08-20,670.66,Editorial illustration invoice,freelance,,,,,Robin
+T-0697,ACC-05,2026-08-20,-7.23,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0708,ACC-05,2026-08-20,-49.82,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-022,,Robin
+T-0703,ACC-05,2026-08-21,-8.08,Quillfen paper and supplies,home,,,,,Robin
+T-0705,ACC-05,2026-08-21,-5.23,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0704,ACC-05,2026-08-22,-12.51,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0709,ACC-02,2026-08-23,-41.34,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0712,ACC-05,2026-08-23,-7.53,Thimblewick Noodles,eating-out,,,,,Robin
+T-0662,ACC-05,2026-08-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0710,ACC-05,2026-08-24,-29.00,Vetchwheel Grocer,groceries,,,,,Robin
+T-0713,ACC-05,2026-08-24,-9.34,Thimblewick Noodles,eating-out,,,,,Robin
+T-0716,ACC-05,2026-08-24,-8.37,Local transit and parking,transport,,,,,Robin
+T-0714,ACC-05,2026-08-25,-6.17,Thimblewick Noodles,eating-out,,,,,Robin
+T-0715,ACC-05,2026-08-25,-24.07,Saltspool Kitchen,eating-out,,,,,Robin
+T-0722,ACC-02,2026-08-25,-9.33,Weftspindle household supplies,home,,,,,Robin
+T-0717,ACC-01,2026-08-26,-9.25,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0720,ACC-05,2026-08-26,-8.34,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0721,ACC-05,2026-08-26,-4.44,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0724,ACC-01,2026-08-26,88.88,Sam: dinner reimbursements,,,,,,Robin
+T-0666,ACC-04,2026-08-27,3.70,Reserve interest,interest,,,,,Robin
+T-0711,ACC-05,2026-08-27,-5.44,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0718,ACC-05,2026-08-28,-6.16,Quillfen paper and supplies,home,,,,,Robin
+T-0719,ACC-05,2026-08-29,-7.60,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0725,ACC-05,2026-08-30,-9.99,Paper Comets,games,,,hobby-purchases:H-006 media-log.games:G-004,,Robin
+T-0727,ACC-01,2026-09-01,2100.00,Rillweft Studio payroll,salary,,,,,sources/documents/2026-09-01-payslip.pdf
+T-0728,ACC-01,2026-09-02,-826.28,Card statement payment,,T-0729,,,,Robin
+T-0729,ACC-05,2026-09-02,826.28,Card statement payment,,T-0728,,,,Robin
+T-0748,ACC-02,2026-09-02,-43.82,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0751,ACC-05,2026-09-02,-6.25,Fennelglass Bakery,eating-out,,,,,Robin
+T-0730,ACC-01,2026-09-03,-990.00,Robin household contribution,,T-0731,,,,Robin
+T-0731,ACC-02,2026-09-03,990.00,Robin household contribution,,T-0730,,,,Robin
+T-0732,ACC-02,2026-09-03,660.00,Sam household contribution,,,,,,Robin
+T-0749,ACC-05,2026-09-03,-23.67,Vetchwheel Grocer,groceries,,,,,Robin
+T-0752,ACC-05,2026-09-03,-6.47,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0754,ACC-05,2026-09-03,-3.13,Local transit and parking,transport,,,,,Robin
+T-0744,ACC-03,2026-09-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0753,ACC-05,2026-09-04,-15.68,Saltspool Kitchen,eating-out,,,,,Robin
+T-0759,ACC-05,2026-09-04,-7.32,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0760,ACC-02,2026-09-04,-7.30,Weftspindle household supplies,home,,,,,Robin
+T-0733,ACC-02,2026-09-05,-1150.00,Flat rent,rent,,,,,Robin
+T-0740,ACC-01,2026-09-05,-8.40,Pencilmere cloud storage,subscriptions,,,,,Robin
+T-0755,ACC-01,2026-09-05,-6.15,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0734,ACC-01,2026-09-06,-160.00,Reserve contribution,,T-0735,,,,Robin
+T-0735,ACC-04,2026-09-06,160.00,Reserve contribution,,T-0734,,,,Robin
+T-0750,ACC-05,2026-09-06,-11.72,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0761,ACC-05,2026-09-06,-60.55,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-023,,Robin
+T-0756,ACC-03,2026-09-07,-10.29,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0758,ACC-05,2026-09-07,-5.04,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0736,ACC-04,2026-09-08,-70.00,Investment contribution,,T-0737,,,,Robin
+T-0737,ACC-06,2026-09-08,70.00,Investment contribution,,T-0736,,,,Robin
+T-0757,ACC-05,2026-09-08,-10.58,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0762,ACC-02,2026-09-09,-34.47,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0765,ACC-05,2026-09-09,-7.89,Fennelglass Bakery,eating-out,,,,,Robin
+T-0738,ACC-02,2026-09-10,-83.99,Mothwire Energy bill,utilities,,,,,Robin
+T-0763,ACC-05,2026-09-10,-21.87,Vetchwheel Grocer,groceries,,,,,Robin
+T-0766,ACC-05,2026-09-10,-4.23,Fennelglass Bakery,eating-out,,,,,Robin
+T-0769,ACC-05,2026-09-10,-4.02,Local transit and parking,transport,,,,,Robin
+T-0767,ACC-05,2026-09-11,-8.29,Fennelglass Bakery,eating-out,,,,,Robin
+T-0768,ACC-05,2026-09-11,-36.62,Saltspool Kitchen,eating-out,,,,,Robin
+T-0770,ACC-01,2026-09-12,-4.62,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0804,ACC-05,2026-09-12,-58.72,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0739,ACC-02,2026-09-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0764,ACC-05,2026-09-13,-4.28,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0773,ACC-05,2026-09-13,-2.65,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0774,ACC-05,2026-09-13,-5.06,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0775,ACC-02,2026-09-13,-6.24,Weftspindle household supplies,home,,,,,Robin
+T-0771,ACC-03,2026-09-14,-6.19,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0772,ACC-05,2026-09-15,-12.41,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0741,ACC-05,2026-09-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0776,ACC-02,2026-09-16,-46.03,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0779,ACC-05,2026-09-16,-5.16,Fennelglass Bakery,eating-out,,,,,Robin
+T-0742,ACC-05,2026-09-17,-45.00,Transit pass,transport,,,,,Robin
+T-0777,ACC-05,2026-09-17,-22.04,Vetchwheel Grocer,groceries,,,,,Robin
+T-0780,ACC-05,2026-09-17,-7.00,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0782,ACC-05,2026-09-17,-3.63,Local transit and parking,transport,,,,,Robin
+T-0788,ACC-02,2026-09-17,-5.06,Weftspindle household supplies,home,,,,,Robin
+T-0745,ACC-03,2026-09-18,-11.01,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0781,ACC-05,2026-09-18,-36.66,Saltspool Kitchen,eating-out,,,,,Robin
+T-0783,ACC-01,2026-09-19,-6.94,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0746,ACC-03,2026-09-20,1267.74,Editorial illustration invoice,freelance,,,,,Robin
+T-0778,ACC-05,2026-09-20,-12.30,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0787,ACC-05,2026-09-20,-8.14,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0789,ACC-05,2026-09-20,-55.67,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-024,,Robin
+T-0784,ACC-03,2026-09-21,-5.27,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0786,ACC-05,2026-09-21,-8.84,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0785,ACC-05,2026-09-22,-7.72,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0790,ACC-02,2026-09-23,-33.54,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0793,ACC-05,2026-09-23,-3.08,Thimblewick Noodles,eating-out,,,,,Robin
+T-0743,ACC-05,2026-09-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0791,ACC-05,2026-09-24,-34.60,Vetchwheel Grocer,groceries,,,,,Robin
+T-0794,ACC-05,2026-09-24,-5.54,Fennelglass Bakery,eating-out,,,,,Robin
+T-0797,ACC-05,2026-09-24,-10.07,Local transit and parking,transport,,,,,Robin
+T-0795,ACC-05,2026-09-25,-4.47,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0796,ACC-05,2026-09-25,-15.92,Saltspool Kitchen,eating-out,,,,,Robin
+T-0798,ACC-01,2026-09-26,-9.61,Mallowgear pantry top-up,groceries,,,,,Robin
+T-0805,ACC-05,2026-09-26,-640.00,Replacement washing machine,home,,true,,,sources/documents/2026-09-26-washer.pdf
+T-0747,ACC-04,2026-09-27,4.02,Reserve interest,interest,,,,,Robin
+T-0792,ACC-05,2026-09-27,-6.17,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0801,ACC-05,2026-09-27,-2.83,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0799,ACC-03,2026-09-28,-7.74,Quillfen paper and supplies,business-tools,,,,,Robin
+T-0802,ACC-05,2026-09-28,-14.20,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0803,ACC-02,2026-09-28,-3.93,Weftspindle household supplies,home,,,,,Robin
+T-0800,ACC-05,2026-09-29,-9.43,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+IMP-2f5ed9d98b41,ACC-01,2026-10-01,2100.00,Rillweft Studio payroll,salary,,,,2f5ed9d98b41b5372f24597cc3ae185fa62571040e59fd8c8d16df640b30aea7,sources/demo-bank/2026-10-statement.csv:4
+IMP-f3f8d2e8af2d,ACC-01,2026-10-02,-1318.82,Card statement payment,,T-0808,,,f3f8d2e8af2d056245cd453594c77d6d5eac6c9e218c948469c4bf49936cc2e6,sources/demo-bank/2026-10-statement.csv:5
+T-0808,ACC-05,2026-10-02,1318.82,Card statement payment,,IMP-f3f8d2e8af2d,,,,Robin
+T-0830,ACC-02,2026-10-02,-28.35,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0833,ACC-05,2026-10-02,-8.47,Thimblewick Noodles,eating-out,,,,,Robin
+IMP-36a9d962bc00,ACC-01,2026-10-03,-990.00,Robin household contribution,,T-0810,,,36a9d962bc00f19462eef49d29fbe908dc800b0dc3242e8e30b1aae85e3fad81,sources/demo-bank/2026-10-statement.csv:6
+T-0810,ACC-02,2026-10-03,990.00,Robin household contribution,,IMP-36a9d962bc00,,,,Robin
+T-0811,ACC-02,2026-10-03,660.00,Sam household contribution,,,,,,Robin
+T-0831,ACC-05,2026-10-03,-22.03,Vetchwheel Grocer,groceries,,,,,Robin
+T-0834,ACC-05,2026-10-03,-3.56,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0836,ACC-05,2026-10-03,-6.57,Local transit and parking,transport,,,,,Robin
+T-0841,ACC-05,2026-10-03,-19.91,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0823,ACC-03,2026-10-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0835,ACC-05,2026-10-04,-23.86,Saltspool Kitchen,eating-out,,,,,Robin
+T-0840,ACC-05,2026-10-04,-7.40,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0842,ACC-02,2026-10-04,-6.06,Weftspindle household supplies,home,,,,,Robin
+T-0812,ACC-02,2026-10-05,-1150.00,Flat rent,rent,,,,,Robin
+IMP-964d69c9ce49,ACC-01,2026-10-05,-8.40,Pencilmere cloud storage,subscriptions,,,,964d69c9ce49ba1b9546dd0547f888e959d848f948369c184acec032672bb802,sources/demo-bank/2026-10-statement.csv:7
+IMP-012cd1930aaa,ACC-01,2026-10-05,-5.00,Mallowgear pantry top-up,groceries,,,,012cd1930aaaf59b2df04892f156a9bbcd4f99f2c053d50a0c520c4194133438,sources/demo-bank/2026-10-statement.csv:8
+IMP-01abb1d83809,ACC-01,2026-10-06,-160.00,Reserve contribution,,T-0814,,,01abb1d838094a6182031dc8f47f242a70833b513f8c5f716bc44ddb75ae9d3a,sources/demo-bank/2026-10-statement.csv:9
+T-0814,ACC-04,2026-10-06,160.00,Reserve contribution,,IMP-01abb1d83809,,,,Robin
+T-0832,ACC-05,2026-10-06,-5.29,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0843,ACC-05,2026-10-06,-55.70,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-025,,Robin
+T-0838,ACC-05,2026-10-07,-4.16,Quillfen paper and supplies,home,,,,,Robin
+T-0815,ACC-04,2026-10-08,-70.00,Investment contribution,,T-0816,,,,Robin
+T-0816,ACC-06,2026-10-08,70.00,Investment contribution,,T-0815,,,,Robin
+T-0839,ACC-05,2026-10-08,-13.88,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0844,ACC-02,2026-10-09,-27.48,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0847,ACC-05,2026-10-09,-9.21,Fennelglass Bakery,eating-out,,,,,Robin
+T-0817,ACC-02,2026-10-10,-103.79,Mothwire Energy bill,utilities,,,,,sources/documents/2026-10-10-energy.pdf
+T-0845,ACC-05,2026-10-10,-32.82,Vetchwheel Grocer,groceries,,,,,Robin
+T-0848,ACC-05,2026-10-10,-8.57,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0851,ACC-05,2026-10-10,-4.36,Local transit and parking,transport,,,,,Robin
+T-0856,ACC-05,2026-10-10,-16.57,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0849,ACC-05,2026-10-11,-8.16,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0850,ACC-05,2026-10-11,-16.04,Saltspool Kitchen,eating-out,,,,,Robin
+T-0857,ACC-02,2026-10-11,-12.32,Weftspindle household supplies,home,,,,,Robin
+T-0887,ACC-05,2026-10-11,-24.99,The Quiet Signal,games,,,hobby-purchases:H-008 media-log.games:G-005,,Robin
+T-0889,ACC-05,2026-10-11,-59.90,Willowspool shelf brackets,home,,,,,Robin
+IMP-473127d6ca6e,ACC-01,2026-10-12,-5.95,Mallowgear pantry top-up,groceries,,,,473127d6ca6eb151255de5c226bcfa4d0726b8fab860c512b87aa8cd2d5239c7,sources/demo-bank/2026-10-statement.csv:10
+T-0886,ACC-05,2026-10-12,-51.15,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0818,ACC-02,2026-10-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0846,ACC-05,2026-10-13,-9.87,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0853,ACC-05,2026-10-14,-6.50,Quillfen paper and supplies,home,,,,,Robin
+T-0855,ACC-05,2026-10-14,-6.73,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0854,ACC-05,2026-10-15,-7.57,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0820,ACC-05,2026-10-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0858,ACC-02,2026-10-16,-41.59,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0861,ACC-05,2026-10-16,-4.70,Thimblewick Noodles,eating-out,,,,,Robin
+T-0888,ACC-05,2026-10-16,-78.80,Winter inspection and wiper blades,car-care,,,car-costs:C-027,,Robin
+T-0821,ACC-05,2026-10-17,-45.00,Transit pass,transport,,,,,Robin
+T-0859,ACC-05,2026-10-17,-28.75,Vetchwheel Grocer,groceries,,,,,Robin
+T-0862,ACC-05,2026-10-17,-5.11,Fennelglass Bakery,eating-out,,,,,Robin
+T-0864,ACC-05,2026-10-17,-5.16,Local transit and parking,transport,,,,,Robin
+T-0869,ACC-05,2026-10-17,-7.42,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0824,ACC-03,2026-10-18,-20.60,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0863,ACC-05,2026-10-18,-23.55,Saltspool Kitchen,eating-out,,,,,Robin
+IMP-123cecee9a83,ACC-01,2026-10-19,-7.87,Mallowgear pantry top-up,groceries,,,,123cecee9a83b75df3d7f85a313c49cf7f0b10ca49b18c05c995b0823dca2e50,sources/demo-bank/2026-10-statement.csv:11
+T-0868,ACC-05,2026-10-19,-6.88,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0870,ACC-02,2026-10-19,-6.14,Weftspindle household supplies,home,,,,,Robin
+T-0890,ACC-05,2026-10-19,24.90,Willowspool partial refund,home,,,,,Robin
+T-0860,ACC-05,2026-10-20,-7.03,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0871,ACC-05,2026-10-20,-62.53,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-026,,Robin
+T-0866,ACC-05,2026-10-21,-16.57,Quillfen paper and supplies,home,,,,,Robin
+T-0825,ACC-03,2026-10-22,-500.00,Freelance owner draw,,IMP-190e37fe0eb2,,,,Robin
+IMP-190e37fe0eb2,ACC-01,2026-10-22,500.00,Freelance owner draw,,T-0825,,,190e37fe0eb2153064d221034faace8ba8bb8d37d1092987f6aa52a06a1dfc0f,sources/demo-bank/2026-10-statement.csv:12
+T-0867,ACC-05,2026-10-22,-8.99,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0872,ACC-02,2026-10-23,-46.41,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0875,ACC-05,2026-10-23,-4.58,Thimblewick Noodles,eating-out,,,,,Robin
+T-0822,ACC-05,2026-10-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0873,ACC-05,2026-10-24,-17.73,Vetchwheel Grocer,groceries,,,,,Robin
+T-0876,ACC-05,2026-10-24,-6.62,Thimblewick Noodles,eating-out,,,,,Robin
+T-0879,ACC-05,2026-10-24,-2.87,Local transit and parking,transport,,,,,Robin
+T-0884,ACC-05,2026-10-24,-12.17,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0877,ACC-05,2026-10-25,-8.98,Fennelglass Bakery,eating-out,,,,,Robin
+T-0878,ACC-05,2026-10-25,-26.18,Saltspool Kitchen,eating-out,,,,,Robin
+T-0883,ACC-05,2026-10-25,-3.81,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0827,ACC-03,2026-10-26,-185.00,Freelance estimated tax,business-tax,,,,,Robin
+IMP-99238c5a3093,ACC-01,2026-10-26,-11.08,Mallowgear pantry top-up,groceries,,,,99238c5a30932dac282cf3abeb4fd52e220910906837325c9721ad74908dc12a,sources/demo-bank/2026-10-statement.csv:13
+T-0828,ACC-06,2026-10-27,16.97,Index basket cash distribution,interest,,,,,Robin
+T-0829,ACC-04,2026-10-27,3.50,Reserve interest,interest,,,,,Robin
+T-0874,ACC-05,2026-10-27,-4.15,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0885,ACC-02,2026-10-27,-7.07,Weftspindle household supplies,home,,,,,Robin
+T-0881,ACC-05,2026-10-28,-15.91,Quillfen paper and supplies,home,,,,,Robin
+T-0882,ACC-05,2026-10-29,-5.84,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+IMP-7ea0eeff9d1c,ACC-01,2026-11-01,2100.00,Rillweft Studio payroll,salary,,,,7ea0eeff9d1cfed172a3cfa72b154fa544abf8938035bbb9d689e8cfe01881db,sources/demo-bank/2026-11-statement.csv:4
+IMP-e872c0379ce1,ACC-01,2026-11-02,-861.60,Card statement payment,,T-0893,,,e872c0379ce105c759dc5d2f7a75d0856464fa513b75e6c11d018b7eea1820e5,sources/demo-bank/2026-11-statement.csv:5
+T-0893,ACC-05,2026-11-02,861.60,Card statement payment,,IMP-e872c0379ce1,,,,Robin
+T-0912,ACC-02,2026-11-02,-26.67,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0915,ACC-05,2026-11-02,-7.10,Fennelglass Bakery,eating-out,,,,,Robin
+IMP-215c1d2abbb8,ACC-01,2026-11-03,-990.00,Robin household contribution,,T-0895,,,215c1d2abbb87cf15bb66de23a66c73107f18eb4a56726f588b1dbbf526d9a94,sources/demo-bank/2026-11-statement.csv:6
+T-0895,ACC-02,2026-11-03,990.00,Robin household contribution,,IMP-215c1d2abbb8,,,,Robin
+T-0896,ACC-02,2026-11-03,660.00,Sam household contribution,,,,,,Robin
+T-0913,ACC-05,2026-11-03,-32.14,Vetchwheel Grocer,groceries,,,,,Robin
+T-0916,ACC-05,2026-11-03,-8.14,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0918,ACC-05,2026-11-03,-8.20,Local transit and parking,transport,,,,,Robin
+T-0908,ACC-03,2026-11-04,-29.00,Inkspindle layout subscription,business-tools,,,,,Robin
+T-0917,ACC-05,2026-11-04,-23.61,Saltspool Kitchen,eating-out,,,,,Robin
+T-0924,ACC-02,2026-11-04,-11.22,Weftspindle household supplies,home,,,,,Robin
+T-0897,ACC-02,2026-11-05,-1150.00,Flat rent,rent,,,,,Robin
+IMP-02b5d4761acd,ACC-01,2026-11-05,-8.40,Pencilmere cloud storage,subscriptions,,,,02b5d4761acdd2948e6213186aa712faed27d8befd30b92412bdf6fc36b41586,sources/demo-bank/2026-11-statement.csv:7
+IMP-30e157d3e287,ACC-01,2026-11-05,-7.20,Mallowgear pantry top-up,groceries,,,,30e157d3e287f46b7f3791c43c4b433f878d7287f61833c2b0bbcba0d0b46af0,sources/demo-bank/2026-11-statement.csv:8
+IMP-24f0d111f65d,ACC-01,2026-11-06,-160.00,Reserve contribution,,T-0899,,,24f0d111f65d31ec986fc25a1456c3ff0cc654ee6ecaa454f175dc6647414e57,sources/demo-bank/2026-11-statement.csv:9
+T-0899,ACC-04,2026-11-06,160.00,Reserve contribution,,IMP-24f0d111f65d,,,,Robin
+T-0914,ACC-05,2026-11-06,-7.52,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0923,ACC-05,2026-11-06,-14.79,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0925,ACC-05,2026-11-06,-62.44,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-028,,Robin
+T-0920,ACC-05,2026-11-07,-14.55,Quillfen paper and supplies,home,,,,,Robin
+T-0922,ACC-05,2026-11-07,-2.82,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0900,ACC-04,2026-11-08,-70.00,Investment contribution,,T-0901,,,,Robin
+T-0901,ACC-06,2026-11-08,70.00,Investment contribution,,T-0900,,,,Robin
+T-0921,ACC-05,2026-11-08,-13.61,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0926,ACC-02,2026-11-09,-27.65,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0929,ACC-05,2026-11-09,-7.54,Thimblewick Noodles,eating-out,,,,,Robin
+T-0902,ACC-02,2026-11-10,-62.93,Mothwire Energy bill,utilities,,,,,Robin
+T-0927,ACC-05,2026-11-10,-33.91,Vetchwheel Grocer,groceries,,,,,Robin
+T-0930,ACC-05,2026-11-10,-9.05,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0933,ACC-05,2026-11-10,-7.13,Local transit and parking,transport,,,,,Robin
+T-0931,ACC-05,2026-11-11,-2.86,Fennelglass Bakery,eating-out,,,,,Robin
+T-0932,ACC-05,2026-11-11,-12.20,Saltspool Kitchen,eating-out,,,,,Robin
+T-0938,ACC-05,2026-11-11,-16.06,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+IMP-ac150a3377ce,ACC-01,2026-11-12,-4.41,Mallowgear pantry top-up,groceries,,,,ac150a3377ce737e2ab114bbaf99c42c331f06db079ad3c5f0ca7e0f8ca9beea,sources/demo-bank/2026-11-statement.csv:10
+T-0937,ACC-05,2026-11-12,-8.89,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0968,ACC-05,2026-11-12,-42.87,Dinner with Sam at Saltspool,eating-out,,,,,Robin
+T-0903,ACC-02,2026-11-13,-34.00,Flintcoil home internet,utilities,,,,,Robin
+T-0928,ACC-05,2026-11-13,-10.59,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0935,ACC-05,2026-11-14,-7.71,Quillfen paper and supplies,home,,,,,Robin
+T-0939,ACC-02,2026-11-14,-6.96,Weftspindle household supplies,home,,,,,Robin
+T-0936,ACC-05,2026-11-15,-13.74,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0970,ACC-05,2026-11-15,-19.99,Lanterns of Vell,games,,,hobby-purchases:H-009 media-log.games:G-001,,Robin
+T-0905,ACC-05,2026-11-16,-12.90,Fablecoil film club,subscriptions,,,,,Robin
+T-0940,ACC-02,2026-11-16,-44.69,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0943,ACC-05,2026-11-16,-4.05,Thimblewick Noodles,eating-out,,,,,Robin
+T-0906,ACC-05,2026-11-17,-45.00,Transit pass,transport,,,,,Robin
+T-0941,ACC-05,2026-11-17,-13.21,Vetchwheel Grocer,groceries,,,,,Robin
+T-0944,ACC-05,2026-11-17,-7.94,Fennelglass Bakery,eating-out,,,,,Robin
+T-0946,ACC-05,2026-11-17,-10.08,Local transit and parking,transport,,,,,Robin
+T-0950,ACC-05,2026-11-17,-5.48,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0909,ACC-03,2026-11-18,-7.62,Quillfen ink and proofs,business-tools,,,,,Robin
+T-0945,ACC-05,2026-11-18,-44.94,Saltspool Kitchen,eating-out,,,,,Robin
+IMP-fbf309302294,ACC-01,2026-11-19,-7.99,Mallowgear pantry top-up,groceries,,,,fbf3093022942bbf92ce6da267158150cf7d8d359ca5455b21961112b48b35ea,sources/demo-bank/2026-11-statement.csv:11
+T-0910,ACC-03,2026-11-20,592.90,Editorial illustration invoice,freelance,,,,,Robin
+T-0942,ACC-05,2026-11-20,-10.89,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0951,ACC-05,2026-11-20,-11.79,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+T-0952,ACC-02,2026-11-20,-8.35,Weftspindle household supplies,home,,,,,Robin
+T-0953,ACC-05,2026-11-20,-62.59,Fill-up at Brindlecoil Fuel,fuel,,,car-costs:C-029,,sources/documents/2026-11-20-fuel.pdf
+T-0948,ACC-05,2026-11-21,-6.64,Quillfen paper and supplies,home,,,,,Robin
+T-0949,ACC-05,2026-11-22,-10.06,Evening meal at Wickfen Counter,eating-out,,,,,Robin
+T-0954,ACC-02,2026-11-23,-42.61,Mallowgear Market weekly shop,groceries,,,,,Robin
+T-0957,ACC-05,2026-11-23,-6.37,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0907,ACC-05,2026-11-24,-31.00,Stretch class pass,wellbeing,,,,,Robin
+T-0955,ACC-05,2026-11-24,-35.29,Vetchwheel Grocer,groceries,,,,,Robin
+T-0958,ACC-05,2026-11-24,-6.16,Tansyspindle Coffee,eating-out,,,,,Robin
+T-0961,ACC-05,2026-11-24,-3.00,Local transit and parking,transport,,,,,Robin
+T-0959,ACC-05,2026-11-25,-4.15,Thimblewick Noodles,eating-out,,,,,Robin
+T-0960,ACC-05,2026-11-25,-40.12,Saltspool Kitchen,eating-out,,,,,Robin
+T-0966,ACC-05,2026-11-25,-18.15,Hushfen pharmacy and toiletries,wellbeing,,,,,Robin
+IMP-63078df34678,ACC-01,2026-11-26,-7.49,Mallowgear pantry top-up,groceries,,,,63078df346787a0892b52d5cebf747e697b881622b42ad8631f0e1d8e4cbd613,sources/demo-bank/2026-11-statement.csv:12
+T-0967,ACC-02,2026-11-26,-5.08,Weftspindle household supplies,home,,,,,Robin
+IMP-3eef8a421adb,ACC-01,2026-11-26,49.56,Sam: dinner reimbursements,,,,,3eef8a421adbfc94ae51027c09fe83f64695e6b3c36000bfed2b867a1b5eeb20,sources/demo-bank/2026-11-statement.csv:13
+T-0911,ACC-04,2026-11-27,3.86,Reserve interest,interest,,,,,Robin
+T-0956,ACC-05,2026-11-27,-9.56,Vetchwheel produce and bread,groceries,,,,,Robin
+T-0965,ACC-05,2026-11-27,-5.59,Breakfast at Ploverwick Counter,eating-out,,,,,Robin
+T-0963,ACC-05,2026-11-28,-11.80,Quillfen paper and supplies,home,,,,,Robin
+T-0964,ACC-05,2026-11-29,-4.62,Evening meal at Wickfen Counter,eating-out,,,,,Robin
 IMP-e1ac49a615ae,ACC-01,2026-12-01,2100.00,Salary December,salary,,,,e1ac49a615ae6a87945f2bc549d540ccbf7b39955171e77568dea0345893c5dd,sources/demo-bank/2026-12-07.csv:4
 IMP-1136a5a4900b,ACC-01,2026-12-03,-58.30,Corner Market,groceries,,,,1136a5a4900bf2fd6f0f7bd504f9d0e85e4370885b055ab4e4eed7e84fdd31e8,sources/demo-bank/2026-12-07.csv:5
 IMP-3466422e03ef,ACC-01,2026-12-04,-45.00,Monthly transit pass,transport,,,,3466422e03ef3358514d3663afc798e6ea249ad8c683efa87d0be332f1633c0a,sources/demo-bank/2026-12-07.csv:6

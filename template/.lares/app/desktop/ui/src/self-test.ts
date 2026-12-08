@@ -94,8 +94,14 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   });
   const chartChunkLoaded = () => chartModuleLoaded;
   window.location.hash = "#/agenda";
+  const startup = performance.now();
   mount();
-  await settled(root);
+  const initial = await settled(root);
+  checks.push({
+    name: "startup reaches the agenda",
+    ok: initial.failed === null && initial.title === "Agenda",
+    detail: initial.failed ?? `${initial.title} ready in ${Math.round(performance.now() - startup)} ms from mount`,
+  });
   checks.push({
     name: "the Vega chunk is not loaded before a chart opens",
     ok: !chartChunkLoaded(),
@@ -202,20 +208,29 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     });
   }
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
-  for (const [hash, title] of [
-    ["#/views/games-by-status", "Games by status"],
-    ["#/areas/media-log", "media-log"],
+  for (const [hash, title, chart] of [
+    ["#/views/games-by-status", "Games by status", null],
+    ["#/areas/media-log", "media-log", "Spend by platform"],
+    ["#/areas/media-log", "media-log", "Books and films finished"],
+    ["#/areas/car", "car", "Car costs by kind"],
+    ["#/areas/hobby", "hobby", "Hobby spend by kind"],
+    ["#/areas/career", "career", "Interview activity"],
   ] as const) {
     window.location.hash = hash;
     const page = await settled(root);
+    const scope = chart === null ? "[data-chart]" : `section[aria-label="${chart}"] [data-chart]`;
     let marks = 0;
     for (let i = 0; i < 100 && marks === 0; i++) {
       await new Promise((r) => setTimeout(r, 50));
-      marks = root.querySelectorAll("[data-chart] svg path, [data-chart] svg rect").length;
+      marks = root.querySelectorAll(`${scope} svg path, ${scope} svg rect`).length;
     }
     const failed =
       page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : marks === 0 ? "no chart marks drawn" : null);
-    checks.push({ name: `chart renders on ${hash}`, ok: failed === null, detail: failed ?? `${marks} SVG marks` });
+    checks.push({
+      name: `chart renders on ${hash}${chart === null ? "" : ` (${chart})`}`,
+      ok: failed === null,
+      detail: failed ?? `${marks} SVG marks`,
+    });
   }
   checks.push({
     name: "the Vega chunk loads on demand",

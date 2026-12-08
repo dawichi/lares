@@ -1,0 +1,10 @@
+title: Interview activity
+placement:
+  area: career
+source:
+  dataset: career-interviews
+chart:
+  mark: bar
+  encoding:
+    y: { field: company, type: nominal, sort: "-x" }
+    x: { aggregate: count, type: quantitative, title: Entries }

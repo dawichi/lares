@@ -1,8 +1,10 @@
 /**
- * finance-ledger's built-in rules (LARES-050, spec/finance-ledger.md) on the demo vault and on edited copies
- * of its files: doctor checks, shared balances and the budget figures.
+ * Finance-ledger rules on the small original demo ledger, with exact budget and reconciliation assertions.
+ * The larger rehearsal ledger is checked separately without replacing its files.
  */
+
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import {
   budget,
   buildSnapshot,
@@ -11,10 +13,11 @@ import {
   type VaultPath,
   type VaultSnapshot,
 } from "../template/.lares/app/core/src/index.ts";
-import { DEMO_VAULT, readTree } from "./helpers.ts";
+import { DEMO_VAULT, FIXTURES, readTree } from "./helpers.ts";
 
 const DATA = "areas/finance-ledger/data/";
-const demo = await readTree(DEMO_VAULT);
+const rehearsal = await readTree(DEMO_VAULT);
+const demo = await readTree(join(FIXTURES, "finance-baseline"), new Map(rehearsal));
 
 /** The demo vault with some ledger files edited: `edit(path, text)` returns the new text. */
 function edited(changes: Record<string, (text: string) => string>): VaultSnapshot {
@@ -32,6 +35,7 @@ const demoSnapshot = buildSnapshot(demo);
 describe("doctor checks", () => {
   test("the demo ledger is clean: transfers pair up, every checkpoint reconciles", () => {
     expect(codes(demoSnapshot)).toEqual([]);
+    expect(codes(buildSnapshot(rehearsal))).toEqual([]);
   });
 
   test("a transfer whose pair doesn't point back", () => {

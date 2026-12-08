@@ -1,9 +1,19 @@
 id,name,kind,monthly_limit,currency
-groceries,Groceries,expense,320.00,EUR
-eating-out,Eating out,expense,120.00,EUR
-transport,Transport,expense,60.00,EUR
+groceries,Groceries,expense,310.00,EUR
+eating-out,Eating out,expense,115.00,EUR
+transport,Local transport,expense,65.00,EUR
+rent,Rent,expense,1150.00,EUR
+utilities,Utilities and connectivity,expense,160.00,EUR
+home,Home and repairs,expense,150.00,EUR
 games,Games,expense,40.00,EUR
-home,Home,expense,150.00,EUR
-business-tools,Business tools,expense,,
+hobby-hardware,Hobby hardware,expense,55.00,EUR
+fuel,Fuel,expense,125.00,EUR
+car-care,"Car maintenance, insurance and tax",expense,65.00,EUR
+subscriptions,Subscriptions,expense,30.00,EUR
+wellbeing,Wellbeing,expense,62.00,EUR
+giving,Gifts and giving,expense,45.00,EUR
+business-tools,Business tools,expense,85.00,EUR
+business-tax,Freelance tax payments,expense,,
 salary,Salary,income,,
 freelance,Freelance income,income,,
+interest,Interest and distributions,income,,

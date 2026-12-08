@@ -1,6 +1,17 @@
 id,date,creditor,debtor,amount,kind,transaction,description
-S-001,2026-08-09,P-01,P-02,19.25,share,T-0003,Housemate's half of dinner
-S-002,2026-09-10,P-01,P-02,26.00,share,T-0013,Housemate's half of dinner
-S-003,2026-09-30,P-01,P-02,45.25,settlement,,Housemate paid back August and September
-S-004,2026-10-11,P-01,P-02,30.00,share,T-0022,Housemate's part of the birthday dinner
-S-005,2026-11-14,P-01,P-02,30.85,share,T-0033,Housemate's part of dinner
+S-001,2025-12-12,P-01,P-02,32.49,share,T-0078,Sam's part of dinner Robin paid for
+S-002,2026-01-12,P-01,P-02,22.40,share,T-0161,Sam's part of dinner Robin paid for
+S-003,2026-02-12,P-01,P-02,31.48,share,T-0238,Sam's part of dinner Robin paid for
+S-004,2026-02-26,P-01,P-02,86.37,settlement,T-0239,Sam repaid Robin
+S-005,2026-03-12,P-01,P-02,21.03,share,T-0318,Sam's part of dinner Robin paid for
+S-006,2026-04-12,P-01,P-02,28.00,share,T-0401,Sam's part of dinner Robin paid for
+S-007,2026-05-12,P-01,P-02,21.16,share,T-0480,Sam's part of dinner Robin paid for
+S-008,2026-05-26,P-01,P-02,70.19,settlement,T-0481,Sam repaid Robin
+S-009,2026-06-12,P-01,P-02,22.73,share,T-0560,Sam's part of dinner Robin paid for
+S-010,2026-07-12,P-01,P-02,32.86,share,T-0644,Sam's part of dinner Robin paid for
+S-011,2026-08-12,P-01,P-02,33.29,share,T-0723,Sam's part of dinner Robin paid for
+S-012,2026-08-26,P-01,P-02,88.88,settlement,T-0724,Sam repaid Robin
+S-013,2026-09-12,P-01,P-02,29.36,share,T-0804,Sam's part of dinner Robin paid for
+S-014,2026-10-12,P-01,P-02,25.57,share,T-0886,Sam's part of dinner Robin paid for
+S-015,2026-11-12,P-01,P-02,21.43,share,T-0968,Sam's part of dinner Robin paid for
+S-016,2026-11-26,P-01,P-02,49.56,settlement,IMP-3eef8a421adb,Sam repaid Robin

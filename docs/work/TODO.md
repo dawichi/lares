@@ -8,7 +8,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 
 - **Done:** M1 (contract core), M2 (hooks, adapters, Git floor), M3 (modules, `upstream.lock` and the shim, `/setup`, backup with Restic), M4 (the dashboard: desktop app, web mode, agenda, core views, declarative views, Changes, customization prompts) and M5 (finance-ledger: imports, reconciliation, shared balances, the budget page). The demo vault is doctor-clean; the full suite, the e2e test and both self-tests pass; CI is green on `main`.
 - **Done in M6:** LARES-060 (signed setup, `/upgrade`, `/reset-app`, the change summary gate and migration guides) and LARES-061 (local proposal export with privacy checks).
-- **Next:** M7 landing, pending maintainer input.
+- **Next:** M7 landing, pending maintainer input. The [rehearsal vault and gaps report](../product/rehearsal-gaps.md) are ready for a default UX review before migrating real data.
 - **Publish-gate prep:** README requirements and draft [security reporting](../../SECURITY.md) and [contributing](../../CONTRIBUTING.md) guides are in place. The private reporting channel, response policy and contribution acceptance policy remain maintainer decisions.
 - **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
   - Q-010 and Q-015 block only the publish gate (LARES-080).
@@ -132,6 +132,7 @@ Each item is expanded to the full format when it becomes Ready.
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
+| LARES-071 | P2 | Review the [rehearsal gaps](../product/rehearsal-gaps.md) and decide which UX changes to pursue | Rehearsal follow-up | Maintainer review |
 | LARES-080 | P1 | Publish gate: maintainer-published signing fingerprints, Q-010 and Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); finalize the reporting channel, response policy and contribution policy; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the customization panel's "Copy prompt" pressed by hand in each webview and browser (the self-tests can't press it without a user gesture) | Gate | all |
 
 ## Deferred

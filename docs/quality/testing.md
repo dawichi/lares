@@ -4,7 +4,11 @@
 
 ## Demo vault
 
-`demo-vault/` is a complete, installed vault for an **invented persona** ("Robin Vale", a freelance illustrator, with an invented bank, "Demo Bank", and a partner sharing expenses). It is the only data used for development, tests, landing screenshots and guide examples (Decided, [0003](../decisions/0003-upstream-repository-and-demo-vault.md)). It must contain deliberately varied data: several accounts and holders, shared expenses between two people, a reconciliation checkpoint, games linked to transactions, overdue and future loops and reminders. Invalid examples live in separate fixture folders, not in the demo vault, which must pass `lares doctor` clean.
+`demo-vault/` holds fictional data for Robin Vale, an illustrator with salaried and freelance work, using the invented Demo Bank. It is the only vault used for development, landing screenshots and guide examples (Decided, [0003](../decisions/0003-upstream-repository-and-demo-vault.md)). Invalid cases live in separate fixtures. The demo must pass the contract check with zero warnings and errors.
+
+The rehearsal contains twelve full months, December 2025 through November 2026, plus early December entries around the anchor date, 2026-12-08. [Generate it](../../scripts/generate-demo-vault.ts) with `bun run generate:demo`. The output is deterministic and `bun run check` compares generated files to the working tree. Keep narrative prose under [the rehearsal fixtures](../../scripts/fixtures/rehearsal) and dates and structured values in the generator. The original immutable December bank export is an input. Run `bun run sync:demo` separately to refresh the copied framework and modules.
+
+The dashboard self-tests use a Git copy of the full rehearsal, including the chart placements and budget drill-down. The [small finance baseline](../../fixtures/finance-baseline) keeps the original exact-value budget and reconciliation tests independent of the rehearsal volume. See [rehearsal gaps](../product/rehearsal-gaps.md) and [commands](../development.md#9-rehearse-the-demo-and-setup).
 
 ## Performance budgets (Decided)
 
@@ -19,6 +23,8 @@ Measured 2026-12-07 on an Apple M4 laptop (Bun 1.4.4):
 | Same vault, `doctor --staged` (the pre-commit path: contract on the Git index plus every safety check) | 5,022 | 562 ms | 580–640 ms |
 
 The pre-commit check at design scale is about 3× under the budget. Re-measure with `bun run bench:doctor` after changes to parsing or validation.
+
+On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bun 1.4.4, five contract-doctor runs took 29–31 ms in-process and 50–60 ms wall clock. Three self-test runs per mode reached Agenda in 115–121 ms from React mount in desktop and 102–114 ms in web mode. These numbers include snapshot loading and the self-test's 50 ms poll interval. The generic table's 500-row display cap can hide newer records until the user applies a filter.
 
 ## Where tests live
 
