@@ -1,0 +1,254 @@
+/**
+ * Customization prompts (LARES-044, J5): the dashboard's "New view", "Customize" and "Add a date source" buttons
+ * produce a copy-paste prompt for the user's own agent. Nothing is sent anywhere. Pure.
+ *
+ * A prompt asks only for changes an agent may make (`lares hook pre-write`): a view file in `.lares/views/` or a
+ * schema change in `.lares/schemas/`. Dashboard code is never a target. When a request needs more, the prompt
+ * tells the agent to say so plainly and stop. Every vault path a prompt names is in backticks and listed in
+ * `paths`; a test sends each one through the real pre-write hook.
+ */
+import { stringify } from "yaml";
+import type { CompiledSchema } from "./json-schema.ts";
+import type { VaultSnapshot } from "./snapshot.ts";
+import type { FieldDescriptor } from "./table-schema.ts";
+import { VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
+
+export type PromptTarget =
+  | { readonly kind: "new-view"; readonly placement: ViewPlacement }
+  | { readonly kind: "edit-view"; readonly view: string }
+  | { readonly kind: "agenda-source" };
+
+export interface CustomizationPrompt {
+  readonly title: string;
+  readonly text: string;
+  /** Every vault path the text names, each in backticks. */
+  readonly paths: readonly string[];
+}
+
+const REGISTRY_SCHEMA = (name: string) => `.lares/schemas/registries/${name}.schema.json`;
+const TYPE_SCHEMA = (name: string) => `.lares/schemas/types/${name}.schema.json`;
+
+const noWorkaround = (what: string) =>
+  `If this can't be done with ${what}, tell me so plainly and stop. Don't change the dashboard's code, and don't work around it some other way.`;
+
+function datasetField(field: FieldDescriptor): string {
+  const values = field.constraints?.enum;
+  return values !== undefined && values.length > 0
+    ? `${field.name} (${values.join(" | ")})`
+    : `${field.name} (${field.type})`;
+}
+
+function jsonField(name: string, property: unknown): string {
+  const p = (property ?? {}) as Record<string, unknown>;
+  if (Array.isArray(p["enum"])) return `${name} (${(p["enum"] as unknown[]).map(String).join(" | ")})`;
+  if (p["format"] === "date") return `${name} (date)`;
+  if (p["format"] === "date-time") return `${name} (datetime)`;
+  return `${name} (${typeof p["type"] === "string" ? p["type"] : Array.isArray(p["type"]) ? p["type"].join("/") : "any"})`;
+}
+
+function jsonFields(schema: CompiledSchema): string[] {
+  const properties = schema.source["properties"];
+  if (properties === null || typeof properties !== "object") return [];
+  return Object.entries(properties as Record<string, unknown>).map(([name, p]) => jsonField(name, p));
+}
+
+/** The vault's datasets and registries with their fields: what a view can show. */
+function sources(snapshot: VaultSnapshot): string[] {
+  const lines: string[] = [];
+  for (const [name, d] of [...snapshot.schemas.datasets].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    lines.push(`- dataset ${name}: ${d.resource.schema.fields.map(datasetField).join(", ")}`);
+  }
+  for (const [name, s] of [...snapshot.schemas.registries].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    lines.push(`- registry ${name}: ${jsonFields(s).join(", ")}`);
+  }
+  return lines.length > 0 ? lines : ["- (none yet: the vault has no dataset or registry)"];
+}
+
+function viewYaml(view: Pick<ViewRecord, "title" | "description" | "placement" | "source" | "chart">): string {
+  return stringify(
+    {
+      title: view.title,
+      ...(view.description !== undefined ? { description: view.description } : {}),
+      placement: view.placement,
+      source: view.source,
+      chart: view.chart,
+    },
+    { lineWidth: 0 },
+  ).trimEnd();
+}
+
+/** A real view of the vault as the example, or one made from its first source. */
+function example(snapshot: VaultSnapshot, placement: ViewPlacement): { path: string | null; yaml: string } {
+  const sameKind = snapshot.views.find((v) => (v.placement === "page") === (placement === "page"));
+  const view = sameKind ?? snapshot.views[0];
+  if (view !== undefined) return { path: view.path, yaml: viewYaml(view) };
+  const [name, dataset] = [...snapshot.schemas.datasets][0] ?? [];
+  const field =
+    dataset?.resource.schema.fields.find((f) => f.type === "string")?.name ??
+    dataset?.resource.schema.fields[0]?.name ??
+    "status";
+  return {
+    path: null,
+    yaml: viewYaml({
+      title: `Rows by ${field}`,
+      placement: "page",
+      source: { dataset: name ?? "events" },
+      chart: {
+        mark: "bar",
+        encoding: {
+          x: { field, type: "nominal" },
+          y: { aggregate: "count", type: "quantitative" },
+        },
+      },
+    }),
+  };
+}
+
+const VIEW_RULES = [
+  "View format (one YAML file per view; the file name, lowercase words with dashes, is the view's name):",
+  "- title, and an optional description;",
+  "- placement: page (its own page under Views), or placement: { area: <area name> } (on that area's page);",
+  "- source: { dataset: <name> } or { registry: <name> }, one of the sources listed above. Its valid rows are the chart's data;",
+  "- chart: a Vega-Lite spec without data. Never use the keys url, href, loader, data or datasets anywhere in it: Lares supplies the rows, and a chart can't load or link to anything.",
+];
+
+function request(text: string): string[] {
+  const trimmed = text.trim();
+  return trimmed === ""
+    ? ["What I want: (I'll describe it after pasting this.)"]
+    : ["What I want:", ...trimmed.split("\n").map((l) => `> ${l}`)];
+}
+
+function block(yaml: string): string[] {
+  return ["```yaml", yaml, "```"];
+}
+
+function newView(snapshot: VaultSnapshot, placement: ViewPlacement, want: string): CustomizationPrompt {
+  const where = placement === "page" ? "as its own page under Views" : `on the ${placement.area} area page`;
+  const ex = example(snapshot, placement);
+  const paths = [VIEWS_ROOT, ...(ex.path !== null ? [ex.path] : [])];
+  return {
+    title: placement === "page" ? "New view" : `New view on ${placement.area}`,
+    paths,
+    text: [
+      `Add a chart to my Lares dashboard, ${where}.`,
+      "",
+      ...request(want),
+      "",
+      `Create one new file in \`${VIEWS_ROOT}\` named <short-name>.view.yaml, with placement: ${placement === "page" ? "page" : `{ area: ${placement.area} }`}. Change nothing else.`,
+      noWorkaround("a view file"),
+      "Then run `lares doctor` and fix any issue it reports in the new file.",
+      "",
+      "Sources this vault has (fields, with their values or types):",
+      ...sources(snapshot),
+      "",
+      ...VIEW_RULES,
+      "",
+      ex.path !== null ? `An existing view of this vault, \`${ex.path}\`:` : "An example:",
+      ...block(ex.yaml),
+    ].join("\n"),
+  };
+}
+
+function editView(snapshot: VaultSnapshot, name: string, want: string): CustomizationPrompt {
+  const view = snapshot.views.find((v) => v.name === name);
+  if (view === undefined) throw new Error(`No view named ${name}`);
+  return {
+    title: `Customize ${view.title}`,
+    paths: [view.path],
+    text: [
+      `Change the "${view.title}" view of my Lares dashboard.`,
+      "",
+      ...request(want),
+      "",
+      `Edit only \`${view.path}\`. Change nothing else.`,
+      noWorkaround("a change to this view file"),
+      "Then run `lares doctor` and fix any issue it reports in that file.",
+      "",
+      "Its current content:",
+      ...block(viewYaml(view)),
+      "",
+      "Sources this vault has (fields, with their values or types):",
+      ...sources(snapshot),
+      "",
+      ...VIEW_RULES,
+    ].join("\n"),
+  };
+}
+
+function agendaSource(snapshot: VaultSnapshot, want: string): CustomizationPrompt {
+  const candidates: { path: string; line: string }[] = [];
+  for (const [name, d] of snapshot.schemas.datasets) {
+    const dates = d.resource.schema.fields.filter((f) => f.type === "date" || f.type === "datetime");
+    if (dates.length === 0) continue;
+    const annotated = new Set(d.resource.agenda.map((a) => a.field));
+    const path = d.declaredIn;
+    candidates.push({
+      path,
+      line: `- dataset ${name} (\`${path}\`): date fields ${dates.map((f) => `${f.name}${annotated.has(f.name) ? " (on the agenda)" : ""}`).join(", ")}`,
+    });
+  }
+  const json = (
+    kind: "registry" | "type",
+    map: ReadonlyMap<string, CompiledSchema>,
+    agenda: ReadonlyMap<string, readonly { field: string }[]>,
+  ) => {
+    for (const [name, schema] of map) {
+      const props = (schema.source["properties"] ?? {}) as Record<string, Record<string, unknown> | undefined>;
+      const dates = Object.entries(props).filter(([, p]) => p?.["format"] === "date" || p?.["format"] === "date-time");
+      if (dates.length === 0) continue;
+      const annotated = new Set((agenda.get(name) ?? []).map((a) => a.field));
+      const path = kind === "registry" ? REGISTRY_SCHEMA(name) : TYPE_SCHEMA(name);
+      candidates.push({
+        path,
+        line: `- ${kind} ${name} (\`${path}\`): date fields ${dates.map(([f]) => `${f}${annotated.has(f) ? " (on the agenda)" : ""}`).join(", ")}`,
+      });
+    }
+  };
+  json("registry", snapshot.schemas.registries, snapshot.schemas.agenda.registries);
+  json("type", snapshot.schemas.types, snapshot.schemas.agenda.types);
+  candidates.sort((a, b) => (a.path < b.path ? -1 : 1));
+  return {
+    title: "Add a date source",
+    paths: candidates.map((c) => c.path),
+    text: [
+      "Put more dates on my Lares agenda.",
+      "",
+      ...request(want),
+      "",
+      'A date field shows on the agenda when its schema annotates it with "lares:agenda". Change only the schema files listed below, and only to add or adjust that annotation (or a date field it needs). Change nothing else.',
+      noWorkaround("a schema change"),
+      "Then run `lares doctor` and fix any issue it reports in the files you changed.",
+      "",
+      "Schemas with date fields:",
+      ...(candidates.length > 0 ? candidates.map((c) => c.line) : ["- (none yet)"]),
+      "",
+      "The annotation, on a date field (in a dataset descriptor it goes on the field; in a JSON Schema on the property):",
+      '- "label": the field that names the item (required);',
+      '- "status" and "open": a field with an enum, and the values that still need attention (optional, together);',
+      '- "recurrence": a field whose enum is a subset of yearly, monthly, weekly (optional);',
+      '- "time": a field with the pattern ([01][0-9]|2[0-3]):[0-5][0-9] (optional).',
+      "Example:",
+      "```json",
+      '"review": { "type": "string", "format": "date", "lares:agenda": { "label": "title", "status": "status", "open": ["open", "waiting"] } }',
+      "```",
+    ].join("\n"),
+  };
+}
+
+/** The prompt for one dashboard button. `want` is what the user typed (optional). */
+export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarget, want = ""): CustomizationPrompt {
+  switch (target.kind) {
+    case "new-view":
+      return newView(snapshot, target.placement, want);
+    case "edit-view":
+      return editView(snapshot, target.view, want);
+    case "agenda-source":
+      return agendaSource(snapshot, want);
+  }
+}
+
+/** Every backticked token in a prompt that looks like a path (has a `/`): what the pre-write test checks. */
+export function namedPaths(text: string): string[] {
+  return [...text.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? "").filter((t) => t.includes("/"));
+}

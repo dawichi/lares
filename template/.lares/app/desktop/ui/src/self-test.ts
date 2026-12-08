@@ -139,6 +139,28 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       detail: problem ?? detail,
     });
   }
+  // Customization prompts (LARES-044): the panel opens with a prompt for the agent, naming only view files.
+  {
+    window.location.hash = "#/views";
+    await settled(root);
+    const button = root.querySelector<HTMLButtonElement>("[data-customize] button[aria-expanded]");
+    button?.click();
+    await new Promise((r) => setTimeout(r, 100));
+    const text = root.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
+    const problem =
+      button === null
+        ? "no New view button"
+        : !text.includes("`.lares/views/`")
+          ? "no prompt naming .lares/views/"
+          : text.includes(".lares/app")
+            ? "the prompt names the dashboard's code"
+            : null;
+    checks.push({
+      name: "a customization prompt opens, naming only view files",
+      ok: problem === null,
+      detail: problem ?? `${text.length} characters`,
+    });
+  }
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title] of [
     ["#/views/games-by-status", "Games by status"],

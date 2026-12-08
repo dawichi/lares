@@ -84,7 +84,19 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 ## Customization prompts (J5)
 
-"Add section" and "Customize" generate a **copy-paste prompt** for the user's agent (copied to the clipboard locally, nothing is sent anywhere). The prompt includes the component file path, the vault's actual dataset and type names with their fields, a matching example, and the instruction to log the change in `.lares/app/CUSTOM.md`.
+**Implemented (LARES-044, decided 2026-12-08).** Buttons on the dashboard produce a **copy-paste prompt** for the user's own agent. The dashboard shows the whole prompt, copies it to the clipboard on request (or selects it for a manual copy), sends nothing anywhere and still writes nothing. The prompts come from core (`core/src/customize.ts`):
+
+| Button | Where | The agent is asked to |
+|---|---|---|
+| New view | Views page | create one `.lares/views/<name>.view.yaml` with `placement: page` |
+| Add a view to this area | each area page | create one view file with `placement: { area: <name> }` |
+| Customize this view | each view (page or area) | edit only that view file |
+| Add a date source | Agenda | add or adjust `lares:agenda` annotations in the listed schema files |
+
+- **Contents:** the user's request (optional), the vault's real datasets and registries with their fields (enum values or types), the view format and its refused keys, and an example: an existing view of the vault (one with the same kind of placement when there is one) or one generated from its first dataset.
+- **Only what an agent may write.** A prompt asks only for a view file or a schema change, the files `lares hook pre-write` lets an agent write. It never names dashboard code (`.lares/app/`) or `CUSTOM.md`. `cli/test/customize.test.ts` sends every path every prompt names, on the demo vault and on a vault with no views, through the real pre-write hook.
+- **No workarounds.** When a request can't be met with a view file or a schema change, the prompt tells the agent to say so plainly and stop, never to work around it.
+- **Code customization by agents** (editing the dashboard's React code) is not offered in v1: agents can't write `.lares/app/`, because that folder is excluded from the secret scan. It is an open question for M6, next to `/upgrade` ([Q-019](../questions.md)). **Humans can still edit the app code by hand**; `lares doctor` reports such a change as `safety.framework-modified` unless `.lares/app/CUSTOM.md` declares it (then a warning, [distribution](distribution.md)).
 
 ## Web mode (`lares serve`, opt-in)
 

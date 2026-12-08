@@ -6,9 +6,9 @@ Last updated: 2026-12-08. Milestones are in [`../delivery-plan.md`](../delivery-
 
 LARES-030 (module format and media-log), LARES-033 (`upstream.lock`, the `lares` shim), LARES-031 (`/setup`) and LARES-032 (backup with Restic) are done.
 
-## M4: in progress
+## M4: done
 
-LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. LARES-045 (`lares serve` and the shared conformance suite) and LARES-042 (declarative Vega-Lite views) are done. LARES-043 (Changes view) is done. LARES-044 is next, per the maintainer (2026-12-08).
+LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `spec/ui.md`, core views) are done. LARES-045 (`lares serve` and the shared conformance suite) and LARES-042 (declarative Vega-Lite views) are done. LARES-043 (Changes view) and LARES-044 (customization prompts) are done: M4's items are complete.
 
 ### [LARES-043] [P2] [feat] Changes view: the vault's Git history, read through Rust
 
@@ -46,18 +46,42 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 
+### [LARES-044] [P2] [feat] Customization prompts
+
+- **Status:** Done (2026-12-08)
+- **Origin:** design (`architecture/dashboard.md`, J5), maintainer decision 2026-12-08
+- **Goal:** Dashboard buttons give the user a copy-paste prompt for their own agent, pre-filled with the vault's real sources, so they can add or change views and agenda sources without knowing the formats.
+- **Why now:** Marked Ready by the maintainer (2026-12-08). The last M4 item.
+- **Decision (maintainer, 2026-12-08):** the design asked agents to edit dashboard code under `.lares/app/` and declare it in `CUSTOM.md`, which `lares hook pre-write` denies. Prompts ask only for view files and schema changes. A request they can't meet is answered plainly, never worked around. Code customization by agents is Q-019 (M6). Humans may still edit the code by hand.
+- **Scope:**
+  - core `customize.ts`: four prompts (new view on a page or an area, customize a view, add a date source), each with the user's request, the vault's datasets and registries with their fields, the format and an example;
+  - UI: a panel showing the full prompt, with a "Copy prompt" button and a select-for-manual-copy fallback;
+  - docs: J5 in `dashboard.md`, `spec/ui.md`, `vision.md`, Q-019.
+- **Non-goals:** writing anything from the dashboard; sending prompts anywhere; code customization.
+- **Acceptance criteria:**
+  - every path any generated prompt names passes the real pre-write hook, on the demo vault and on a vault with no views (`cli/test/customize.test.ts`);
+  - no prompt mentions `.lares/app` or `CUSTOM.md`; every prompt has the stop instruction;
+  - the panel opens with the prompt in both modes (`--self-test`, `selftest:web`).
+- **Verification:** `bun run test`, `bun run selftest:desktop`, `bun run selftest:web`.
+- **Affected areas:** core, `desktop/ui`, `spec/ui.md`, docs.
+- **Dependencies:** LARES-041, LARES-042 (done).
+- **Risks:** Clipboard access differs by webview; the fallback selects the text. Pressing "Copy prompt" by hand is a LARES-080 check.
+- **Blocker or question:** None (Q-019 is for M6).
+- **Next action:** None.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-08
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
-| LARES-044 | P2 | Customization prompts | M4 | LARES-041 |
 | LARES-050 | P1 | finance-ledger: mapping engine, demo-bank mapping, reconciliation, shared balances, budget view | M5 | LARES-030, LARES-042 |
-| LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md) | M6 | LARES-033 |
+| LARES-060 | P1 | `/upgrade`, `/reset-app`, change summary gate, `migrations/`; stop on a new core reserved schema name that the vault already uses, with a migration guide (spec/contract.md); decide Q-019 (code customization by agents) | M6 | LARES-033 |
 | LARES-061 | P2 | `/propose` with personal-data stripping | M6 | LARES-060 |
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
-| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); `SECURITY.md`; `CONTRIBUTING.md`; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the README's requirements section lists **supported** (should work, Q-014) and **verified** (tested) OS versions separately, and states that the dashboard is built from source with Rust (ADR 0002, 0005) and that `lares serve` is an opt-in fallback whose risks are explained | Gate | all |
+| LARES-080 | P1 | Publish gate: Q-001, Q-010, Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); `SECURITY.md`; `CONTRIBUTING.md`; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the README's requirements section lists **supported** (should work, Q-014) and **verified** (tested) OS versions separately, and states that the dashboard is built from source with Rust (ADR 0002, 0005) and that `lares serve` is an opt-in fallback whose risks are explained; the customization panel's "Copy prompt" pressed by hand in each webview and browser (the self-tests can't press it without a user gesture) | Gate | all |
 
 ## Deferred
 

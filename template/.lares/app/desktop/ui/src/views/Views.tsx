@@ -1,6 +1,7 @@
 /** Views (LARES-042): declarative Vega-Lite charts from `.lares/views/`. Vega loads only when a chart opens. */
 import { type VaultSnapshot, type ViewRecord, viewRows } from "@lares/core";
 import { lazy, Suspense, useMemo } from "react";
+import { CustomizeButton } from "../components/Customize.tsx";
 import { ErrorBoundary } from "../components/ErrorBoundary.tsx";
 import { Empty, PageHeader, Panel, SourceRef } from "../components/ui.tsx";
 import { href } from "../router.ts";
@@ -74,6 +75,13 @@ export function ViewsPage(props: { readonly snapshot: VaultSnapshot; readonly na
           }
         />
         <ViewChart view={view} snapshot={props.snapshot} />
+        <div className="mt-6">
+          <CustomizeButton
+            label="Customize this view"
+            snapshot={props.snapshot}
+            target={{ kind: "edit-view", view: view.name }}
+          />
+        </div>
       </>
     );
   }
@@ -83,7 +91,7 @@ export function ViewsPage(props: { readonly snapshot: VaultSnapshot; readonly na
       {pages.length === 0 ? (
         <Empty>
           No views yet. A view is a file <code className="font-mono">.lares/views/&lt;name&gt;.view.yaml</code> with a
-          source and a Vega-Lite chart; ask your agent to add one.
+          source and a Vega-Lite chart. Use New view below to get a prompt for your agent.
         </Empty>
       ) : (
         <Panel>
@@ -103,6 +111,9 @@ export function ViewsPage(props: { readonly snapshot: VaultSnapshot; readonly na
           </ul>
         </Panel>
       )}
+      <div className="mt-6">
+        <CustomizeButton label="New view" snapshot={props.snapshot} target={{ kind: "new-view", placement: "page" }} />
+      </div>
     </>
   );
 }

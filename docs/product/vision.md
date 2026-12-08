@@ -49,7 +49,7 @@ Out of scope:
 | J2 | **Daily write:** the user tells the agent a fact ("renewed the car insurance, 2026-12-01, 412 EUR") | The agent writes it to the right file with date and source. Hooks scan for secrets, `lares doctor` validates, and the change is auto-committed |
 | J3 | **Ingest a file:** the user drops a bank export into `sources/_drop/` | The module importer parses it deterministically and the agent handles the judgement calls. The ledger is updated and reconciled, the raw file stays in `sources/` unchanged, and data issues show up if reconciliation fails |
 | J4 | **Read today:** the user opens the dashboard or runs `lares today` | Overdue loops and reminders, upcoming milestones, recent agent changes and data issues are visible |
-| J5 | **Customize a view:** the user clicks "Customize" in the dashboard | A copy-paste prompt for their agent is generated, pre-filled with the component path and the vault's real types and datasets |
+| J5 | **Customize a view:** the user clicks "Customize" or "New view" in the dashboard | A copy-paste prompt for their agent is generated, pre-filled with the view file and the vault's real datasets, registries and fields. It asks only for view files and schema changes; a request that needs code is answered plainly, not worked around (code customization by agents: Q-019) |
 | J6 | **Upgrade:** the user runs `/upgrade` | The agent shows a plan (code diff stats, dependency changes, hook changes) and applies it after confirmation, keeping local customizations. It stops on conflicts |
 | J7 | **Restore:** the machine is lost | The user restores the vault from any Restic target with the password kept on paper or in a password manager |
 

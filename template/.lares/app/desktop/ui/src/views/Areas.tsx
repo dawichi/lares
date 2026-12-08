@@ -1,5 +1,6 @@
 /** Areas (spec/ui.md, Views 2): each `areas/<name>/status.md` as a page. */
 import type { NoteRecord, VaultPath, VaultSnapshot } from "@lares/core";
+import { CustomizeButton } from "../components/Customize.tsx";
 import { Empty, PageHeader, Panel, SourceRef } from "../components/ui.tsx";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
@@ -78,8 +79,22 @@ export function AreasPage(props: {
           .map((v) => (
             <section key={v.name} className="mt-6" aria-label={v.title}>
               <ViewChart view={v} snapshot={props.snapshot} heading />
+              <div className="mt-2">
+                <CustomizeButton
+                  label="Customize this view"
+                  snapshot={props.snapshot}
+                  target={{ kind: "edit-view", view: v.name }}
+                />
+              </div>
             </section>
           ))}
+        <div className="mt-6">
+          <CustomizeButton
+            label="Add a view to this area"
+            snapshot={props.snapshot}
+            target={{ kind: "new-view", placement: { area: selected.name } }}
+          />
+        </div>
       </>
     );
   }

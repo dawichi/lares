@@ -1,6 +1,7 @@
 /** Agenda (spec/ui.md, Views 1): the core agenda query as a list by day, or a board by status. */
 import { type AgendaItem, agenda, kanban, type VaultSnapshot } from "@lares/core";
 import { useState } from "react";
+import { CustomizeButton } from "../components/Customize.tsx";
 import { Badge, Empty, PageHeader, Panel, Segmented, SourceRef, type Tone } from "../components/ui.tsx";
 import { addDays, daysFrom, relative, weekday } from "../dates.ts";
 import { href } from "../router.ts";
@@ -195,6 +196,9 @@ export function AgendaPage(props: {
       ) : (
         <BoardView snapshot={props.snapshot} today={props.today} />
       )}
+      <div className="mt-8">
+        <CustomizeButton label="Add a date source" snapshot={props.snapshot} target={{ kind: "agenda-source" }} />
+      </div>
     </>
   );
 }

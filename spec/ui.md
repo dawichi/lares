@@ -98,4 +98,10 @@ Lucide, **each icon imported on its own** (`import CalendarDays from "lucide-rea
    - Files the allow-list hides are counted under the list ("2 changed files are outside the dashboard allow-list and not shown"), never named. A cut diff says so.
    - **Empty:** a vault with no `.git` folder of its own, or no commits yet, says which.
 
-Declarative views (LARES-042) follow [`views.md`](views.md); customization prompts (LARES-044) follow this reference when they arrive.
+6. **Customization prompts (LARES-044).** A secondary button below the content ("New view" on Views, "Add a view to this area" on area pages, "Customize this view" under each chart, "Add a date source" on Agenda) opens a panel in place (`aria-expanded`):
+   - one line saying the dashboard changes nothing and sends nothing;
+   - an optional "What do you want?" text box;
+   - the full prompt in a read-only monospace text area, so the user sees exactly what they will paste;
+   - a primary "Copy prompt" button with a `role="status"` result: "Copied", or, when the clipboard is refused, the prompt is selected for a manual copy and the status says so.
+
+Declarative views (LARES-042) follow [`views.md`](views.md).
