@@ -16,6 +16,7 @@ import {
   readVaultFiles,
   type VaultSnapshot,
   vaultPreferences,
+  viewRecords,
 } from "@lares/core";
 import { BunVaultReader } from "../src/fs-reader.ts";
 import { hook } from "../src/hook.ts";
@@ -48,6 +49,20 @@ function everyPrompt(snapshot: VaultSnapshot, want: string): CustomizationPrompt
     customizationPrompt(snapshot, { kind: "agenda-source" }, want),
     customizationPrompt(snapshot, { kind: "preferences", values: DEFAULT_PREFERENCES }, want),
     customizationPrompt(snapshot, { kind: "preferences", values: { theme: "dark" } }, want),
+    ...snapshot.views
+      .filter((v) => v.kind === "table" || v.kind === "board")
+      .flatMap((v) =>
+        viewRecords(v, snapshot)
+          .slice(0, 2)
+          .map((r) =>
+            customizationPrompt(
+              snapshot,
+              { kind: "record", path: r.path, line: r.line, title: v.title, view: v.title },
+              want,
+            ),
+          ),
+      ),
+    customizationPrompt(snapshot, { kind: "new-view", placement: { area: "car", tab: "Costs" } }, want),
     ...agendaRecords(snapshot).flatMap((item) =>
       (["done", "postpone", "explain"] as const).map((action) =>
         customizationPrompt(snapshot, { kind: "agenda-item", action, item }, want),
@@ -187,4 +202,16 @@ describe("agenda item prompts", () => {
     expect(more.text).toContain("Only read: don't change any file.");
     expect(more.text).toContain(`Reference: ${ref}`);
   });
+});
+
+test("view prompts carry the chart guide and the four kinds", async () => {
+  const snapshot = await snapshotOf(DEMO);
+  const prompt = customizationPrompt(snapshot, { kind: "new-view", placement: { area: "car", tab: "Costs" } });
+  expect(prompt.text).toContain("placement: { area: car, tab: Costs }");
+  expect(prompt.text).toContain("## Choosing a view");
+  expect(prompt.text).toContain("Never write hex codes");
+  expect(prompt.text).toContain("  - board: { group: <field>");
+  const edit = customizationPrompt(snapshot, { kind: "edit-view", view: "career-pipeline" });
+  expect(edit.text).toContain("board:");
+  expect(edit.text).toContain("## Making a chart read well");
 });

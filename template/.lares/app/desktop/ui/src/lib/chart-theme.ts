@@ -7,7 +7,12 @@
  * - whole-number ticks when an axis counts (`aggregate: count`, or a field whose values are all integers);
  * - horizontal labels on a discrete x axis when they fit, angled and shortened when they don't;
  * - a maximum bar width (a fixed step on the discrete axis while the bars fit the container);
- * - one palette colour per category of a single-series bar chart, so a thumbnail is a recognizable mini version.
+ * - one palette colour per category of a single-series bar chart, so a thumbnail is a recognizable mini version,
+ *   unless the view sets a colour itself (palette tokens such as `primary` or `chart-2` resolve to the theme);
+ * - no title on a category axis when it would only repeat the field's name;
+ * - bars sorted by value when the view gives no order for a nominal axis;
+ * - number formats: thousands separators, and the currency symbol for money (a `_eur`, `_usd` or `_gbp` field,
+ *   or a unit such as "(EUR)" in the axis title).
  */
 import type { ChartRow } from "@lares/core";
 
@@ -41,6 +46,24 @@ const BAND_PADDING = 0.3;
 const CHAR_PX = 6.2;
 
 type Json = Record<string, unknown>;
+
+const CURRENCIES: Readonly<Record<string, string>> = { eur: "€", usd: "$", gbp: "£" };
+
+/** The currency a money axis shows, from its field name or its title's unit; null for other numbers. */
+export function currencyOf(channel: { field?: unknown; title?: unknown } | undefined): string | null {
+  const field = typeof channel?.field === "string" ? channel.field : "";
+  const fromField = /_(eur|usd|gbp)$/i.exec(field)?.[1];
+  const fromTitle = typeof channel?.title === "string" ? /\((EUR|USD|GBP)\)/i.exec(channel.title)?.[1] : undefined;
+  const code = (fromField ?? fromTitle)?.toLowerCase();
+  return code === undefined ? null : (CURRENCIES[code] ?? null);
+}
+
+/** A palette token (`primary`, `chart-1` … `chart-6`) as its colour in the current theme; anything else unchanged. */
+export function resolveToken(value: unknown, tokens: ChartTokens): unknown {
+  if (value === "primary") return tokens.primary;
+  const n = typeof value === "string" ? /^chart-([1-6])$/.exec(value)?.[1] : undefined;
+  return n === undefined ? value : (tokens.categorical[Number(n) - 1] ?? value);
+}
 type Channel = Json & { field?: string; type?: string; aggregate?: string; axis?: Json | null };
 
 const isObject = (v: unknown): v is Json => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -51,6 +74,14 @@ const discrete = (c: Channel | undefined) => c !== undefined && (c.type === "nom
 function distinct(rows: readonly ChartRow[], field: string | undefined): string[] {
   if (field === undefined) return [];
   return [...new Set(rows.map((r) => String(r[field] ?? "")))];
+}
+
+/** The distinct groups of a date field under a time unit, as short labels (`Dec`, `2026`). */
+function timeGroups(rows: readonly ChartRow[], field: string | undefined, unit: string): string[] {
+  const length = unit === "year" ? 4 : unit === "yearmonth" || unit === "month" ? 7 : 10;
+  const keys = [...new Set(distinct(rows, field).map((v) => v.slice(0, length)))];
+  // Labels of a month axis are month names (3 letters); a year is 4 digits.
+  return keys.map((k) => (length === 7 ? k.slice(0, 3) : k));
 }
 
 /** True when an axis shows counts, or a field whose every value is a whole number. */
@@ -94,7 +125,7 @@ function config(o: ThemeOptions): Json {
       gridColor: t.faint,
       gridWidth: 1,
     },
-    axisQuantitative: { grid: true, tickCount: 5 },
+    axisQuantitative: { grid: true, tickCount: 5, labelOverlap: true },
     legend: { labelColor: t.muted, titleColor: t.foreground, labelFont: t.font, titleFont: t.font },
     title: { color: t.foreground, font: t.font, fontWeight: 600 },
     mark: { color: t.primary },
@@ -120,19 +151,48 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
   const spec: Json = thumbnail ? { ...rest } : { ...chart };
   const encoding = isObject(spec["encoding"]) ? (spec["encoding"] as Record<string, Channel>) : undefined;
   const width: unknown = "container";
+  let locale: string | null = null;
   let height: unknown = thumbnail ? THUMBNAIL_HEIGHT : undefined;
   if (encoding !== undefined) {
     const next: Record<string, Channel> = { ...encoding };
+    let currency: string | null = null;
     const { x, y } = encoding;
     for (const name of ["x", "y"] as const) {
       const channel = next[name];
       if (channel !== undefined && countsWholeNumbers(channel, rows)) {
-        next[name] = withAxis(channel, { tickMinStep: 1, format: "d" });
+        next[name] = withAxis(channel, { tickMinStep: 1, format: ",d" });
+      } else if (channel !== undefined && channel.type === "quantitative") {
+        const symbol = currencyOf(channel);
+        // A horizontal value axis gets fewer ticks on a narrow chart, so its labels never collide.
+        const ticks = name === "x" ? { tickCount: Math.max(3, Math.min(6, Math.floor(o.width / 120))) } : {};
+        next[name] = withAxis(channel, { format: symbol !== null ? "$,~f" : ",~f", ...ticks });
+        if (symbol !== null) currency ??= symbol;
+      }
+      // A category axis: no title that only repeats the field's name, and bars by value unless an order is given.
+      const current = next[name];
+      if (current !== undefined && discrete(current)) {
+        const title = current["title"];
+        const redundant =
+          !("title" in current) ||
+          (typeof title === "string" && title.toLowerCase() === String(current.field ?? "").toLowerCase());
+        const other = name === "x" ? next["y"] : next["x"];
+        const sortable =
+          markType(spec["mark"]) === "bar" &&
+          current.type === "nominal" &&
+          !("sort" in current) &&
+          other?.type === "quantitative";
+        next[name] = {
+          ...current,
+          ...(redundant ? { title: null } : {}),
+          ...(sortable ? { sort: name === "x" ? "-y" : "-x" } : {}),
+        };
       }
     }
     const bar = markType(spec["mark"]) === "bar";
     if (bar && discrete(x) && x !== undefined && !discrete(y)) {
-      const values = distinct(rows, x.field);
+      // A time unit groups dates (yearmonth: one bar per month): count and measure the groups, not the dates.
+      const unit = typeof x["timeUnit"] === "string" ? x["timeUnit"] : undefined;
+      const values = unit === undefined ? distinct(rows, x.field) : timeGroups(rows, x.field, unit);
       // The chart keeps the container's width; each bar is capped instead of filling its band.
       const slot = o.width / Math.max(values.length, 1);
       const cap = thumbnail ? MAX_THUMBNAIL_BAR : MAX_BAR;
@@ -153,11 +213,19 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
         if (mark["height"] === undefined) spec["mark"] = { ...mark, height: Math.round(MAX_THUMBNAIL_BAR * 0.7) };
       }
     }
-    // One colour per category of a single-series bar chart (no colour of its own).
+    // One colour per category of a single-series bar chart, unless the view sets a colour itself.
     const category = discrete(x) ? x : discrete(y) ? y : undefined;
-    if (bar && next["color"] === undefined && category?.field !== undefined) {
+    const markColour = isObject(spec["mark"]) ? spec["mark"]["color"] : undefined;
+    if (bar && next["color"] === undefined && markColour === undefined && category?.field !== undefined) {
       next["color"] = { field: category.field, type: "nominal", legend: null };
     }
+    // Palette tokens resolve to the theme's colours, in light and dark.
+    const colour = next["color"];
+    if (colour !== undefined && "value" in colour)
+      next["color"] = { ...colour, value: resolveToken(colour["value"], o.tokens) };
+    if (isObject(spec["mark"]) && markColour !== undefined)
+      spec["mark"] = { ...spec["mark"], color: resolveToken(markColour, o.tokens) };
+    if (currency !== null) locale = currency;
     // Thumbnails show the marks only: a channel's own axis settings would bring its axis back.
     if (thumbnail)
       for (const name of ["x", "y"] as const) if (next[name] !== undefined) next[name] = { ...next[name], axis: null };
@@ -172,6 +240,10 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
     : thumbnail
       ? { type: "fit", contains: "padding" }
       : { type: "fit-x", contains: "padding" };
-  spec["config"] = config(o);
+  spec["config"] = {
+    ...config(o),
+    // Money axes use `$` in their format; the locale says which symbol that is.
+    locale: { number: { decimal: ".", thousands: ",", grouping: [3], currency: [locale ?? "", ""] } },
+  };
   return spec;
 }

@@ -6,5 +6,5 @@ source:
 chart:
   mark: bar
   encoding:
-    y: { field: kind, type: nominal, sort: "-x" }
+    y: { field: kind, type: nominal, sort: "-x", title: null }
     x: { aggregate: sum, type: quantitative, field: amount_eur, title: Net cost (EUR) }

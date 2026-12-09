@@ -13,6 +13,7 @@ export const badgeVariants = cva(
         primary: "bg-primary/8 text-primary",
         success: "bg-success/10 text-success",
         warning: "bg-warning/10 text-warning",
+        violet: "bg-violet/10 text-violet",
         danger: "bg-destructive/10 text-destructive",
       },
     },

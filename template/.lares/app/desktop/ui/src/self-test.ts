@@ -581,9 +581,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     ["#/views/games-by-status", "Games by status", null],
     ["#/areas/media-log", "Media log", "Spend by platform"],
     ["#/areas/media-log", "Media log", "Books and films finished"],
-    ["#/areas/car", "Car", "Car costs by kind"],
+    ["#/areas/car/costs", "Car", "Car costs by kind"],
     ["#/areas/hobby", "Hobby purchases", "Hobby spend by kind"],
-    ["#/areas/career", "Career", "Interview activity"],
+    ["#/areas/career/companies", "Career", "Interview activity"],
   ] as const) {
     const page = await visit(root, hash);
     const scope = chart === null ? "[data-chart]" : `section[aria-label="${chart}"] [data-chart]`;
@@ -594,24 +594,223 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   }
   {
     await visit(root, "#/views");
-    const cards = root.querySelectorAll("[data-view-card]").length;
+    const charts = () => [...root.querySelectorAll('[data-view-card][data-view-kind="chart"]')];
+    const cards = charts().length;
     const drawn =
       (await waitFor(() => {
-        const n = [...root.querySelectorAll("[data-view-card]")].filter(
+        const n = charts().filter(
           (c) => c.querySelector("[data-chart] svg path, [data-chart] svg rect") !== null,
         ).length;
         return n === cards ? n : null;
       })) ?? 0;
-    const coloured = [...root.querySelectorAll("[data-view-card]")].filter(
+    const coloured = charts().filter(
       (c) =>
+        c.hasAttribute("data-single-colour") ||
         new Set([...c.querySelectorAll("[data-chart] .mark-rect path")].map((p) => p.getAttribute("fill"))).size > 1,
     ).length;
+    const previews = ["table", "stat", "board"].map(
+      (kind) =>
+        [...root.querySelectorAll(`[data-view-card][data-view-kind="${kind}"]`)].filter(
+          (c) => c.querySelector(`[data-view-${kind}]`) !== null,
+        ).length,
+    );
     add(
-      "every view card draws a live thumbnail in the theme's colours",
-      cards > 0 && drawn === cards && coloured === cards ? null : `${drawn} drawn, ${coloured} in colour, of ${cards}`,
-      `${drawn} thumbnails`,
+      "every view card shows a live preview: charts in the theme's colours, tables, numbers and boards",
+      cards > 0 && drawn === cards && coloured === cards && previews.every((n) => n > 0)
+        ? null
+        : `${drawn} charts drawn, ${coloured} in colour, of ${cards}; previews ${previews.join("/")}`,
+      `${drawn} chart thumbnails; ${previews.join(", ")} table, stat and board previews`,
     );
   }
+
+  // Area tabs (LARES-064): in-page tabs that are part of the route; Overview, view tabs and Data.
+  {
+    await visit(root, "#/areas/car");
+    const labels = [...root.querySelectorAll("[data-area-tabs] a")].map((a) =>
+      a.textContent?.replace(/\d+$/, "").trim(),
+    );
+    const tiles = root.querySelectorAll("[data-stat-tile]").length;
+    root.querySelector<HTMLAnchorElement>('[data-area-tab="costs"]')?.click();
+    await pause(150);
+    const onCosts = window.location.hash;
+    const charts =
+      (await waitFor(() => root.querySelectorAll('[data-area-tab-views="costs"] [data-chart] svg').length)) ?? 0;
+    const current = root.querySelector('[data-area-tabs] a[aria-current="page"]')?.getAttribute("data-area-tab");
+    history.back();
+    await pause(200);
+    const back = window.location.hash;
+    await visit(root, "#/areas/car/data");
+    const data = root.querySelector("[data-area-data] table") !== null;
+    add(
+      "area tabs: declared order, Overview numbers, a tab per route, back works, Data shows the area's tables",
+      labels.join("|") !== "Overview|Costs|Table|Data"
+        ? `tabs ${labels.join("|")}`
+        : tiles !== 4
+          ? `${tiles} overview tiles`
+          : onCosts !== "#/areas/car/costs" || current !== "costs"
+            ? `costs tab: ${onCosts}, current ${current}`
+            : charts !== 2
+              ? `${charts} charts on Costs`
+              : back !== "#/areas/car"
+                ? `back went to ${back}`
+                : !data
+                  ? "no table on Data"
+                  : null,
+      labels.join(" · "),
+    );
+  }
+
+  // A table view: formatted, sorted rows; a row opens its record sheet.
+  {
+    await visit(root, "#/areas/car/table");
+    const rows = (await waitFor(() => root.querySelectorAll("[data-view-table] [data-view-row]").length)) ?? 0;
+    const first = root.querySelector("[data-view-row] td")?.textContent ?? "";
+    const money = [...root.querySelectorAll("[data-view-row] td")].some((td) =>
+      /^€[\d,]+\.\d{2}$/.test(td.textContent ?? ""),
+    );
+    root.querySelector<HTMLButtonElement>("[data-view-row] [data-open-record]")?.click();
+    const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    const fields = sheet?.querySelectorAll("[data-record-fields] dt").length ?? 0;
+    const reference = /areas\/car\/data\/costs\.csv:\d+/.test(sheet?.textContent ?? "");
+    pressKey(document.activeElement ?? sheet, "Escape");
+    await waitFor(() => document.querySelector("[data-record-sheet]") === null);
+    add(
+      "a table view shows formatted rows, newest first, and a row opens its record",
+      rows === 0
+        ? "no rows"
+        : !money
+          ? "no money formatting"
+          : !first.includes("2026")
+            ? `first row ${first}`
+            : sheet === null || fields < 5 || !reference
+              ? `record sheet: ${fields} fields, reference ${reference}`
+              : null,
+      `${rows} rows, first ${first}, ${fields} fields in the sheet`,
+    );
+  }
+
+  // A board view: the career pipeline by status, in the declared order, cards open their record.
+  {
+    await visit(root, "#/areas/career/pipeline");
+    const groups = [...root.querySelectorAll("[data-board-group]")].map((g) => g.getAttribute("data-board-group"));
+    const cards = root.querySelectorAll("[data-board-item]").length;
+    root.querySelector<HTMLButtonElement>("[data-board-item] [data-open-record]")?.click();
+    const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    pressKey(document.activeElement ?? sheet, "Escape");
+    await waitFor(() => document.querySelector("[data-record-sheet]") === null);
+    // Stat tiles on the media log's Overview.
+    await visit(root, "#/areas/media-log");
+    const tiles = [...root.querySelectorAll("[data-stat-tile]")].map((t) => t.textContent ?? "");
+    add(
+      "a board groups cards by status, and stat tiles show the media log's numbers",
+      groups.join("|") !== "active|waiting|closed"
+        ? `groups ${groups.join("|")}`
+        : cards !== 12
+          ? `${cards} cards`
+          : sheet === null
+            ? "a card didn't open"
+            : tiles.length !== 4 || !tiles.some((t) => t.includes("€"))
+              ? `tiles ${tiles.join(" / ")}`
+              : null,
+      `${groups.join(", ")}; ${cards} cards; ${tiles.length} tiles`,
+    );
+  }
+
+  // Chart theme rules on Car costs by kind: a colour per kind, no echoed "kind" title, bars by value, euro ticks.
+  {
+    await visit(root, "#/areas/car/costs");
+    const svg = await waitFor(() => {
+      const s = root.querySelector('section[aria-label="Car costs by kind"] [data-chart] svg');
+      return s?.querySelector(".mark-rect path") ? s : null;
+    });
+    const bars = [...(svg?.querySelectorAll(".mark-rect.role-mark path") ?? [])].map((b) => b.getBoundingClientRect());
+    const byTop = [...bars].sort((a, b) => a.top - b.top).map((b) => Math.round(b.width));
+    const sorted = byTop.every((w, i) => i === 0 || w <= (byTop[i - 1] ?? 0) + 1);
+    const fills = new Set(
+      [...(svg?.querySelectorAll(".mark-rect.role-mark path") ?? [])].map((b) => b.getAttribute("fill")),
+    );
+    const titles = [...(svg?.querySelectorAll(".role-axis-title text") ?? [])].map((t) => t.textContent ?? "");
+    const ticks = [...(svg?.querySelectorAll(".role-axis-label text") ?? [])].map((t) => t.textContent ?? "");
+    add(
+      "chart theme: a colour per category, no redundant axis title, bars sorted by value, currency ticks",
+      svg === null
+        ? "no chart"
+        : fills.size < 2
+          ? "one colour"
+          : titles.some((t) => t.toLowerCase() === "kind")
+            ? `titles ${titles.join(", ")}`
+            : !sorted
+              ? `bar widths ${byTop.join(" ")}`
+              : !ticks.some((t) => t.startsWith("€"))
+                ? `ticks ${ticks.join(" ")}`
+                : null,
+      `${fills.size} colours, titles [${titles.join(", ")}], bars ${byTop.join(" ")}`,
+    );
+  }
+
+  // Status colours: the same tone in the agenda list, board, calendar and item sheet.
+  {
+    const expected = (token: string) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(--${token})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    const tones: Record<string, string> = { open: "primary", waiting: "violet", pending: "warning", done: "success" };
+    await visit(root, "#/agenda/list");
+    const list = [...root.querySelectorAll<HTMLElement>("[data-status-tone]")];
+    const wrong = list.filter((el) => {
+      const token = tones[el.dataset["statusTone"] ?? ""];
+      return token !== undefined && getComputedStyle(el).color !== expected(token);
+    });
+    const seen = new Set(list.map((el) => el.dataset["statusTone"]));
+    await visit(root, "#/agenda/board");
+    const board = [...root.querySelectorAll<HTMLElement>("[data-board-card] [data-status-tone]")].filter((el) => {
+      const token = tones[el.dataset["statusTone"] ?? ""];
+      return token !== undefined && getComputedStyle(el).color !== expected(token);
+    });
+    add(
+      "status chips have their own colours, the same in the list and the board",
+      !seen.has("open") || !seen.has("waiting") || !seen.has("pending")
+        ? `tones seen: ${[...seen].join(", ")}`
+        : wrong.length > 0 || board.length > 0
+          ? `${wrong.length + board.length} chips in the wrong colour`
+          : null,
+      `tones ${[...seen].join(", ")}`,
+    );
+  }
+
+  // Calendar: an item pill opens its sheet; the empty part of a day selects the day.
+  {
+    await visit(root, "#/agenda/calendar");
+    const pill = root.querySelector<HTMLButtonElement>("[data-calendar-item]");
+    const title = pill?.getAttribute("aria-label") ?? "";
+    pill?.click();
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
+    const same = sheet?.querySelector("h2")?.textContent ?? "";
+    pressKey(document.activeElement ?? sheet, "Escape");
+    await waitFor(() => document.querySelector("[data-item-sheet]") === null);
+    const days = [...root.querySelectorAll<HTMLButtonElement>("[data-calendar-day]")];
+    const other = days.find((d) => d.getAttribute("aria-pressed") === "false");
+    other?.click();
+    await pause(100);
+    const selected = other?.getAttribute("aria-pressed") === "true";
+    const noSheet = document.querySelector("[data-item-sheet]") === null;
+    add(
+      "a calendar pill opens its item; the rest of the day selects the day",
+      pill === null
+        ? "no pills"
+        : sheet === null || !title.startsWith(same)
+          ? `sheet ${same} for ${title}`
+          : !selected || !noSheet
+            ? "the day wasn't selected"
+            : null,
+      `${same}; day selected`,
+    );
+  }
+
   checks.push({
     name: "the Vega chunk loads on demand",
     ok: chartChunkLoaded(),

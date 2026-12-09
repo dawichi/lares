@@ -28,10 +28,10 @@ export class RehearsalOutput {
     );
   }
 
-  status(area: string, updated: string, summary: string, text: string) {
+  status(area: string, updated: string, summary: string, text: string, tabs?: readonly string[]) {
     this.put(
       `areas/${area}/status.md`,
-      `---\ntype: status\narea: ${area}\nupdated: ${updated}\nsummary: ${summary}\n---\n\n${text}`,
+      `---\ntype: status\narea: ${area}\nupdated: ${updated}\nsummary: ${summary}\n${tabs === undefined ? "" : `tabs: [${tabs.join(", ")}]\n`}---\n\n${text}`,
     );
   }
 

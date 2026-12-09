@@ -9,6 +9,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done:** M1 (contract core), M2 (hooks, adapters, Git floor), M3 (modules, `upstream.lock` and the shim, `/setup`, backup with Restic), M4 (the dashboard: desktop app, web mode, agenda, core views, declarative views, Changes, customization prompts) and M5 (finance-ledger: imports, reconciliation, shared balances, the budget page). The demo vault is doctor-clean; the full suite, the e2e test and both self-tests pass; CI is green on `main`.
 - **Done in M6:** LARES-060 (signed setup, `/upgrade`, `/reset-app`, the change summary gate and migration guides) and LARES-061 (local proposal export with privacy checks).
 - **Done after the rehearsal review:** LARES-062, the dashboard UX overhaul (shadcn/ui on Radix under the strict CSP, a fixed sidebar with Areas and Views submenus, page actions in dialogs, the Agenda time board and month calendar, a chart-first Budget, Raw data paging, in-app links between vault pages, and Settings saved outside the vault). Screenshots for a review: `LARES_CHROME=<chrome> bun scripts/dashboard-screenshots.ts <folder>`.
+- **Done, third review round:** LARES-064, area tabs and table, stat and board views (ADR 0019), chart defaults and the agents' view guide (the `lares-views` skill), status colours, clickable calendar pills. Release notes waiting for the next version: [`migrations/unreleased.md`](../../migrations/unreleased.md).
 - **Done, second review round:** LARES-063, the warm "paper" visual identity with bundled IBM Plex fonts, a global chart theme, the agenda item sheet, the closed allow-list and content-type check for the settings write, and a realistic Wellbeing limit.
 - **Next:** M7 landing, pending maintainer input. The [rehearsal vault and gaps report](../product/rehearsal-gaps.md) are ready for a default UX review before migrating real data.
 - **Publish-gate prep:** README requirements and draft [security reporting](../../SECURITY.md) and [contributing](../../CONTRIBUTING.md) guides are in place. The private reporting channel, response policy and contribution acceptance policy remain maintainer decisions.
@@ -154,6 +155,20 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
   - **Settings write:** a closed allow-list of keys and values shared by Rust and TS; `PUT /api/settings` also requires `Content-Type: application/json`; a test for each rejection; the threat model names web mode's one write.
   - **Demo data:** the Wellbeing limit is 85.00 (spending averages about 79; 4 of 12 months over).
 - **Verification:** `bun run test`, `cargo test`, `bun run selftest:desktop` and `bun run selftest:web`, `bun run e2e:setup`; screenshots of every page and the sheet in light and dark mode reviewed.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-08
+
+### [LARES-064] [P1] [feat] Area tabs, table/stat/board views, chart defaults, status colours
+
+- **Status:** Done (2026-12-08)
+- **Origin:** the maintainer's third review round: Lares must express a heavy personal dashboard's sections (Graphs · Insights · Reviews · Backlog · Table; Overview · Budget · Transactions · Accounts; Pipeline · Timeline · Companies · Contacts) declaratively. Format changes pre-approved: [ADR 0019](../decisions/0019-declarative-view-kinds-and-area-tabs.md).
+- **Done:**
+  - **Area tabs:** in-page tabs from what the area has (Overview, one per view tab, Data), declarable in `status.md` (`tabs:`), part of the route.
+  - **View kinds:** `table` (columns, formats, filter, sort, group, limit; rows open a record sheet), `stat` (tiles with count/sum/average/min/max/latest, periods anchored on today or the latest period, compared with the previous one) and `board` (cards by a field's values). Closed schemas, computed in core, checked by doctor (`view.unknown-field`).
+  - **Demo:** car Overview (tiles) · Costs (two charts) · Table (cost log) · Data; career Pipeline (board) · Timeline (grouped table) · Companies (chart); a hobby game backlog table; media-log tiles.
+  - **Charts:** categorical colour by default unless a palette token is set, no echoing category-axis titles, value-sorted bars, currency and thousands formats, time-unit labels, tick counts by width. Every demo view reviewed. The agents' guide is the `lares-views` skill and part of every view prompt.
+  - **Status colours** across the list, board, calendar, item sheet and views, AA in both themes; calendar pills open the item sheet.
+- **Verification:** `bun run test`, `cargo test`, both self-tests, `bun run e2e:setup`; screenshots reviewed.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 

@@ -1,0 +1,12 @@
+title: Car at a glance
+description: The latest month's running costs against the month before, and the latest odometer reading.
+placement: { area: car }
+source:
+  dataset: car-costs
+stat:
+  period: { field: date, unit: month, anchor: latest }
+  tiles:
+    - { label: Spent in the latest month, aggregate: sum, field: amount_eur, format: money, currency: EUR, compare: previous }
+    - { label: Fill-ups in the latest month, aggregate: count, filter: [{ field: kind, equals: fuel }], compare: previous }
+    - { label: Spent in total, aggregate: sum, field: amount_eur, format: money, currency: EUR, period: all }
+    - { label: Odometer, aggregate: latest, field: odometer_km, by: date, format: integer, period: all }

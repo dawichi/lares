@@ -157,20 +157,32 @@ export {
 } from "./vault-path.ts";
 export { isRelevantFile, readVaultFiles, type VaultReader } from "./vault-reader.ts";
 export {
+  type BoardSpec,
   type ChartRow,
+  type FilterCondition,
   FORBIDDEN_CHART_KEYS,
   isViewFile,
   readViews,
+  type StatSpec,
+  type StatTile,
+  type TableSpec,
+  type ValueFormat,
+  VIEW_KINDS,
   VIEWS_ROOT,
+  type ViewKind,
   type ViewPlacement,
   type ViewRecord,
+  type ViewRecordRow,
   type ViewSource,
+  viewFields,
+  viewRecords,
   viewRows,
 } from "./views.ts";
 export { parseYamlMapping, updateManifestVersions, type YamlMappingResult } from "./yaml-file.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";
+export * from "./area-tabs.ts";
 export {
   type CustomizationPrompt,
   customizationPrompt,
@@ -183,3 +195,5 @@ export { divideDecimal, formatFixed, negateDecimal, sumDecimals, ZERO } from "./
 export * from "./finance-ledger.ts";
 export * from "./import-mapping.ts";
 export * from "./preferences.ts";
+export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
+export * from "./view-kinds.ts";

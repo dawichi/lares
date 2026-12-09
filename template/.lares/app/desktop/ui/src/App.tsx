@@ -30,7 +30,7 @@ function Page() {
         ) : route.view === "agenda" ? (
           <AgendaPage snapshot={state.snapshot} files={state.files} today={state.today} mode={route.mode} />
         ) : route.view === "areas" ? (
-          <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} />
+          <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} tab={route.tab} />
         ) : route.view === "note" ? (
           <NotePage snapshot={state.snapshot} files={state.files} path={route.path} />
         ) : route.view === "views" ? (

@@ -4,7 +4,14 @@
  * open as their own page. File paths stay out of the way: in the page menu, or shown with the Source references
  * setting.
  */
-import { parseMarkdown, type VaultPath, type VaultSnapshot, type ViewRecord } from "@lares/core";
+import {
+  type AreaTab,
+  areaTabs,
+  parseMarkdown,
+  type VaultPath,
+  type VaultSnapshot,
+  type ViewRecord,
+} from "@lares/core";
 import ChartColumn from "lucide-react/icons/chart-column";
 import Copy from "lucide-react/icons/copy";
 import Ellipsis from "lucide-react/icons/ellipsis";
@@ -34,17 +41,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
+import { NativeSelect } from "../components/ui/input.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
+import { cn } from "../lib/utils.ts";
 import { humanize, leadingTitle, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
-import { type Area, areas, linkTargets, noteBody } from "../lib/vault-model.ts";
+import { type Area, areas, linkTargets, noteBody, tables } from "../lib/vault-model.ts";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
-import { ViewChart } from "./Views.tsx";
+import { TableView } from "./Data.tsx";
+import { ViewChart } from "./ViewKinds.tsx";
 
-const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary"]);
+const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs"]);
 
 const show = (value: unknown) =>
   typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : JSON.stringify(value);
@@ -122,11 +132,83 @@ function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
   );
 }
 
+/** The views of one tab: charts two by two, tables, numbers and boards full width. */
+function ViewGrid(props: { readonly views: readonly ViewRecord[]; readonly snapshot: VaultSnapshot }) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-2">
+      {props.views.map((v) => (
+        <div key={v.name} className={v.kind === "chart" ? "" : "lg:col-span-2"}>
+          <AreaView view={v} snapshot={props.snapshot} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The Data tab: the area's registries and datasets, one at a time, as in Raw data. */
+function DataTab(props: { readonly tab: AreaTab; readonly snapshot: VaultSnapshot }) {
+  const [selected, setSelected] = useState(0);
+  const all = tables(props.snapshot);
+  const chosen = props.tab.tables[selected] ?? props.tab.tables[0];
+  const table = all.find((t) => t.kind === chosen?.kind && t.name === chosen.name);
+  return (
+    <div className="flex flex-col gap-4" data-area-data="">
+      {props.tab.tables.length > 1 && (
+        <label className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Table</span>
+          <NativeSelect value={String(selected)} onChange={(e) => setSelected(Number(e.target.value))}>
+            {props.tab.tables.map((t, i) => (
+              <option key={`${t.kind}/${t.name}`} value={i}>
+                {t.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </label>
+      )}
+      {table !== undefined && <TableView key={`${table.kind}/${table.name}`} table={table} embedded />}
+    </div>
+  );
+}
+
+/** In-page tabs, as links: each tab is part of the route, so back, forward and reload keep it. */
+function AreaTabs(props: { readonly area: string; readonly tabs: readonly AreaTab[]; readonly current: string }) {
+  return (
+    <nav aria-label="Area sections" className="-mt-2 mb-6 border-b" data-area-tabs="">
+      <ul className="-mb-px flex gap-1 overflow-x-auto">
+        {props.tabs.map((t) => {
+          const active = t.slug === props.current;
+          return (
+            <li key={t.slug}>
+              <a
+                href={href({ view: "areas", area: props.area, ...(t.kind === "overview" ? {} : { tab: t.slug }) })}
+                aria-current={active ? "page" : undefined}
+                data-area-tab={t.slug}
+                className={cn(
+                  "transition-quick flex h-10 items-center gap-2 border-b-2 px-3 text-sm whitespace-nowrap",
+                  active
+                    ? "border-primary font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:border-input hover:text-foreground",
+                )}
+              >
+                {t.label}
+                {t.kind === "views" && (
+                  <span className="tabular rounded bg-accent px-1 font-mono text-[0.625rem]">{t.views.length}</span>
+                )}
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 function AreaDetail(props: {
   readonly area: Area;
   readonly snapshot: VaultSnapshot;
   readonly files: ReadonlyMap<VaultPath, string>;
   readonly today: string;
+  readonly tab: string | undefined;
 }) {
   const { area, snapshot } = props;
   const dates = useDates();
@@ -134,6 +216,9 @@ function AreaDetail(props: {
   const links = useLinks(area.note.path);
   const body = withoutLeadingTitle(noteBody(area.note, props.files));
   const fields = Object.entries(area.note.frontmatter).filter(([k]) => !HIDDEN_FIELDS.has(k));
+  const tabs = areaTabs(snapshot, area.name);
+  const current = tabs.find((t) => t.slug === props.tab) ?? tabs[0];
+  const tabLabel = current?.kind === "views" ? current.label : undefined;
   return (
     <>
       <PageHeader
@@ -149,42 +234,61 @@ function AreaDetail(props: {
         actions={
           <>
             <PromptButton
-              label="Add a view to this area"
-              target={{ kind: "new-view", placement: { area: area.name } }}
+              label={tabLabel === undefined ? "Add a view to this area" : `Add a view to ${tabLabel}`}
+              target={{
+                kind: "new-view",
+                placement: { area: area.name, ...(tabLabel !== undefined ? { tab: tabLabel } : {}) },
+              }}
             />
             <FileMenu path={area.note.path} label={area.title} />
           </>
         }
       />
-      {fields.length > 0 && (
-        <dl className="mb-6 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm" data-area-fields="">
-          {fields.map(([key, value]) => (
-            <div key={key} className="contents">
-              <dt className="text-muted-foreground">{humanize(key)}</dt>
-              <dd className="tabular">{show(value)}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <div className="flex flex-col gap-8">
-        {body.trim() === "" ? (
-          <Empty icon={<FileText />}>This status note has no text yet.</Empty>
-        ) : (
-          <article data-note-body="">
-            <Markdown text={body} links={links} />
-          </article>
-        )}
-        {area.views.length > 0 && (
-          <section aria-labelledby="area-views">
-            <SectionTitle id="area-views">Views</SectionTitle>
-            <div className="grid gap-4 lg:grid-cols-2">
-              {area.views.map((v) => (
-                <AreaView key={v.name} view={v} snapshot={snapshot} />
+      {tabs.length > 1 && current !== undefined && <AreaTabs area={area.name} tabs={tabs} current={current.slug} />}
+      {current === undefined || current.kind === "overview" ? (
+        <>
+          {fields.length > 0 && (
+            <dl className="mb-6 grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm" data-area-fields="">
+              {fields.map(([key, value]) => (
+                <div key={key} className="contents">
+                  <dt className="text-muted-foreground">{humanize(key)}</dt>
+                  <dd className="tabular">{show(value)}</dd>
+                </div>
               ))}
-            </div>
-          </section>
-        )}
-      </div>
+            </dl>
+          )}
+          <div className="flex flex-col gap-8">
+            {(current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
+              <AreaView key={v.name} view={v} snapshot={snapshot} />
+            ))}
+            {body.trim() === "" ? (
+              <Empty icon={<FileText />}>This status note has no text yet.</Empty>
+            ) : (
+              <article data-note-body="">
+                <Markdown text={body} links={links} />
+              </article>
+            )}
+            {(current?.views.filter((v) => v.kind !== "stat").length ?? 0) > 0 && (
+              <section aria-labelledby="area-views">
+                <SectionTitle id="area-views">Views</SectionTitle>
+                <ViewGrid views={current?.views.filter((v) => v.kind !== "stat") ?? []} snapshot={snapshot} />
+              </section>
+            )}
+          </div>
+        </>
+      ) : current.kind === "data" ? (
+        <DataTab tab={current} snapshot={snapshot} />
+      ) : current.views.length === 0 ? (
+        <Empty icon={<ChartColumn />} title={`Nothing on ${current.label} yet`}>
+          A view joins this tab with{" "}
+          <code className="font-mono">placement: {`{ area: ${area.name}, tab: ${current.label} }`}</code>. Use "Add a
+          view to {current.label}" to get a prompt for your agent.
+        </Empty>
+      ) : (
+        <div data-area-tab-views={current.slug}>
+          <ViewGrid views={current.views} snapshot={snapshot} />
+        </div>
+      )}
     </>
   );
 }
@@ -193,6 +297,7 @@ export function AreasPage(props: {
   readonly snapshot: VaultSnapshot;
   readonly files: ReadonlyMap<VaultPath, string>;
   readonly area?: string | undefined;
+  readonly tab?: string | undefined;
 }) {
   const { state } = useVault();
   const today = state.kind === "ready" ? state.today : "";
@@ -211,7 +316,7 @@ export function AreasPage(props: {
         </>
       );
     }
-    return <AreaDetail area={selected} snapshot={props.snapshot} files={props.files} today={today} />;
+    return <AreaDetail area={selected} snapshot={props.snapshot} files={props.files} today={today} tab={props.tab} />;
   }
 
   return (

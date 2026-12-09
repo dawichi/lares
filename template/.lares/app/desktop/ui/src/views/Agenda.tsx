@@ -25,6 +25,7 @@ import {
   useShowReferences,
 } from "../components/common.tsx";
 import { PromptButton } from "../components/PromptDialog.tsx";
+import { statusChip } from "../components/StatusChip.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
@@ -38,6 +39,7 @@ import {
 import { useCopy } from "../components/ui/toast.tsx";
 import { addDays, addMonths, daysFrom, relative, WEEKDAY_NAMES, weekdayIndex } from "../dates.ts";
 import { boardColumns, byDate, monthGrid, type SourceKind, sourceKind, sourceLabel } from "../lib/agenda-model.ts";
+import { STATUS_BORDER, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { type AgendaMode, href } from "../router.ts";
 import { useDates, useSettings } from "../settings.tsx";
@@ -121,11 +123,6 @@ function timeChip(item: AgendaItem, today: string, late: boolean): ReactNode {
   }
   if (item.open && item.status !== undefined && item.date === today) return <Badge tone="warning">due today</Badge>;
   return null;
-}
-
-function statusChip(item: AgendaItem): ReactNode {
-  if (item.status === undefined) return null;
-  return <Badge tone={item.open ? "neutral" : "success"}>{item.status}</Badge>;
 }
 
 /**
@@ -344,6 +341,7 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
   const dates = useDates();
   const { preferences } = useSettings();
   const weekStart = preferences.week_start;
+  const openItem = useContext(OpenItem);
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selected, setSelected] = useState<string>(today);
   const weeks = monthGrid(month, weekStart);
@@ -396,18 +394,27 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
                   const isToday = day === today;
                   const isSelected = day === selected;
                   return (
-                    <td key={day} className="h-24 border-t border-r p-0 align-top last:border-r-0 sm:h-28">
+                    <td
+                      key={day}
+                      className={cn(
+                        "relative h-24 border-t border-r p-0 align-top last:border-r-0 sm:h-28",
+                        !inMonth && "bg-muted/30 text-muted-foreground",
+                        isSelected && "bg-primary/6",
+                      )}
+                    >
+                      {/* The cell's empty space selects the day; each item pill opens its sheet. */}
                       <button
                         type="button"
                         aria-pressed={isSelected}
                         aria-label={`${dates.date(day)}, ${items.length === 0 ? "nothing" : `${items.length} ${items.length === 1 ? "item" : "items"}`}`}
                         onClick={() => setSelected(day)}
+                        data-calendar-day={day}
                         className={cn(
-                          "transition-quick flex h-full w-full flex-col items-stretch gap-1 p-1.5 text-left hover:bg-muted/50",
-                          !inMonth && "bg-muted/30 text-muted-foreground",
-                          isSelected && "bg-primary/6 ring-2 ring-primary ring-inset",
+                          "transition-quick absolute inset-0 hover:bg-accent/50",
+                          isSelected && "ring-2 ring-primary ring-inset",
                         )}
-                      >
+                      />
+                      <div className="pointer-events-none relative flex h-full flex-col items-stretch gap-1 p-1.5">
                         <span
                           className={cn(
                             "tabular flex size-6 items-center justify-center self-end rounded-full text-xs",
@@ -417,11 +424,18 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
                           {Number(day.slice(8))}
                         </span>
                         {items.slice(0, 3).map((item) => (
-                          <span
+                          <button
+                            type="button"
                             key={item.key}
+                            data-calendar-item=""
+                            onClick={() => openItem(item)}
+                            aria-label={`${item.title}${item.time !== undefined ? `, ${item.time}` : ""}${item.status !== undefined ? `, ${item.status}` : ""}`}
                             className={cn(
-                              "hidden min-w-0 items-center gap-1 truncate rounded px-1 text-[0.6875rem] leading-4 sm:flex",
-                              item.open ? "bg-muted" : "text-muted-foreground line-through",
+                              "transition-quick pointer-events-auto hidden min-w-0 items-center gap-1 truncate rounded border-l-2 bg-card px-1 text-left text-[0.6875rem] leading-4 shadow-xs hover:bg-accent sm:flex",
+                              item.status !== undefined
+                                ? STATUS_BORDER[statusTone(item.status, item.open)]
+                                : "border-transparent",
+                              !item.open && "text-muted-foreground line-through",
                             )}
                           >
                             <SourceIcon item={item} className="size-3 shrink-0" />
@@ -429,7 +443,7 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
                               {item.time !== undefined && <span className="tabular mr-1">{item.time}</span>}
                               {item.title}
                             </span>
-                          </span>
+                          </button>
                         ))}
                         {items.length > 3 && (
                           <span className="hidden px-1 text-[0.6875rem] text-muted-foreground sm:block">
@@ -442,7 +456,7 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
                             className="mx-auto mt-auto size-1.5 rounded-full bg-primary sm:hidden"
                           />
                         )}
-                      </button>
+                      </div>
                     </td>
                   );
                 })}

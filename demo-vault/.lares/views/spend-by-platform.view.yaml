@@ -7,5 +7,5 @@ source:
 chart:
   mark: bar
   encoding:
-    y: { field: platform, type: nominal, sort: "-x", title: Platform }
+    y: { field: platform, type: nominal, sort: "-x", title: null }
     x: { aggregate: sum, field: price_eur, type: quantitative, title: Spent (EUR) }

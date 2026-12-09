@@ -22,3 +22,4 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0016](0016-eval-free-validation.md) | Eval-free schema validation under a strict CSP | Accepted |
 | [0017](0017-turn-end-auto-commit.md) | Auto-commit once per agent turn | Accepted |
 | [0018](0018-release-authenticity-and-review.md) | Release authenticity and review | Accepted |
+| [0019](0019-declarative-view-kinds-and-area-tabs.md) | Declarative view kinds (chart, table, stat, board) and area page tabs | Accepted |

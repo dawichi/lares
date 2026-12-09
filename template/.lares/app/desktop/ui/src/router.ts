@@ -6,7 +6,7 @@ export type AgendaMode = "list" | "board" | "calendar";
 export type Route =
   /** `mode` is absent on `#/agenda`: the Agenda view setting decides. */
   | { readonly view: "agenda"; readonly mode?: AgendaMode }
-  | { readonly view: "areas"; readonly area?: string }
+  | { readonly view: "areas"; readonly area?: string; readonly tab?: string }
   | { readonly view: "note"; readonly path: string }
   | { readonly view: "data"; readonly kind?: "registry" | "dataset"; readonly name?: string }
   | { readonly view: "views"; readonly name?: string }
@@ -30,7 +30,7 @@ export function parseRoute(hash: string): Route {
     });
   switch (parts[0]) {
     case "areas":
-      return parts[1] ? { view: "areas", area: parts[1] } : { view: "areas" };
+      return parts[1] ? { view: "areas", area: parts[1], ...(parts[2] ? { tab: parts[2] } : {}) } : { view: "areas" };
     case "notes": {
       const path = parts.slice(1).join("/");
       return path.endsWith(".md") ? { view: "note", path } : { view: "areas" };
@@ -61,7 +61,9 @@ export function href(route: Route): string {
     case "agenda":
       return route.mode === undefined ? "#/agenda" : `#/agenda/${route.mode}`;
     case "areas":
-      return route.area === undefined ? "#/areas" : `#/areas/${encodeURIComponent(route.area)}`;
+      return route.area === undefined
+        ? "#/areas"
+        : `#/areas/${encodeURIComponent(route.area)}${route.tab === undefined ? "" : `/${encodeURIComponent(route.tab)}`}`;
     case "note":
       return `#/notes/${route.path.split("/").map(encodeURIComponent).join("/")}`;
     case "data":

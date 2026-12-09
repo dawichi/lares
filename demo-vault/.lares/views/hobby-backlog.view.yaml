@@ -1,0 +1,14 @@
+title: Game backlog
+description: Games bought and not finished yet, newest first.
+placement: { area: hobby, tab: Backlog }
+source:
+  dataset: media-log.games
+table:
+  columns:
+    - { field: title, label: Game }
+    - { field: platform, label: Platform }
+    - { field: status, label: Status }
+    - { field: acquired, label: Bought, format: date }
+    - { field: price_eur, label: Price, format: money, currency: EUR }
+  filter: [{ field: status, in: [backlog, playing] }]
+  sort: [{ field: acquired, order: desc }]

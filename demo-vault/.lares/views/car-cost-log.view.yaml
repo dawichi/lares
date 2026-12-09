@@ -1,0 +1,13 @@
+title: Cost log
+description: Every fuel stop, service and fee, newest first.
+placement: { area: car, tab: Table }
+source:
+  dataset: car-costs
+table:
+  columns:
+    - { field: date, format: date }
+    - { field: kind, label: Kind }
+    - { field: description, label: What }
+    - { field: odometer_km, label: Odometer (km), format: integer }
+    - { field: amount_eur, label: Amount, format: money, currency: EUR }
+  sort: [{ field: date, order: desc }]

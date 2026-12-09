@@ -6,5 +6,5 @@ source:
 chart:
   mark: bar
   encoding:
-    y: { field: kind, type: nominal, sort: "-x" }
+    y: { field: kind, type: nominal, sort: "-x", title: null }
     x: { aggregate: count, type: quantitative, title: Entries }

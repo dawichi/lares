@@ -24,6 +24,7 @@
   --color-accent: var(--accent);
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
+  --color-violet: var(--violet);
   --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -81,6 +82,7 @@
   --ring: #3f6c9e;
   --destructive: #b42318;
   --warning: #855600;
+  --violet: #6a4f9e;
   --success: #2a6a49;
   --track: #ebe6dd;
   --sidebar: #f7f5f1;
@@ -128,6 +130,7 @@
     --ring: #7aa6d6;
     --destructive: #f97066;
     --warning: #e3b341;
+    --violet: #b9a3e3;
     --success: #6cc797;
     --track: #2e2a23;
     --sidebar: #1b1815;
@@ -169,6 +172,7 @@
   --ring: #7aa6d6;
   --destructive: #f97066;
   --warning: #e3b341;
+  --violet: #b9a3e3;
   --success: #6cc797;
   --track: #2e2a23;
   --sidebar: #1b1815;

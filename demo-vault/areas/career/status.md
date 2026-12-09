@@ -3,6 +3,7 @@ type: status
 area: career
 updated: 2026-12-02
 summary: Two interview processes on hold. One offer declined.
+tabs: [Overview, Pipeline, Timeline, Companies]
 ---
 
 # Career

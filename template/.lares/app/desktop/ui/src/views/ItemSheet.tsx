@@ -13,6 +13,7 @@ import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import XIcon from "lucide-react/icons/x";
 import { type ReactNode, useEffect, useState } from "react";
 import { PromptDialog } from "../components/PromptDialog.tsx";
+import { statusChip } from "../components/StatusChip.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet.tsx";
@@ -69,7 +70,7 @@ function Field(props: { readonly label: string; readonly children: ReactNode }) 
   );
 }
 
-function History(props: { readonly path: string }) {
+export function History(props: { readonly path: string }) {
   const dates = useDates();
   const [history, setHistory] = useState<FileHistory | "loading" | { error: string }>("loading");
   useEffect(() => {
@@ -142,7 +143,7 @@ export function ItemSheet(props: {
               <div className="flex min-w-0 flex-col gap-2">
                 <span className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="outline">{sourceLabel(item)}</Badge>
-                  {item.status !== undefined && <Badge tone={item.open ? "neutral" : "success"}>{item.status}</Badge>}
+                  {statusChip(item)}
                 </span>
                 <SheetTitle className="text-xl leading-snug font-semibold">{item.title}</SheetTitle>
                 <SheetDescription className="font-mono text-[0.8125rem] text-muted-foreground">
@@ -162,7 +163,7 @@ export function ItemSheet(props: {
               {item.recurrence !== undefined && <Field label="Repeats">{item.recurrence}</Field>}
               {item.status !== undefined && (
                 <Field label="Status">
-                  {item.status}
+                  {statusChip(item)}
                   {item.statuses !== undefined && (
                     <span className="text-muted-foreground"> · of {item.statuses.join(", ")}</span>
                   )}

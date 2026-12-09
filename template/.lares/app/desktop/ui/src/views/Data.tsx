@@ -25,7 +25,7 @@ import { useDates } from "../settings.tsx";
 
 const SIZES = ["25", "50", "100"] as const;
 
-function TableView(props: { readonly table: VaultTable }) {
+export function TableView(props: { readonly table: VaultTable; readonly embedded?: boolean }) {
   const { table } = props;
   const dates = useDates();
   const references = useShowReferences();
@@ -50,24 +50,26 @@ function TableView(props: { readonly table: VaultTable }) {
 
   return (
     <>
-      <PageHeader
-        back={{ href: href({ view: "data" }), label: "Back to Raw data" }}
-        title={table.name}
-        description={
-          <>
-            {table.kind === "registry" ? "Registry" : "Dataset"} · {table.rows.length.toLocaleString("en")} rows
-            {table.skipped > 0 && (
-              <>
-                {" · "}
-                <a className="font-medium text-destructive hover:underline" href={href({ view: "issues" })}>
-                  {table.skipped} invalid {table.skipped === 1 ? "row" : "rows"} not shown
-                </a>
-              </>
-            )}
-          </>
-        }
-        {...(references ? { meta: <SourceRef path={table.path} className="mt-1 block" /> } : {})}
-      />
+      {props.embedded !== true && (
+        <PageHeader
+          back={{ href: href({ view: "data" }), label: "Back to Raw data" }}
+          title={table.name}
+          description={
+            <>
+              {table.kind === "registry" ? "Registry" : "Dataset"} · {table.rows.length.toLocaleString("en")} rows
+              {table.skipped > 0 && (
+                <>
+                  {" · "}
+                  <a className="font-medium text-destructive hover:underline" href={href({ view: "issues" })}>
+                    {table.skipped} invalid {table.skipped === 1 ? "row" : "rows"} not shown
+                  </a>
+                </>
+              )}
+            </>
+          }
+          {...(references ? { meta: <SourceRef path={table.path} className="mt-1 block" /> } : {})}
+        />
+      )}
       <Toolbar>
         <div className="flex flex-wrap items-center gap-2">
           <label className="relative">

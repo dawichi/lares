@@ -120,7 +120,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 
    - **Budget** (**Implemented in LARES-050**, finance-ledger only): a built-in module page (ADR 0015 amendment) over the same snapshot, with no route or navigation entry without the module ([`spec/finance-ledger.md`](../../spec/finance-ledger.md));
    - **Changes** (**Implemented in LARES-043**): the commits of `HEAD`, agent turns marked by their `Lares-Agent` trailer (ADR 0017), each with its files and per-file diffs, through the Git reads above.
-2. **Declarative views** (**Implemented in LARES-042**, [`spec/views.md`](../../spec/views.md), with frozen intrinsics and a compile worker): `.lares/views/*.view.yaml`. Each one has a title, a placement (a page or area), a data source (a dataset or registry, plus filter, group and aggregate written as Vega-Lite transforms), and a Vega-Lite spec. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
+2. **Declarative views** (**Implemented in LARES-042 and LARES-064**, [`spec/views.md`](../../spec/views.md), [ADR 0019](../decisions/0019-declarative-view-kinds-and-area-tabs.md), with frozen intrinsics and a compile worker for charts): `.lares/views/*.view.yaml`. Each one has a title, a placement (a page, or an area and optionally one of its tabs), a data source (a dataset or registry) and one kind: a Vega-Lite chart, a table, stat tiles or a board. Tables, stats and boards are closed schemas computed in core (`core/src/view-kinds.ts`); area tabs come from `core/src/area-tabs.ts`. The UI is `ui/src/views/ViewKinds.tsx` (with the record sheet for table rows and board cards) and the tabs in `ui/src/views/Areas.tsx`. The view files are validated by a JSON Schema. "Show monthly leisure spend" is a file, not code.
 3. **Module views:** React components shipped by a module's `ui/` and registered through a small extension API (`registerView({ id, area, component })`). They receive the snapshot read-only.
 
 ## Customization prompts (J5)
@@ -134,6 +134,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 | Customize this view | each view (page or area) | edit only that view file |
 | Add a date source | Agenda | add or adjust `lares:agenda` annotations in the listed schema files |
 | Save to the vault / Save all to the vault | Settings | set `dashboard.preferences` in `.lares/manifest.yaml`, keeping every other key |
+| Tell me more | a table row's or board card's record sheet | only read that record and explain it, cited by its reference |
 | Mark as done / Postpone / Tell me more | the agenda item sheet | change only that item's status or date field in its file, cited by its reference; or only read and explain |
 
 - **Contents:** the user's request (optional), the vault's real datasets and registries with their fields (enum values or types), the view format and its refused keys, and an example: an existing view of the vault (one with the same kind of placement when there is one) or one generated from its first dataset.

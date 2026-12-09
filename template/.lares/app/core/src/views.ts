@@ -1,6 +1,6 @@
 /**
- * Declarative dashboard views (LARES-042): `.lares/views/<name>.view.yaml`, a Vega-Lite chart over one
- * dataset or registry. Specified in spec/views.md; validated against `.lares/schemas/framework/view.schema.json`.
+ * Declarative dashboard views (LARES-042, LARES-064): `.lares/views/<name>.view.yaml`, one view over one
+ * dataset or registry: a Vega-Lite chart, a table, stat tiles or a board (ADR 0019). Specified in spec/views.md; validated against `.lares/schemas/framework/view.schema.json`.
  * Charts never load data or navigate: `url`, `href`, `loader`, `data` and `datasets` are refused anywhere in
  * the chart, and Lares supplies the rows.
  */
@@ -15,8 +15,70 @@ const VIEW_FILE = /^\.lares\/views\/([a-z0-9]+(?:-[a-z0-9]+)*)\.view\.yaml$/;
 /** Keys a chart may not contain at any depth: data loading, navigation, and Lares-supplied data. */
 export const FORBIDDEN_CHART_KEYS = ["url", "href", "loader", "data", "datasets"] as const;
 
-export type ViewPlacement = "page" | { readonly area: string };
+export type ViewPlacement = "page" | { readonly area: string; readonly tab?: string };
 export type ViewSource = { readonly dataset: string } | { readonly registry: string };
+export type ViewKind = "chart" | "table" | "stat" | "board";
+export const VIEW_KINDS: readonly ViewKind[] = ["chart", "table", "stat", "board"];
+
+type Scalar = string | number | boolean;
+/** A row condition; every condition of a filter must hold. */
+export interface FilterCondition {
+  readonly field: string;
+  readonly equals?: Scalar;
+  readonly not?: Scalar;
+  readonly in?: readonly Scalar[];
+  readonly gte?: string | number;
+  readonly lte?: string | number;
+  readonly empty?: boolean;
+}
+export type ValueFormat = "text" | "number" | "integer" | "money" | "date" | "percent";
+
+export interface TableSpec {
+  readonly columns: readonly {
+    readonly field: string;
+    readonly label?: string;
+    readonly format?: ValueFormat;
+    readonly currency?: string;
+  }[];
+  readonly filter?: readonly FilterCondition[];
+  readonly sort?: readonly { readonly field: string; readonly order?: "asc" | "desc" }[];
+  readonly group?: string;
+  readonly limit?: number;
+  readonly detail?: boolean;
+}
+
+export interface StatTile {
+  readonly label: string;
+  readonly aggregate: "count" | "sum" | "average" | "min" | "max" | "latest";
+  readonly field?: string;
+  /** For `latest`: the field that orders rows (default: the period field). */
+  readonly by?: string;
+  readonly filter?: readonly FilterCondition[];
+  readonly format?: ValueFormat;
+  readonly currency?: string;
+  readonly compare?: "previous";
+  /** With a period: "current" (default) counts the current period only, "all" every row. */
+  readonly period?: "current" | "all";
+}
+
+export interface StatSpec {
+  /**
+   * Tiles count one period of `field`: the one holding today (`anchor: today`, the default) or the latest one that
+   * has rows and isn't after today (`anchor: latest`), and compare it with the period before.
+   */
+  readonly period?: { readonly field: string; readonly unit: "month" | "year"; readonly anchor?: "today" | "latest" };
+  readonly tiles: readonly StatTile[];
+}
+
+export interface BoardSpec {
+  readonly group: string;
+  readonly columns?: readonly string[];
+  readonly title: string;
+  readonly subtitle?: string;
+  readonly fields?: readonly string[];
+  readonly filter?: readonly FilterCondition[];
+  readonly sort?: { readonly field: string; readonly order?: "asc" | "desc" };
+}
 
 export interface ViewRecord {
   readonly name: string;
@@ -25,8 +87,41 @@ export interface ViewRecord {
   readonly description?: string;
   readonly placement: ViewPlacement;
   readonly source: ViewSource;
-  /** A Vega-Lite spec without data. */
-  readonly chart: Readonly<Record<string, unknown>>;
+  readonly kind: ViewKind;
+  /** A Vega-Lite spec without data (kind "chart"). */
+  readonly chart?: Readonly<Record<string, unknown>>;
+  readonly table?: TableSpec;
+  readonly stat?: StatSpec;
+  readonly board?: BoardSpec;
+}
+
+/** Every field name a table, stat or board view refers to. */
+export function viewFields(view: Pick<ViewRecord, "table" | "stat" | "board">): string[] {
+  const fields: string[] = [];
+  const filter = (f: readonly FilterCondition[] | undefined) => {
+    for (const c of f ?? []) fields.push(c.field);
+  };
+  if (view.table !== undefined) {
+    for (const c of view.table.columns) fields.push(c.field);
+    for (const s of view.table.sort ?? []) fields.push(s.field);
+    if (view.table.group !== undefined) fields.push(view.table.group);
+    filter(view.table.filter);
+  }
+  if (view.stat !== undefined) {
+    if (view.stat.period !== undefined) fields.push(view.stat.period.field);
+    for (const t of view.stat.tiles) {
+      if (t.field !== undefined) fields.push(t.field);
+      if (t.by !== undefined) fields.push(t.by);
+      filter(t.filter);
+    }
+  }
+  if (view.board !== undefined) {
+    const b = view.board;
+    fields.push(b.group, b.title, ...(b.subtitle !== undefined ? [b.subtitle] : []), ...(b.fields ?? []));
+    if (b.sort !== undefined) fields.push(b.sort.field);
+    filter(b.filter);
+  }
+  return [...new Set(fields)];
 }
 
 export function isViewFile(path: string): boolean {
@@ -74,18 +169,35 @@ export function readViews(
       );
     }
     if (violations.length > 0 || forbidden.length > 0) continue;
-    const view = parsed.value as unknown as Omit<ViewRecord, "name" | "path">;
+    const view = parsed.value as unknown as Omit<ViewRecord, "name" | "path" | "kind">;
+    const kind = VIEW_KINDS.find((k) => view[k] !== undefined) ?? "chart";
     const source = view.source;
-    const known =
+    const exists =
       "dataset" in source
         ? sources.datasets.has(source.dataset)
         : sources.registries.some((r) => r.schema === source.registry);
-    if (!known) {
+    if (!exists) {
       const what = "dataset" in source ? `dataset "${source.dataset}"` : `registry "${source.registry}"`;
       issues.push(issue("view.unknown-source", path, `The view's source ${what} does not exist in this vault`));
       continue;
     }
-    views.push({ name, path, ...view });
+    // Table, stat and board views name fields; each must exist in the source.
+    const known =
+      "dataset" in source
+        ? (sources.datasets.get(source.dataset)?.resource.schema.fields.map((f) => f.name) ?? [])
+        : (sources.registries.find((r) => r.schema === source.registry)?.headers ?? []);
+    const unknown = viewFields(view).filter((f) => !known.includes(f));
+    if (unknown.length > 0) {
+      issues.push(
+        issue(
+          "view.unknown-field",
+          path,
+          `The view names ${unknown.length === 1 ? "a field" : "fields"} its source doesn't have: ${unknown.join(", ")}`,
+        ),
+      );
+      continue;
+    }
+    views.push({ name, path, ...view, kind });
   }
   return views;
 }
@@ -128,4 +240,34 @@ export function viewRows(
     for (const header of registry.headers) out[header] = row.cells[header] ?? null;
     return out;
   });
+}
+
+/** A source row with where it lives, for tables and boards whose rows open a detail sheet. */
+export interface ViewRecordRow {
+  readonly path: VaultPath;
+  readonly line: number;
+  readonly values: ChartRow;
+}
+
+/** The source's valid rows with their file and line (same values as `viewRows`). */
+export function viewRecords(
+  view: ViewRecord,
+  sources: { readonly datasets: ReadonlyMap<string, DatasetRecord>; readonly registries: readonly RegistryRecord[] },
+): ViewRecordRow[] {
+  const values = viewRows(view, sources);
+  const source = view.source;
+  if ("dataset" in source) {
+    const dataset = sources.datasets.get(source.dataset);
+    return (dataset?.rows ?? []).map((row, i) => ({
+      path: dataset?.path ?? ("" as VaultPath),
+      line: row.line,
+      values: values[i] ?? {},
+    }));
+  }
+  const registry = sources.registries.find((r) => r.schema === source.registry);
+  return (registry?.rows ?? []).map((row, i) => ({
+    path: registry?.path ?? ("" as VaultPath),
+    line: row.line,
+    values: values[i] ?? {},
+  }));
 }

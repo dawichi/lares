@@ -43,6 +43,8 @@
 └── app/                                  LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/
 ```
 
+An area's `status.md` may list its dashboard tabs in its frontmatter (`tabs: [Overview, Costs, Table]`, LARES-064, [ADR 0019](../decisions/0019-declarative-view-kinds-and-area-tabs.md)); views join a tab with `placement: { area, tab }` ([`spec/views.md`](../../spec/views.md)).
+
 `manifest.yaml` is validated by `lares doctor` against `.lares/schemas/framework/manifest.schema.json` (implemented in M1 for `lares`, `bun`, `vault`, `modules`; `dashboard` and `backup` are accepted as objects until their milestones define them). A missing manifest is a warning; an invalid one is an error. `dashboard.preferences` (LARES-062) accepts only the keys and values of [`spec/ui.md`](../../spec/ui.md) "Settings": `theme`, `density`, `date_format`, `week_start`, `agenda_view`, `agenda_range` and `source_references`; anything else is a `framework.manifest-invalid` error. The dashboard reads it and never writes it: a user's agent sets it from a Settings prompt. Full sketch:
 
 ```yaml

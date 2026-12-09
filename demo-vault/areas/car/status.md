@@ -3,6 +3,7 @@ type: status
 area: car
 updated: 2026-11-20
 summary: Fuel and other costs through November. Check the wipers before the next long drive.
+tabs: [Overview, Costs, Table]
 ---
 
 # Car

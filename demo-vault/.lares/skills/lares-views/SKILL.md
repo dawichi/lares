@@ -1,0 +1,72 @@
+---
+name: lares-views
+description: Add or change a dashboard view in this Lares vault (a chart, a table, KPI tiles or a board, and area page tabs). Use when the user asks for a chart, a table, numbers or a pipeline on the dashboard, or to fix how a view looks.
+---
+
+# Dashboard views
+
+A view is a YAML file in `.lares/views/`; the dashboard draws it from the vault's own rows. Write only view files (and, for tab order, the `tabs:` list of an area's `status.md`). Never change the dashboard's code. Run `.lares/bin/lares doctor` after every change and fix what it reports.
+
+## Format
+
+View format (one YAML file per view in the views folder, .lares/views/; the file name, lowercase words with dashes, is the view's name):
+- title, and an optional description;
+- placement: page (its own page under Views), or placement: { area: <area name>, tab: <tab label> } (on that area's page; without tab, on its Overview tab). An area's status.md may list its tabs in order in its frontmatter (tabs: [Overview, Costs, Log]);
+- source: { dataset: <name> } or { registry: <name> }, one of the sources listed above. Its valid rows are the view's data;
+- exactly one of:
+  - chart: a Vega-Lite spec without data. Never use the keys url, href, loader, data or datasets anywhere in it: Lares supplies the rows, and a chart can't load or link to anything;
+  - table: { columns: [{ field, label?, format? (text | number | integer | money | date | percent), currency? }], filter?, sort? [{ field, order: asc | desc }], group?, limit? }. Rows open a detail sheet;
+  - stat: { period? { field: <a date field>, unit: month | year, anchor?: today | latest }, tiles: [{ label, aggregate: count | sum | average | min | max | latest, field?, filter?, format?, currency?, compare?: previous, period?: current | all }] } (at most 6 tiles);
+  - board: { group: <field>, columns? [values in order], title: <field>, subtitle?: <field>, fields? [up to 4 fields], filter?, sort? { field, order } }.
+- A filter is a list of conditions on fields, all of which must hold: { field, equals? | not? | in? [values] | gte? | lte? | empty? true/false }.
+- Every field a table, stat or board names must exist in its source; `lares doctor` reports `view.unknown-field` otherwise.
+
+## Choosing a view
+
+- One or a few numbers that matter (a total, a count, this month against last month): a `stat` view, not a chart.
+- Rows to read, search or check one by one (a backlog, a log, a list of purchases): a `table` view.
+- Items moving through stages (a job pipeline, a reading list by status): a `board` view grouped by the status field.
+- A comparison between categories (spend by kind, games by status): a bar chart, horizontal when the labels are long.
+- A change over time (spend by month): a bar chart by month, or a line for many periods; time always on the x axis.
+- A share of a whole with two or three parts: a stacked bar. Avoid pie charts and anything 3D.
+
+## Making a chart read well
+
+- The dashboard themes every chart: fonts, colours, gridlines, number formats and bar widths. Never write hex codes or colour names. A bar chart with a category axis gets one palette colour per category; to show a single colour on purpose, use a palette token: `encoding: { color: { value: primary } }` (tokens: `primary`, `chart-1` to `chart-6`). Use `color: { field: … }` only to encode a field.
+- Sort categories by value (`sort: "-x"` or `"-y"`) unless their order means something (months, stages, ratings).
+- Put the unit in the value axis title: `title: Spent (EUR)`, `title: Games`. Leave the category axis without a title when the labels say what they are (no `kind`, `status` or `name` titles).
+- Keep a chart under about 8 categories. Group the rest as `Other` (with a `calculate` and `aggregate` transform) or show the top ones (`window` with `rank`, then `filter`).
+- Count with `aggregate: count`; sum money with `aggregate: sum` on the amount field. Don't round in the spec: the dashboard formats numbers.
+- One idea per chart. Two charts are clearer than one chart with two scales.
+
+## Examples
+
+Good: spend by platform, sorted, with the unit in the title.
+
+```yaml
+chart:
+  mark: bar
+  encoding:
+    y: { field: platform, type: nominal, sort: "-x", title: null }
+    x: { aggregate: sum, field: price_eur, type: quantitative, title: Spent (EUR) }
+```
+
+Good: KPI tiles instead of a chart of two numbers.
+
+```yaml
+stat:
+  period: { field: date, unit: month }
+  tiles:
+    - { label: Spent this month, aggregate: sum, field: amount_eur, format: money, currency: EUR, compare: previous }
+    - { label: Fill-ups, aggregate: count, filter: [{ field: kind, equals: fuel }] }
+```
+
+Bad: a hex colour, an unsorted nominal axis, a redundant axis title and no unit.
+
+```yaml
+chart:
+  mark: { type: bar, color: "#ff0000" }
+  encoding:
+    x: { field: kind, type: nominal, title: kind }
+    y: { aggregate: sum, field: amount_eur, type: quantitative }
+```

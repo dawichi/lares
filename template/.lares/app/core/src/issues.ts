@@ -40,6 +40,7 @@ export const ISSUE_CODES = {
   "view.invalid":
     "A dashboard view file is not valid YAML, breaks view.schema.json, or uses a forbidden chart key (url, href, loader, data, datasets)",
   "view.unknown-source": "A dashboard view's source dataset or registry does not exist",
+  "view.unknown-field": "A table, stat or board view names a field its source doesn't have",
   "link.invalid":
     "A `lares:links` value is not a space-separated list of `<dataset>:<key>`, or its dataset has no single-field primary key",
   "link.unknown-dataset": "A `lares:links` reference names a dataset that does not exist",

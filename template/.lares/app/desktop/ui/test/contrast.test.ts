@@ -47,7 +47,7 @@ describe.each([
   test("text tokens on every surface", () => {
     const failures: string[] = [];
     const surfaces = ["background", "card", "popover", "muted", "accent", "sidebar", "sidebar-accent"];
-    for (const text of ["foreground", "muted-foreground", "primary", "destructive", "warning", "success"]) {
+    for (const text of ["foreground", "muted-foreground", "primary", "destructive", "warning", "success", "violet"]) {
       for (const surface of surfaces) {
         const r = ratio(c(text), c(surface));
         if (r < 4.5) failures.push(`${text} on ${surface}: ${r.toFixed(2)}`);
@@ -59,7 +59,7 @@ describe.each([
     }
     const onPrimary = ratio(c("primary-foreground"), c("primary"));
     if (onPrimary < 4.5) failures.push(`primary-foreground on primary: ${onPrimary.toFixed(2)}`);
-    for (const tone of ["primary", "destructive", "warning", "success"]) {
+    for (const tone of ["primary", "destructive", "warning", "success", "violet"]) {
       for (const base of ["card", "background"]) {
         const share = tone === "primary" ? 0.08 : 0.1;
         const r = ratio(c(tone), mix(c(tone), c(base), share));

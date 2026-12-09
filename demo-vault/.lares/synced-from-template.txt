@@ -33,6 +33,7 @@ schemas/registries/reminders.schema.json
 schemas/types/status.schema.json
 skills/lares-doctor/SKILL.md
 skills/lares-today/SKILL.md
+skills/lares-views/SKILL.md
 skills/propose/SKILL.md
 skills/reset-app/SKILL.md
 skills/upgrade/SKILL.md

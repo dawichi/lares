@@ -1,0 +1,174 @@
+/**
+ * Table, stat and board views (LARES-064, ADR 0019): the rows a view shows, computed from the source's valid rows.
+ * Pure and deterministic (today is passed in). The dashboard formats the values; nothing here reads the vault.
+ */
+import type { BoardSpec, ChartRow, FilterCondition, StatSpec, StatTile, TableSpec, ViewRecordRow } from "./views.ts";
+
+type Value = ChartRow[string];
+
+const isEmpty = (v: Value | undefined) => v === null || v === undefined || v === "";
+
+/** Orders two cell values: numbers by value, text (and ISO dates) by text; empty values last. */
+export function compareValues(a: Value | undefined, b: Value | undefined): number {
+  if (isEmpty(a) || isEmpty(b)) return isEmpty(a) === isEmpty(b) ? 0 : isEmpty(a) ? 1 : -1;
+  if (typeof a === "number" && typeof b === "number") return a - b;
+  const x = String(a);
+  const y = String(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+const same = (a: Value | undefined, b: unknown) => !isEmpty(a) && String(a) === String(b);
+
+export function matches(row: ChartRow, filter: readonly FilterCondition[] | undefined): boolean {
+  return (filter ?? []).every((c) => {
+    const v = row[c.field];
+    if (c.empty !== undefined && isEmpty(v) !== c.empty) return false;
+    if (c.equals !== undefined && !same(v, c.equals)) return false;
+    if (c.not !== undefined && same(v, c.not)) return false;
+    if (c.in !== undefined && !c.in.some((x) => same(v, x))) return false;
+    if (c.gte !== undefined && (isEmpty(v) || compareValues(v, c.gte) < 0)) return false;
+    if (c.lte !== undefined && (isEmpty(v) || compareValues(v, c.lte) > 0)) return false;
+    return true;
+  });
+}
+
+export interface TableModel {
+  /** Rows after filter and sort, cut to the limit. */
+  readonly rows: readonly ViewRecordRow[];
+  /** Rows that match the filter (before the limit). */
+  readonly matching: number;
+  /** With `group`: the rows by the group field's value, in the order they first appear. */
+  readonly groups: readonly { readonly key: string; readonly rows: readonly ViewRecordRow[] }[] | null;
+}
+
+export function tableModel(spec: TableSpec, records: readonly ViewRecordRow[]): TableModel {
+  const kept = records.filter((r) => matches(r.values, spec.filter));
+  const sorted = [...kept].sort((a, b) => {
+    for (const s of spec.sort ?? []) {
+      const order = compareValues(a.values[s.field], b.values[s.field]);
+      // Empty values stay last in both directions.
+      const empty = isEmpty(a.values[s.field]) || isEmpty(b.values[s.field]);
+      if (order !== 0) return s.order === "desc" && !empty ? -order : order;
+    }
+    return a.line - b.line;
+  });
+  const rows = spec.limit !== undefined ? sorted.slice(0, spec.limit) : sorted;
+  if (spec.group === undefined) return { rows, matching: kept.length, groups: null };
+  const groups = new Map<string, ViewRecordRow[]>();
+  for (const row of rows) {
+    const key = isEmpty(row.values[spec.group]) ? "" : String(row.values[spec.group]);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return { rows, matching: kept.length, groups: [...groups].map(([key, list]) => ({ key, rows: list })) };
+}
+
+export interface StatValue {
+  readonly label: string;
+  readonly value: number | string | null;
+  /** With `compare: previous`: the previous period's value. */
+  readonly previous?: number | string | null;
+  readonly tile: StatTile;
+  /** The current period's key (`2026-12`, `2026`), when the view has a period. */
+  readonly period?: string;
+}
+
+function periodKey(value: Value | undefined, unit: "month" | "year"): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}/.test(value)) return null;
+  return unit === "month" ? value.slice(0, 7) : value.slice(0, 4);
+}
+
+function previousKey(key: string, unit: "month" | "year"): string {
+  if (unit === "year") return String(Number(key) - 1);
+  const [y, m] = key.split("-").map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+function aggregate(tile: StatTile, rows: readonly ChartRow[], orderField: string | undefined): number | string | null {
+  if (tile.aggregate === "count")
+    return tile.field === undefined ? rows.length : rows.filter((r) => !isEmpty(r[tile.field ?? ""])).length;
+  const field = tile.field;
+  if (field === undefined) return null;
+  if (tile.aggregate === "latest") {
+    const by = tile.by ?? orderField;
+    const ordered =
+      by === undefined
+        ? [...rows].reverse()
+        : [...rows].sort((a, b) =>
+            isEmpty(a[by]) || isEmpty(b[by]) ? compareValues(a[by], b[by]) : -compareValues(a[by], b[by]),
+          );
+    const found = ordered.find((r) => !isEmpty(r[field]));
+    return found === undefined ? null : (found[field] as number | string);
+  }
+  const numbers = rows.map((r) => r[field]).filter((v): v is number => typeof v === "number");
+  if (numbers.length === 0) return tile.aggregate === "sum" ? 0 : null;
+  switch (tile.aggregate) {
+    case "sum":
+      return Math.round(numbers.reduce((a, b) => a + b, 0) * 100) / 100;
+    case "average":
+      return Math.round((numbers.reduce((a, b) => a + b, 0) / numbers.length) * 100) / 100;
+    case "min":
+      return Math.min(...numbers);
+    case "max":
+      return Math.max(...numbers);
+  }
+}
+
+/** The tiles' values. With a period, a tile counts the period holding `today` unless it says `period: all`. */
+export function statModel(spec: StatSpec, rows: readonly ChartRow[], today: string): StatValue[] {
+  const period = spec.period;
+  return spec.tiles.map((tile) => {
+    const kept = rows.filter((r) => matches(r, tile.filter));
+    if (period === undefined || tile.period === "all") {
+      return { label: tile.label, value: aggregate(tile, kept, period?.field), tile };
+    }
+    const now = periodKey(today, period.unit) ?? "";
+    const latest = rows
+      .map((r) => periodKey(r[period.field], period.unit))
+      .filter((k): k is string => k !== null && k <= now)
+      .sort()
+      .at(-1);
+    const current = period.anchor === "latest" ? (latest ?? now) : now;
+    const inPeriod = (key: string) => kept.filter((r) => periodKey(r[period.field], period.unit) === key);
+    return {
+      label: tile.label,
+      value: aggregate(tile, inPeriod(current), period.field),
+      ...(tile.compare === "previous"
+        ? { previous: aggregate(tile, inPeriod(previousKey(current, period.unit)), period.field) }
+        : {}),
+      tile,
+      period: current,
+    };
+  });
+}
+
+export interface BoardModel {
+  readonly columns: readonly { readonly value: string; readonly rows: readonly ViewRecordRow[] }[];
+}
+
+/**
+ * Cards by the group field's value. Column order: the view's `columns`, else the field's allowed values (`order`),
+ * else alphabetical; values not listed come after, and a listed value with no card still shows as an empty column.
+ */
+export function boardModel(
+  spec: BoardSpec,
+  records: readonly ViewRecordRow[],
+  order: readonly string[] = [],
+): BoardModel {
+  const kept = records.filter((r) => matches(r.values, spec.filter));
+  const sort = spec.sort;
+  const sorted =
+    sort === undefined
+      ? kept
+      : [...kept].sort((a, b) => {
+          const o = compareValues(a.values[sort.field], b.values[sort.field]);
+          return sort.order === "desc" ? -o : o;
+        });
+  const byValue = new Map<string, ViewRecordRow[]>();
+  for (const row of sorted) {
+    const key = isEmpty(row.values[spec.group]) ? "" : String(row.values[spec.group]);
+    byValue.set(key, [...(byValue.get(key) ?? []), row]);
+  }
+  const listed = spec.columns ?? (order.length > 0 ? order : []);
+  const rest = [...byValue.keys()].filter((k) => !listed.includes(k)).sort();
+  return { columns: [...listed, ...rest].map((value) => ({ value, rows: byValue.get(value) ?? [] })) };
+}

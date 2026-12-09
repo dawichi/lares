@@ -1,0 +1,10 @@
+title: Car costs by month
+placement: { area: car, tab: Costs }
+source:
+  dataset: car-costs
+chart:
+  mark: bar
+  encoding:
+    x: { field: date, timeUnit: yearmonth, type: ordinal, title: null, axis: { format: "%b" } }
+    y: { aggregate: sum, field: amount_eur, type: quantitative, title: Spent (EUR) }
+    color: { value: primary }

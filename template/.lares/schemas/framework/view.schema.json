@@ -2,22 +2,40 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "lares:framework/view",
   "title": "Dashboard view",
-  "description": ".lares/views/<name>.view.yaml (LARES-042): a chart over one dataset or registry. The chart is a Vega-Lite spec without data; Lares supplies the rows. Rendered under the strict CSP with Vega's expression interpreter (no eval).",
+  "description": ".lares/views/<name>.view.yaml (LARES-042, LARES-064): one view over one dataset or registry: a chart (a Vega-Lite spec without data), a table, stat tiles or a board. Lares supplies the rows. Rendered under the strict CSP with Vega's expression interpreter (no eval).",
   "type": "object",
-  "required": ["title", "placement", "source", "chart"],
+  "required": ["title", "placement", "source"],
   "additionalProperties": false,
   "properties": {
-    "title": { "type": "string", "minLength": 1 },
-    "description": { "type": "string" },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
     "placement": {
-      "description": "\"page\": its own page under Views. { area: <name> }: shown on that area's page.",
+      "description": "\"page\": its own page under Views. { area: <name>, tab?: <label> }: on that area's page, on the named tab (default Overview).",
       "oneOf": [
-        { "const": "page" },
+        {
+          "const": "page"
+        },
         {
           "type": "object",
           "required": ["area"],
           "additionalProperties": false,
-          "properties": { "area": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" } }
+          "properties": {
+            "area": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "tab": {
+              "description": "The area page tab this view is on (its label). Without it, the Overview tab.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          }
         }
       ]
     },
@@ -27,16 +45,335 @@
           "type": "object",
           "required": ["dataset"],
           "additionalProperties": false,
-          "properties": { "dataset": { "type": "string", "minLength": 1 } }
+          "properties": {
+            "dataset": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         },
         {
           "type": "object",
           "required": ["registry"],
           "additionalProperties": false,
-          "properties": { "registry": { "type": "string", "minLength": 1 } }
+          "properties": {
+            "registry": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
         }
       ]
     },
-    "chart": { "type": "object", "minProperties": 1 }
-  }
+    "chart": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "A Vega-Lite spec without data."
+    },
+    "table": {
+      "type": "object",
+      "required": ["columns"],
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string"
+              },
+              "format": {
+                "enum": ["text", "number", "integer", "money", "date", "percent"]
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              }
+            }
+          }
+        },
+        "filter": {
+          "description": "Rows to keep: every condition must hold.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "minProperties": 2,
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "equals": {
+                "type": ["string", "number", "boolean"]
+              },
+              "not": {
+                "type": ["string", "number", "boolean"]
+              },
+              "in": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": ["string", "number", "boolean"]
+                }
+              },
+              "gte": {
+                "type": ["string", "number"]
+              },
+              "lte": {
+                "type": ["string", "number"]
+              },
+              "empty": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "sort": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "order": {
+                "enum": ["asc", "desc"]
+              }
+            }
+          }
+        },
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "detail": {
+          "type": "boolean",
+          "description": "Rows open a detail sheet (default true)."
+        }
+      }
+    },
+    "stat": {
+      "type": "object",
+      "required": ["tiles"],
+      "additionalProperties": false,
+      "properties": {
+        "period": {
+          "type": "object",
+          "required": ["field", "unit"],
+          "additionalProperties": false,
+          "description": "Tiles count one period (the one holding today, or with anchor: latest the latest one with rows) and compare it with the previous one.",
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unit": {
+              "enum": ["month", "year"]
+            },
+            "anchor": {
+              "enum": ["today", "latest"],
+              "description": "today (default): the period holding today; latest: the latest period with rows, up to today."
+            }
+          }
+        },
+        "tiles": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": ["label", "aggregate"],
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "aggregate": {
+                "enum": ["count", "sum", "average", "min", "max", "latest"]
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "by": {
+                "type": "string",
+                "minLength": 1
+              },
+              "filter": {
+                "description": "Rows to keep: every condition must hold.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["field"],
+                  "additionalProperties": false,
+                  "minProperties": 2,
+                  "properties": {
+                    "field": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "equals": {
+                      "type": ["string", "number", "boolean"]
+                    },
+                    "not": {
+                      "type": ["string", "number", "boolean"]
+                    },
+                    "in": {
+                      "type": "array",
+                      "minItems": 1,
+                      "items": {
+                        "type": ["string", "number", "boolean"]
+                      }
+                    },
+                    "gte": {
+                      "type": ["string", "number"]
+                    },
+                    "lte": {
+                      "type": ["string", "number"]
+                    },
+                    "empty": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "format": {
+                "enum": ["text", "number", "integer", "money", "date", "percent"]
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Z]{3}$"
+              },
+              "compare": {
+                "enum": ["previous"]
+              },
+              "period": {
+                "enum": ["current", "all"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "board": {
+      "type": "object",
+      "required": ["group", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "group": {
+          "type": "string",
+          "minLength": 1
+        },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "maxItems": 4
+        },
+        "filter": {
+          "description": "Rows to keep: every condition must hold.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["field"],
+            "additionalProperties": false,
+            "minProperties": 2,
+            "properties": {
+              "field": {
+                "type": "string",
+                "minLength": 1
+              },
+              "equals": {
+                "type": ["string", "number", "boolean"]
+              },
+              "not": {
+                "type": ["string", "number", "boolean"]
+              },
+              "in": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": ["string", "number", "boolean"]
+                }
+              },
+              "gte": {
+                "type": ["string", "number"]
+              },
+              "lte": {
+                "type": ["string", "number"]
+              },
+              "empty": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "sort": {
+          "type": "object",
+          "required": ["field"],
+          "additionalProperties": false,
+          "properties": {
+            "field": {
+              "type": "string",
+              "minLength": 1
+            },
+            "order": {
+              "enum": ["asc", "desc"]
+            }
+          }
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": ["chart"]
+    },
+    {
+      "required": ["table"]
+    },
+    {
+      "required": ["stat"]
+    },
+    {
+      "required": ["board"]
+    }
+  ]
 }

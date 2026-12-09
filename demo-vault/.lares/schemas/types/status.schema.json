@@ -6,10 +6,35 @@
   "type": "object",
   "required": ["type", "area", "updated", "summary"],
   "properties": {
-    "type": { "const": "status" },
-    "area": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-    "updated": { "type": "string", "format": "date" },
-    "summary": { "type": "string", "minLength": 1 },
-    "next_review": { "type": "string", "format": "date" }
+    "type": {
+      "const": "status"
+    },
+    "area": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "updated": {
+      "type": "string",
+      "format": "date"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "next_review": {
+      "type": "string",
+      "format": "date"
+    },
+    "tabs": {
+      "description": "The order and labels of the area page's tabs (LARES-064). Overview and Data are built in; a view joins a tab with placement.tab.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      }
+    }
   }
 }

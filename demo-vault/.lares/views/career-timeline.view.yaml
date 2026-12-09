@@ -1,0 +1,12 @@
+title: Timeline
+placement: { area: career, tab: Timeline }
+source:
+  dataset: career-interviews
+table:
+  columns:
+    - { field: date, format: date }
+    - { field: company, label: Company }
+    - { field: stage, label: Step }
+    - { field: status, label: Status }
+  sort: [{ field: date, order: desc }]
+  group: company

@@ -117,6 +117,7 @@ export async function writeLife(out: RehearsalOutput) {
     "2026-12-02",
     "Two interview processes on hold. One offer declined.",
     `# Career\n\nSearch for an illustration role with regular hours and room for freelance work.\n\n${interviews.map(([key, company, , stages]) => `- [${company}](interviews/${key}.md) · ${stages.at(-1)?.[1]}`).join("\n")}\n\nPrepare with [interview evidence](../../knowledge/career/interview-evidence.md) and the [role scorecard](../../knowledge/career/role-scorecard.md).\n`,
+    ["Overview", "Pipeline", "Timeline", "Companies"],
   );
 
   const renovation = [
@@ -211,6 +212,7 @@ export async function writeLife(out: RehearsalOutput) {
     "2026-11-20",
     "Fuel and other costs through November. Check the wipers before the next long drive.",
     "# Car\n\n[Cost log](data/costs.csv) for the household hatchback. Keep the odometer reading with each fuel stop and the work description with each service. The ledger links to each cost row by ID.\n",
+    ["Overview", "Costs", "Table"],
   );
   out.status(
     "hobby",
@@ -218,10 +220,137 @@ export async function writeLife(out: RehearsalOutput) {
     "Nine purchases and returns recorded, including five games.",
     "# Hobby purchases\n\n[Purchase log](data/purchases.csv) for games, a controller, and other hardware. The carrying case row and its return show how a refund changes the net amount. Game purchases also link to the game catalog.\n",
   );
-  view(out, "car-costs-by-kind", "Car costs by kind", "car", "car-costs", "kind", "sum", "amount_eur");
+  view(out, "car-costs-by-kind", "Car costs by kind", "car", "car-costs", "kind", "sum", "amount_eur", "Costs");
   view(out, "hobby-spend-by-kind", "Hobby spend by kind", "hobby", "hobby-purchases", "kind", "sum", "amount_eur");
-  view(out, "interview-activity", "Interview activity", "career", "career-interviews", "company", "count", "");
+  view(
+    out,
+    "interview-activity",
+    "Interview activity",
+    "career",
+    "career-interviews",
+    "company",
+    "count",
+    "",
+    "Companies",
+  );
   view(out, "books-and-films", "Books and films finished", "media-log", "media-diary-entries", "kind", "count", "");
+  declarativeViews(out);
+}
+
+/** Tables, stat tiles, a board and a chart by month (LARES-064): one of each kind, on area tabs. */
+function declarativeViews(out: RehearsalOutput) {
+  const put = (slug: string, yaml: string) => out.put(`.lares/views/${slug}.view.yaml`, yaml);
+  put(
+    "car-overview",
+    `title: Car at a glance
+description: The latest month's running costs against the month before, and the latest odometer reading.
+placement: { area: car }
+source:
+  dataset: car-costs
+stat:
+  period: { field: date, unit: month, anchor: latest }
+  tiles:
+    - { label: Spent in the latest month, aggregate: sum, field: amount_eur, format: money, currency: EUR, compare: previous }
+    - { label: Fill-ups in the latest month, aggregate: count, filter: [{ field: kind, equals: fuel }], compare: previous }
+    - { label: Spent in total, aggregate: sum, field: amount_eur, format: money, currency: EUR, period: all }
+    - { label: Odometer, aggregate: latest, field: odometer_km, by: date, format: integer, period: all }
+`,
+  );
+  put(
+    "car-costs-by-month",
+    `title: Car costs by month
+placement: { area: car, tab: Costs }
+source:
+  dataset: car-costs
+chart:
+  mark: bar
+  encoding:
+    x: { field: date, timeUnit: yearmonth, type: ordinal, title: null, axis: { format: "%b" } }
+    y: { aggregate: sum, field: amount_eur, type: quantitative, title: Spent (EUR) }
+    color: { value: primary }
+`,
+  );
+  put(
+    "car-cost-log",
+    `title: Cost log
+description: Every fuel stop, service and fee, newest first.
+placement: { area: car, tab: Table }
+source:
+  dataset: car-costs
+table:
+  columns:
+    - { field: date, format: date }
+    - { field: kind, label: Kind }
+    - { field: description, label: What }
+    - { field: odometer_km, label: Odometer (km), format: integer }
+    - { field: amount_eur, label: Amount, format: money, currency: EUR }
+  sort: [{ field: date, order: desc }]
+`,
+  );
+  put(
+    "career-pipeline",
+    `title: Pipeline
+description: Each interview step by where it stands.
+placement: { area: career, tab: Pipeline }
+source:
+  dataset: career-interviews
+board:
+  group: status
+  columns: [active, waiting, closed]
+  title: company
+  subtitle: stage
+  fields: [role, date]
+  sort: { field: date, order: desc }
+`,
+  );
+  put(
+    "career-timeline",
+    `title: Timeline
+placement: { area: career, tab: Timeline }
+source:
+  dataset: career-interviews
+table:
+  columns:
+    - { field: date, format: date }
+    - { field: company, label: Company }
+    - { field: stage, label: Step }
+    - { field: status, label: Status }
+  sort: [{ field: date, order: desc }]
+  group: company
+`,
+  );
+  put(
+    "hobby-backlog",
+    `title: Game backlog
+description: Games bought and not finished yet, newest first.
+placement: { area: hobby, tab: Backlog }
+source:
+  dataset: media-log.games
+table:
+  columns:
+    - { field: title, label: Game }
+    - { field: platform, label: Platform }
+    - { field: status, label: Status }
+    - { field: acquired, label: Bought, format: date }
+    - { field: price_eur, label: Price, format: money, currency: EUR }
+  filter: [{ field: status, in: [backlog, playing] }]
+  sort: [{ field: acquired, order: desc }]
+`,
+  );
+  put(
+    "media-log-numbers",
+    `title: Media log in numbers
+placement: { area: media-log }
+source:
+  dataset: media-log.games
+stat:
+  tiles:
+    - { label: In the backlog, aggregate: count, filter: [{ field: status, equals: backlog }] }
+    - { label: Playing, aggregate: count, filter: [{ field: status, equals: playing }] }
+    - { label: Spent on games, aggregate: sum, field: price_eur, format: money, currency: EUR }
+    - { label: Average rating, aggregate: average, field: rating, format: number }
+`,
+  );
 }
 
 function view(
@@ -233,10 +362,11 @@ function view(
   field: string,
   aggregate: string,
   value: string,
+  tab?: string,
 ) {
   out.put(
     `.lares/views/${slug}.view.yaml`,
-    `title: ${name}\nplacement:\n  area: ${area}\nsource:\n  dataset: ${dataset}\nchart:\n  mark: bar\n  encoding:\n    y: { field: ${field}, type: nominal, sort: "-x" }\n    x: { aggregate: ${aggregate}, type: quantitative${value ? `, field: ${value}, title: Net cost (EUR)` : ", title: Entries"} }\n`,
+    `title: ${name}\nplacement:\n  area: ${area}\n${tab === undefined ? "" : `  tab: ${tab}\n`}source:\n  dataset: ${dataset}\nchart:\n  mark: bar\n  encoding:\n    y: { field: ${field}, type: nominal, sort: "-x", title: null }\n    x: { aggregate: ${aggregate}, type: quantitative${value ? `, field: ${value}, title: Net cost (EUR)` : ", title: Entries"} }\n`,
   );
 }
 

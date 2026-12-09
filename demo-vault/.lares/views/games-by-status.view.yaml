@@ -7,5 +7,5 @@ source:
 chart:
   mark: bar
   encoding:
-    x: { field: status, type: nominal, sort: "-y", title: Status }
+    x: { field: status, type: nominal, sort: [backlog, playing, finished, dropped], title: null }
     y: { aggregate: count, type: quantitative, title: Games }

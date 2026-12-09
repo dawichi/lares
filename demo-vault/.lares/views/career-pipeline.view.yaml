@@ -1,0 +1,12 @@
+title: Pipeline
+description: Each interview step by where it stands.
+placement: { area: career, tab: Pipeline }
+source:
+  dataset: career-interviews
+board:
+  group: status
+  columns: [active, waiting, closed]
+  title: company
+  subtitle: stage
+  fields: [role, date]
+  sort: { field: date, order: desc }

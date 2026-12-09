@@ -1,0 +1,10 @@
+title: Media log in numbers
+placement: { area: media-log }
+source:
+  dataset: media-log.games
+stat:
+  tiles:
+    - { label: In the backlog, aggregate: count, filter: [{ field: status, equals: backlog }] }
+    - { label: Playing, aggregate: count, filter: [{ field: status, equals: playing }] }
+    - { label: Spent on games, aggregate: sum, field: price_eur, format: money, currency: EUR }
+    - { label: Average rating, aggregate: average, field: rating, format: number }

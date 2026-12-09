@@ -13,7 +13,8 @@ import type { CompiledSchema } from "./json-schema.ts";
 import { type PartialPreferences, PREFERENCE_KEYS, PREFERENCES, VAULT_PREFERENCES_PATH } from "./preferences.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
 import type { FieldDescriptor } from "./table-schema.ts";
-import { VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
+import { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
+import { VIEW_KINDS, VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
 
 export type PromptTarget =
   | { readonly kind: "new-view"; readonly placement: ViewPlacement }
@@ -21,7 +22,15 @@ export type PromptTarget =
   | { readonly kind: "agenda-source" }
   | { readonly kind: "preferences"; readonly values: PartialPreferences }
   /** The agenda item sheet's actions: the item is cited by its file and line, never changed by the dashboard. */
-  | { readonly kind: "agenda-item"; readonly action: ItemAction; readonly item: AgendaItem };
+  | { readonly kind: "agenda-item"; readonly action: ItemAction; readonly item: AgendaItem }
+  /** A table row or board card (LARES-064): ask the agent about one record, cited by its file and line. */
+  | {
+      readonly kind: "record";
+      readonly path: string;
+      readonly line: number;
+      readonly title: string;
+      readonly view?: string;
+    };
 
 export type ItemAction = "done" | "postpone" | "explain";
 
@@ -71,14 +80,16 @@ function sources(snapshot: VaultSnapshot): string[] {
   return lines.length > 0 ? lines : ["- (none yet: the vault has no dataset or registry)"];
 }
 
-function viewYaml(view: Pick<ViewRecord, "title" | "description" | "placement" | "source" | "chart">): string {
+function viewYaml(
+  view: Pick<ViewRecord, "title" | "description" | "placement" | "source" | "chart" | "table" | "stat" | "board">,
+): string {
   return stringify(
     {
       title: view.title,
       ...(view.description !== undefined ? { description: view.description } : {}),
       placement: view.placement,
       source: view.source,
-      chart: view.chart,
+      ...Object.fromEntries(VIEW_KINDS.filter((k) => view[k] !== undefined).map((k) => [k, view[k]])),
     },
     { lineWidth: 0 },
   ).trimEnd();
@@ -111,13 +122,7 @@ function example(snapshot: VaultSnapshot, placement: ViewPlacement): { path: str
   };
 }
 
-const VIEW_RULES = [
-  "View format (one YAML file per view; the file name, lowercase words with dashes, is the view's name):",
-  "- title, and an optional description;",
-  "- placement: page (its own page under Views), or placement: { area: <area name> } (on that area's page);",
-  "- source: { dataset: <name> } or { registry: <name> }, one of the sources listed above. Its valid rows are the chart's data;",
-  "- chart: a Vega-Lite spec without data. Never use the keys url, href, loader, data or datasets anywhere in it: Lares supplies the rows, and a chart can't load or link to anything.",
-];
+const VIEW_RULES = [...VIEW_FORMAT, "", ...VIEW_GUIDE];
 
 function request(text: string): string[] {
   const trimmed = text.trim();
@@ -131,18 +136,24 @@ function block(yaml: string): string[] {
 }
 
 function newView(snapshot: VaultSnapshot, placement: ViewPlacement, want: string): CustomizationPrompt {
-  const where = placement === "page" ? "as its own page under Views" : `on the ${placement.area} area page`;
+  const where =
+    placement === "page"
+      ? "as its own page under Views"
+      : `on the ${placement.area} area page${placement.tab !== undefined ? `, on its ${placement.tab} tab` : ""}`;
   const ex = example(snapshot, placement);
   const paths = [VIEWS_ROOT, ...(ex.path !== null ? [ex.path] : [])];
   return {
-    title: placement === "page" ? "New view" : `New view on ${placement.area}`,
+    title:
+      placement === "page"
+        ? "New view"
+        : `New view on ${placement.area}${placement.tab !== undefined ? ` (${placement.tab})` : ""}`,
     paths,
     text: [
       `Add a chart to my Lares dashboard, ${where}.`,
       "",
       ...request(want),
       "",
-      `Create one new file in \`${VIEWS_ROOT}\` named <short-name>.view.yaml, with placement: ${placement === "page" ? "page" : `{ area: ${placement.area} }`}. Change nothing else.`,
+      `Create one new file in \`${VIEWS_ROOT}\` named <short-name>.view.yaml, with placement: ${placement === "page" ? "page" : `{ area: ${placement.area}${placement.tab !== undefined ? `, tab: ${placement.tab}` : ""} }`}. Change nothing else.`,
       noWorkaround("a view file"),
       "Then run `lares doctor` and fix any issue it reports in the new file.",
       "",
@@ -355,6 +366,33 @@ function agendaItem(item: AgendaItem, action: ItemAction, want: string): Customi
   }
 }
 
+/** "Tell me more" about one record of a table or board view. Only reads. */
+function record(
+  path: string,
+  line: number,
+  title: string,
+  view: string | undefined,
+  want: string,
+): CustomizationPrompt {
+  return {
+    title: `Tell me more about "${title}"`,
+    paths: [path],
+    text: [
+      "Tell me more about this record of my Lares vault. Only read: don't change any file.",
+      "",
+      `- Record: "${title}"`,
+      `- Where: line ${line} of \`${path}\``,
+      `- Reference: ${itemReference({ path: path as AgendaItem["path"], line })}`,
+      ...(view !== undefined ? [`- Shown in the dashboard view: ${view}`] : []),
+      "",
+      ...request(want),
+      "",
+      "Read that line and what relates to it in the vault (notes and records that mention it, and the recent Git history of that file). Summarize what it is, what is still open, and what I could do next.",
+      "If something can't be found in the vault, tell me so plainly and stop.",
+    ].join("\n"),
+  };
+}
+
 /** The prompt for one dashboard button. `want` is what the user typed (optional). */
 export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarget, want = ""): CustomizationPrompt {
   switch (target.kind) {
@@ -368,6 +406,8 @@ export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarge
       return preferences(target.values, want);
     case "agenda-item":
       return agendaItem(target.item, target.action, want);
+    case "record":
+      return record(target.path, target.line, target.title, target.view, want);
   }
 }
 
