@@ -55,7 +55,7 @@ Direct crates are pinned exactly in `Cargo.toml`. No Tauri plugins.
 |---|---|---|---|
 | `tauri` | 2.12.7 (`custom-protocol` always on) | Desktop shell ([0005](../decisions/0005-tauri-desktop-with-hardened-web-fallback.md)) | **Installed** (LARES-040) |
 | `tauri-build` | 2.7.6 (build) | Embeds the config, the UI and the capability ACL | **Installed** (LARES-040) |
-| `serde` / `serde_json` | 1.0.229 / 1.0.154 | IPC types | **Installed** (LARES-040) |
+| `serde` / `serde_json` | 1.0.228 / 1.0.154 | IPC types. `serde` 1.0.229 (with `serde_core` and `serde_derive`) was yanked upstream on 2026-12-09 and `cargo audit --deny warnings` refused it; pinned back to 1.0.228 (2025-09-27), the newest non-yanked release at least 14 days old (1.0.230 was a day old). Move forward once a release passes the 14-day rule | **Installed** (LARES-040) |
 | `lares-vault-access` | path crate, std only | All path and allow-list rules | **Implemented** (LARES-040) |
 
 The resolved tree has about 440 crates (`Cargo.lock`, committed; every build uses `--locked`).

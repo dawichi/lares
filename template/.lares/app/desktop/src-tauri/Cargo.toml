@@ -16,5 +16,5 @@ lares-vault-access = { path = "../vault-access" }
 # `custom-protocol` is always on: the app serves only the UI embedded at compile time and has no dev server
 # mode. This is what the Tauri CLI enables for `tauri build`; Lares builds with plain cargo.
 tauri = { version = "=2.12.7", features = ["custom-protocol"] }
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.154"
