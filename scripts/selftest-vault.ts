@@ -7,8 +7,9 @@
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const DEMO = realpathSync(new URL("../demo-vault", import.meta.url).pathname);
+const DEMO = realpathSync(fileURLToPath(new URL("../demo-vault", import.meta.url)));
 
 export function selfTestVault(): { dir: string; cleanup: () => void } {
   const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "lares-selftest-vault-"))), "vault");

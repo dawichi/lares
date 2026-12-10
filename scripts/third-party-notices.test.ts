@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 /**
  * Third-party code adapted into Lares' own files keeps its notice (Apache-2.0 section 4). Every adapted file is
  * listed here and in template/.lares/app/THIRD-PARTY-NOTICES.md; the license text it points to must be present
  * and unchanged. Part of the LARES-080 license check.
  */
-const APP = new URL("../template/.lares/app/", import.meta.url).pathname;
+const APP = fileURLToPath(new URL("../template/.lares/app/", import.meta.url));
 const read = (path: string) => readFileSync(APP + path, "utf8");
 
 /** SHA-256 of the Apache-2.0 text as shipped in the SES 2.3.0 package (LICENSE). */

@@ -6,10 +6,11 @@
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ROWS = Number(Bun.argv[2] ?? 50_000);
 const NOTES = Number(Bun.argv[3] ?? 5_000);
-const REPO = new URL("../", import.meta.url).pathname;
+const REPO = fileURLToPath(new URL("../", import.meta.url));
 const CLI = join(REPO, "template/.lares/app/cli/src/main.ts");
 
 const dir = await mkdtemp(join(tmpdir(), "lares-bench-"));

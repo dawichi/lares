@@ -2,10 +2,11 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Glob } from "bun";
 import { type VaultPath, vaultPath } from "../template/.lares/app/core/src/index.ts";
 
-export const REPO = new URL("../", import.meta.url).pathname;
+export const REPO = fileURLToPath(new URL("../", import.meta.url));
 export const FIXTURES = join(REPO, "fixtures");
 export const DEMO_VAULT = join(REPO, "demo-vault");
 

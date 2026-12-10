@@ -28,13 +28,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { type BackupDeps, backup } from "../template/.lares/app/cli/src/backup.ts";
 import { runProcess } from "../template/.lares/app/cli/src/process.ts";
 import { hostPlatform } from "../template/.lares/app/cli/src/safety.ts";
 import { fileStore } from "../template/.lares/app/cli/test/fake-backup.ts";
 import { BACKUP_STATUS_PATH, isBackupExcluded } from "../template/.lares/app/core/src/index.ts";
 
-const REPO = realpathSync(new URL("../", import.meta.url).pathname);
+const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const RESTIC = process.env["LARES_E2E_RESTIC"];
 if (RESTIC === undefined || !existsSync(RESTIC)) {
   console.error("Set LARES_E2E_RESTIC to a Restic binary (the pinned release; see .github/workflows/ci.yml).");

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import { Glob } from "bun";
 
 // Core must not reach any runtime API (ADR 0007). Biome blocks static imports;
@@ -12,7 +13,7 @@ const WALL_CLOCK = /\bDate\.now\s*\(|\bnew\s+Date\s*\(\s*\)|\bperformance\.now\s
 /** Removes comments so prose such as "schema document." is not mistaken for code. */
 const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
 
-const srcDir = new URL("../src/", import.meta.url).pathname;
+const srcDir = fileURLToPath(new URL("../src/", import.meta.url));
 
 describe("core purity", () => {
   test("core sources import no runtime modules and use no runtime globals", async () => {

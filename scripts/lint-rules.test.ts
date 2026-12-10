@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 
 /**
  * Guards the architecture rules enforced by Biome (ADR 0007, Q-012). Biome overrides replace
  * rule options per file, so a config edit can silently drop a ban; these cases catch that.
  */
-const REPO = new URL("../", import.meta.url).pathname;
+const REPO = fileURLToPath(new URL("../", import.meta.url));
 
 /** Writes a short-lived probe file at the given path, lints it, and always removes it. */
 async function lintBlocks(path: string, code: string): Promise<boolean> {

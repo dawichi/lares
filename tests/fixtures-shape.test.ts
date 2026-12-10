@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOT = new URL("../fixtures/", import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL("../fixtures/", import.meta.url));
 
 for (const kind of ["invalid", "valid"] as const) {
   for (const name of await readdir(join(ROOT, kind))) {

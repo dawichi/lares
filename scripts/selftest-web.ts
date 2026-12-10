@@ -10,11 +10,12 @@
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadAssets } from "../template/.lares/app/cli/src/serve/command.ts";
 import { startServer } from "../template/.lares/app/cli/src/serve/server.ts";
 import { selfTestVault } from "./selftest-vault.ts";
 
-const REPO = realpathSync(new URL("../", import.meta.url).pathname);
+const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const BIN = process.env["LARES_DASHBOARD_BIN"];
 if (BIN === undefined) {
   console.error("Set LARES_DASHBOARD_BIN to a built lares-dashboard (see docs/architecture/dashboard.md).");
