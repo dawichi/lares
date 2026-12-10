@@ -7,7 +7,7 @@
  * The results go back to Rust, which prints them and exits 0 (all passed) or 1.
  */
 import { buildSnapshot, readVaultFiles } from "@lares/core";
-import { invoke } from "./ipc.ts";
+import { DESKTOP, invoke } from "./ipc.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
 export interface Check {
@@ -243,7 +243,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       `page scrolled ${Math.round(scrolled)} px, sidebar top ${Math.round(top)} px`,
     );
     window.scrollTo(0, 0);
-    // Areas and Views open their submenus; every area and every view is listed.
+    // Areas opens its submenu with every area. Views is one link to the grid of every view (no submenu).
     await visit(root, "#/areas");
     const areaCount = root.querySelectorAll("[data-area-cards] li").length;
     const areaToggle = nav?.querySelector<HTMLButtonElement>('[data-section="Areas"] button[aria-expanded]');
@@ -252,16 +252,14 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const areaLinks = nav?.querySelectorAll('[data-section="Areas"] ul a[href^="#/areas/"]').length ?? 0;
     await visit(root, "#/views");
     const viewCount = root.querySelectorAll("[data-view-card]").length;
-    const viewToggle = nav?.querySelector<HTMLButtonElement>('[data-section="Views"] button[aria-expanded]');
-    if (viewToggle?.getAttribute("aria-expanded") === "false") viewToggle.click();
-    await pause();
-    const viewLinks = nav?.querySelectorAll('[data-section="Views"] ul a[href^="#/views/"]').length ?? 0;
+    const viewLinks = nav?.querySelectorAll('a[href^="#/views/"]').length ?? 0;
+    const viewsLink = nav?.querySelector('a[href="#/views"]')?.getAttribute("aria-current");
     add(
-      "the sidebar's Areas and Views list every area and every view",
-      areaCount > 0 && areaLinks === areaCount && viewCount > 0 && viewLinks === viewCount
+      "the sidebar lists every area, and Views is one link to the grid of every view",
+      areaCount > 0 && areaLinks === areaCount && viewCount > 0 && viewLinks === 0 && viewsLink === "page"
         ? null
-        : `areas ${areaLinks}/${areaCount}, views ${viewLinks}/${viewCount}`,
-      `${areaLinks} areas, ${viewLinks} views`,
+        : `areas ${areaLinks}/${areaCount}, view links in the sidebar ${viewLinks}, Views current: ${viewsLink}`,
+      `${areaLinks} areas, ${viewCount} views in the grid`,
     );
     // Collapsing keeps every section reachable by its label, then it expands again.
     const collapse = nav?.querySelector<HTMLButtonElement>('button[aria-label="Collapse the sidebar"]');
@@ -808,6 +806,104 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
             ? "the day wasn't selected"
             : null,
       `${same}; day selected`,
+    );
+  }
+
+  // Links (ADR 0020): https links are chips with bundled icons and the real destination; other schemes are text;
+  // a link to another vault page opens inside the app; nothing is ever requested from another host.
+  {
+    const page = await visit(root, "#/notes/areas/side-projects/inkweather.md");
+    const body = root.querySelector("[data-note-body]");
+    const chips = [...(body?.querySelectorAll<HTMLAnchorElement>("a[data-external-link]") ?? [])];
+    const services = new Set(chips.map((c) => c.dataset["externalLink"]));
+    const labels = chips.map((c) => c.textContent ?? "");
+    const unsafe = chips.filter(
+      (c) =>
+        !c.href.startsWith("https://") ||
+        c.target !== "_blank" ||
+        !c.rel.split(" ").includes("noopener") ||
+        !c.rel.split(" ").includes("noreferrer"),
+    );
+    const missing = ["github", "linear", "figma", "notion", "youtube", "web"].filter((s) => !services.has(s));
+    const plain = body?.querySelector('a[href^="http:"], a[href^="mailto:"], img, iframe') ?? null;
+    add(
+      "https links are chips with a service icon and a short label; other schemes are plain text",
+      page.failed ??
+        (missing.length > 0
+          ? `no chip for ${missing.join(", ")}`
+          : unsafe.length > 0
+            ? `unsafe chip ${unsafe[0]?.href}`
+            : !labels.includes("inkweather-demo/inkweather#42") || !labels.includes("INK-12")
+              ? `labels: ${labels.join(", ")}`
+              : plain !== null
+                ? `${plain.tagName} rendered for a non-https target`
+                : !(body?.textContent ?? "").includes("http://inkweather.example.net/")
+                  ? "the http address is not shown as text"
+                  : chips.some((c) => c.querySelector("svg") === null)
+                    ? "a chip has no icon"
+                    : null),
+      `${chips.length} chips: ${labels.join(", ")}`,
+    );
+    if (DESKTOP) {
+      // The click goes to the Rust opener (self-test: the rule runs, nothing opens); the window stays put.
+      const before = window.location.hash;
+      chips[0]?.click();
+      await pause();
+      const opened = await invoke<boolean>("open_external_link", { url: chips[0]?.href ?? "" }).catch(
+        (e: unknown) => `refused: ${String(e)}`,
+      );
+      const refused = await Promise.all(
+        ["http://example.com/", "file:///etc/passwd", "https://user@example.com/", "javascript:alert(1)"].map((url) =>
+          invoke("open_external_link", { url }).then(
+            () => `${url} accepted`,
+            () => null,
+          ),
+        ),
+      );
+      const accepted = refused.filter((r) => r !== null);
+      add(
+        "the desktop opener takes checked https links only, and the window never navigates away",
+        window.location.hash !== before
+          ? `navigated to ${window.location.hash}`
+          : opened !== false
+            ? `opener answered ${String(opened)}`
+            : accepted.length > 0
+              ? accepted.join(", ")
+              : null,
+        "https checked; http, file, credentials and javascript refused",
+      );
+    }
+    const internal = body?.querySelector<HTMLAnchorElement>('a[href="#/notes/knowledge/craft/paper-tests.md"]');
+    internal?.click();
+    const title = await waitFor(() => {
+      const h1 = root.querySelector("main h1")?.textContent ?? "";
+      return window.location.hash === "#/notes/knowledge/craft/paper-tests.md" && h1 !== "" && h1 !== page.title
+        ? h1
+        : null;
+    });
+    add(
+      "a relative link to another note opens it inside the app",
+      internal === null || internal === undefined ? "no internal link" : title === null ? "did not open" : null,
+      title ?? "",
+    );
+    await visit(root, "#/areas/side-projects/tickets");
+    const ticketChips = root.querySelectorAll('[data-board-item] a[data-external-link="linear"]').length;
+    add(
+      "a tracker board shows each ticket's address as a chip",
+      ticketChips === 5 ? null : `${ticketChips} chips on the board`,
+      `${ticketChips} tickets`,
+    );
+    const foreign = performance
+      .getEntriesByType("resource")
+      .map((e) => e.name)
+      .filter((name) => {
+        const url = new URL(name, window.location.href);
+        return url.origin !== window.location.origin && url.protocol !== "ipc:" && url.host !== "ipc.localhost";
+      });
+    add(
+      "no request ever leaves for another host (no favicon, no preview)",
+      foreign.length === 0 ? null : foreign.slice(0, 3).join(", "),
+      "every request was same-origin or IPC",
     );
   }
 

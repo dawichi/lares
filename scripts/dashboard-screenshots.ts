@@ -38,6 +38,17 @@ const SHOTS: readonly Shot[] = [
   { name: "area-finance", hash: "#/areas/finance-ledger" },
   { name: "area-media-log", hash: "#/areas/media-log" },
   { name: "note", hash: "#/notes/areas/career/interviews/rook.md" },
+  {
+    name: "links-chips",
+    hash: "#/notes/areas/side-projects/inkweather.md",
+    action: `document.querySelector("[data-note-body] h2:last-of-type")?.scrollIntoView({ block: "start" })`,
+  },
+  {
+    name: "links-internal",
+    hash: "#/notes/areas/side-projects/inkweather.md",
+    action: `document.querySelector('[data-note-body] a[href="#/notes/knowledge/craft/paper-tests.md"]')?.click()`,
+  },
+  { name: "links-tickets-board", hash: "#/areas/side-projects/tickets" },
   { name: "area-car-overview", hash: "#/areas/car" },
   { name: "area-car-costs", hash: "#/areas/car/costs" },
   { name: "area-car-table", hash: "#/areas/car/table" },

@@ -6,6 +6,21 @@ const note = (heading: string, date: string, body: string) => `# ${heading}\n\n$
 const datedEntry = (date: string, heading: string, body: string) =>
   `## ${date} · ${heading}\n\n${body}\n\n(${date}, Robin)\n`;
 
+/** External links in a note: chips in the dashboard (ADR 0020). Every address is fictional and never requested. */
+const INKWEATHER_LINKS = `
+## Links
+
+- Source code: https://github.com/inkweather-demo/inkweather, and the [label contrast issue](https://github.com/inkweather-demo/inkweather/issues/42).
+- Tickets live in the tracker, for example <https://linear.app/inkweather-demo/issue/INK-12/raise-contrast-on-phone-labels>. The side projects' Tickets tab mirrors them.
+- Mockups: [palette screens](https://www.figma.com/design/AbC123/Inkweather-palettes). Reading notes: [colour references](https://www.notion.so/inkweather-demo/Colour-references-0123456789abcdef).
+- A talk on contrast for small labels: https://www.youtube.com/watch?v=Ink0Contrst
+- The [print shop's paper guide](https://paper.example.com/guide).
+- The retired prototype: http://inkweather.example.net/
+- Related: [paper tests](../../knowledge/craft/paper-tests.md) and the [Fogfold zine](fogfold.md).
+
+(2026-12-08, Robin)
+`;
+
 export async function writeLife(out: RehearsalOutput) {
   const knowledge = (await Bun.file(new URL("knowledge.json", FIXTURES)).json()) as Record<string, string>;
   for (const [i, [slug, body]] of Object.entries(knowledge).entries()) {
@@ -150,14 +165,48 @@ export async function writeLife(out: RehearsalOutput) {
   for (const [i, [slug, heading, dates, headings]] of sideProjects.entries()) {
     out.put(
       `areas/side-projects/${slug}.md`,
-      `# ${heading}\n\n${dates.map((date, j) => datedEntry(date, headings[j] ?? "", entry("side", 2 * j + i).replace(`${heading}: `, ""))).join("\n")}`,
+      `# ${heading}\n\n${dates.map((date, j) => datedEntry(date, headings[j] ?? "", entry("side", 2 * j + i).replace(`${heading}: `, ""))).join("\n")}${slug === "inkweather" ? INKWEATHER_LINKS : ""}`,
     );
   }
+  // Inkweather's tickets, synced by hand from its (fictional) tracker with the tracker's own CLI (ADR 0020,
+  // the lares-trackers skill). Every key and address is invented and never requested.
+  const ticket = (key: string, slug: string) => `https://linear.app/inkweather-demo/issue/${key}/${slug}`;
+  out.dataset(
+    "side-projects",
+    "tickets",
+    [
+      ["id", "string"],
+      ["title", "string"],
+      ["status", "string"],
+      ["url", "string"],
+      ["checked", "date"],
+    ],
+    [
+      ["INK-9", "Name saved palettes", "done", ticket("INK-9", "name-saved-palettes"), "2026-12-08"],
+      [
+        "INK-11",
+        "Export a palette as CSS variables",
+        "in-review",
+        ticket("INK-11", "export-css-variables"),
+        "2026-12-08",
+      ],
+      [
+        "INK-12",
+        "Raise contrast on phone labels",
+        "in-progress",
+        ticket("INK-12", "raise-contrast-on-phone-labels"),
+        "2026-12-08",
+      ],
+      ["INK-14", "Preview on a dark background", "todo", ticket("INK-14", "preview-dark-background"), "2026-12-08"],
+      ["INK-15", "Print proof checklist", "todo", ticket("INK-15", "print-proof-checklist"), "2026-12-08"],
+    ],
+  );
   out.status(
     "side-projects",
-    "2026-11-12",
-    "Print proofs pending for Fogfold and Inkweather.",
-    "# Side projects\n\n- [Fogfold zine](fogfold.md) · Print another bound dummy before sharing it.\n- [Inkweather palette tool](inkweather.md) · Check contrast on print proofs before calling the palette stable.\n",
+    "2026-12-08",
+    "Print proofs pending for Fogfold and Inkweather. Four Inkweather tickets are open.",
+    "# Side projects\n\n- [Fogfold zine](fogfold.md) · Print another bound dummy before sharing it.\n- [Inkweather palette tool](inkweather.md) · Check contrast on print proofs before calling the palette stable.\n\nThe Tickets tab mirrors Inkweather's tracker. Ask the agent to sync it: it checks each ticket with the tracker's own CLI and updates the [ticket list](data/tickets.csv).\n",
+    ["Overview", "Tickets"],
   );
 
   const { captures, reviews } = (await Bun.file(new URL("captures-media.json", FIXTURES)).json()) as {
@@ -285,6 +334,20 @@ table:
     - { field: odometer_km, label: Odometer (km), format: integer }
     - { field: amount_eur, label: Amount, format: money, currency: EUR }
   sort: [{ field: date, order: desc }]
+`,
+  );
+  put(
+    "side-project-tickets",
+    `title: Inkweather tickets
+description: Synced by hand from the tracker; each card says when it was last checked.
+placement: { area: side-projects, tab: Tickets }
+source:
+  dataset: side-projects-tickets
+board:
+  group: status
+  columns: [todo, in-progress, in-review, done]
+  title: title
+  fields: [url, checked]
 `,
   );
   put(

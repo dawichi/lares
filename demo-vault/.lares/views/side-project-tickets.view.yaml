@@ -1,0 +1,10 @@
+title: Inkweather tickets
+description: Synced by hand from the tracker; each card says when it was last checked.
+placement: { area: side-projects, tab: Tickets }
+source:
+  dataset: side-projects-tickets
+board:
+  group: status
+  columns: [todo, in-progress, in-review, done]
+  title: title
+  fields: [url, checked]

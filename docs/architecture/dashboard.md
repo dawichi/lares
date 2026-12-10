@@ -29,6 +29,7 @@ Minimal, with no Tauri plugins except those strictly required (proposed: none). 
 | `vault_git_diff(commit, path)` | The patch of one allowed file that the commit changed, cut at 1 MiB |
 | `settings_read()` | The dashboard's own settings (a small JSON object) from the app's config folder, outside the vault, or `{}` |
 | `settings_write(settings)` | Replaces that settings file: the dashboard's **only** write, never inside the vault ([Settings](#settings)) |
+| `open_external_link(url)` | Starts the system browser on an `https://` link from a note, after the shared link rule ([Links](#links-in-notes-lares-065)). In a self-test it checks the rule and opens nothing |
 
 Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-only crate `desktop/vault-access` (`Vault::list`, `Vault::read_text`), tested with `cargo test` in CI:
 
@@ -37,7 +38,8 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 
 - The vault root comes from the launch configuration. Every path is resolved, **canonicalized** and checked to be inside the root and inside an allow-listed prefix. Symlinks that escape are rejected, as are `.git/` and `node_modules/`.
 - The allow-list comes from `manifest.yaml` `dashboard.allow`. **`sources/` is excluded by default** (raw exports often contain full account numbers) and is opt-in per subfolder.
-- No vault write, delete, rename or exec commands besides the fixed `git` reads above. The one write is `settings_write`, to the app's own settings file outside the vault. No `shell`, `fs`, `http` or `opener` plugins.
+- No vault write, delete, rename or exec commands besides the fixed `git` reads above. The one write is `settings_write`, to the app's own settings file outside the vault. The one way out is `open_external_link`, which starts the system browser on a checked https URL. No `shell`, `fs`, `http` or `opener` plugins.
+- The main window can't navigate away from the embedded app (`on_navigation` allows only `tauri://` and `http://tauri.localhost`).
 
 ### Git reads (LARES-043)
 
@@ -52,6 +54,23 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 - **Commit messages and author names are shown as written.** Lares' own turn-end messages name the paths they commit, `sources/` included (paths, never content).
 - **Git 2.32 or later** (`GIT_CONFIG_GLOBAL`).
 - CSP (desktop): `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`; web mode the same with `connect-src 'self'`. No remote origins, no `unsafe-inline`, no `unsafe-eval`. This CSP forbids `eval`, which drives [0016](../decisions/0016-eval-free-validation.md) and the use of Vega's CSP-safe expression interpreter, and `<style>` elements, which shapes the component choices below.
+
+## Links in notes (LARES-065)
+
+**Implemented** ([ADR 0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md); behaviour in [`spec/ui.md`](../../spec/ui.md), Links).
+
+- **Internal links.** A relative link in a note to another vault page opens inside the app (`ui/src/lib/vault-links.ts`): an area's `status.md` opens the area, a note opens as a note page, a registry or dataset opens in Raw data. The target must be a file the dashboard already read through the allow-listed read API; a path that climbs out of the vault, or a file it can't show, stays plain text. Area pages, note pages and the agenda item sheet use the same resolver.
+- **External links.** An `https://` link (Markdown link, `<https://…>` autolink or bare URL) becomes a chip (`ui/src/components/LinkChip.tsx`): a service icon and a short label from `core/src/external-links.ts` (Jira and Linear keys, `owner/repo#n` for GitHub, the domain otherwise; YouTube, Notion and Figma have their own icons). URL values in table, board and record views are chips too. The icons are inline SVG in the bundle: nothing is fetched, so there is no favicon, preview or other request, and the CSP is unchanged (`img-src 'self' data:`, no remote origin anywhere; `tests/dashboard-links.test.ts`).
+- **The rule** (`isAllowedExternalUrl` in TS, `check_external_url` in `vault-access/src/external.rs`, shared cases in `fixtures/conformance/external-links.json`): `https://` exactly; a public DNS host name (at least two labels, alphabetic top level, so no IP address or `localhost`); no user name or password; only printable ASCII that needs no quoting, valid `%` escapes; at most 2048 bytes. Anything else (`http:`, `mailto:`, `file:`, `javascript:`, relative paths that aren't vault pages) is plain text.
+- **Opening.** Desktop: the chip's click calls `open_external_link`; Rust checks the rule again and runs `/usr/bin/open <url>` (macOS), `xdg-open <url>` (Linux) or `%SystemRoot%\System32\rundll32.exe url.dll,FileProtocolHandler <url>` (Windows), with the URL as one argument and no shell, without waiting. Web mode: an ordinary link with `target="_blank"`, `rel="noopener noreferrer"` and `referrerPolicy="no-referrer"`.
+
+### Security review (LARES-065)
+
+- **New capability:** one command that starts another program. Its input is the narrowest useful URL shape, checked in Rust whatever the UI sent; no shell parses it (no `cmd /c start`, whose `&` handling would split a URL), and it is passed after the program's fixed arguments, so it can't become an option (it starts with `https://`). Threat: a note written by a compromised agent can make a chip to a phishing page. Mitigations: the chip always shows the real domain or key (the link text can't hide it), the user must click, and the page opens in the user's own browser, outside the app and its IPC.
+- **No navigation in the app window:** a link that escaped the click handler, or a redirect, is cancelled by `on_navigation`, so a remote page can never load where `window.__TAURI__` lives.
+- **No requests:** no favicon or preview fetches; the self-tests check that every resource the page loaded was same-origin or IPC, in both modes.
+- **Refusals proven** by the shared cases (credentials, IP hosts, `javascript:`, `data:`, `file:`, control characters, over-long URLs) in Rust and TS, and by the desktop self-test calling the command with `http:`, `file:`, credential and `javascript:` URLs.
+- **Not covered:** what the browser does with the page; a Windows run of `rundll32` is a LARES-080 check.
 
 ## UI components and the CSP (LARES-062)
 
@@ -88,7 +107,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 - **The window is `incognito`**, so the webview keeps no cache or storage of vault data on disk. The dashboard's preferences go to its own settings file instead ([Settings](#settings)). Windows are created in `main.rs`.
 - **Frozen intrinsics:** `ui/public/harden.js` is the first script, in the desktop app and in `lares serve`. It freezes the JavaScript intrinsics with SES-style override taming ([`spec/views.md`](../../spec/views.md)). Tauri's `freezePrototype` is off: it froze only `Object.prototype` and, without taming, broke d3 and Vega.
 - **`--web-self-test <url>`** shows a loopback `lares serve` page in a window that no capability covers (no IPC), for `bun run selftest:web`. The UI picks desktop or web by its origin (`tauri:`), never by the presence of `window.__TAURI__`.
-- **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, the three `vault_git_*` reads, `launch_info`, `settings_read`, `settings_write` and `self_test_report`, and no `core:` permission. The Git reads run off the main thread.
+- **Commands are declared in `build.rs`** (`AppManifest`), so the capability ACL governs them. `capabilities/main.json` grants only `vault_list`, `vault_read_text`, the three `vault_git_*` reads, `launch_info`, `settings_read`, `settings_write`, `open_external_link` and `self_test_report`, and no `core:` permission. The Git reads run off the main thread.
 - **`--self-test`** runs checks inside the built app's webview and exits 0 only if all pass:
   - embedded UI over the custom protocol;
   - `eval`, `new Function`, inline scripts and network requests blocked by the CSP;

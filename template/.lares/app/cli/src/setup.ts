@@ -23,7 +23,23 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fillTemplate, isInstalledOrBuilt, isLockable, isValidDate, planModuleInstall } from "@lares/core";
+import {
+  BACKUP_MODES,
+  type BackupMode,
+  fillTemplate,
+  isInstalledOrBuilt,
+  isLockable,
+  isValidDate,
+  isVaultUse,
+  LANGUAGE_TAG,
+  NO_BACKUP_PHRASE,
+  planModuleInstall,
+  useProfile,
+  useTemplateVars,
+  VAULT_USES,
+  type VaultUse,
+} from "@lares/core";
+import { confirmTyped } from "./backup-platform.ts";
 import { type Confirm, reviewPlan, terminalConfirm } from "./change-plan.ts";
 import { type CommandResult, doctor } from "./doctor.ts";
 import { putImage } from "./evolution-files.ts";
@@ -42,6 +58,15 @@ export interface SetupOptions {
   readonly vault: string;
   readonly name: string;
   readonly timezone: string;
+  /** What the vault is for (ADR 0020); shapes the starting files only. Default: personal. */
+  readonly use?: VaultUse | undefined;
+  /** The language agents write notes in (BCP 47). Default: en. */
+  readonly language?: string | undefined;
+  /** The backup choice, recorded in manifest.yaml. `none` needs the typed confirmation. Default: not recorded. */
+  readonly backup?: BackupMode | undefined;
+  /** The typed confirmation for `--backup none` (default: the owner types the phrase in their terminal). */
+  readonly confirmTyped?: (message: string, phrase: string) => Promise<boolean>;
+  /** Modules are opt-in: none is installed unless named here. */
   readonly modules: readonly string[];
   readonly agents: readonly Agent[];
   /** Where to put the `lares` forwarder (default: ~/.local/bin). */
@@ -134,6 +159,12 @@ async function preflight(o: SetupOptions, vault: string, run: Runner) {
   if (todayIn(o.timezone) === null)
     problems.push(`Unknown timezone "${o.timezone}" (use an IANA name such as Europe/Madrid).`);
   if (o.date !== undefined && !isValidDate(o.date)) problems.push(`--date must be YYYY-MM-DD: ${o.date}`);
+  if (o.use !== undefined && !isVaultUse(o.use))
+    problems.push(`Unknown use "${o.use}" (known: ${VAULT_USES.join(", ")}).`);
+  if (o.language !== undefined && !LANGUAGE_TAG.test(o.language))
+    problems.push(`Language "${o.language}" must be a language tag such as en, es or pt-BR.`);
+  if (o.backup !== undefined && !(BACKUP_MODES as readonly string[]).includes(o.backup))
+    problems.push(`Unknown backup choice "${o.backup}" (known: ${BACKUP_MODES.join(", ")}).`);
   for (const module of o.modules)
     if (!existsSync(join(o.source, "modules", module, "module.yaml"))) problems.push(`Unknown module "${module}".`);
   for (const agent of o.agents)
@@ -223,6 +254,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         vault,
         o.name,
         o.timezone,
+        `use: ${o.use ?? "personal"}, language: ${o.language ?? "en"}, backup: ${o.backup ?? "decide later"}`,
         date,
         binDir,
         ...o.agents,
@@ -243,6 +275,15 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     );
     if (!(await (o.confirm ?? terminalConfirm)(plan)))
       throw new Error("Terminal confirmation was declined or unavailable.");
+    if (o.backup === "none") {
+      const message = [
+        "You chose no backup. This machine will hold the only copy of the vault:",
+        "a lost, stolen or broken disk, or a mistaken delete, loses it for good.",
+        "Doctor will keep warning about it. `lares backup init` adds a backup at any time.",
+      ].join("\n");
+      if (!(await (o.confirmTyped ?? confirmTyped)(message, NO_BACKUP_PHRASE)))
+        throw new Error("No backup was not confirmed in the terminal. Nothing was written.");
+    }
     if (existsSync(vault) && readdirSync(vault).length > 0) throw new Error("The target now contains files.");
     const repository = upstreamUrl(pre.release.repository) ? pre.release.repository : "unknown";
     return await installSetup(
@@ -315,10 +356,13 @@ async function installSetup(
   step(`modules installed: ${o.modules.length > 0 ? o.modules.join(", ") : "none"}`);
 
   // 3. The vault's own starting files (user-owned): router, registries, profile, .gitignore.
+  const use = o.use ?? "personal";
+  const language = o.language ?? "en";
   const vars = {
     "vault-name": o.name,
     "install-date": date,
-    areas: areas.length > 0 ? areas.join("\n") : "| (none yet) | Add a module with your agent |",
+    areas: areas.length > 0 ? areas.join("\n") : "| (none yet) | Create an area when its first fact arrives |",
+    ...useTemplateVars(use, language),
   };
   for (const rel of walk(join(template, "vault")))
     writeFile(join(vault, rel), fillTemplate(readFileSync(join(template, "vault", rel), "utf8"), vars));
@@ -328,8 +372,13 @@ async function installSetup(
     "vault:",
     `  name: ${o.name}`,
     `  timezone: ${o.timezone}`,
+    `  use: ${use}`,
+    `  language: ${language}`,
     entries.length === 0 ? "modules: []" : "modules:",
     ...entries.flatMap((e) => [`  - name: ${e.name}`, `    version: ${e.version}`, `    source: ${e.source}`]),
+    ...(o.backup === undefined
+      ? []
+      : ["backup:", `  mode: ${o.backup}`, ...(o.backup === "none" ? [`  confirmed: ${date}`] : [])]),
   ].join("\n");
   writeFile(join(vault, ".lares/manifest.yaml"), `${manifest}\n`);
   step("vault files and manifest.yaml written");
@@ -412,7 +461,10 @@ async function installSetup(
           "Codex: open Codex in the vault, trust the project, then run /hooks and review and trust each Lares hook (they run only after that).",
         ]
       : []),
-    "Next: configure backups (Restic) before storing real data.",
+    o.backup === "none"
+      ? "Backups: none, by your choice. This machine is the only copy; `lares backup init` adds one at any time."
+      : `Next: configure ${o.backup === "local" ? "a local or external disk backup" : "encrypted backups"} (Restic) before storing real data.`,
+    `Suggested areas for ${useProfile(use).label.toLowerCase()} use are listed in AGENTS.md; create each when its first fact arrives.`,
   ];
   return { code: 0, out: [...log, ...next].join("\n") };
 }
@@ -422,7 +474,10 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   const values: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
-    const match = /^--(source|vault|name|timezone|modules|agents|bin-dir|date|signers|tag)(?:=(.*))?$/.exec(arg);
+    const match =
+      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|signers|tag)(?:=(.*))?$/.exec(
+        arg,
+      );
     if (match === null) return { error: `Unexpected argument: ${arg}` };
     const value = match[2] ?? argv[++i];
     if (value === undefined) return { error: `--${match[1]} needs a value` };
@@ -436,6 +491,9 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     vault: values["vault"] as string,
     name: values["name"] as string,
     timezone: values["timezone"] as string,
+    use: values["use"] as VaultUse | undefined,
+    language: values["language"],
+    backup: values["backup"] as BackupMode | undefined,
     modules: list(values["modules"]),
     agents: list(values["agents"]) as Agent[],
     signers: values["signers"],

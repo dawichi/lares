@@ -6,7 +6,7 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 |---|---|---|
 | [0001](0001-plain-text-vault-no-database.md) | Plain-text vault, no database | Accepted |
 | [0002](0002-source-only-copy-and-own-distribution.md) | Source-only, copy-and-own distribution | Accepted |
-| [0003](0003-upstream-repository-and-demo-vault.md) | Single public upstream repository and a fictional demo vault | Accepted |
+| [0003](0003-upstream-repository-and-demo-vault.md) | Single public upstream repository and a fictional demo vault | Accepted; scope line superseded by 0020 |
 | [0004](0004-data-never-leaves-unencrypted.md) | Data never leaves the machine unencrypted | Accepted |
 | [0005](0005-tauri-desktop-with-hardened-web-fallback.md) | Tauri desktop dashboard with an opt-in hardened web mode | Accepted |
 | [0006](0006-react-vite-frontend.md) | React + Vite frontend (exception: no profile yet) | Accepted |
@@ -23,3 +23,4 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0017](0017-turn-end-auto-commit.md) | Auto-commit once per agent turn | Accepted |
 | [0018](0018-release-authenticity-and-review.md) | Release authenticity and review | Accepted |
 | [0019](0019-declarative-view-kinds-and-area-tabs.md) | Declarative view kinds (chart, table, stat, board) and area page tabs | Accepted |
+| [0020](0020-work-and-freelance-vaults-backup-choice-and-links.md) | Personal, freelance and work vaults; a backup choice; links in notes | Accepted |

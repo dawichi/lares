@@ -118,6 +118,7 @@ async function backupPhase(): Promise<void> {
     // Decoys: a Restic setup elsewhere on the machine must never be used.
     env: { ...env, RESTIC_PASSWORD: "decoy-password", RESTIC_REPOSITORY: join(root, "decoy-repo") },
     readPassword: async () => password,
+    confirmTyped: async () => false,
     platform: hostPlatform(),
     home,
     pathDirs: [bunDir],
@@ -249,6 +250,10 @@ try {
     "brain",
     "--timezone",
     "UTC",
+    "--use",
+    "freelance",
+    "--language",
+    "es",
     "--modules",
     "media-log",
     "--agents",
@@ -262,13 +267,24 @@ try {
     `import { parseSetupArgs, setup } from "./cli/src/setup.ts";
 const args = parseSetupArgs(Bun.argv.slice(2));
 if ("error" in args) throw new Error(args.error);
-const result = await setup({ ...args, confirm: async (plan) => plan.sensitive });
+const result = await setup({
+  ...args,
+  confirm: async (plan) => plan.sensitive,
+  confirmTyped: async (_message, phrase) => process.env["E2E_TYPED"] === phrase,
+});
 console.log(result.out);
 process.exit(result.code);
 `,
   );
   check("setup cannot be approved from a pipe", sh(["bun", main, "setup", "--vault", vault, ...args], root).code === 2);
-  const result = sh(["bun", setupDriver, "--vault", vault, ...args], root);
+  const noBackup = join(home, "no-backup");
+  const untyped = sh(["bun", setupDriver, "--vault", noBackup, ...args, "--backup", "none"], root);
+  check(
+    "setup with no backup needs the typed confirmation, and writes nothing without it",
+    untyped.code === 2 && !existsSync(noBackup),
+    untyped.out,
+  );
+  const result = sh(["bun", setupDriver, "--vault", vault, ...args, "--backup", "local"], root);
   console.log(result.out);
   check("setup exits 0", result.code === 0, result.out);
 
@@ -309,7 +325,22 @@ process.exit(result.code);
     "scaffold dates filled",
     readFileSync(join(vault, "areas/media-log/status.md"), "utf8").includes("updated: 2026-12-07"),
   );
-  check("router lists the module", readFileSync(join(vault, "AGENTS.md"), "utf8").includes("areas/media-log/"));
+  const router = readFileSync(join(vault, "AGENTS.md"), "utf8");
+  check("router lists the module", router.includes("areas/media-log/"));
+  check(
+    "router adapts to the use and language (ADR 0020)",
+    router.includes("freelance use") &&
+      router.includes("Spanish (es)") &&
+      router.includes("`areas/clients/`") &&
+      !router.includes("{{"),
+    router,
+  );
+  const manifestText = readFileSync(join(vault, ".lares/manifest.yaml"), "utf8");
+  check(
+    "manifest records the use, the language and the backup choice",
+    /use: freelance/.test(manifestText) && /language: es/.test(manifestText) && /mode: local/.test(manifestText),
+    manifestText,
+  );
   check("`lares today` works", sh([join(bin, "lares"), "today"], home).code === 0);
   check(
     "derived/ is ignored",

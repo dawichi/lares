@@ -15,6 +15,7 @@ import {
   resticExcludeArgs,
   type ScheduleInput,
   serializeBackupStatus,
+  setBackupMode,
   systemdDefinition,
   type TreeEntry,
   taskSchedulerDefinition,
@@ -291,5 +292,67 @@ describe("scheduler definitions (text)", () => {
     expect(d.activate).toBe(
       'schtasks /Create /TN "Lares\\backup-brain" /XML "%LOCALAPPDATA%\\lares\\backup-brain.xml" /F',
     );
+  });
+});
+
+describe("the backup choice (ADR 0020)", () => {
+  const manifest = "# kept\nlares: 0.0.0\nvault:\n  name: v\n";
+  const parse = (text: string) => {
+    const parsed = parseYamlMapping(text);
+    return parseBackupConfig(parsed.ok ? parsed.value : null);
+  };
+
+  test("modes parse; none needs its confirmation date and no targets", () => {
+    expect(parseBackupConfig({ backup: { mode: "local" } })).toEqual({ ok: true, targets: [], mode: "local" });
+    expect(parseBackupConfig({ backup: { mode: "none", confirmed: "2026-12-10" } })).toEqual({
+      ok: true,
+      targets: [],
+      mode: "none",
+      confirmed: "2026-12-10",
+    });
+    expect(parseBackupConfig({ backup: { mode: "cloud" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "none" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "local", confirmed: "2026-12-10" } }).ok).toBe(false);
+    expect(
+      parseBackupConfig({
+        backup: { mode: "none", confirmed: "2026-12-10", targets: [{ name: "usb", repository: "/b" }] },
+      }).ok,
+    ).toBe(false);
+  });
+
+  test("none turns every backup finding into one warning that stays", () => {
+    const none = { ok: true as const, targets: [], mode: "none" as const, confirmed: "2026-12-10" };
+    const found = backupFindings(none, null, NOW);
+    expect(codes(found)).toEqual(["warning:backup.none"]);
+    expect(found[0]?.message).toContain("this machine is the only copy");
+    expect(found[0]?.message).toContain("lares backup init");
+    expect(codes(backupFindings(none, EMPTY_STATUS, NOW + 400 * DAY))).toEqual(["warning:backup.none"]);
+    expect(codes(backupFindings({ ok: true, targets: [], mode: "local" }, EMPTY_STATUS, NOW))).toEqual([
+      "warning:backup.unconfigured",
+    ]);
+  });
+
+  test("recording none keeps the manifest's comments, and refuses while targets exist", () => {
+    const set = setBackupMode(manifest, "none", "2026-12-10");
+    expect(set.ok && set.text.startsWith("# kept\n")).toBe(true);
+    expect(set.ok && parse(set.text)).toMatchObject({ mode: "none", confirmed: "2026-12-10" });
+    expect(setBackupMode(manifest, "none").ok).toBe(false);
+    const withTarget = addBackupTarget(manifest, { name: "usb", repository: "/b" });
+    expect(withTarget.ok && setBackupMode(withTarget.text, "none", "2026-12-10").ok).toBe(false);
+    const offsite = set.ok ? setBackupMode(set.text, "offsite") : set;
+    expect(offsite.ok && parse(offsite.text)).toEqual({ ok: true, targets: [], mode: "offsite" });
+  });
+
+  test("a first target ends none; an off-machine target upgrades local", () => {
+    const none = setBackupMode(manifest, "none", "2026-12-10");
+    const local = none.ok ? addBackupTarget(none.text, { name: "usb", repository: "/Volumes/B/v" }) : none;
+    expect(local.ok && parse(local.text)).toMatchObject({ mode: "local" });
+    expect(local.ok && local.text).not.toContain("confirmed");
+    const offsite = local.ok ? addBackupTarget(local.text, { name: "cloud", repository: "rclone:r:v" }) : local;
+    expect(offsite.ok && parse(offsite.text)).toMatchObject({ mode: "offsite" });
+    const remoteFirst = none.ok ? addBackupTarget(none.text, { name: "cloud", repository: "sftp:h:/v" }) : none;
+    expect(remoteFirst.ok && parse(remoteFirst.text)).toMatchObject({ mode: "offsite" });
+    const legacy = addBackupTarget(manifest, { name: "usb", repository: "/b" });
+    expect(legacy.ok && parse(legacy.text)).not.toHaveProperty("mode");
   });
 });

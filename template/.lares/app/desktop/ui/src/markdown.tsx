@@ -2,11 +2,14 @@
  * A safe Markdown subset rendered to React elements (spec/ui.md, Markdown text): headings, paragraphs, lists
  * (with task boxes), tables, code, emphasis and links. Raw HTML is never rendered: everything is text content, so
  * nothing in a note can run or load anything. A link to another vault page opens inside the dashboard
- * (lib/vault-links.ts); any other link is shown as its text only, never with its raw path.
+ * (lib/vault-links.ts). An https link (written as a link, as `<https://…>` or bare) is a chip that opens the
+ * system browser (components/LinkChip.tsx, ADR 0020). Any other link is shown as its text only, never with its
+ * raw target.
  */
-import { splitTableLine } from "@lares/core";
+import { externalLink, splitTableLine } from "@lares/core";
 import Check from "lucide-react/icons/check";
 import { createContext, type ReactNode, useContext } from "react";
+import { LinkChip } from "./components/LinkChip.tsx";
 import { cn } from "./lib/utils.ts";
 
 /** Resolves a link target to a dashboard address, or null for plain text. */
@@ -16,6 +19,17 @@ const Links = createContext<LinkResolver>(() => null);
 
 function InlineLink(props: { readonly text: string; readonly target: string; readonly k: string }) {
   const resolve = useContext(Links);
+  const external = externalLink(props.target);
+  if (external !== null) {
+    // The chip always shows the real destination; the author's words stay in front of it.
+    const own = props.text !== props.target && props.text !== external.label;
+    return (
+      <>
+        {own && <span>{inline(props.text, props.k)} </span>}
+        <LinkChip link={external} />
+      </>
+    );
+  }
   const to = resolve(props.target);
   return to === null ? (
     <span>{inline(props.text, props.k)}</span>
@@ -26,10 +40,14 @@ function InlineLink(props: { readonly text: string; readonly target: string; rea
   );
 }
 
-/** Inline: `code`, **strong**, *em* / _em_, [text](target). */
+/** A bare URL ends before whitespace or brackets; trailing sentence punctuation is not part of it. */
+const BARE_URL_END = /[.,;:!?'"]+$/;
+
+/** Inline: `code`, **strong**, *em* / _em_, [text](target), <https://…> and bare https://… URLs. */
 export function inline(text: string, key = ""): ReactNode[] {
   const out: ReactNode[] = [];
-  const pattern = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(([^)\s]+)\)/g;
+  const pattern =
+    /`([^`]+)`|\*\*([^*]+)\*\*|<(https:\/\/[^\s<>]+)>|(https:\/\/[^\s<>()[\]`]+)|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(([^)\s]+)\)/g;
   let last = 0;
   let n = 0;
   for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) {
@@ -42,8 +60,14 @@ export function inline(text: string, key = ""): ReactNode[] {
         </code>,
       );
     else if (m[2] !== undefined) out.push(<strong key={k}>{m[2]}</strong>);
-    else if (m[3] !== undefined || m[4] !== undefined) out.push(<em key={k}>{m[3] ?? m[4]}</em>);
-    else if (m[5] !== undefined && m[6] !== undefined) out.push(<InlineLink key={k} k={k} text={m[5]} target={m[6]} />);
+    else if (m[3] !== undefined) out.push(<InlineLink key={k} k={k} text={m[3]} target={m[3]} />);
+    else if (m[4] !== undefined) {
+      const url = m[4].replace(BARE_URL_END, "");
+      out.push(<InlineLink key={k} k={k} text={url} target={url} />);
+      last = m.index + url.length;
+      continue;
+    } else if (m[5] !== undefined || m[6] !== undefined) out.push(<em key={k}>{m[5] ?? m[6]}</em>);
+    else if (m[7] !== undefined && m[8] !== undefined) out.push(<InlineLink key={k} k={k} text={m[7]} target={m[8]} />);
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push(text.slice(last));

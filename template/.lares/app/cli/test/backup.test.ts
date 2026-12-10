@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BACKUP_STATUS_PATH, parseBackupStatus } from "@lares/core";
+import { BACKUP_STATUS_PATH, MANIFEST_PATH, NO_BACKUP_PHRASE, parseBackupStatus } from "@lares/core";
 import { type BackupArgs, type BackupDeps, backup, normalizeRepository, resticEnv, utf16le } from "../src/backup.ts";
 import { notifyCommand } from "../src/backup-platform.ts";
 import {
@@ -26,7 +26,7 @@ afterEach(() => {
   for (const c of cleanups.splice(0)) c();
 });
 
-function setup(options: { password?: string | null; platform?: BackupDeps["platform"] } = {}) {
+function setup(options: { password?: string | null; platform?: BackupDeps["platform"]; typed?: string } = {}) {
   const vault = tempVault({ git: false });
   cleanups.push(vault.cleanup);
   const outside = realpathSync(mkdtempSync(join(tmpdir(), "lares-backup-test-")));
@@ -41,6 +41,7 @@ function setup(options: { password?: string | null; platform?: BackupDeps["platf
   const restic = fakeRestic(store);
   const notifications: string[] = [];
   const temps: string[] = [];
+  const typed: string[] = [];
   const deps: BackupDeps = {
     run: restic.run,
     restic: "/opt/restic/restic",
@@ -63,6 +64,10 @@ function setup(options: { password?: string | null; platform?: BackupDeps["platf
       RESTIC_CACHE_DIR: join(outside, "cache"),
     },
     readPassword: async () => (options.password === undefined ? PASSWORD : options.password),
+    confirmTyped: async (message, phrase) => {
+      typed.push(message);
+      return options.typed === phrase;
+    },
     platform: options.platform ?? "linux",
     home: join(outside, "home"),
     pathDirs: ["/opt/bun/bin"],
@@ -78,6 +83,7 @@ function setup(options: { password?: string | null; platform?: BackupDeps["platf
     restic,
     notifications,
     temps,
+    typed,
     cmd,
     advance: (ms: number) => {
       clock += ms;
@@ -320,6 +326,48 @@ describe("doctor and status", () => {
 
     writeFileSync(join(t.vault, BACKUP_STATUS_PATH), "{ not json");
     expect(await codes(at(now))).toEqual(["error:backup.status-invalid"]);
+  });
+});
+
+describe("lares backup none (ADR 0020)", () => {
+  const codes = async (vault: string) =>
+    JSON.parse((await doctor({ vault, json: true, only: "backup" })).out).backup.map(
+      (f: { code: string; severity: string }) => `${f.severity}:${f.code}`,
+    );
+
+  test("needs the phrase typed in a terminal; then doctor's only finding is a warning that stays", async () => {
+    const refused = setup();
+    const before = readFileSync(join(refused.vault, MANIFEST_PATH), "utf8");
+    const no = await refused.cmd("none");
+    expect(no.code).toBe(2);
+    expect(no.out).toContain("Nothing was changed");
+    expect(readFileSync(join(refused.vault, MANIFEST_PATH), "utf8")).toBe(before);
+
+    const t = setup({ typed: NO_BACKUP_PHRASE });
+    const yes = await t.cmd("none");
+    expect(yes.code).toBe(0);
+    expect(t.typed[0]).toContain("only copy");
+    const manifest = readFileSync(join(t.vault, MANIFEST_PATH), "utf8");
+    expect(manifest).toContain("mode: none");
+    expect(manifest).toContain("confirmed: 2026-12-07");
+    expect(await codes(t.vault)).toEqual(["warning:backup.none"]);
+    expect((await t.cmd("status")).out).toContain("mode: none");
+
+    // `lares backup init` switches back: the record is replaced by a local target and the usual checks.
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const after = readFileSync(join(t.vault, MANIFEST_PATH), "utf8");
+    expect(after).toContain("mode: local");
+    expect(after).not.toContain("confirmed");
+    expect(await codes(t.vault)).toEqual(["error:backup.missing"]);
+  });
+
+  test("refuses while targets are configured", async () => {
+    const t = setup({ typed: NO_BACKUP_PHRASE });
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const out = await t.cmd("none");
+    expect(out.code).toBe(2);
+    expect(out.out).toContain("Remove them from manifest.yaml first");
+    expect(t.typed).toEqual([]);
   });
 });
 

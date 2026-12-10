@@ -4,20 +4,41 @@
 
 ## 1. Interview
 
-Ask the user, one topic at a time, and wait for each answer:
+Ask the user, one topic at a time, and wait for each answer. Ask only what you need to work; everything else is learned later, in ordinary sessions.
 
-1. **Vault name and location.** Suggest `~/brain`, `~/vault` or `~/<name>`: a plain folder in the home directory. Not inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those).
-2. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
-3. **Agents.** Which they use: `claude-code`, `codex`, or both.
-4. **Modules.** What to track first. Available: `media-log` (games owned or played). More modules can be added later.
-5. **Backups.** Where encrypted backups should go: at least one target, for example an external disk (`/Volumes/<disk>/<name>`), and ideally a second one off the machine (any Restic backend, such as `sftp:` or `rclone:`). Backups are configured right after setup, before any real data goes in.
+1. **What the vault is for.** Ask first, because it shapes the rest of the interview:
+   - **personal:** their own life (money, home, health, documents, journals);
+   - **freelance:** their own practice (clients, projects, invoices, admin);
+   - **work:** their own work notes (projects, meetings, people, the tickets they follow);
+   - **mix:** personal and work in one vault.
+
+   A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). Remind a work user to check that their employer allows notes about work in a personal tool and with their agent's model provider. If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
+2. **Names.** What to call the vault (`--name`, lowercase words joined by hyphens) and how agents should address the owner (you write that into `about/profile.md` after setup). Suggest `~/brain`, `~/work-notes` or `~/<name>`: a plain folder in the home directory. Not inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those).
+3. **Language.** The language agents write notes in, as a tag: `en`, `es`, `pt-BR`… (`--language`).
+4. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
+5. **Agents.** Which they use: `claude-code`, `codex`, or both.
+6. **Backups.** Explain the three choices and let them pick (`--backup`):
+   - **offsite** (recommended): encrypted Restic backups, with at least one copy off this machine (for example `sftp:` or `rclone:`), and ideally an external disk too;
+   - **local**: encrypted Restic backups to a local or external disk only (`/Volumes/<disk>/<name>`). A fire, theft or a lost bag can take the disk with the machine;
+   - **none**: no backup. This machine is the only copy. The setup asks the user to type a confirmation in their own terminal; you can't confirm it for them. Doctor keeps a warning about it, and `lares backup init` adds a backup at any time.
+
+**Modules are opt-in.** Don't ask about them as a step. Mention the ones that fit the use, once, and install one only if the user asks for it:
+
+| Use | Worth offering | Suggested areas (created when the first fact arrives) |
+|---|---|---|
+| personal | `finance-ledger` (one household ledger), `media-log` (games) | `finances`, `home`, `health`, `documents`, `journal` |
+| freelance | `finance-ledger` (the business account) | `clients`, `projects`, `invoices`, `admin`, `tickets` |
+| work | none | `projects`, `meetings`, `people`, `tickets` |
+| mix | `finance-ledger` | `finances`, `home`, `health`, `projects`, `meetings`, `people` |
+
+The vault's `AGENTS.md` lists the suggested areas for the chosen use, with an example of a fact in that use. Use the user's own examples when you explain what goes where: "renewed the car insurance, 2026-12-01" for a personal vault, "sent invoice 2026-014, due 2027-01-09" for a freelance one, "the release review moved to 2026-12-15" for work.
 
 ## 2. Plan
 
 Show the user what will happen, and wait for a yes:
 
 - the vault folder that will be created, and the release tag that will be installed;
-- the modules and agents chosen;
+- the use, language, agents, backup choice and any modules chosen;
 - **data never leaves the machine except through encrypted backups.** The vault has no Git remote and is never pushed;
 - **what the agent reads goes to its model provider**, under that provider's terms. Sensitive areas can be kept out of agent tasks.
 
@@ -28,7 +49,7 @@ All of these must pass before anything is installed:
 - **Full-disk encryption** is on: FileVault (macOS), BitLocker or Device Encryption (Windows), LUKS (Linux). If it is off, tell the user and let them decide. The setup reports it as a warning.
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
-- **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager.
+- **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose no backup.
 
 ## 4. Fetch the release
 
@@ -53,13 +74,18 @@ Run the setup from the release checkout. It checks everything again before writi
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
-  --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --signers "<absolute-signers-path>" --vault ~/brain --name brain --timezone Europe/Madrid \
-  --modules media-log --agents claude-code,codex
+  --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --signers "<absolute-signers-path>" --vault ~/brain --name brain \
+  --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex
+```
+
+Add `--modules media-log,finance-ledger` only for modules the user asked for. With `--backup none`, the user types `this machine is the only copy` in their terminal after confirming the plan.
+
+```
 ```
 
 It then:
 1. copies the framework into `.lares/` and installs the modules;
-2. writes the starting files and `manifest.yaml`, and installs dependencies from the release's lockfile;
+2. writes the starting files (adapted to the use and language) and `manifest.yaml` (with the use, language and backup choice), and installs dependencies from the release's lockfile;
 3. creates a Git repository with **no remote** and installs the Git hooks;
 4. installs the agent adapters and skill links;
 5. writes `.lares/upstream.lock`, and puts a `lares` command in `~/.local/bin`;
@@ -77,7 +103,7 @@ If it stops, show the user the message. It never deletes anything: a partially c
 
 ## 7. Backups
 
-Do this before any real data goes in. For each target:
+**With `offsite` or `local`,** do this before any real data goes in. For each target (with `offsite`, at least one off the machine):
 
 1. **The user creates the password, never the agent.** Ask them to generate it in their password manager and to write it on paper. The agent must not see it, type it or store it anywhere.
 2. **The user runs the init command in their own terminal**, where the password is asked with echo off. Alternatively they pipe it from their password manager's CLI. Lares saves it in the OS credential store; it never goes into the vault, a command line or a log.
@@ -90,8 +116,11 @@ Do this before any real data goes in. For each target:
 4. **Schedule it:** `lares backup schedule` writes the daily job and prints one activation command. Show it to the user; they run it.
 5. **Check:** `lares backup status` shows the last backup and the last verified restore of each target, and `lares doctor` reports no `backup.*` errors.
 
+**With `none`,** skip this step. `lares doctor` shows one warning, `backup.none`, for as long as the choice stands. Tell the user once, plainly, that this machine is the only copy, and that `lares backup init` switches to a backup whenever they want. A vault set up without a choice can record it later with `lares backup none` (typed in their own terminal).
+
 ## 8. Afterwards
 
 1. Make sure `~/.local/bin` is on `PATH`, then run `lares doctor` from the vault. It must report no errors.
 2. Delete the release checkout from the cache.
-3. **Real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore.
+3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `none`, the user has accepted the risk; don't repeat the warning every session.
+4. Ask how the owner wants to be addressed, and anything else useful for working with them, and write it into `about/profile.md` with its date.

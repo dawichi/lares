@@ -144,6 +144,8 @@ export const terminalConfirm: Confirm = async (plan) => {
     return (
       (await reader.question(`Type the first 12 characters of the digest (${prefix}) to apply: `)).trim() === prefix
     );
+  } catch {
+    return false; // Ctrl+C or Ctrl+D at the prompt: declined
   } finally {
     reader.close();
   }

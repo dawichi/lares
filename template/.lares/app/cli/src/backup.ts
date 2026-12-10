@@ -6,6 +6,7 @@
  *   check [target]                      back up, `restic check`, then a test restore compared with the vault
  *   status                              the status file and doctor's backup findings (no network, no password)
  *   schedule [--at HH:MM]               write the daily scheduler definition and print how to activate it
+ *   none                                record "no backup" after a typed confirmation (ADR 0020)
  *
  * The password never appears in argv, an environment variable, a log or a file inside the vault: Restic gets
  * it from the credential store through RESTIC_PASSWORD_COMMAND, or on stdin during `init`. Every Restic run
@@ -25,6 +26,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   addBackupTarget,
   BACKUP_STATUS_PATH,
+  type BackupConfigResult,
   type BackupStatus,
   type BackupTarget,
   backupFindings,
@@ -38,6 +40,7 @@ import {
   MANIFEST_PATH,
   MIN_RESTIC_VERSION,
   maintenanceDue,
+  NO_BACKUP_PHRASE,
   type Platform,
   parseBackupConfig,
   parseBackupStatus,
@@ -47,6 +50,7 @@ import {
   resticExcludeArgs,
   type ScheduleDefinition,
   serializeBackupStatus,
+  setBackupMode,
   systemdDefinition,
   type TargetStatus,
   type TreeEntry,
@@ -71,6 +75,11 @@ export interface BackupDeps {
   readonly makeTempDir: () => string;
   /** The parent environment; RESTIC_* variables are removed before Restic runs. */
   readonly env: Readonly<Record<string, string | undefined>>;
+  /**
+   * Shows `message` and asks the owner to type `phrase` on their own terminal; true only when it matches.
+   * False without a terminal, so an agent or a script can't confirm it.
+   */
+  readonly confirmTyped: (message: string, phrase: string) => Promise<boolean>;
   /** Asks the user for the repository password (twice when `confirm`); null when cancelled. */
   readonly readPassword: (confirm: boolean) => Promise<string | null>;
   readonly platform: Platform;
@@ -101,7 +110,10 @@ export const BACKUP_USAGE = `Usage: lares backup <command> [options]
                                       compare it with the vault byte for byte
   status [--json]                     Last backup, last verified restore and problems (no network, no password)
   schedule [--at HH:MM]               Write the daily scheduler definition (default 13:00) and print the
-                                      command that activates it`;
+                                      command that activates it
+  none                                Record that this vault has no backup, after you type a confirmation in
+                                      your terminal. Doctor then warns that this machine is the only copy.
+                                      \`lares backup init\` switches back at any time`;
 
 const MIN_PASSWORD = 12;
 const LONG_MS = 4 * 60 * 60_000;
@@ -116,6 +128,8 @@ interface Vault {
   readonly name: string;
   readonly manifestText: string;
   readonly targets: readonly BackupTarget[];
+  readonly mode: string | undefined;
+  readonly config: BackupConfigResult;
 }
 
 function loadVault(vaultArg: string): Vault | string {
@@ -133,7 +147,7 @@ function loadVault(vaultArg: string): Vault | string {
   if (typeof name !== "string") return `${MANIFEST_PATH} has no vault name.`;
   const config = parseBackupConfig(parsed.value);
   if (!config.ok) return `${MANIFEST_PATH}: ${config.message}`;
-  return { root, name, manifestText, targets: config.targets };
+  return { root, name, manifestText, targets: config.targets, mode: config.mode, config };
 }
 
 export function readStatus(root: string): BackupStatus | null {
@@ -537,7 +551,7 @@ export function backupStatus(vaultArg: string, args: BackupArgs, deps: Pick<Back
   const vault = loadVault(vaultArg);
   if (typeof vault === "string") return { code: 2, out: vault };
   const status = readStatus(vault.root);
-  const findings = backupFindings({ ok: true, targets: vault.targets }, status, deps.now());
+  const findings = backupFindings(vault.config, status, deps.now());
   const code = findings.some((f) => f.severity === "error") ? 1 : 0;
   if (args.json === true) {
     return { code, out: JSON.stringify({ targets: vault.targets, status, findings }, null, 2) };
@@ -547,7 +561,31 @@ export function backupStatus(vaultArg: string, args: BackupArgs, deps: Pick<Back
     return `${t.name}  ${t.repository}\n  last backup: ${s?.lastSuccess ?? "never"}   last verified restore: ${s?.lastVerified ?? "never"}`;
   });
   for (const f of findings) lines.push(`${f.severity === "error" ? "error  " : "warning"}  ${f.code}  ${f.message}`);
+  if (vault.mode !== undefined) lines.unshift(`mode: ${vault.mode}`);
   return { code, out: lines.length > 0 ? lines.join("\n") : "No backup target is configured." };
+}
+
+/** `lares backup none`: records the "no backup" choice once the owner has typed the phrase themselves. */
+export async function backupNone(vaultArg: string, deps: BackupDeps): Promise<CommandResult> {
+  const vault = loadVault(vaultArg);
+  if (typeof vault === "string") return { code: 2, out: vault };
+  if (vault.mode === "none") return { code: 0, out: "This vault already records that it has no backup." };
+  const date = new Date(deps.now()).toISOString().slice(0, 10);
+  const planned = setBackupMode(vault.manifestText, "none", date);
+  if (!planned.ok) return { code: 2, out: planned.message };
+  const message = [
+    `Without a backup, this machine is the only copy of ${vault.name}.`,
+    "A lost, stolen or broken disk, or a mistaken delete, loses the vault for good.",
+    "Lares will record this choice and doctor will keep warning about it.",
+    "You can add a backup any time with `lares backup init <name> --repository <repo>`.",
+  ].join("\n");
+  if (!(await deps.confirmTyped(message, NO_BACKUP_PHRASE)))
+    return { code: 2, out: "Not confirmed (the phrase must be typed in your own terminal). Nothing was changed." };
+  writeFileSync(join(vault.root, MANIFEST_PATH), planned.text);
+  return {
+    code: 0,
+    out: `Recorded: no backup (confirmed ${date}). \`lares doctor\` will warn that this machine is the only copy.`,
+  };
 }
 
 /** The scheduler definition for this machine's OS. */
@@ -637,6 +675,8 @@ export async function backup(
       return backupStatus(vaultArg, args, deps);
     case "schedule":
       return backupSchedule(vaultArg, args, deps);
+    case "none":
+      return backupNone(vaultArg, deps);
     default:
       return { code: 2, out: BACKUP_USAGE };
   }

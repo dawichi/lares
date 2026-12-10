@@ -1,10 +1,32 @@
 # Backup and Recovery
 
-**Status:** Policy decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). Mechanics implemented in LARES-032 (`lares backup`, `core/src/backup.ts`, `core/src/backup-schedule.ts`). The real OS credential stores, scheduler activation and notifications are verified by the maintainer on each OS at the publish gate (LARES-080); tests use fakes and check those parts as text.
+**Status:** Policy decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)); the backup choice decided in [0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md) and implemented in LARES-065. Mechanics implemented in LARES-032 (`lares backup`, `core/src/backup.ts`, `core/src/backup-schedule.ts`). The real OS credential stores, scheduler activation and notifications are verified by the maintainer on each OS at the publish gate (LARES-080); tests use fakes and check those parts as text.
+
+## The choice
+
+Backups are the owner's choice, made during `/setup` (`--backup`) and recorded in `manifest.yaml` as `backup.mode`:
+
+| Mode | What | Rule |
+|---|---|---|
+| `offsite` | Encrypted Restic backups, at least one copy off this machine (`sftp:`, `rclone:`, `s3:`… or a synced folder of ciphertext), ideally plus an external disk | The recommendation. Real data goes in only after a verified backup |
+| `local` | Encrypted Restic backups to a local or external disk only | Real data goes in only after a verified backup. A fire, a theft or a lost bag can take the disk with the machine |
+| `none` | No backup: this machine is the only copy | Needs an explicit typed confirmation, recorded with its date |
+
+```yaml
+backup:
+  mode: none
+  confirmed: 2026-12-10
+```
+
+- **Recording `none`:** `lares backup none` (or `lares setup --backup none`) explains the risk and asks the owner to type `this machine is the only copy` **in their own terminal**. Without a terminal (a pipe, a script, an agent's shell) it is never confirmed and nothing changes. It is refused while targets are configured: remove them from `manifest.yaml` first.
+- **Doctor with `none`:** the `backup.*` errors are replaced by one warning, `backup.none`, that stays for as long as the choice stands. It never blocks a commit.
+- **Switching back:** `lares backup init` at any time. The first target ends the `none` record: the mode becomes `local`, or `offsite` for a remote repository. Adding a remote target to a `local` vault makes it `offsite`.
+- **No mode** (a vault from before the choice existed, or a setup without `--backup`): everything works as before; no target is a `backup.unconfigured` warning.
+- The mode is the owner's stated intent. Doctor doesn't try to tell whether a local path is in fact off the machine.
 
 ## Policy
 
-- Backups use **Restic** to every configured target (any number, for example a local disk and one or more cloud storages reached through a synced folder or rclone). This includes the local copy: no unencrypted copy exists anywhere.
+- With `offsite` or `local`, backups use **Restic** to every configured target (any number, for example a local disk and one or more cloud storages reached through a synced folder or rclone). This includes the local copy: no unencrypted copy exists anywhere.
 - The vault itself is never inside a synced folder. A Restic repository may be, because it holds only ciphertext. A repository inside the vault is refused.
 - Each target's password lives in a **password manager and on paper**, never in the same account that hosts that backup. The OS credential store keeps a third copy for unattended runs.
 - Excluded from backups: `derived/` and `.lares/state/` at the vault root, and every `node_modules/`. Included: everything else, including `.git/`. Build output (`dist/`, `target/`) joins the list with the desktop app (M4).
@@ -19,6 +41,7 @@
 | `lares backup check [target]` | Backs up, runs `restic check --read-data-subset=5%`, then restores into a temporary folder and compares it with the vault |
 | `lares backup status [--json]` | The last backup and last verified restore of each target, plus doctor's backup findings. No network, no password |
 | `lares backup schedule [--at HH:MM]` | Writes the daily scheduler definition (default 13:00) and prints the command that activates it. Lares never runs that command itself |
+| `lares backup none` | Records the "no backup" choice after the owner types the confirmation phrase in their own terminal ([The choice](#the-choice)) |
 
 Targets live in `manifest.yaml`:
 
@@ -73,8 +96,9 @@ Agents can't write the status file: `lares hook pre-write` denies it, as it does
 
 | Code | Severity | When |
 |---|---|---|
-| `backup.unconfigured` | warning | No target in `manifest.yaml` |
-| `backup.config-invalid` | error | The `backup:` section is invalid |
+| `backup.unconfigured` | warning | No target in `manifest.yaml`, and no `none` choice recorded |
+| `backup.none` | warning (stays) | The owner chose no backup (`backup.mode: none`); replaces every other backup finding |
+| `backup.config-invalid` | error | The `backup:` section is invalid (an unknown mode, `none` without its date or with targets) |
 | `backup.status-invalid` | error | The status file can't be read |
 | `backup.missing` | error | A target has no successful backup on this machine |
 | `backup.stale` | warning after 3 days, error after 14 | Age of the last successful backup |

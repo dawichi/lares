@@ -6,6 +6,7 @@
  */
 import {
   boardModel,
+  externalLink,
   statModel,
   tableModel,
   type ValueFormat,
@@ -23,6 +24,7 @@ import XIcon from "lucide-react/icons/x";
 import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
 import { Empty, SourceRef, useShowReferences } from "../components/common.tsx";
 import { ErrorBoundary } from "../components/ErrorBoundary.tsx";
+import { LinkChip } from "../components/LinkChip.tsx";
 import { PromptDialog } from "../components/PromptDialog.tsx";
 import { StatusBadge } from "../components/StatusChip.tsx";
 import { Button } from "../components/ui/button.tsx";
@@ -48,6 +50,11 @@ function fieldTypes(view: ViewRecord, snapshot: VaultSnapshot): ReadonlyMap<stri
     return new Map(fields.map((f) => [f.name, f.type]));
   }
   return new Map();
+}
+
+/** An https value (a ticket's address, a repository) is shown as a link chip (ADR 0020); anything else is text. */
+function chipFor(value: unknown) {
+  return typeof value === "string" ? externalLink(value) : null;
 }
 
 /** The format a value gets when the view doesn't say: money for `_eur`-style fields, dates, numbers, text. */
@@ -161,12 +168,15 @@ export function RecordSheet(props: {
             <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm" data-record-fields="">
               {Object.entries(record.values).map(([field, value]) => {
                 const auto = autoFormat(field, types.get(field));
+                const link = chipFor(value);
                 return (
                   <div key={field} className="contents">
                     <dt className="text-muted-foreground">{humanize(field)}</dt>
                     <dd className="min-w-0 break-words">
                       {looksLikeStatus(field) && typeof value === "string" && value !== "" ? (
                         <StatusBadge status={value} />
+                      ) : link !== null ? (
+                        <LinkChip link={link} className="mx-0" />
                       ) : (
                         <span className={cn(auto.format !== "text" && "tabular")}>
                           {format(value, auto.format, auto.currency)}
@@ -247,9 +257,13 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
       >
         {columns.map((c, i) => {
           const value = row.values[c.field];
+          const link = i === 0 ? null : chipFor(value);
           const cell =
             looksLikeStatus(c.field) && typeof value === "string" && value !== "" ? (
               <StatusBadge status={value} />
+            ) : link !== null ? (
+              // Above the row's click target, so the chip opens the link and not the record.
+              <LinkChip link={link} className="relative z-10 mx-0" />
             ) : (
               format(value, c.format, c.currency)
             );
@@ -505,7 +519,12 @@ function BoardKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
                           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[0.6875rem] text-muted-foreground">
                             {(spec.fields ?? []).map((f) => {
                               const auto = autoFormat(f, types.get(f));
-                              return <span key={f}>{format(row.values[f], auto.format, auto.currency)}</span>;
+                              const link = chipFor(row.values[f]);
+                              return link !== null ? (
+                                <LinkChip key={f} link={link} className="relative z-10 mx-0" />
+                              ) : (
+                                <span key={f}>{format(row.values[f], auto.format, auto.currency)}</span>
+                              );
                             })}
                           </p>
                         )}

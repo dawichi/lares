@@ -4,6 +4,8 @@ bun: 1.4.4
 vault:
   name: demo-vault
   timezone: Europe/Lisbon
+  use: personal
+  language: en
 modules:
   - name: media-log
     version: 0.1.0

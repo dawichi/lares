@@ -5,6 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline/promises";
 import type { Platform } from "@lares/core";
 import type { BackupDeps } from "./backup.ts";
 import { encodePowerShell, platformCredentialStore } from "./credentials.ts";
@@ -74,6 +75,20 @@ export async function readPassword(platform: Platform, confirm: boolean): Promis
   return first;
 }
 
+/** The owner types `phrase` on their own terminal. Without one (an agent, a pipe, a script) it is never confirmed. */
+export async function confirmTyped(message: string, phrase: string): Promise<boolean> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
+  const reader = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+  try {
+    console.log(message);
+    return (await reader.question(`Type "${phrase}" to confirm: `)).trim() === phrase;
+  } catch {
+    return false; // Ctrl+C or Ctrl+D at the prompt: not confirmed
+  } finally {
+    reader.close();
+  }
+}
+
 export function defaultBackupDeps(
   env: Readonly<Record<string, string | undefined>>,
   run: Runner = runProcess,
@@ -90,6 +105,7 @@ export function defaultBackupDeps(
     makeTempDir: () => mkdtempSync(join(tmpdir(), "lares-restore-")),
     env,
     readPassword: (confirm) => readPassword(platform, confirm),
+    confirmTyped,
     platform,
     home: homedir(),
     pathDirs: [dirname(process.execPath)],

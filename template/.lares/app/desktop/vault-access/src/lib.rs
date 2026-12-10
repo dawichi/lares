@@ -337,6 +337,7 @@ impl Vault {
     }
 }
 
+pub mod external;
 mod git;
 pub mod settings;
 pub use git::{

@@ -14,7 +14,7 @@ Skills, views, UI and importers are deferred to named milestones (ADR 0015).
 ## Constraints for every module
 
 - **Plain text in Git.** Binary files (ebooks, audio, video, large scans) are never committed: they would bloat Git and break the plain-text contract ([ADR 0001](../decisions/0001-plain-text-vault-no-database.md)). Git versions only a module's **catalog** (metadata, status, notes). The binaries either live in a declared, git-ignored files folder inside the vault, or outside the vault. See the library idea below.
-- **Personal scope.** Strictly the user's own life ([ADR 0003](../decisions/0003-upstream-repository-and-demo-vault.md)). No team systems and no shared multi-user data.
+- **One owner.** The owner's own life, practice or work notes ([ADR 0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md), superseding the scope line of ADR 0003). No team features and no shared multi-user data.
 - **Nothing tied to a real institution upstream.** Like bank mappings (ADR 0013), country-specific rules, real providers' formats and real institutions stay in user vaults.
 
 ## Ideas

@@ -1,6 +1,6 @@
 # Work Queue
 
-Last updated: 2026-12-08. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-10. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
 
@@ -10,6 +10,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done in M6:** LARES-060 (signed setup, `/upgrade`, `/reset-app`, the change summary gate and migration guides) and LARES-061 (local proposal export with privacy checks).
 - **Done after the rehearsal review:** LARES-062, the dashboard UX overhaul (shadcn/ui on Radix under the strict CSP, a fixed sidebar with Areas and Views submenus, page actions in dialogs, the Agenda time board and month calendar, a chart-first Budget, Raw data paging, in-app links between vault pages, and Settings saved outside the vault). Screenshots for a review: `LARES_CHROME=<chrome> bun scripts/dashboard-screenshots.ts <folder>`.
 - **Done, third review round:** LARES-064, area tabs and table, stat and board views (ADR 0019), chart defaults and the agents' view guide (the `lares-views` skill), status colours, clickable calendar pills. Release notes waiting for the next version: [`migrations/unreleased.md`](../../migrations/unreleased.md).
+- **Done, LARES-065:** personal, freelance and work vaults ([ADR 0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md), superseding ADR 0003's scope line); `/setup` asks what the vault is for and adapts; backups are a choice (offsite, local, or a typed-confirmed none); link chips and in-app note links in the dashboard with a std-only https opener; the `lares-trackers` skill; Views as one sidebar link.
 - **Done, second review round:** LARES-063, the warm "paper" visual identity with bundled IBM Plex fonts, a global chart theme, the agenda item sheet, the closed allow-list and content-type check for the settings write, and a realistic Wellbeing limit.
 - **Next:** M7 landing, pending maintainer input. The [rehearsal vault and gaps report](../product/rehearsal-gaps.md) are ready for a default UX review before migrating real data.
 - **Publish-gate prep:** README requirements and draft [security reporting](../../SECURITY.md) and [contributing](../../CONTRIBUTING.md) guides are in place. The private reporting channel, response policy and contribution acceptance policy remain maintainer decisions.
@@ -172,6 +173,22 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-08
 
+### [LARES-065] [P1] [feat] Work and freelance vaults, the backup choice, and links
+
+- **Status:** Done (2026-12-10)
+- **Origin:** maintainer request (2026-12-10). Decisions: [ADR 0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md).
+- **Done:**
+  - **Scope:** personal, freelance, work and mixed vaults, one owner each; the demo vault stays personal.
+  - **Setup:** the first question is the use; then names, language, timezone, agents and the backup choice. `--use`, `--language` and `--backup` are recorded in `manifest.yaml`; the router's text and suggested areas follow the use (`core/src/vault-use.ts`); modules are opt-in.
+  - **Backups:** `backup.mode` offsite, local or none; `lares backup none` and `setup --backup none` need the phrase typed in the owner's terminal; doctor's `backup.none` warning replaces the errors; `lares backup init` switches back.
+  - **Links:** in-app navigation to vault pages (also from the item sheet); https chips with bundled icons and short labels (Jira and Linear keys, `owner/repo#n`, domains; YouTube, Notion and Figma icons); chips in table, board and record views; the desktop opener `open_external_link` (std-only, https only, no shell) and an `on_navigation` guard; shared Rust/TS cases; CSP tests; a security review in `architecture/dashboard.md`.
+  - **Trackers:** the `lares-trackers` skill; a fictional Inkweather tickets dataset and board in the demo vault.
+  - **Sidebar:** Views is one link.
+- **Verification:** `bun run test`, `cargo test`, both self-tests (link, opener and no-request checks), `bun run e2e:setup` (use, language and backup choice; `none` refused without the typed phrase).
+- **Follow-ups:** Windows `rundll32` and Linux `xdg-open` runs of the opener are LARES-080 checks.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-10
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
@@ -180,7 +197,7 @@ Each item is expanded to the full format when it becomes Ready.
 |---|---|---|---|---|
 | LARES-070 | P3 | Landing (Astro, Vercel, no tracking) | M7 | LARES-041 |
 | LARES-071 | P2 | Review the [rehearsal gaps](../product/rehearsal-gaps.md) and decide which UX changes to pursue (the dashboard part is done in LARES-062) | Rehearsal follow-up | Maintainer review |
-| LARES-080 | P1 | Publish gate: maintainer-published signing fingerprints, Q-010 and Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); finalize the reporting channel, response policy and contribution policy; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the customization dialog's "Copy prompt" and the row menus' "Copy reference" pressed by hand in each webview and browser (the self-tests can't press it without a user gesture) | Gate | all |
+| LARES-080 | P1 | Publish gate: maintainer-published signing fingerprints, Q-010 and Q-015; enable the full OS CI matrix; branch protection with required checks (CI-004); Windows checks (BitLocker and OneDrive rules, the Codex hook wrapper and `lares.cmd` under Windows) and the iCloud Desktop & Documents "on" state; the dashboard build and `--self-test` on Windows and Linux (including the Changes view's Git reads: the `NUL` device for `GIT_CONFIG_GLOBAL`, `SystemRoot`, Git 2.32 or later), including Tailwind's oxide binary resolving and building on Windows; the web-mode self-test in real browsers (Chrome, Firefox, Edge, Safari: `bun run selftest:web` uses the platform webview, WKWebView on macOS) (verified only on macOS until LARES-090); backup on each OS by the maintainer (credential store save and lookup, scheduler activation and a scheduled run, failure notification: Keychain/launchd, Secret Service/systemd, Credential Manager/Task Scheduler); finalize the reporting channel, response policy and contribution policy; a license check: the license of every installed package (`bun.lock`, `desktop/Cargo.lock`) is compatible with MIT distribution, and every piece of adapted third-party code keeps its notice and license text (`THIRD-PARTY-NOTICES.md`, `scripts/third-party-notices.test.ts`; today `harden.js` from SES, Apache-2.0); the customization dialog's "Copy prompt" and the row menus' "Copy reference" pressed by hand in each webview and browser; a link chip opening the system browser on each OS (`open`, `xdg-open`, `rundll32`) (the self-tests can't press it without a user gesture) | Gate | all |
 
 ## Deferred
 

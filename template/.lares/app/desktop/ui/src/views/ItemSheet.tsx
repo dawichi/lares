@@ -11,7 +11,7 @@ import Copy from "lucide-react/icons/copy";
 import Database from "lucide-react/icons/database";
 import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import XIcon from "lucide-react/icons/x";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { PromptDialog } from "../components/PromptDialog.tsx";
 import { statusChip } from "../components/StatusChip.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -21,7 +21,8 @@ import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
 import { sourceLabel } from "../lib/agenda-model.ts";
 import { type FileHistory, fileHistory } from "../lib/history.ts";
-import { humanize, withoutLeadingTitle } from "../lib/vault-links.ts";
+import { humanize, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
+import { linkTargets } from "../lib/vault-model.ts";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
@@ -127,6 +128,14 @@ export function ItemSheet(props: {
   const copy = useCopy();
   const [action, setAction] = useState<ItemAction | null>(null);
   const record = item === null ? { fields: [] } : itemRecord(item, props.snapshot, props.files);
+  const targets = useMemo(() => linkTargets(props.snapshot), [props.snapshot]);
+  const { onClose } = props;
+  // A link to another vault page navigates; the sheet closes so the page underneath is the one shown.
+  useEffect(() => {
+    if (item === null) return;
+    window.addEventListener("hashchange", onClose);
+    return () => window.removeEventListener("hashchange", onClose);
+  }, [item, onClose]);
   const shown = new Set(["title", "status", "area", item?.source.field ?? "", "time", "repeat", "recurrence"]);
   const table =
     item === null || item.source.kind === "note" ? null : { kind: item.source.kind, name: item.source.name };
@@ -259,7 +268,10 @@ export function ItemSheet(props: {
                 >
                   Note
                 </h3>
-                <Markdown text={record.body} />
+                <Markdown
+                  text={record.body}
+                  links={(target) => (item === null ? null : resolveLink(item.path, target, targets))}
+                />
               </section>
             )}
 

@@ -1,0 +1,169 @@
+{
+  "description": "External links in notes (spec/ui.md, Links; ADR 0020). `ok`: the URL may be opened in the system browser. The same rule runs in Rust (desktop/vault-access/src/external.rs, the desktop opener) and TS (core external-links.ts, which decides what the Markdown viewer shows as a chip). `service` and `label` are the chip, checked in TS only. Every URL here is fictional and is never requested.",
+  "cases": [
+    {
+      "name": "a plain https page",
+      "url": "https://example.com/",
+      "ok": true,
+      "service": "web",
+      "label": "example.com"
+    },
+    { "name": "no path", "url": "https://example.com", "ok": true, "service": "web", "label": "example.com" },
+    {
+      "name": "www is dropped from the label",
+      "url": "https://www.example.org/guide?page=2#top",
+      "ok": true,
+      "service": "web",
+      "label": "example.org"
+    },
+    {
+      "name": "a port",
+      "url": "https://docs.example.net:8443/a",
+      "ok": true,
+      "service": "web",
+      "label": "docs.example.net"
+    },
+    {
+      "name": "percent-encoding",
+      "url": "https://example.com/a%20b?q=caf%C3%A9",
+      "ok": true,
+      "service": "web",
+      "label": "example.com"
+    },
+    {
+      "name": "GitHub repository",
+      "url": "https://github.com/inkweather-demo/inkweather",
+      "ok": true,
+      "service": "github",
+      "label": "inkweather-demo/inkweather"
+    },
+    {
+      "name": "GitHub issue",
+      "url": "https://github.com/inkweather-demo/inkweather/issues/42",
+      "ok": true,
+      "service": "github",
+      "label": "inkweather-demo/inkweather#42"
+    },
+    {
+      "name": "GitHub pull request with a fragment",
+      "url": "https://github.com/inkweather-demo/inkweather/pull/7#discussion",
+      "ok": true,
+      "service": "github",
+      "label": "inkweather-demo/inkweather#7"
+    },
+    { "name": "GitHub home", "url": "https://github.com/", "ok": true, "service": "github", "label": "github.com" },
+    {
+      "name": "Jira Cloud issue",
+      "url": "https://example-team.atlassian.net/browse/ABC-123",
+      "ok": true,
+      "service": "jira",
+      "label": "ABC-123"
+    },
+    {
+      "name": "Jira board with a selected issue",
+      "url": "https://example-team.atlassian.net/jira/software/projects/ABC/boards/1?selectedIssue=ABC-77",
+      "ok": true,
+      "service": "jira",
+      "label": "ABC-77"
+    },
+    {
+      "name": "self-hosted Jira",
+      "url": "https://jira.example.com/browse/OPS-9",
+      "ok": true,
+      "service": "jira",
+      "label": "OPS-9"
+    },
+    {
+      "name": "Jira without a key",
+      "url": "https://example-team.atlassian.net/wiki/spaces/X",
+      "ok": true,
+      "service": "jira",
+      "label": "example-team.atlassian.net"
+    },
+    {
+      "name": "Linear issue",
+      "url": "https://linear.app/example-team/issue/INK-12/raise-contrast-on-labels",
+      "ok": true,
+      "service": "linear",
+      "label": "INK-12"
+    },
+    {
+      "name": "Linear project",
+      "url": "https://linear.app/example-team/project/palette",
+      "ok": true,
+      "service": "linear",
+      "label": "linear.app"
+    },
+    {
+      "name": "YouTube video",
+      "url": "https://www.youtube.com/watch?v=aaaaaaaaaaa",
+      "ok": true,
+      "service": "youtube",
+      "label": "youtube.com"
+    },
+    {
+      "name": "YouTube short link",
+      "url": "https://youtu.be/aaaaaaaaaaa",
+      "ok": true,
+      "service": "youtube",
+      "label": "youtu.be"
+    },
+    {
+      "name": "Notion page",
+      "url": "https://www.notion.so/example/Reading-list-0123456789abcdef",
+      "ok": true,
+      "service": "notion",
+      "label": "notion.so"
+    },
+    {
+      "name": "Notion site",
+      "url": "https://example.notion.site/Plan",
+      "ok": true,
+      "service": "notion",
+      "label": "example.notion.site"
+    },
+    {
+      "name": "Figma file",
+      "url": "https://www.figma.com/design/AbC123/Palette",
+      "ok": true,
+      "service": "figma",
+      "label": "figma.com"
+    },
+    { "name": "http is plain text", "url": "http://example.com/", "ok": false },
+    { "name": "upper-case scheme is plain text", "url": "HTTPS://example.com/", "ok": false },
+    { "name": "javascript", "url": "javascript:alert(1)", "ok": false },
+    { "name": "data", "url": "data:text/html,<p>x</p>", "ok": false },
+    { "name": "file", "url": "file:///etc/passwd", "ok": false },
+    { "name": "mailto", "url": "mailto:robin@example.invalid", "ok": false },
+    { "name": "protocol-relative", "url": "//example.com/", "ok": false },
+    { "name": "relative path", "url": "../notes/a.md", "ok": false },
+    { "name": "credentials", "url": "https://user:pass@example.com/", "ok": false },
+    { "name": "user name that looks like a host", "url": "https://bank.example@evil.example/", "ok": false },
+    { "name": "IPv4 address", "url": "https://127.0.0.1/", "ok": false },
+    { "name": "IPv6 address", "url": "https://[::1]/", "ok": false },
+    { "name": "single-label host", "url": "https://localhost/", "ok": false },
+    { "name": "numeric top level", "url": "https://example.123/", "ok": false },
+    { "name": "empty host", "url": "https:///path", "ok": false },
+    { "name": "trailing dot", "url": "https://example.com./", "ok": false },
+    { "name": "label starting with a hyphen", "url": "https://-a.example.com/", "ok": false },
+    { "name": "bad port", "url": "https://example.com:80a/", "ok": false },
+    { "name": "space", "url": "https://example.com/a b", "ok": false },
+    { "name": "quote", "url": "https://example.com/\"onmouseover=", "ok": false },
+    { "name": "angle bracket", "url": "https://example.com/<script>", "ok": false },
+    { "name": "backslash", "url": "https://example.com\\@evil.example/", "ok": false },
+    { "name": "control character", "url": "https://example.com/\u0000", "ok": false },
+    { "name": "newline", "url": "https://example.com/\nx", "ok": false },
+    { "name": "non-ASCII host", "url": "https://exämple.com/", "ok": false },
+    { "name": "bad percent-encoding", "url": "https://example.com/%zz", "ok": false },
+    { "name": "empty", "url": "", "ok": false },
+    { "name": "too long", "url": "https://example.com/LONG", "repeat": 2030, "ok": false },
+    {
+      "name": "at the length limit",
+      "url": "https://example.com/LONG",
+      "repeat": 2028,
+      "ok": true,
+      "service": "web",
+      "label": "example.com"
+    }
+  ]
+}

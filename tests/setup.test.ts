@@ -29,6 +29,22 @@ test("checks everything first and writes nothing when something is wrong", async
   expect(readdirSync(parent)).toEqual([]);
 });
 
+test("refuses an unknown use, language or backup choice before writing anything", async () => {
+  const parent = temp();
+  const result = await setup({
+    ...base,
+    vault: join(parent, "brain"),
+    use: "team" as never,
+    language: "English",
+    backup: "cloud" as never,
+  });
+  expect(result.code).toBe(2);
+  expect(result.out).toContain('Unknown use "team"');
+  expect(result.out).toContain('Language "English"');
+  expect(result.out).toContain('Unknown backup choice "cloud"');
+  expect(readdirSync(parent)).toEqual([]);
+});
+
 test("refuses a source that is not at a release tag (this working copy is not tagged)", async () => {
   const result = await setup({ ...base, vault: join(temp(), "brain") });
   expect(result.out).toMatch(/not at a release tag|nothing was written/);
@@ -58,6 +74,24 @@ test("parseSetupArgs", () => {
     agents: ["codex", "claude-code"],
     modules: [],
   });
+  expect(
+    parseSetupArgs([
+      ...["--source", "s", "--vault", "v", "--name", "n", "--timezone", "UTC"],
+      ...["--use", "work", "--language=pt-BR", "--backup", "none"],
+    ]),
+  ).toMatchObject({ use: "work", language: "pt-BR", backup: "none", modules: [] });
   expect(parseSetupArgs(["--vault", "v"])).toEqual({ error: "--source is required" });
   expect(parseSetupArgs(["--bogus", "x"])).toEqual({ error: "Unexpected argument: --bogus" });
+});
+
+test("setup/SETUP.md suggests the same areas and modules per use as core (ADR 0020)", async () => {
+  const { useProfile, VAULT_USES } = await import("../template/.lares/app/core/src/index.ts");
+  const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
+  for (const use of VAULT_USES) {
+    const row = guide.split("\n").find((line) => line.startsWith(`| ${use} |`));
+    expect(row).toBeDefined();
+    const areas = [...(row?.split("|")[3] ?? "").matchAll(/`([a-z-]+)`/g)].map((m) => m[1]);
+    expect(areas).toEqual(useProfile(use).suggestedAreas.map((a) => a.name));
+    for (const module of useProfile(use).suggestedModules) expect(row?.split("|")[2]).toContain(`\`${module}\``);
+  }
 });

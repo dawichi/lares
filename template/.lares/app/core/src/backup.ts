@@ -44,17 +44,59 @@ export interface BackupTarget {
   readonly repository: string;
 }
 
+/**
+ * The owner's backup choice (ADR 0020), recorded in manifest.yaml as `backup.mode`:
+ * - `offsite`: encrypted Restic backups, at least one of them off this machine (the recommended choice);
+ * - `local`: encrypted Restic backups to a local or external disk only;
+ * - `none`: no backup, confirmed by typing a phrase (`lares backup none`); `backup.confirmed` holds the date.
+ * A vault from before the choice existed has no mode and behaves as before.
+ */
+export const BACKUP_MODES = ["offsite", "local", "none"] as const;
+export type BackupMode = (typeof BACKUP_MODES)[number];
+
+/** What the owner types to confirm that this machine holds the only copy of the vault. */
+export const NO_BACKUP_PHRASE = "this machine is the only copy";
+
 export type BackupConfigResult =
-  | { readonly ok: true; readonly targets: readonly BackupTarget[] }
+  | {
+      readonly ok: true;
+      readonly targets: readonly BackupTarget[];
+      readonly mode?: BackupMode;
+      /** With `mode: none`: the date the owner confirmed it (YYYY-MM-DD). */
+      readonly confirmed?: string;
+    }
   | { readonly ok: false; readonly message: string };
+
+const REMOTE_BACKEND = /^(sftp|rest|s3|b2|azure|gs|swift|rclone):/;
+
+/** A Restic repository reached over the network (`sftp:`, `s3:`, `rclone:`, …) rather than a local path. */
+export function isRemoteRepository(repository: string): boolean {
+  return REMOTE_BACKEND.test(repository);
+}
 
 /** The `backup:` section of manifest.yaml. A missing section means no targets. */
 export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | null): BackupConfigResult {
   const section = manifest?.["backup"];
   if (section === undefined || section === null) return { ok: true, targets: [] };
   if (typeof section !== "object" || Array.isArray(section)) return { ok: false, message: "backup must be a mapping" };
+  const mode = (section as Record<string, unknown>)["mode"];
+  const confirmed = (section as Record<string, unknown>)["confirmed"];
+  if (mode !== undefined && !(BACKUP_MODES as readonly unknown[]).includes(mode))
+    return { ok: false, message: `backup.mode must be one of ${BACKUP_MODES.join(", ")}` };
+  if (mode === "none" && (typeof confirmed !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
+    return {
+      ok: false,
+      message:
+        "backup.mode none needs the date it was confirmed (backup.confirmed); record it with `lares backup none`",
+    };
+  if (mode !== "none" && confirmed !== undefined)
+    return { ok: false, message: "backup.confirmed belongs only to backup.mode none" };
+  const choice = {
+    ...(mode === undefined ? {} : { mode: mode as BackupMode }),
+    ...(mode === "none" ? { confirmed: confirmed as string } : {}),
+  };
   const raw = (section as Record<string, unknown>)["targets"];
-  if (raw === undefined) return { ok: true, targets: [] };
+  if (raw === undefined) return { ok: true, targets: [], ...choice };
   if (!Array.isArray(raw)) return { ok: false, message: "backup.targets must be a list" };
   const targets: BackupTarget[] = [];
   for (const item of raw) {
@@ -69,7 +111,9 @@ export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | 
     if (targets.some((t) => t.name === name)) return { ok: false, message: `Duplicate backup target "${name}"` };
     targets.push({ name, repository });
   }
-  return { ok: true, targets };
+  if (mode === "none" && targets.length > 0)
+    return { ok: false, message: "backup.mode is none, but targets are listed: remove one or the other" };
+  return { ok: true, targets, ...choice };
 }
 
 export function isTargetName(name: string): boolean {
@@ -92,10 +136,43 @@ export function addBackupTarget(
   if (!isMap(root.get("backup", true))) root.set("backup", doc.createNode({ targets: [] }));
   const backup = root.get("backup", true);
   if (!isMap(backup)) return { ok: false, message: "backup must be a mapping" };
+  // A first target ends a recorded "no backup" choice; an off-machine target upgrades a local-only one.
+  const remote = isRemoteRepository(target.repository);
+  if (current.mode === "none") {
+    backup.delete("confirmed");
+    backup.set("mode", remote ? "offsite" : "local");
+  } else if (current.mode === "local" && remote) backup.set("mode", "offsite");
   if (!isSeq(backup.get("targets", true))) backup.set("targets", doc.createNode([]));
   const list = backup.get("targets", true);
   if (!isSeq(list)) return { ok: false, message: "backup.targets must be a list" };
   list.add(doc.createNode({ name: target.name, repository: target.repository }));
+  return { ok: true, text: doc.toString({ lineWidth: 0 }) };
+}
+
+/** Sets `backup.mode` in manifest.yaml's text (keeping comments), with the confirmation date for `none`. */
+export function setBackupMode(
+  manifestText: string,
+  mode: BackupMode,
+  confirmed?: string,
+): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string } {
+  const doc = parseDocument(normalizeText(manifestText), { schema: "core", uniqueKeys: true });
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return { ok: false, message: "manifest.yaml can't be read" };
+  const current = parseBackupConfig(doc.toJS() as Record<string, unknown>);
+  if (!current.ok) return current;
+  if (mode === "none" && current.targets.length > 0)
+    return {
+      ok: false,
+      message: `Backup targets are configured (${current.targets.map((t) => t.name).join(", ")}). Remove them from manifest.yaml first.`,
+    };
+  if (mode === "none" && (confirmed === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
+    return { ok: false, message: "A confirmation date is needed for mode none" };
+  const root = doc.contents as YAMLMap;
+  if (!isMap(root.get("backup", true))) root.set("backup", doc.createNode({}));
+  const backup = root.get("backup", true);
+  if (!isMap(backup)) return { ok: false, message: "backup must be a mapping" };
+  backup.set("mode", mode);
+  if (mode === "none") backup.set("confirmed", confirmed);
+  else backup.delete("confirmed");
   return { ok: true, text: doc.toString({ lineWidth: 0 }) };
 }
 
@@ -192,6 +269,7 @@ export const BACKUP_CODES = {
   "backup.stale": "A target's last successful backup is old (warning after 3 days, error after 14)",
   "backup.unverified": "A target has no test restore that matched the vault (error), or none recently (warning)",
   "backup.failing": "The last backup, maintenance or verification of a target failed (warning)",
+  "backup.none": "The owner chose no backup: this machine is the only copy (a warning that stays)",
 } as const;
 
 export type BackupCode = keyof typeof BACKUP_CODES;
@@ -213,6 +291,15 @@ export function backupFindings(
   nowMs: number,
 ): BackupFinding[] {
   if (!config.ok) return [{ code: "backup.config-invalid", severity: "error", message: config.message }];
+  if (config.mode === "none") {
+    return [
+      {
+        code: "backup.none",
+        severity: "warning",
+        message: `No backups, by choice (confirmed ${config.confirmed}): this machine is the only copy of the vault. A lost or broken disk loses everything. Add a backup any time with \`lares backup init\`.`,
+      },
+    ];
+  }
   if (config.targets.length === 0) {
     return [
       {

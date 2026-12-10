@@ -9,6 +9,7 @@
 //! `lares dashboard` starts it with the allow-list from manifest.yaml (`dashboard.allow`, default ".").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use lares_vault_access::external::{check_external_url, open_external};
 use lares_vault_access::settings::{check_settings, read_settings, write_settings};
 use lares_vault_access::{AccessError, Commit, EntryKind, Vault};
 use serde::{Deserialize, Serialize};
@@ -204,6 +205,24 @@ fn settings_write(app: AppHandle, settings: String) -> Result<(), String> {
     write_settings(&settings_dir(&app)?, &text)
 }
 
+/// Opens an https link from a note in the system browser (ADR 0020). The URL must pass the shared rule
+/// (`vault-access/src/external.rs`); anything else is refused. In a self-test the rule runs and nothing opens.
+#[tauri::command]
+fn open_external_link(launch: State<'_, Launch>, url: String) -> Result<bool, String> {
+    if launch.self_test {
+        check_external_url(&url)?;
+        return Ok(false);
+    }
+    open_external(&url)?;
+    Ok(true)
+}
+
+/// The dashboard window stays on its own embedded pages: any other navigation (a link that escaped the UI's
+/// handler, a redirect) is cancelled. External links go through `open_external_link` instead.
+fn is_app_url(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri" || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+}
+
 #[tauri::command]
 fn launch_info(launch: State<'_, Launch>) -> LaunchInfo {
     LaunchInfo {
@@ -362,6 +381,7 @@ fn main() -> ExitCode {
             // The one dashboard window: the embedded UI, no persistent web data (incognito).
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Lares")
+                .on_navigation(is_app_url)
                 .inner_size(1100.0, 760.0)
                 .incognito(true)
                 .build()?;
@@ -377,6 +397,7 @@ fn main() -> ExitCode {
             launch_info,
             settings_read,
             settings_write,
+            open_external_link,
             self_test_report
         ])
         .run(tauri::generate_context!());
@@ -418,6 +439,15 @@ mod tests {
             .allow,
             vec!["areas", "sources/notes"]
         );
+        for (url, ok) in [
+            ("tauri://localhost/index.html", true),
+            ("http://tauri.localhost/index.html#/agenda", true),
+            ("https://example.com/", false),
+            ("http://tauri.localhost.example.com/", false),
+            ("file:///etc/passwd", false),
+        ] {
+            assert_eq!(is_app_url(&url.parse().unwrap()), ok, "{url}");
+        }
         assert!(parse(&[]).is_err());
         assert!(parse(&["--vault"]).is_err());
         assert!(parse(&["--vault", "/v", "--write"]).is_err());
@@ -462,11 +492,15 @@ mod tests {
             "script-src 'self'",
             "connect-src ipc: http://ipc.localhost",
             "object-src 'none'",
+            // Link chips use bundled icons: no image, favicon or preview from another host (ADR 0020).
+            "img-src 'self' data:",
         ] {
             assert!(csp.contains(directive), "CSP has {directive}: {csp}");
         }
         assert!(
-            !csp.contains("unsafe-eval") && !csp.contains("unsafe-inline"),
+            !csp.contains("unsafe-eval")
+                && !csp.contains("unsafe-inline")
+                && !csp.contains("https:"),
             "{csp}"
         );
         assert!(config.app.with_global_tauri);

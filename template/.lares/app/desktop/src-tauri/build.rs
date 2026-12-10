@@ -10,6 +10,7 @@ fn main() {
         "launch_info",
         "settings_read",
         "settings_write",
+        "open_external_link",
         "self_test_report",
     ];
     tauri_build::try_build(

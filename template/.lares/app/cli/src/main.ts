@@ -21,6 +21,7 @@ import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
 
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --signers <file> --vault <path> --name <name> --timezone <IANA zone>
+                   [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|none]
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
 Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.`;
 
@@ -37,8 +38,8 @@ Commands:
   serve [--build]                    Web mode (fallback): the dashboard on 127.0.0.1 with a per-run token
   import <mapping> <file> [--write]  Preview, then append, the rows a bank-export mapping produces
                                      (lares import --help)
-  backup init|run|check|status|schedule
-                                     Encrypted backups with Restic (lares backup --help)
+  backup init|run|check|status|schedule|none
+                                     Encrypted backups with Restic, or a confirmed "no backup" (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
   upgrade plan|apply                 Merge an authenticated release into the vault (lares upgrade --help)
   propose plan|write                 Review and save a local structural proposal (lares propose --help)

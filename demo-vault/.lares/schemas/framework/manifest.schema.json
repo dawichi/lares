@@ -15,7 +15,16 @@
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "minLength": 1 },
-        "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" }
+        "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" },
+        "use": {
+          "description": "What the vault is for (ADR 0020). Written by /setup; it only shaped the starting files.",
+          "enum": ["personal", "freelance", "work", "mix"]
+        },
+        "language": {
+          "description": "The language agents write notes in, as a BCP 47 tag such as en, es or pt-BR.",
+          "type": "string",
+          "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+        }
       }
     },
     "modules": {
@@ -63,9 +72,14 @@
     },
     "backup": {
       "type": "object",
-      "description": "Restic backup targets (LARES-032). Written by `lares backup init`; passwords live in the OS credential store, never here.",
+      "description": "Restic backup targets (LARES-032) and the owner's backup choice (ADR 0020). Written by `lares backup init` and `lares backup none`; passwords live in the OS credential store, never here.",
       "additionalProperties": false,
       "properties": {
+        "mode": {
+          "description": "offsite: encrypted, at least one copy off this machine. local: encrypted, to a local or external disk only. none: no backup, confirmed by the owner on `confirmed`.",
+          "enum": ["offsite", "local", "none"]
+        },
+        "confirmed": { "type": "string", "format": "date" },
         "targets": {
           "type": "array",
           "items": {

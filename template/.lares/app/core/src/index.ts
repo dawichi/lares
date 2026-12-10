@@ -29,11 +29,13 @@ export {
   addBackupTarget,
   BACKUP_CODES,
   BACKUP_EXCLUDES,
+  BACKUP_MODES,
   BACKUP_STATUS_PATH,
   BACKUP_THRESHOLDS,
   type BackupCode,
   type BackupConfigResult,
   type BackupFinding,
+  type BackupMode,
   type BackupStatus,
   type BackupTarget,
   backupFindings,
@@ -42,15 +44,18 @@ export {
   credentialAccount,
   EMPTY_STATUS,
   isBackupExcluded,
+  isRemoteRepository,
   isTargetName,
   MIN_RESTIC_VERSION,
   maintenanceDue,
+  NO_BACKUP_PHRASE,
   parseBackupConfig,
   parseBackupStatus,
   RETENTION,
   type RestoreComparison,
   resticExcludeArgs,
   serializeBackupStatus,
+  setBackupMode,
   type TargetStatus,
   type TreeEntry,
   updateTargetStatus,
@@ -192,8 +197,10 @@ export {
   type PromptTarget,
 } from "./customize.ts";
 export { divideDecimal, formatFixed, negateDecimal, sumDecimals, ZERO } from "./decimal.ts";
+export * from "./external-links.ts";
 export * from "./finance-ledger.ts";
 export * from "./import-mapping.ts";
 export * from "./preferences.ts";
+export * from "./vault-use.ts";
 export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 export * from "./view-kinds.ts";

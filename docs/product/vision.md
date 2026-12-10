@@ -4,7 +4,7 @@
 
 ## Purpose
 
-Lares gives one person a durable, private "second brain" for their personal life (finances, documents, journals, possessions, media, career facts) that:
+Lares gives one person a durable, private "second brain" for their personal life (finances, documents, journals, possessions, media, career facts), their freelance practice or their own work notes ([ADR 0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md)), that:
 
 - AI agents can write and maintain safely and consistently, using any agent tool;
 - the person can read as plain files and through a read-only dashboard;
@@ -21,11 +21,11 @@ Lares is shipped as **source plus a guide**, not as a product binary. Each user'
 
 ## Scope
 
-In scope: strictly **personal** data and workflows (ADR [0003](../decisions/0003-upstream-repository-and-demo-vault.md)).
+In scope: one owner's **personal, freelance or work** data and workflows, or a mix (ADR [0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md), superseding the scope line of ADR [0003](../decisions/0003-upstream-repository-and-demo-vault.md)). Data from external work systems, such as ticket trackers, enters only through the owner's agent with the tool's own CLI and the owner's own sign-in (the `lares-trackers` skill).
 
 Out of scope:
 
-- work or team systems, shared multi-user vaults, and any sync between people (a user may import only their *own* career facts from such systems, under a written importer rule);
+- team features: shared multi-user vaults, sync between people, or a connection from Lares itself to a work system (no stored tracker credentials, no background sync);
 - cloud hosting, accounts, telemetry, or any server component;
 - published binaries or packages;
 - a write-capable UI (the dashboard never writes; agents write).
@@ -45,7 +45,7 @@ Out of scope:
 
 | # | Journey | Done when |
 |---|---|---|
-| J1 | **Set up from zero:** the user asks their agent to follow `setup/SETUP.md` | The agent runs an interview, shows a plan, installs a vault from a tagged release, builds the CLI and app, configures backups, and a test restore succeeds |
+| J1 | **Set up from zero:** the user asks their agent to follow `setup/SETUP.md` | The agent asks what the vault is for, runs a short interview, shows a plan and installs a vault from a tagged release, adapted to the use. With a backup chosen, backups are configured and a test restore succeeds; with no backup, the choice is confirmed in the terminal and recorded |
 | J2 | **Daily write:** the user tells the agent a fact ("renewed the car insurance, 2026-12-01, 412 EUR") | The agent writes it to the right file with date and source. Hooks scan for secrets, `lares doctor` validates, and the change is auto-committed |
 | J3 | **Ingest a file:** the user drops a bank export into `sources/_drop/` | The module importer parses it deterministically and the agent handles the judgement calls. The ledger is updated and reconciled, the raw file stays in `sources/` unchanged, and data issues show up if reconciliation fails |
 | J4 | **Read today:** the user opens the dashboard or runs `lares today` | Overdue loops and reminders, upcoming milestones, recent agent changes and data issues are visible |

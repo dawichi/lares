@@ -55,5 +55,10 @@ test("the snapshot keeps the demo data: notes, registries, typed dataset rows", 
   expect(statementMonths).toEqual(new Set(["2026-10", "2026-11", "2026-12"]));
   expect(ledger?.resource.importTarget).toEqual({ key: "import_key", source: "source" });
   expect(ledger?.resource.links).toEqual(["links"]);
-  expect(snapshot.manifest?.["vault"]).toEqual({ name: "demo-vault", timezone: "Europe/Lisbon" });
+  expect(snapshot.manifest?.["vault"]).toEqual({
+    name: "demo-vault",
+    timezone: "Europe/Lisbon",
+    use: "personal",
+    language: "en",
+  });
 });

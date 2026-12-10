@@ -10,6 +10,18 @@ The maintainer moves these notes into `vX.Y.Z.md` before signing the next releas
 - **Optional:** ask your agent to review your views with the `lares-views` skill (sorting, units in titles, no hex colours), or to add tabs to an area.
 - **Verification:** `lares doctor --only contract` reports no `view.*` issue; the dashboard shows the area tabs.
 
+## Personal, freelance and work vaults; the backup choice; links (LARES-065, ADR 0020)
+
+- **Changes:**
+  - `.lares/schemas/framework/manifest.schema.json` accepts optional `vault.use` (`personal`, `freelance`, `work`, `mix`), `vault.language` (a tag such as `en`) and `backup.mode` (`offsite`, `local`, `none`) with `backup.confirmed` (the date `none` was confirmed).
+  - New command `lares backup none`: records "no backup" after you type `this machine is the only copy` in your own terminal. Doctor then shows one warning, `backup.none`, instead of the backup errors. `lares backup init` switches back at any time.
+  - New skill `.lares/skills/lares-trackers/`: keeping a dataset of tickets from Jira, Linear or GitHub in sync by hand, with the tracker's own CLI.
+  - Dashboard: https links in notes are chips with a service icon and a short label (a ticket key, `owner/repo#n` or the domain) and open your browser; links to other vault pages open inside the app, including from the agenda item sheet; https values in tables and boards are chips. Nothing is fetched for a link. The sidebar's Views entry is one link to the views grid. The desktop app has one new command, `open_external_link` (https only), in `capabilities/main.json`.
+- **Affected paths:** `.lares/schemas/framework/manifest.schema.json`, `.lares/skills/lares-trackers/`, `.lares/app/` (including `desktop/src-tauri/capabilities/main.json` and `desktop/vault-access/`).
+- **Existing vaults:** nothing needs editing. A vault without `backup.mode` behaves as before. `/upgrade` links the new skill for your agents, like the others.
+- **Optional:** record your choices: `vault.use` and `vault.language` in `manifest.yaml` (by hand or with your agent), and either a backup target (`lares backup init`) or `lares backup none`.
+- **Verification:** `lares doctor` reports no `backup.config-invalid`; `lares backup status` shows the mode; in the dashboard, an https link in a note shows as a chip.
+
 ## Dashboard settings
 
 - The dashboard's own settings file (outside the vault) accepts only its listed keys and values; any other entry written by an older version is ignored and replaced on the next change.

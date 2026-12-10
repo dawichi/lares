@@ -1,9 +1,8 @@
 /**
  * The shell (spec/ui.md, Layout): a fixed sidebar with its own scroll, and the page beside it.
- * Content sections on top (Agenda, Areas with its areas, Views with every view, Budget); utilities at the bottom
+ * Content sections on top (Agenda, Areas with its areas, Views, Budget); utilities at the bottom
  * (Raw data, Data issues with a count, Changes), then Settings and the collapse button.
  */
-import type { ViewRecord } from "@lares/core";
 import CalendarDays from "lucide-react/icons/calendar-days";
 import ChartColumn from "lucide-react/icons/chart-column";
 import ChevronRight from "lucide-react/icons/chevron-right";
@@ -63,7 +62,7 @@ function Item(props: {
   );
 }
 
-/** A section with a submenu (Areas, Views): the label opens the section's page, the chevron shows its pages. */
+/** A section with a submenu (Areas): the label opens the section's page, the chevron shows its pages. */
 function Section(props: {
   readonly to: Route;
   readonly label: string;
@@ -144,7 +143,6 @@ function Navigation(props: { readonly route: Route }) {
   const { route } = props;
   const ready = state.kind === "ready" ? state : null;
   const areaList: Area[] = ready === null ? [] : areas(ready.snapshot, ready.files);
-  const views: readonly ViewRecord[] = ready?.snapshot.views ?? [];
   const errors = ready?.snapshot.issues.filter((i) => i.severity === "error").length ?? 0;
   const warnings = (ready?.snapshot.issues.length ?? 0) - errors;
   const ledger = ready?.snapshot.modules.has("finance-ledger") === true;
@@ -177,17 +175,13 @@ function Navigation(props: { readonly route: Route }) {
                 active: (route.view === "areas" && route.area === a.name) || noteArea === a.name,
               }))}
             />
-            <Section
+            {/* One link to the grid of every view: a list of each view grows too long, and every view is also on
+                its area's tab (ADR 0020). */}
+            <Item
               to={{ view: "views" }}
               label="Views"
               icon={<ChartColumn {...ICON} />}
               active={route.view === "views"}
-              items={views.map((v) => ({
-                key: v.name,
-                label: v.title,
-                to: { view: "views", name: v.name },
-                active: route.view === "views" && route.name === v.name,
-              }))}
             />
             {/* Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed. */}
             {ledger && (

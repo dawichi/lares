@@ -1,0 +1,44 @@
+{
+  "name": "side-projects-tickets",
+  "path": "areas/side-projects/data/tickets.csv",
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "status",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "url",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "checked",
+        "type": "date",
+        "constraints": {
+          "required": true
+        }
+      }
+    ],
+    "primaryKey": "id"
+  }
+}

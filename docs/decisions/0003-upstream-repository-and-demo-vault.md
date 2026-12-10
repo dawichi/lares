@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Supersedes:** None
-- **Superseded by:** None
+- **Superseded by:** [0020](0020-work-and-freelance-vaults-backup-choice-and-links.md), for the scope line only (Lares now serves personal, freelance and work vaults, each with one owner)
 
 ## Context
 The framework, template, modules, app, migrations, landing page and documentation must evolve together and be testable. Developing against real personal data risks leaking it into an open-source history that is never rewritten.

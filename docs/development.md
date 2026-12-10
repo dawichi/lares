@@ -201,7 +201,7 @@ setup_run=$(mktemp -d "$LARES_DEV_DIR/setup-review.XXXXXX")
 )
 ```
 
-Use a fresh sign-in if Codex prompts. Answer the interview with **brain**, **Europe/Lisbon**, **Codex**, **media-log and finance-ledger**, and **defer backups for this disposable exercise**. Run the command the agent gives you in a terminal with the isolated environment. The exact equivalent after those choices is:
+Use a fresh sign-in if Codex prompts. Answer the interview with **personal**, **brain**, **en**, **Europe/Lisbon**, **Codex**, **defer the backup choice for this disposable exercise**, and, when the agent offers modules, **media-log and finance-ledger**. Run the command the agent gives you in a terminal with the isolated environment. The exact equivalent after those choices is:
 
 ```sh
 (
@@ -216,7 +216,7 @@ Use a fresh sign-in if Codex prompts. Answer the interview with **brain**, **Eur
   cd "$setup_run/release" || exit 1
   bun template/.lares/app/cli/src/main.ts setup \
     --source "$setup_run/release" --tag v0.0.1 --signers "$setup_run/allowed-signers" \
-    --vault "$HOME/brain" --name brain --timezone Europe/Lisbon --agents codex --modules media-log,finance-ledger
+    --vault "$HOME/brain" --name brain --use personal --language en --timezone Europe/Lisbon --agents codex --modules media-log,finance-ledger
   "$HOME/brain/.lares/bin/lares" doctor --only contract
 )
 ```
