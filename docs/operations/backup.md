@@ -141,4 +141,4 @@ The job's PATH holds the folders of Bun and Restic. On failure, the OS notificat
   - the pinned Restic release in a temporary `HOME`, with the repository and its cache in the temporary directory and a throwaway password in a 0600 test store outside the vault;
   - `init`, `run`, then an independent `restic restore` compared with the vault byte for byte;
   - doctor's missing and stale findings, the schedule written but never activated, and no password in any vault file or output.
-- **Not verified by tests (publish gate, LARES-080):** the real Keychain, Secret Service and Credential Manager, scheduler activation, and notifications on each OS. Only the maintainer runs those, on their machines.
+- **Not verified by tests:** the real Keychain, Secret Service and Credential Manager, scheduler activation, and notifications on each OS. Only a person runs those, on their own machines: macOS and Linux in the publish gate (LARES-080; macOS in the [stranger rehearsal](stranger-rehearsal.md)), Windows in LARES-081.

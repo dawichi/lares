@@ -68,7 +68,7 @@ The vault path is resolved with `realpath` first, so a symlink into a synced fol
 
 An unknown version (newer than the table, or another distribution such as Arch or openSUSE) gives **no finding**: unlike FDE, an unknown OS lifecycle says nothing about the vault's safety, and a rolling release has no end date.
 
-**Supported** (should work) and **verified** (tested) versions are different lists. Q-014 defines the supported build targets, some of which are already past vendor support (macOS 13, Windows 10): Lares runs there, and `doctor` warns. The README lists both (LARES-080).
+**Supported** (should work) and **verified** (tested) versions are different lists. Q-014 defines the supported build targets, some of which are already past vendor support (macOS 13, Windows 10): Lares runs there, and `doctor` warns. The README states the support level of each OS (macOS supported; Linux and Windows experimental); what is verified is tracked in LARES-080 and LARES-081.
 
 ## Known limits (Q-013)
 

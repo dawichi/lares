@@ -2,6 +2,10 @@
 
 **For the user's agent.** Follow these steps in order. Ask, don't assume: every choice below belongs to the user. Never put real personal data anywhere except the new vault.
 
+**Platforms:** macOS is the supported platform; Linux and Windows are experimental. On Linux or Windows, tell the user so before the interview, and let them decide whether to go on.
+
+**Where you start:** the user gave you this repository's URL (the "upstream URL" below). You don't need to clone it to read this guide; the release itself is fetched and verified in step 4.
+
 ## 1. Interview
 
 Ask the user, one topic at a time, and wait for each answer. Ask only what you need to work; everything else is learned later, in ordinary sessions.
@@ -50,15 +54,16 @@ All of these must pass before anything is installed:
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
 - **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose no backup.
+- **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the vault works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
 
 ## 4. Fetch the release
 
-Get the maintainer's allowed-signers file from the release channel. Independently check the key fingerprints against the README, the landing page and the maintainer's GitHub signing keys. The allowed-signers file contains a principal followed by a public SSH key per line. Use `ssh-keygen -lf` on each public key to show its SHA-256 fingerprint.
+Ask the user which release to install; offer the newest tag (`git ls-remote --tags <upstream URL>`). Then get the maintainer's allowed-signers file, `release/allowed-signers` in the repository, and save it outside any vault as `<absolute-signers-path>`. It contains a principal followed by a public SSH key per line. **Check it independently before trusting it:** show the SHA-256 fingerprint of each key (`ssh-keygen -lf <absolute-signers-path>`) and compare it with the fingerprints in the README's "Release signing" section and with the repository owner's GitHub-published SSH signing keys (`https://api.github.com/users/<owner>/ssh_signing_keys`, where `<owner>` is the owner in the upstream URL). Show the user both. If a key doesn't match, or no fingerprints are published yet, stop: there is no release to install.
 
 Fetch the exact tag into a cache outside any vault. Verify the tag using the independently checked file before checking it out or running release code:
 
 ```sh
-git clone --no-checkout --depth 1 --branch vX.Y.Z https://github.com/<upstream>/lares.git "<cache>/lares-vX.Y.Z"
+git clone --no-checkout --depth 1 --branch vX.Y.Z "<upstream URL>" "<cache>/lares-vX.Y.Z"
 git -C "<cache>/lares-vX.Y.Z" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="<absolute-signers-path>" verify-tag refs/tags/vX.Y.Z
 git -C "<cache>/lares-vX.Y.Z" ls-tree -r --long refs/tags/vX.Y.Z -- template modules
 git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
@@ -79,9 +84,6 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
 ```
 
 Add `--modules media-log,finance-ledger` only for modules the user asked for. With `--backup none`, the user types `this machine is the only copy` in their terminal after confirming the plan.
-
-```
-```
 
 It then:
 1. copies the framework into `.lares/` and installs the modules;
@@ -124,3 +126,4 @@ If it stops, show the user the message. It never deletes anything: a partially c
 2. Delete the release checkout from the cache.
 3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `none`, the user has accepted the risk; don't repeat the warning every session.
 4. Ask how the owner wants to be addressed, and anything else useful for working with them, and write it into `about/profile.md` with its date.
+5. **The dashboard.** With Rust installed, the user runs `lares dashboard --build` from the vault: it builds the read-only desktop app from the vault's own source (the first build takes a few minutes) and opens it. Later runs are just `lares dashboard`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.

@@ -70,7 +70,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 - **No navigation in the app window:** a link that escaped the click handler, or a redirect, is cancelled by `on_navigation`, so a remote page can never load where `window.__TAURI__` lives.
 - **No requests:** no favicon or preview fetches; the self-tests check that every resource the page loaded was same-origin or IPC, in both modes.
 - **Refusals proven** by the shared cases (credentials, IP hosts, `javascript:`, `data:`, `file:`, control characters, over-long URLs) in Rust and TS, and by the desktop self-test calling the command with `http:`, `file:`, credential and `javascript:` URLs.
-- **Not covered:** what the browser does with the page; a Windows run of `rundll32` is a LARES-080 check.
+- **Not covered:** what the browser does with the page; a Windows run of `rundll32` is a LARES-081 check.
 
 ## UI components and the CSP (LARES-062)
 

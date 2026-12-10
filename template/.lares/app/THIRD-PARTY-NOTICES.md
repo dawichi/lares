@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Lares is MIT-licensed ([LICENSE](LICENSE)). This file lists third-party code that is **copied or adapted into Lares' own source files**. Installed packages (`bun.lock`, `desktop/Cargo.lock`) keep their own license files and are listed in `docs/architecture/dependencies.md` in the Lares repository.
+Lares is MIT-licensed ([LICENSE](LICENSE)). This file lists third-party code that is **copied or adapted into Lares' own source files**. Installed packages (`bun.lock`, `desktop/Cargo.lock`) keep their own license files. In the Lares repository, `docs/architecture/dependencies.md` ("Licenses") lists the licenses they use, and `scripts/check-licenses.ts` checks every one of them against an MIT-compatible list.
 
 ## SES (Endo)
 

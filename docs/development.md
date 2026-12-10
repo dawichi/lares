@@ -1,6 +1,6 @@
 # Development Environment
 
-How an agent (or a person) sets up and verifies this repository from scratch on macOS. The rules that limit what you may touch are in [`AGENTS.md`](AGENTS.md) ("Agent safety rules"); read them first. Linux works the same way except where noted. Windows is not verified yet (LARES-080).
+How an agent (or a person) sets up and verifies this repository from scratch on macOS. The rules that limit what you may touch are in [`AGENTS.md`](AGENTS.md) ("Agent safety rules"); read them first. Linux works the same way except where noted. macOS is the supported platform; Linux and Windows are experimental (Windows: LARES-081, and a non-required CI job).
 
 ## 1. Your scratch folder: `LARES_DEV_DIR`
 

@@ -1,6 +1,6 @@
 # Lares Documentation
 
-The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented. The landing page and public release are pending. Each document states its own status.
+The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented, and the publish gate is prepared (LARES-066). The landing page and the public release are pending. Each document states its own status.
 
 ## Start here
 
@@ -24,7 +24,7 @@ How to read the labels: **Decided** means it is in an accepted ADR. **Proposed**
   - [`architecture/dependencies.md`](architecture/dependencies.md): dependency budget and justifications
 - Specification: [`../spec/contract.md`](../spec/contract.md) (vault contract), [`../spec/modules.md`](../spec/modules.md) (module format)
 - Security: [`security/threat-model.md`](security/threat-model.md), [`security/platform-checks.md`](security/platform-checks.md) (doctor safety rules), [`security/secret-scan.md`](security/secret-scan.md) (secret-scan rules)
-- Operations: [`operations/backup.md`](operations/backup.md)
+- Operations: [`operations/backup.md`](operations/backup.md), [`operations/stranger-rehearsal.md`](operations/stranger-rehearsal.md) (the `/setup` rehearsal for the publish gate)
 - Quality: [`quality/testing.md`](quality/testing.md)
 - Decisions: [`decisions/README.md`](decisions/README.md)
 - Work queue: [`work/README.md`](work/README.md), [`work/TODO.md`](work/TODO.md)

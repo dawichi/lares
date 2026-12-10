@@ -4,9 +4,16 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 
 | ID | Question | Blocks | Owner | Next action |
 |---|---|---|---|---|
-| Q-010 | Dependency vulnerability response policy and the `SECURITY.md` contact channel (DEP-006, SEC-009) | Publish gate | Maintainer | Decide before going public |
-| Q-015 | Contribution policy: DCO or CLA, PR acceptance before going public | Publish gate | Maintainer | Decide before going public |
 | Q-020 | Should security-relevant upgrade approvals require human presence through a hardware key or an OS biometric prompt? | None (post-v1) | Maintainer | Revisit the terminal accident guard and enrollment and recovery requirements after v1 ([ADR 0018](decisions/0018-release-authenticity-and-review.md)) |
+
+## Resolved (2026-12-11)
+
+| ID | Outcome | Recorded in |
+|---|---|---|
+| Q-010 | Vulnerabilities are reported only through GitHub private vulnerability reporting; there is no public security email. Response policy: best effort, acknowledgement within 7 days, no bounty. Dependency advisories follow the same channel and the existing CI gates (DEP-006, SEC-009) | [`SECURITY.md`](../SECURITY.md), [dependencies](architecture/dependencies.md) |
+| Q-015 | Contributions use the DCO (`Signed-off-by:`), no CLA. No pull requests are accepted until v1; issues and discussions are welcome | [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`.github/pull_request_template.md`](../.github/pull_request_template.md) |
+
+Also decided by the maintainer on 2026-12-11 (not a listed question): **Windows is experimental in v0.1** and does not block publishing. macOS is the supported platform; Linux and Windows are experimental. The Windows checks moved from the publish gate (LARES-080) to LARES-081, and CI has a non-required Windows job. Recorded in [`delivery-plan.md`](delivery-plan.md) and [`work/TODO.md`](work/TODO.md).
 
 ## Resolved (2026-12-08)
 

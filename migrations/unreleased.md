@@ -25,3 +25,12 @@ The maintainer moves these notes into `vX.Y.Z.md` before signing the next releas
 ## Dashboard settings
 
 - The dashboard's own settings file (outside the vault) accepts only its listed keys and values; any other entry written by an older version is ignored and replaced on the next change.
+
+## Publish-gate preparation (LARES-066)
+
+- **Changes:** no format or behavior change in the vault. `.lares/bin/lares.cmd` has a reworded comment (Windows is experimental in v0.1). `.lares/app/THIRD-PARTY-NOTICES.md` now points to the license check of installed packages.
+- **Affected paths:** `.lares/bin/lares.cmd`, `.lares/app/THIRD-PARTY-NOTICES.md`.
+- **Existing vaults:** nothing needs editing.
+- **Platforms:** macOS is the supported platform; Linux and Windows are experimental in v0.1.
+- **Project policies:** security problems are reported only through GitHub private vulnerability reporting (`SECURITY.md`). Issues and discussions are welcome; pull requests are not accepted before v1, and from then on commits need a DCO sign-off (`CONTRIBUTING.md`).
+- **Verification:** `lares doctor` reports no errors.
