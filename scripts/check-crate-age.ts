@@ -83,6 +83,13 @@ function lockDate(): Date {
 }
 
 /** The compatibility class Cargo uses for `^version`: major for >=1, minor for 0.x, patch for 0.0.x. */
+/** Same instant: crates.io may drop trailing zeros of the fraction (`.041660Z` vs `.04166Z`), so compare times. */
+export function sameInstant(a: string | undefined, b: string | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  const left = Date.parse(a);
+  return !Number.isNaN(left) && left === Date.parse(b) && a.slice(0, 19) === b.slice(0, 19);
+}
+
 export function compatibilityKey(version: string): string {
   const [major, minor, patch] = version.split(/[.+-]/);
   if (major !== "0") return major ?? "";
@@ -179,7 +186,7 @@ async function main(args: readonly string[]): Promise<number> {
     for (const key of picked) {
       const at = key.lastIndexOf("@");
       const actual = await publishedAt(key.slice(0, at), key.slice(at + 1));
-      if (actual !== record[key]) {
+      if (!sameInstant(actual, record[key])) {
         console.error(`✗ ${key}: recorded ${record[key]}, crates.io says ${actual}`);
         return 1;
       }

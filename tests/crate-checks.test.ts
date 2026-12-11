@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lockedVersion, problems } from "../scripts/audit-ignores.ts";
-import { checkAges, compatibilityKey, lockedCrates } from "../scripts/check-crate-age.ts";
+import { checkAges, compatibilityKey, lockedCrates, sameInstant } from "../scripts/check-crate-age.ts";
 
 const LOCK = `version = 4
 
@@ -81,4 +81,13 @@ test("the committed record and ignore list are in force", () => {
   expect(checkAges(lockedCrates(lock), record, new Date("2026-12-07T00:00:00Z"), {}).missing).toEqual([]);
   const ignores = JSON.parse(readFileSync(join(import.meta.dir, "../scripts/data/audit-ignores.json"), "utf8"));
   expect(ignores.tauri).toBe(lockedVersion(lock, "tauri"));
+});
+
+test("the tamper sample compares publish times as instants, not strings", () => {
+  expect(sameInstant("2026-10-16T22:56:46.041660Z", "2026-10-16T22:56:46.04166Z")).toBe(true);
+  expect(sameInstant("2026-10-16T22:56:46Z", "2026-10-16T22:56:46.000Z")).toBe(true);
+  expect(sameInstant("2026-10-16T22:56:46.041660Z", "2026-10-16T22:56:47.04166Z")).toBe(false);
+  expect(sameInstant("2026-10-16T22:56:46Z", "2026-10-17T22:56:46Z")).toBe(false);
+  expect(sameInstant("2026-10-16T22:56:46Z", undefined)).toBe(false);
+  expect(sameInstant("not a date", "not a date")).toBe(false);
 });
