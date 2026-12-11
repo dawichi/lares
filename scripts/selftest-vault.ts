@@ -4,12 +4,23 @@
  * default allow-list hides). Fixed author and dates; no system or global Git config. Returns the folder and
  * a cleanup function.
  */
-import { appendFileSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fillTemplate, isInstalledOrBuilt, useTemplateVars } from "../template/.lares/app/core/src/index.ts";
 
 const DEMO = realpathSync(fileURLToPath(new URL("../demo-vault", import.meta.url)));
+const REPO = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 
 export function selfTestVault(): { dir: string; cleanup: () => void } {
   const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "lares-selftest-vault-"))), "vault");
@@ -49,6 +60,62 @@ export function selfTestVault(): { dir: string; cleanup: () => void } {
       "-m",
       "Lares-Agent: claude-code",
     );
+    return { dir, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
+
+/**
+ * A vault as a fresh /setup leaves it (LARES-067): the template's framework and starting files, no modules,
+ * no data, one commit. Built from the tracked template files without installing anything, because the
+ * dashboard only reads the vault. Returns the folder and a cleanup function.
+ */
+export function freshTestVault(): { dir: string; cleanup: () => void } {
+  const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "lares-selftest-fresh-"))), "vault");
+  const cleanup = () => rmSync(join(dir, ".."), { recursive: true, force: true });
+  try {
+    const listed = Bun.spawnSync(["git", "ls-files", "-z", "--", "template/.lares", "template/vault"], { cwd: REPO });
+    const vars = {
+      "vault-name": "fresh",
+      "install-date": "2026-12-01",
+      areas: "| (none yet) | |",
+      ...useTemplateVars("personal", "en"),
+    };
+    for (const file of listed.stdout.toString().split("\0").filter(Boolean)) {
+      const vaultPath = file.startsWith("template/vault/")
+        ? file.slice("template/vault/".length)
+        : file.slice("template/".length);
+      if (vaultPath.startsWith(".lares/") && isInstalledOrBuilt(vaultPath)) continue;
+      const target = join(dir, vaultPath);
+      mkdirSync(dirname(target), { recursive: true });
+      const text = readFileSync(join(REPO, file));
+      writeFileSync(target, file.startsWith("template/vault/") ? fillTemplate(text.toString("utf8"), vars) : text);
+    }
+    writeFileSync(
+      join(dir, ".lares/manifest.yaml"),
+      "lares: 0.0.0\nbun: 1.4.4\nvault:\n  name: fresh\n  timezone: UTC\n  use: personal\n  language: en\nmodules: []\n",
+    );
+    const env = {
+      PATH: process.env["PATH"] ?? "",
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      GIT_AUTHOR_NAME: "Robin Vale",
+      GIT_AUTHOR_EMAIL: "robin@example.invalid",
+      GIT_COMMITTER_NAME: "Robin Vale",
+      GIT_COMMITTER_EMAIL: "robin@example.invalid",
+      GIT_AUTHOR_DATE: "2026-12-01T09:00:00+00:00",
+      GIT_COMMITTER_DATE: "2026-12-01T09:00:00+00:00",
+    };
+    for (const args of [
+      ["init", "-q", "-b", "main"],
+      ["add", "-A"],
+      ["commit", "-q", "-m", "lares: new vault from v0.0.0"],
+    ]) {
+      const result = Bun.spawnSync(["git", ...args], { cwd: dir, env });
+      if (result.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${result.stderr.toString()}`);
+    }
     return { dir, cleanup };
   } catch (error) {
     cleanup();

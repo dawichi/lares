@@ -1,9 +1,10 @@
 /** `lares setup` refusals that need no network (the full install is scripts/e2e-setup.ts). */
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseSetupArgs, setup } from "../template/.lares/app/cli/src/setup.ts";
+import { EXECUTABLE_ROOTS } from "../template/.lares/app/core/src/index.ts";
 import { REPO } from "./helpers.ts";
 
 const dirs: string[] = [];
@@ -15,7 +16,24 @@ function temp(): string {
   dirs.push(d);
   return d;
 }
-const base = { source: REPO, name: "brain", timezone: "UTC", modules: ["media-log"], agents: ["claude-code"] as const };
+const base = {
+  source: REPO,
+  commit: "0".repeat(40),
+  name: "brain",
+  timezone: "UTC",
+  modules: ["media-log"],
+  agents: ["claude-code"] as const,
+};
+
+test("refuses to start without the full SHA of the reviewed release commit (ADR 0021)", async () => {
+  const parent = temp();
+  for (const commit of [undefined, "abc123", "v0.1.0", "G".repeat(40)]) {
+    const result = await setup({ ...base, commit, vault: join(parent, "brain") });
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("--commit <the full release commit SHA you reviewed>");
+  }
+  expect(readdirSync(parent)).toEqual([]);
+});
 
 test("checks everything first and writes nothing when something is wrong", async () => {
   const parent = temp();
@@ -80,6 +98,22 @@ test("parseSetupArgs", () => {
       ...["--use", "work", "--language=pt-BR", "--backup", "none"],
     ]),
   ).toMatchObject({ use: "work", language: "pt-BR", backup: "none", modules: [] });
+  expect(
+    parseSetupArgs([
+      "--source",
+      "s",
+      "--vault",
+      "v",
+      "--name",
+      "n",
+      "--timezone",
+      "UTC",
+      "--commit",
+      "abc",
+      "--tag=v1.0.0",
+    ]),
+  ).toMatchObject({ commit: "abc", tag: "v1.0.0" });
+  expect(parseSetupArgs(["--signers", "file"])).toEqual({ error: "Unexpected argument: --signers" });
   expect(parseSetupArgs(["--vault", "v"])).toEqual({ error: "--source is required" });
   expect(parseSetupArgs(["--bogus", "x"])).toEqual({ error: "Unexpected argument: --bogus" });
 });
@@ -94,4 +128,61 @@ test("setup/SETUP.md suggests the same areas and modules per use as core (ADR 00
     expect(areas).toEqual(useProfile(use).suggestedAreas.map((a) => a.name));
     for (const module of useProfile(use).suggestedModules) expect(row?.split("|")[2]).toContain(`\`${module}\``);
   }
+});
+
+/** Step 4 of setup/SETUP.md: the agent's review of Lares's own code before anything is installed (ADR 0021). */
+async function reviewSection(): Promise<string> {
+  const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
+  const start = guide.indexOf("## 4. Fetch and review the release");
+  const end = guide.indexOf("## 5. Install");
+  expect(start).toBeGreaterThan(0);
+  expect(end).toBeGreaterThan(start);
+  return guide.slice(start, end);
+}
+
+test("the pre-install review names only paths that exist, and covers every file Lares runs automatically", async () => {
+  const review = await reviewSection();
+  const named = [...review.matchAll(/`((?:template|scripts)\/[^`\s]+)`/g)].map((m) => m[1] as string);
+  expect(named.length).toBeGreaterThan(10);
+  for (const path of named) expect(existsSync(join(REPO, path))).toBe(true);
+  const covered = (file: string) => named.some((path) => (path.endsWith("/") ? file.startsWith(path) : file === path));
+  // Everything under the executable roots that setup installs: the CLI, hooks, wrappers and adapters.
+  const git = Bun.spawnSync(["git", "ls-files", "--", ...EXECUTABLE_ROOTS.map((root) => `template/${root}`)], {
+    cwd: REPO,
+  });
+  const runs = git.stdout
+    .toString()
+    .split("\n")
+    .filter((file) => /^template\/\.lares\/(?:hooks|bin|adapters)\/|^template\/\.lares\/app\/cli\/src\//.test(file));
+  expect(runs.length).toBeGreaterThan(30);
+  expect(runs.filter((file) => !covered(file))).toEqual([]);
+  for (const opener of [
+    "template/.lares/app/cli/src/dashboard.ts",
+    "template/.lares/app/desktop/src-tauri/src/main.rs",
+    "template/.lares/app/desktop/vault-access/src/external.rs",
+    "template/.lares/app/cli/src/setup.ts",
+    "template/.lares/app/cli/src/upgrade.ts",
+  ])
+    expect(named).toContain(opener);
+});
+
+test("the pre-install review flags network, credentials, scheduler and outside-the-vault effects, and is honest about dependencies", async () => {
+  const review = await reviewSection();
+  for (const phrase of [
+    "not signed",
+    "two-factor",
+    "uses the network",
+    "touches credentials",
+    "touches the scheduler",
+    "writes outside the vault",
+    "did not read the third-party dependencies line by line",
+    "scripts/data/licenses.json",
+    "minimumReleaseAge = 1209600",
+    "bun audit --audit-level=high",
+    "rev-parse HEAD",
+  ])
+    expect(review).toContain(phrase);
+  const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
+  expect(guide).toContain("--commit <commit>");
+  expect(guide).not.toMatch(/--signers|allowed-signers|verify-tag/);
 });

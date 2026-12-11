@@ -4,7 +4,7 @@
 
 **Platforms:** macOS is the supported platform; Linux and Windows are experimental. On Linux or Windows, tell the user so before the interview, and let them decide whether to go on.
 
-**Where you start:** the user gave you this repository's URL (the "upstream URL" below). You don't need to clone it to read this guide; the release itself is fetched and verified in step 4.
+**Where you start:** the user gave you this repository's URL (the "upstream URL" below). You don't need to clone it to read this guide; the release itself is fetched and reviewed in step 4.
 
 ## 1. Interview
 
@@ -56,22 +56,55 @@ All of these must pass before anything is installed:
 - **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose no backup.
 - **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the vault works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
 
-## 4. Fetch the release
+## 4. Fetch and review the release
 
-Ask the user which release to install; offer the newest tag (`git ls-remote --tags <upstream URL>`). Then get the maintainer's allowed-signers file, `release/allowed-signers` in the repository, and save it outside any vault as `<absolute-signers-path>`. It contains a principal followed by a public SSH key per line. **Check it independently before trusting it:** show the SHA-256 fingerprint of each key (`ssh-keygen -lf <absolute-signers-path>`) and compare it with the fingerprints in the README's "Release signing" section and with the repository owner's GitHub-published SSH signing keys (`https://api.github.com/users/<owner>/ssh_signing_keys`, where `<owner>` is the owner in the upstream URL). Show the user both. If a key doesn't match, or no fingerprints are published yet, stop: there is no release to install.
+**What the user is trusting.** Lares releases are not signed ([ADR 0021](../docs/decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). Tell the user, in plain words, before you fetch anything: the install trusts the maintainer's GitHub account (protected with two-factor authentication) and HTTPS to github.com, and it is pinned to one exact commit that you review here, before anything is installed or run. If the maintainer's account were taken over, a bad release could be published under a new tag; your review is the check against that, and it reads Lares's own code, not every dependency.
 
-Fetch the exact tag into a cache outside any vault. Verify the tag using the independently checked file before checking it out or running release code:
+### Fetch the tag
+
+Ask the user which release to install; offer the newest tag (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any vault, without running anything from it:
 
 ```sh
-git clone --no-checkout --depth 1 --branch vX.Y.Z "<upstream URL>" "<cache>/lares-vX.Y.Z"
-git -C "<cache>/lares-vX.Y.Z" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="<absolute-signers-path>" verify-tag refs/tags/vX.Y.Z
-git -C "<cache>/lares-vX.Y.Z" ls-tree -r --long refs/tags/vX.Y.Z -- template modules
+git clone --depth 1 --branch vX.Y.Z "<upstream URL>" "<cache>/lares-vX.Y.Z"
+git -C "<cache>/lares-vX.Y.Z" cat-file -t refs/tags/vX.Y.Z      # must print "tag": an annotated release tag
+git -C "<cache>/lares-vX.Y.Z" rev-parse HEAD                     # the release commit: note it as <commit>
 git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
 ```
 
-Show the user the release inventory, dependency lockfiles, hooks and migration guide before bootstrapping the verified CLI. Have the user confirm in their terminal. Then check out the verified tag and run `bun install --frozen-lockfile` from the release's `template/.lares/app`. The setup command independently checks the tag and renders the vault-specific plan for terminal confirmation.
+Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows. Show the user the tag, `<commit>` and the migration guide. The setup in step 5 installs `<commit>` and nothing else: if the tag is moved after your review, setup refuses it.
 
-Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows.
+### Review Lares's own code before installing it
+
+Read the Lares code that setup installs and that runs on the user's machine, from the checkout at `<commit>`, before you run any of it. Read these in full:
+
+| What | Files |
+|---|---|
+| The CLI (every command, the agent hook logic, the local web mode) | `template/.lares/app/cli/src/` |
+| The Git hooks | `template/.lares/hooks/` |
+| The hook wrappers and agent adapters (what the agents run, and when) | `template/.lares/bin/`, `template/.lares/adapters/` |
+| The setup and upgrade code | `template/.lares/app/cli/src/setup.ts`, `template/.lares/app/cli/src/upgrade.ts`, `template/.lares/app/cli/src/evolution.ts`, `template/.lares/app/cli/src/release.ts` |
+| The desktop opener (builds and starts the dashboard, opens links in the browser) | `template/.lares/app/cli/src/dashboard.ts`, `template/.lares/app/desktop/src-tauri/src/main.rs`, `template/.lares/app/desktop/vault-access/src/external.rs` |
+
+The core library (`template/.lares/app/core/src/`) does no I/O by rule (its type check has no runtime APIs, so file, network or process access fails to compile): check that rule in `template/.lares/app/core/tsconfig.json` and skim it rather than reading every line. The dashboard's UI runs in a window with no network access and read-only vault commands; you don't need to read it line by line.
+
+Then tell the user, in plain words and in a few lines per part, what each part does. **Flag explicitly anything that:**
+
+- **uses the network:** for example Restic backups, `bun install`, the loopback web mode (`lares serve`), opening a link in the browser, fetching a release;
+- **touches credentials:** for example the backup password in the OS credential store;
+- **touches the scheduler:** for example the daily backup job (written as a file; the user runs the activation command);
+- **writes outside the vault:** for example the `lares` forwarder in `~/.local/bin`, the release cache, temporary folders, the dashboard's settings file.
+
+If something does more than this guide and the README say, or you can't tell what it does, say so and stop until the user decides.
+
+### Dependencies: checked, not read
+
+Say honestly that you did not read the third-party dependencies line by line. Check them this way instead, and report each result:
+
+- **Licenses:** every package in the lockfiles (`bun.lock`, `template/.lares/app/bun.lock`, `template/.lares/app/desktop/Cargo.lock`) is in the committed license record `scripts/data/licenses.json` with an allowed license. Read `scripts/check-licenses.ts` (it is short and offline), then run `bun scripts/check-licenses.ts` from the checkout.
+- **The 14-day rule:** `template/.lares/app/bunfig.toml` sets `minimumReleaseAge = 1209600` (14 days; the Bun lockfiles were resolved under it), and every crate in `Cargo.lock` is at least 14 days old: read `scripts/check-crate-age.ts`, then run `bun scripts/check-crate-age.ts` (offline).
+- **Known vulnerabilities:** `bun audit --audit-level=high` from `template/.lares/app` (it sends the lockfile's package names and versions to the npm registry's advisory service). The Rust crates are audited in the release's CI.
+
+Then show the user the inventory (`git -C "<cache>/lares-vX.Y.Z" ls-tree -r --name-only HEAD -- template modules`) and the hooks, and wait for their go-ahead. Only then run `bun install --frozen-lockfile` from the release's `template/.lares/app`. The setup command checks the tag and `<commit>` again and renders the vault-specific plan for confirmation in the user's terminal.
 
 ## 5. Install
 
@@ -79,7 +112,7 @@ Run the setup from the release checkout. It checks everything again before writi
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
-  --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --signers "<absolute-signers-path>" --vault ~/brain --name brain \
+  --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --commit <commit> --vault ~/brain --name brain \
   --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex
 ```
 
@@ -90,7 +123,7 @@ It then:
 2. writes the starting files (adapted to the use and language) and `manifest.yaml` (with the use, language and backup choice), and installs dependencies from the release's lockfile;
 3. creates a Git repository with **no remote** and installs the Git hooks;
 4. installs the agent adapters and skill links;
-5. writes `.lares/upstream.lock`, and puts a `lares` command in `~/.local/bin`;
+5. writes `.lares/upstream.lock` (the release tag, `<commit>` and a hash of every framework file), and puts a `lares` command in `~/.local/bin`;
 6. runs `lares doctor` and makes the first commit.
 
 If it stops, show the user the message. It never deletes anything: a partially created vault is left as it is.

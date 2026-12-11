@@ -228,23 +228,21 @@ try {
     mkdirSync(dirname(join(clone, file)), { recursive: true });
     cpSync(join(REPO, file), join(clone, file), { force: true });
   }
-  const key = join(root, "release-key");
-  const signers = join(root, "allowed-signers");
-  must(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], root);
-  writeFileSync(signers, `release@example.invalid ${readFileSync(`${key}.pub`, "utf8")}`);
-  const tag = (name: string) =>
-    must(["git", "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "-m", name, name], clone);
+  // Releases are annotated tags, not signed (ADR 0021). Test tags exist only in this throwaway clone.
+  const tag = (name: string) => must(["git", "tag", "-a", "-m", name, name], clone);
   mkdirSync(join(clone, "migrations"), { recursive: true });
   writeFileSync(join(clone, "migrations", `${TAG}.md`), "# Test release\n\nVerify with lares doctor.\n");
   must(["git", "add", "-A"], clone);
   sh(["git", "commit", "-q", "-m", "e2e snapshot"], clone); // may be empty when the tree is clean
   tag(TAG);
+  // The commit the owner's agent reviewed before setup; setup installs that commit only.
+  const reviewed = must(["git", "rev-parse", "HEAD"], clone).trim();
   must(["bun", "install", "--frozen-lockfile"], join(clone, "template/.lares/app"));
 
   const main = join(clone, "template/.lares/app/cli/src/main.ts");
   const args = [
-    "--signers",
-    signers,
+    "--commit",
+    reviewed,
     "--source",
     clone,
     "--name",
@@ -278,6 +276,13 @@ process.exit(result.code);
 `,
   );
   check("setup cannot be approved from a pipe", sh(["bun", main, "setup", "--vault", vault, ...args], root).code === 2);
+  const unreviewed = join(home, "unreviewed");
+  const otherCommit = sh(["bun", setupDriver, "--vault", unreviewed, ...args, "--commit", "0".repeat(40)], root);
+  check(
+    "setup refuses a release commit other than the reviewed one, and writes nothing",
+    otherCommit.code === 2 && otherCommit.out.includes("not at the reviewed commit") && !existsSync(unreviewed),
+    otherCommit.out,
+  );
   const noBackup = join(home, "no-backup");
   const untyped = sh(["bun", setupDriver, "--vault", noBackup, ...args, "--backup", "none"], root);
   check(
@@ -315,8 +320,9 @@ process.exit(result.code);
       existsSync(join(vault, ".agents/skills/lares-today/SKILL.md")),
   );
   check(
-    "upstream.lock names the tag",
-    readFileSync(join(vault, ".lares/upstream.lock"), "utf8").includes(`tag: "${TAG}"`),
+    "upstream.lock names the tag and the reviewed commit",
+    readFileSync(join(vault, ".lares/upstream.lock"), "utf8").includes(`tag: "${TAG}"`) &&
+      readFileSync(join(vault, ".lares/upstream.lock"), "utf8").includes(reviewed),
   );
   check(
     "lock covers the area AGENTS.md",
@@ -415,8 +421,12 @@ process.exit(result.code);
   const evolution = (argv: string[]) => sh(["bun", setupDriver, ...argv, "--source", clone, "--vault", vault], clone);
   const plan = evolution(["upgrade", "plan", "--tag", NEXT]);
   check(
-    "upgrade plans a signed release and includes its migration guide",
-    plan.code === 0 && plan.out.includes(`migrations/${NEXT}.md`),
+    "upgrade plans a newer annotated tag: the recorded and target commits, the diff to review, the migration guide",
+    plan.code === 0 &&
+      plan.out.includes(`migrations/${NEXT}.md`) &&
+      plan.out.includes(`Installed: ${TAG} at ${reviewed}`) &&
+      plan.out.includes(`Target: ${NEXT} at `) &&
+      plan.out.includes(`git diff ${reviewed} `),
     plan.out,
   );
   check(
@@ -530,48 +540,22 @@ process.exit(result.code);
     "upgrade and reset leave the vault with no remote or unstaged files",
     must(["git", "remote"], vault) === "" && must(["git", "status", "--porcelain"], vault) === "",
   );
-  const successor = join(root, "next-release-key");
-  must(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", successor], root);
-  const rotateTag = "v0.0.6-rotation";
-  mkdirSync(join(clone, "release"));
-  writeFileSync(
-    join(clone, "release/allowed-signers"),
-    `next@example.invalid ${readFileSync(`${successor}.pub`, "utf8")}`,
-  );
-  writeFileSync(join(clone, "migrations", `${rotateTag}.md`), "# Release signer rotation\n");
-  must(["git", "add", "--", "release/allowed-signers", `migrations/${rotateTag}.md`], clone);
-  must(["git", "commit", "-qm", "Authorize a new test release signer"], clone);
-  tag(rotateTag);
-  const untrustedTag = "v0.0.7-next-signer";
-  writeFileSync(join(clone, "migrations", `${untrustedTag}.md`), "# First release by the new signer\n");
-  must(["git", "add", "--", `migrations/${untrustedTag}.md`], clone);
-  must(["git", "commit", "-qm", "Prepare the new signer's release"], clone);
-  must(
-    [
-      "git",
-      "-c",
-      "gpg.format=ssh",
-      "-c",
-      `user.signingkey=${successor}`,
-      "tag",
-      "-s",
-      "-m",
-      untrustedTag,
-      untrustedTag,
-    ],
-    clone,
-  );
-  check("a signer cannot authorize itself", evolution(["upgrade", "plan", "--tag", untrustedTag]).code !== 0);
-  const rotate = evolution(["upgrade", "apply", "--tag", rotateTag, "--terminal"]);
+  const lightweight = "v0.0.6-lightweight";
+  writeFileSync(join(clone, "migrations", `${lightweight}.md`), "# A tag that is not a release\n");
+  must(["git", "add", "--", `migrations/${lightweight}.md`], clone);
+  must(["git", "commit", "-qm", "Prepare a lightweight tag"], clone);
+  must(["git", "tag", lightweight], clone);
+  const refused = evolution(["upgrade", "plan", "--tag", lightweight]);
   check(
-    "a currently allowed signer can rotate the pin after terminal confirmation",
-    rotate.code === 0 &&
-      readFileSync(join(vault, ".lares/upstream-signers"), "utf8").startsWith("next@example.invalid"),
-    rotate.out,
+    "upgrade refuses a newer tag that is not an annotated release tag",
+    refused.code !== 0 && refused.out.includes("annotated tag"),
+    refused.out,
   );
   check(
-    "the rotated signing key verifies the next release",
-    evolution(["upgrade", "plan", "--tag", untrustedTag]).code === 0,
+    "upstream.lock records the exact commit of the upgraded release",
+    readFileSync(join(vault, ".lares/upstream.lock"), "utf8").includes(
+      must(["git", "rev-parse", `${NEXT}^{commit}`], clone).trim(),
+    ),
   );
   console.log(`\n${checks.join("\n")}\nE2E setup, backup and evolution: ${checks.length} checks passed.`);
 } finally {

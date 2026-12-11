@@ -173,6 +173,11 @@ deferred_work:
     summary: Required CI checks on main (branch protection)
     rationale: Not available for private repositories on the current plan. Until then, the maintainer reviews pushes and the full local suite runs before every push.
     trigger: Repository becomes public (publish gate, LARES-080)
+  - id: release-signing
+    rules: []
+    summary: Releases are unsigned annotated tags for the beta (ADR 0021, superseding the signing part of ADR 0018); no allowed-signers file or fingerprints
+    rationale: For v0.1, key management, a pinned signer file and rotation cost more than they protect; the published fingerprints would come from the same GitHub account as the code. Compensating controls - the maintainer's GitHub account with two-factor authentication, credential-free HTTPS fetches, setup pinned to the commit the user's agent reviewed (lares setup --commit) and recorded in upstream.lock, upgrades only to a named newer tag with a plan digest bound to the target commit, and the agent's review of Lares's own code before setup and of every change before an upgrade (setup/SETUP.md step 4, tests/setup.test.ts). Residual risk - a compromise of the maintainer's GitHub account (docs/security/threat-model.md).
+    trigger: A new ADR once there are users to protect across many upgrades (signed tags or a transparency log on top of tag and commit pinning)
   - id: LARES-090
     rules: [CI-002, CI-006]
     summary: macOS and Linux CI matrix including the Tauri builds and self-tests (prepared in ci.yml; the jobs run only when the repository is public or on a manual run)

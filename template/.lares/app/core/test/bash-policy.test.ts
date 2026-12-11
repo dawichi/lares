@@ -111,7 +111,7 @@ test("only ordinary change approvals may run from an agent terminal", () => {
     "bun run lares upgrade apply --terminal",
     "bun --config=.lares/app/bunfig.toml .lares/app/cli/src/main.ts reset-app apply --terminal",
     ".lares/bin/lares reset-app apply --full --terminal",
-    "lares setup --signers /tmp/signers",
+    "lares setup --commit 0123456789abcdef0123456789abcdef01234567",
   ])
     expect(analyzeBash(command, context).decision).toBe("deny");
   expect(analyzeBash(`lares upgrade apply --approve ${ordinary}`, context).decision).toBe("allow");

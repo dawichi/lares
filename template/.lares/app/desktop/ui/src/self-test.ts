@@ -8,6 +8,7 @@
  */
 import { buildSnapshot, readVaultFiles } from "@lares/core";
 import { DESKTOP, invoke } from "./ipc.ts";
+import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
 export interface Check {
@@ -930,6 +931,46 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     name: "no component injected a <style> element",
     ok: styles.length === 0,
     detail: styles.length === 0 ? "none" : `${styles.length} in ${styles.join(", ")}`,
+  });
+  return checks;
+}
+
+/**
+ * The view checks for any vault (a fresh one from /setup included): startup, every page every vault has, the
+ * commit history, the settings and the CSP. Bounded: each page waits at most settled()'s limit.
+ */
+export async function checkAnyVaultViews(root: HTMLElement, mount: () => void): Promise<Check[]> {
+  const checks: Check[] = [];
+  const violations: string[] = [];
+  document.addEventListener("securitypolicyviolation", (e) =>
+    violations.push(`${e.effectiveDirective} ${e.blockedURI}`),
+  );
+  window.location.hash = "#/agenda";
+  const startup = performance.now();
+  mount();
+  const initial = await settled(root);
+  checks.push({
+    name: "startup reaches the agenda",
+    ok: initial.failed === null && initial.title === "Agenda",
+    detail: initial.failed ?? `${initial.title} ready in ${Math.round(performance.now() - startup)} ms from mount`,
+  });
+  for (const [hash, title] of ANY_VAULT_VIEWS) {
+    const page = await visit(root, hash);
+    const problem =
+      page.failed ??
+      (page.title !== title
+        ? `h1 is "${page.title}"`
+        : hash === "#/changes" && root.querySelector('main a[href^="#/changes/"]') === null
+          ? "no commits listed"
+          : hash === "#/settings" && root.querySelectorAll("[data-preference]").length < 7
+            ? "missing settings"
+            : null);
+    checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
+  }
+  checks.push({
+    name: "no CSP violation on any page",
+    ok: violations.length === 0,
+    detail: violations.length === 0 ? "none" : violations.join("; "),
   });
   return checks;
 }

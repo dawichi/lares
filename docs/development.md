@@ -107,7 +107,7 @@ export CARGO_HOME="$LARES_DEV_DIR/cargo-home" CARGO_TARGET_DIR="$LARES_DEV_DIR/c
 (cd template/.lares/app/desktop/ui && bunx vite build)                # the UI bundle, embedded at compile time
 (cd template/.lares/app/desktop && cargo build --release --locked)    # → $CARGO_TARGET_DIR/release/lares-dashboard
 export LARES_DASHBOARD_BIN="$CARGO_TARGET_DIR/release/lares-dashboard"
-bun run selftest:desktop   # the app's --self-test on a throwaway Git copy of the demo vault
+bun run selftest:desktop   # the app's --self-test on a throwaway Git copy of the demo vault, then on a fresh vault
 bun run selftest:web       # lares serve on the same kind of copy, in the app's no-IPC browser window
 ```
 
@@ -126,7 +126,7 @@ LARES_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 LARES_E2E_RESTIC="$LARES_DEV_DIR/restic/restic" bun run e2e:setup
 ```
 
-It clones the repository into a temporary folder, tags the clone locally (test tags only ever in such throwaway clones), runs `/setup` with a temporary HOME, and runs a full backup and restore against a throwaway Restic repository. Network: `bun install --frozen-lockfile` only. It never touches the real home, keychain, scheduler or any real repository.
+It clones the repository into a temporary folder, tags the clone locally with annotated tags (test tags only ever in such throwaway clones), runs `/setup` with a temporary HOME and the clone's commit as the reviewed `--commit`, and runs a full backup and restore against a throwaway Restic repository. Network: `bun install --frozen-lockfile` only. It never touches the real home, keychain, scheduler or any real repository.
 
 ## 8. After a session
 
@@ -163,7 +163,7 @@ The copy has its own Changes history. The data is anchored to 2026-12-08, so the
 
 ### Run the setup interview with a fresh agent home
 
-This prepares a local signed rehearsal release and a fresh home for Codex. The tag and the key belong to this scratch clone. Start in the repository root:
+This prepares a local rehearsal release (an annotated tag, like a real one; releases are unsigned, ADR 0021) and a fresh home for Codex. The tag belongs to this scratch clone. Start in the repository root:
 
 ```sh
 export LARES_DEV_DIR=/tmp/codex-lares-dev
@@ -189,15 +189,11 @@ setup_run=$(mktemp -d "$LARES_DEV_DIR/setup-review.XXXXXX")
     > "$setup_run/release/migrations/v0.0.1.md"
   git -C "$setup_run/release" add migrations/v0.0.1.md
   git -C "$setup_run/release" commit -qm "Describe the local rehearsal release"
-  ssh-keygen -q -t ed25519 -N '' -f "$setup_run/release-key"
-  sed 's/^/rehearsal@example.invalid /' "$setup_run/release-key.pub" > "$setup_run/allowed-signers"
-  git -C "$setup_run/release" -c gpg.format=ssh -c user.signingkey="$setup_run/release-key" \
-    tag -s -m "Fictional setup rehearsal" v0.0.1
-  git -C "$setup_run/release" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$setup_run/allowed-signers" \
-    verify-tag v0.0.1
+  git -C "$setup_run/release" tag -a -m "Fictional setup rehearsal" v0.0.1
+  git -C "$setup_run/release" rev-parse v0.0.1^{commit} > "$setup_run/release-commit"
   (cd "$setup_run/release/template/.lares/app" && bun install --frozen-lockfile) || exit 1
   cd "$setup_run" || exit 1
-  codex "Read $setup_run/release/setup/SETUP.md and run the /setup interview with me for a fictional rehearsal. Use the local signed tag v0.0.1 in $setup_run/release and the independently supplied signers file $setup_run/allowed-signers. Use only a new vault under $HOME. Stop before any live backup or scheduler setup. Give me the exact setup command to run for the terminal confirmation."
+  codex "Read $setup_run/release/setup/SETUP.md and run the /setup interview with me for a fictional rehearsal. Use the local tag v0.0.1 in $setup_run/release as the release checkout (a local rehearsal: no HTTPS upstream). Do the pre-install review of step 4 and tell me what you found. Use only a new vault under $HOME. Stop before any live backup or scheduler setup. Give me the exact setup command to run for the terminal confirmation."
 )
 ```
 
@@ -215,7 +211,7 @@ Use a fresh sign-in if Codex prompts. Answer the interview with **personal**, **
   unset SSH_AUTH_SOCK
   cd "$setup_run/release" || exit 1
   bun template/.lares/app/cli/src/main.ts setup \
-    --source "$setup_run/release" --tag v0.0.1 --signers "$setup_run/allowed-signers" \
+    --source "$setup_run/release" --tag v0.0.1 --commit "$(cat "$setup_run/release-commit")" \
     --vault "$HOME/brain" --name brain --use personal --language en --timezone Europe/Lisbon --agents codex --modules media-log,finance-ledger
   "$HOME/brain/.lares/bin/lares" doctor --only contract
 )

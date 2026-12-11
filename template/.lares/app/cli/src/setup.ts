@@ -46,7 +46,7 @@ import { putImage } from "./evolution-files.ts";
 import { installHooks } from "./git-floor.ts";
 import { writeUpstreamLock } from "./lock.ts";
 import { type Runner, runProcess } from "./process.ts";
-import { ReleaseCache, SIGNERS_PATH, signerFingerprints, textImage, upstreamUrl } from "./release.ts";
+import { OBJECT_ID, ReleaseCache, upstreamUrl } from "./release.ts";
 import { defaultSafetyContext, hostPlatform, locationFindings } from "./safety.ts";
 
 export const AGENTS = ["claude-code", "codex"] as const;
@@ -74,7 +74,8 @@ export interface SetupOptions {
   /** The install date for scaffold files (default: today in `timezone`). */
   readonly date?: string | undefined;
   readonly run?: Runner;
-  readonly signers?: string | undefined;
+  /** The release commit the owner's agent reviewed (ADR 0021); setup refuses any other commit. */
+  readonly commit?: string | undefined;
   readonly tag?: string | undefined;
   readonly confirm?: Confirm;
 }
@@ -207,6 +208,12 @@ function linkSkill(vault: string, agentDir: string, skill: string, skillText: st
 }
 
 export async function setup(o: SetupOptions): Promise<CommandResult> {
+  // The install is pinned to the commit the owner's agent reviewed (ADR 0021), so it is required up front.
+  if (o.commit === undefined || !OBJECT_ID.test(o.commit))
+    return {
+      code: 2,
+      out: "Supply --commit <the full release commit SHA you reviewed> (setup/SETUP.md, step 4). Nothing was written.",
+    };
   const run = o.run ?? runProcess;
   const source = resolve(o.source);
   const vault = resolve(o.vault);
@@ -216,16 +223,13 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
       code: 2,
       out: ["Setup did not start; nothing was written:", ...pre.problems.map((p) => `- ${p}`)].join("\n"),
     };
-  if (o.signers === undefined)
-    return { code: 2, out: "Supply --signers <independently checked allowed-signers file>." };
   let cache: ReleaseCache | undefined;
   try {
     cache = new ReleaseCache(vault);
     const tag = o.tag ?? pre.release.tag;
     const commit = cache.fetch(source, tag, true);
+    cache.checkTag(tag, commit, o.commit);
     if (commit !== pre.release.commit) throw new Error("The checkout is not at the requested release.");
-    const signers = textImage(readFileSync(resolve(o.signers), "utf8"));
-    cache.verify(tag, signers);
     const files = cache.files(commit, [
       "template/.lares",
       "template/vault",
@@ -250,7 +254,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     const plan = reviewPlan(
       `Set up vault from ${tag}`,
       [
-        commit,
+        `Release ${tag} at commit ${commit} (reviewed before this plan)`,
         vault,
         o.name,
         o.timezone,
@@ -259,18 +263,14 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         binDir,
         ...o.agents,
         ...o.modules,
-        ...signerFingerprints(cache.repo, signers),
       ],
-      [
-        ...[...files]
-          .filter(([path]) => /^(?:template\/|modules\/)/.test(path))
-          .map(([path, file]) => ({
-            path: path.replace(/^template\/(?:vault\/)?/, ""),
-            before: null,
-            after: file,
-          })),
-        { path: SIGNERS_PATH, before: null, after: signers },
-      ],
+      [...files]
+        .filter(([path]) => /^(?:template\/|modules\/)/.test(path))
+        .map(([path, file]) => ({
+          path: path.replace(/^template\/(?:vault\/)?/, ""),
+          before: null,
+          after: file,
+        })),
       [target.bytes.toString("utf8")],
     );
     if (!(await (o.confirm ?? terminalConfirm)(plan)))
@@ -290,7 +290,6 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
       { ...o, source: input, date, binDir },
       vault,
       { ...pre, release: { repository, tag, commit, version: tag.slice(1) } },
-      signers.bytes.toString("utf8"),
       run,
     );
   } catch (error) {
@@ -304,7 +303,6 @@ async function installSetup(
   o: SetupOptions,
   vault: string,
   pre: Awaited<ReturnType<typeof preflight>>,
-  signers: string,
   run: Runner,
 ): Promise<CommandResult> {
   const log: string[] = [...pre.notes.map((n) => `note: ${n}`)];
@@ -414,14 +412,14 @@ async function installSetup(
     );
   }
 
-  // 7. upstream.lock: what this release installed (written only here, by /upgrade and by /reset-app).
+  // 7. upstream.lock: what this release installed, at the exact reviewed commit (written only here, by /upgrade
+  // and by /reset-app).
   writeUpstreamLock(
     vault,
     { repository: pre.release.repository, tag: pre.release.tag, commit: pre.release.commit },
     upstream,
   );
-  writeFile(join(vault, SIGNERS_PATH), signers);
-  step(`upstream.lock written (${pre.release.tag}, ${upstream.size} files)`);
+  step(`upstream.lock written (${pre.release.tag} at ${pre.release.commit}, ${upstream.size} files)`);
 
   // 8. `lares` on PATH: a forwarder to the vault's shim.
   const binDir = resolve(o.binDir ?? join(homedir(), ".local/bin"));
@@ -475,9 +473,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
     const match =
-      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|signers|tag)(?:=(.*))?$/.exec(
-        arg,
-      );
+      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag)(?:=(.*))?$/.exec(arg);
     if (match === null) return { error: `Unexpected argument: ${arg}` };
     const value = match[2] ?? argv[++i];
     if (value === undefined) return { error: `--${match[1]} needs a value` };
@@ -496,7 +492,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     backup: values["backup"] as BackupMode | undefined,
     modules: list(values["modules"]),
     agents: list(values["agents"]) as Agent[],
-    signers: values["signers"],
+    commit: values["commit"],
     tag: values["tag"],
     binDir: values["bin-dir"],
     date: values["date"],

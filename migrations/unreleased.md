@@ -1,6 +1,6 @@
 # Unreleased changes (to fold into the next release guide)
 
-The maintainer moves these notes into `vX.Y.Z.md` before signing the next release. No manual step is required.
+The maintainer moves these notes into `vX.Y.Z.md` before tagging the next release. No manual step is required.
 
 ## Views: table, stat and board kinds, and area tabs (LARES-064, ADR 0019)
 
@@ -34,3 +34,14 @@ The maintainer moves these notes into `vX.Y.Z.md` before signing the next releas
 - **Platforms:** macOS is the supported platform; Linux and Windows are experimental in v0.1.
 - **Project policies:** security problems are reported only through GitHub private vulnerability reporting (`SECURITY.md`). Issues and discussions are welcome; pull requests are not accepted before v1, and from then on commits need a DCO sign-off (`CONTRIBUTING.md`).
 - **Verification:** `lares doctor` reports no errors.
+
+## Releases are not signed; setup and upgrade pin the reviewed commit (LARES-067, ADR 0021)
+
+- **Changes:**
+  - Releases are annotated tags without signatures. There is no `release/allowed-signers` file and no signing fingerprints, and the CLI no longer reads `.lares/upstream-signers`.
+  - `lares setup` takes `--commit <sha>`, the release commit your agent reviewed, instead of `--signers`. It refuses a tag that is not an annotated release tag or that now points at another commit, and records the commit in `.lares/upstream.lock` as before.
+  - `lares upgrade plan` accepts only a named, newer annotated release tag, and prints the installed and target commits and a `git diff` command for reviewing the changed Lares files. The `upgrade` skill walks your agent through that review.
+  - `lares dashboard --self-test` works on any vault: on a vault other than the demo it runs the checks every vault passes, instead of timing out.
+- **Affected paths:** `.lares/app/cli/src/` (`release.ts`, `setup.ts`, `upgrade.ts`, `evolution.ts`, `hook.ts`, `change-plan.ts`, `main.ts`), `.lares/app/core/src/lock.ts`, `.lares/app/desktop/ui/src/`, `.lares/skills/upgrade/SKILL.md`.
+- **Existing vaults:** nothing needs migrating. A vault created by an earlier test run may still contain `.lares/upstream-signers`; nothing reads it any more, and you can delete it and commit the deletion. (No such vault is in real use.)
+- **Verification:** `lares doctor` reports no errors; `.lares/upstream.lock` names the tag and commit you installed.

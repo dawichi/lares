@@ -1,9 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { writeUpstreamLock } from "../template/.lares/app/cli/src/lock.ts";
 import type { Runner } from "../template/.lares/app/cli/src/process.ts";
-import { type FileImage, SIGNERS_PATH, textImage } from "../template/.lares/app/cli/src/release.ts";
 
 export const OLD = "v1.0.0";
 export const NEXT = "v1.1.0";
@@ -79,20 +78,9 @@ export function evolutionFixture() {
     git(dir, "commit", "-qm", "Fixture change");
   };
   commit(vault);
-  const signer = (name: string) => {
-    const key = join(root, name);
-    const generated = Bun.spawnSync(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key], {
-      cwd: root,
-      env,
-      timeout: 5000,
-    });
-    if (generated.exitCode !== 0) throw new Error("Could not generate test SSH signing key.");
-    return { key, pin: textImage(`release@example.invalid ${readFileSync(`${key}.pub`, "utf8")}`) };
-  };
-  const sign = (tag: string, key: string, object = "HEAD") =>
-    git(source, "-c", "gpg.format=ssh", "-c", `user.signingkey=${key}`, "tag", "-s", "-m", "Test release", tag, object);
-  const pin = (file: FileImage) => write(vault, SIGNERS_PATH, file.bytes.toString("utf8"));
+  /** An annotated release tag, as the maintainer creates it (releases are not signed: ADR 0021). */
+  const release = (tag: string, object = "HEAD") => git(source, "tag", "-a", "-m", "Test release", tag, object);
   const run: Runner = async (args, opts) =>
     args[0] === "git" ? gitRun(opts?.cwd ?? vault, args.slice(1)) : { code: 0, stdout: "", stderr: "" };
-  return { root, source, vault, git, commit, baseCommit, signer, sign, pin, run };
+  return { root, source, vault, git, commit, baseCommit, release, run };
 }

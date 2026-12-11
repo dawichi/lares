@@ -60,7 +60,6 @@ test.each([
   ["dashboard capabilities", ".lares/app/desktop/src-tauri/capabilities/default.json", before, after],
   ["executable permissions", ".lares/app/cli/src/today.ts", before, textImage("original\n", true)],
   ["dependencies", ".lares/app/bun.lock", before, after],
-  ["release signers", ".lares/upstream-signers", before, after],
 ] as const)(
   "%s require terminal approval and the pre-bash hook refuses that command",
   async (_label, path, original, proposed) => {

@@ -21,7 +21,8 @@
 [ dashboard webview ] ── untrusted renderer; Rust enforces read-only + allow-list
 [ localhost peers / browser extensions ] ── untrusted (web mode only)
 [ backup targets / cloud providers ] ── untrusted storage; see only Restic ciphertext
-[ upstream repository ] ── trusted only for tagged releases, after the user reviews the change summary
+[ upstream repository ] ── trusted only for a named release tag at the commit the user's agent reviewed (HTTPS, unsigned)
+[ maintainer's GitHub account ] ── trusted (two-factor authentication); its compromise is the main residual risk
 [ other local processes ] ── out of scope (see below)
 ```
 
@@ -36,7 +37,7 @@
 | **Secrets written into the vault** | Pre-write scan (native adapters) and staged-diff scan (Git floor) for full IBANs/PANs, tokens, private keys and password assignments. Users store references ("ends in 1234", "in password manager"), not secrets |
 | **Dashboard as an exfiltration path** | No network (CSP, no HTTP plugin), no vault writes (its one write is its own preferences file outside the vault: a closed list of keys and values, checked in Rust and in `lares serve`. In web mode that write is `PUT /api/settings`, the server's only non-GET request, which also requires the per-run token, `Host` and `Origin` checks and `Content-Type: application/json`, so a cross-site form or script can't send it, [dashboard](../architecture/dashboard.md#settings)), Rust-enforced allow-list with canonicalized paths, `sources/` excluded by default. Links in notes are never fetched; an `https://` link to a public host opens only on the user's click, in the system browser, through one Rust command with a narrow URL rule and no shell, and the app window can't navigate away ([dashboard](../architecture/dashboard.md#links-in-notes-lares-065)). Git history goes through the same allow-list by path name, and Git runs with fixed arguments, no shell, no inherited environment and nothing the repository's config could run ([dashboard](../architecture/dashboard.md#git-reads-lares-043)) |
 | **Web mode exposure** | 127.0.0.1 only, per-run 256-bit token, Host and Origin checks against DNS rebinding, read-only, no CDN, foreground only |
-| **Malicious or compromised upstream update** | SSH-signed release targets and pinned signers, with a plan digest and confirmation that calls out dependency and hook changes ([ADR 0018](../decisions/0018-release-authenticity-and-review.md)) |
+| **Malicious or compromised upstream update** | Releases are unsigned ([ADR 0021](../decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). Credential-free HTTPS upstream only; an annotated tag naming the release; setup pinned to the commit the user's agent reviewed (`--commit`) and recorded in `upstream.lock`; upgrades only to a named newer tag, from a base that still matches the lock. The agent reviews Lares's own code before setup and the changed files before every upgrade; the plan digest and terminal confirmation call out dependency, hook and permission changes ([ADR 0018](../decisions/0018-release-authenticity-and-review.md)) |
 | **Data loss** | Git history plus Restic to N targets, monthly `check --read-data-subset`, a failure notification, and a backup age check in `doctor` |
 
 ## What Lares does NOT protect against
@@ -46,6 +47,7 @@
 - **The model provider.** Any vault content the agent reads is sent to that agent's model provider under the provider's terms. Users must choose a provider, plan and settings (data retention, training opt-out) accordingly, and may keep the most sensitive areas out of agent tasks. The setup guide states this explicitly.
 - **Coercion, shoulder-surfing, or physical access while unlocked.**
 - **Forgotten passwords.** Restic encryption has no recovery path. That is why a paper copy is part of setup.
+- **A compromise of the maintainer's GitHub account** (the main residual risk for releases). Releases are not signed, so whoever controls that account can publish a new release tag with malicious code, and Lares can't tell it apart from a real one. The mitigation is two-factor authentication on the account. What remains for users is the agent's review of the exact commit before setup and of every change before an upgrade, and pinning: an already reviewed commit can't be swapped by moving its tag. A review can miss a well-hidden change, and third-party dependencies are checked (license record, 14-day release age, audit), not read line by line.
 
 ## Security-sensitive behavior to test (SEC-008)
 
@@ -53,6 +55,6 @@ Allow-list escapes (`..`, symlinks, absolute paths, Windows drive letters and UN
 
 ## Release review
 
-Setup checks SSH release signatures against a signer file the vault owner verifies independently and pins on first use. Upgrade uses that pinned file. A release signed by a currently allowed key can propose new keys for terminal review. Manual re-trust is a vault-owner operation.
+Releases are unsigned annotated tags ([ADR 0021](../decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). Setup fetches a named tag over HTTPS into a cache outside the vault, and the user's agent reviews Lares's own code at that commit before anything is installed or run ([setup guide](../../setup/SETUP.md#4-fetch-and-review-the-release)). `lares setup --commit <sha>` installs that commit only: it refuses a tag that is not an annotated tag naming the release, or that now points at another commit. `upstream.lock` records the commit and a hash of every framework file. Upgrade checks that the installed tag still points at the locked commit, accepts only a named newer annotated tag, and prints the `git diff` between the two commits for the agent's review.
 
-The apply command recomputes the plan and verifies the reviewed digest. The pre-bash hook refuses terminal apply commands from supported agent adapters. The CLI itself requires interactive confirmation after displaying security-relevant changes. These controls prevent accidental agent approval. An agent that deliberately bypasses hooks or controls a terminal can still supply terminal input. Hardware-backed or OS-mediated human-presence approval is a post-v1 question.
+The apply command recomputes the plan and verifies the reviewed digest, which binds the target commit and every change. The pre-bash hook refuses terminal apply commands from supported agent adapters. The CLI itself requires interactive confirmation after displaying security-relevant changes. These controls prevent accidental agent approval. An agent that deliberately bypasses hooks or controls a terminal can still supply terminal input. Hardware-backed or OS-mediated human-presence approval is a post-v1 question.

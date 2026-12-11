@@ -1,12 +1,10 @@
 /** Read tagged release objects without checking out or running any release code. */
 import { Buffer } from "node:buffer";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { isLockable, planModuleInstall } from "@lares/core";
 
-export const SIGNERS_PATH = ".lares/upstream-signers";
-export const SIGNERS_FILE = "release/allowed-signers";
 export const RELEASE_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 export const OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
@@ -70,32 +68,6 @@ export function isolatedGit(cwd: string, args: string[], input?: string | Uint8A
   });
 }
 
-/** The documented pin format is a principal, key type and public key, one per line. */
-export function signerFingerprints(cwd: string, signers: FileImage): string[] {
-  const keys = signers.bytes
-    .toString("utf8")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("#"));
-  if (keys.length === 0 || keys.length > 32) throw new Error("Expected between one and 32 release signers.");
-  return keys.map((line) => {
-    const key = /^([a-z0-9._@+-]+) (ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) ([a-z0-9+/=]+)(?: .*)?$/i.exec(
-      line,
-    );
-    if (!key) throw new Error("Invalid allowed-signers line. Use a principal and a public SSH signing key.");
-    const result = Bun.spawnSync(["ssh-keygen", "-l", "-E", "sha256", "-f", "-"], {
-      cwd,
-      env: isolatedEnv(),
-      stdin: Buffer.from(`${key[2]} ${key[3]}\n`),
-      timeout: 5000,
-    });
-    const fingerprint = result.stdout.toString().match(/SHA256:[a-z0-9+/=]+/i)?.[0];
-    if (result.exitCode !== 0 || fingerprint === undefined)
-      throw new Error("Cannot verify a release signer fingerprint.");
-    return `${key[1]} ${fingerprint}`;
-  });
-}
-
 export function externalTemp(vault: string): string {
   const temp = realpathSync(tmpdir());
   const root = existsSync(vault) ? realpathSync(vault) : join(realpathSync(dirname(vault)), basename(vault));
@@ -156,28 +128,22 @@ export class ReleaseCache {
       .trim();
   }
 
-  verify(tag: string, signers: FileImage): void {
-    signerFingerprints(this.repo, signers);
-    const file = join(this.dir, "allowed-signers");
-    writeFileSync(file, signers.bytes, { mode: 0o600 });
-    const ref = `refs/tags/${tag}`;
-    const object = this.git(["cat-file", "tag", ref]).toString("utf8");
+  /**
+   * Releases are not signed (ADR 0021): trust comes from HTTPS to the upstream host, the named tag and the commit
+   * the owner's agent reviewed. The target must be an annotated tag object that names this release and points
+   * at a commit, so an alias or a tag of a tree cannot stand in for it. `reviewed`, when given, binds the install
+   * to the exact commit that was reviewed: a tag moved after the review is refused.
+   */
+  checkTag(tag: string, commit: string, reviewed?: string): void {
+    const tagged = isolatedGit(this.repo, ["cat-file", "tag", `refs/tags/${tag}`]);
+    const object = tagged.exitCode === 0 ? tagged.stdout.toString("utf8") : "";
     const header = object.split("\n\n", 1)[0]?.split("\n") ?? [];
-    if (
-      !header.includes(`tag ${tag}`) ||
-      !header.includes("type commit") ||
-      !object.includes("\n-----BEGIN SSH SIGNATURE-----\n")
-    )
-      throw new Error("The release must be an SSH-signed annotated tag naming this release.");
-    const checked = isolatedGit(this.repo, [
-      "-c",
-      "gpg.format=ssh",
-      "-c",
-      `gpg.ssh.allowedSignersFile=${file}`,
-      "verify-tag",
-      ref,
-    ]);
-    if (checked.exitCode !== 0) throw new Error("Release signature does not match the authorized signers.");
+    if (!header.includes(`tag ${tag}`) || !header.includes("type commit") || !header.includes(`object ${commit}`))
+      throw new Error("The release must be an annotated tag naming this release and pointing at a commit.");
+    if (reviewed !== undefined && reviewed !== commit)
+      throw new Error(
+        `The tag ${tag} now points at ${commit}, not at the reviewed commit ${reviewed}. Review the release again.`,
+      );
   }
 
   files(commit: string, roots: string[]): Map<string, FileImage> {

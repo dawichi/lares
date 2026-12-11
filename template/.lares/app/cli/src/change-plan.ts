@@ -32,7 +32,6 @@ export function securityArea(change: Change): string | null {
     /(?:^|\/)permissions\//.test(path)
   )
     return "Dashboard access, capabilities and permissions";
-  if (path === ".lares/upstream-signers") return "Release signers";
   if (path === ".lares/manifest.yaml") {
     // The evolution planner updates version fields only. An explicit config edit still counts.
     const options = (file: FileImage | null) =>

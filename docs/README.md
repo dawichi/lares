@@ -1,6 +1,6 @@
 # Lares Documentation
 
-The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented, and the publish gate is prepared (LARES-066). The landing page and the public release are pending. Each document states its own status.
+The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented, and the publish gate is prepared (LARES-066; releases unsigned since LARES-067, [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). The landing page and the public release are pending. Each document states its own status.
 
 ## Start here
 

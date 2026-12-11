@@ -30,7 +30,7 @@ export interface UpstreamLock {
 export const EXECUTABLE_ROOTS = [".lares/app/", ".lares/hooks/", ".lares/bin/", ".lares/adapters/"] as const;
 
 /** Vault-local files that are never locked, even under a locked root. */
-const UNLOCKED = [LOCK_PATH, CUSTOM_PATH, ".lares/upstream-signers", ".lares/manifest.yaml", ".lares/CHANGES.md"];
+const UNLOCKED = [LOCK_PATH, CUSTOM_PATH, ".lares/manifest.yaml", ".lares/CHANGES.md"];
 
 export function isExecutablePath(path: string): boolean {
   return EXECUTABLE_ROOTS.some((root) => path.startsWith(root));

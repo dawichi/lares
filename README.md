@@ -4,7 +4,7 @@
 
 Lares turns one folder in your home directory into a vault: notes, registries and datasets in Markdown, CSV and YAML that your AI agent (Claude Code or Codex) writes and maintains as you work with it, that you can always read yourself, and that a local, read-only dashboard shows as an agenda, area pages, charts and a budget. Nothing is uploaded: the vault is a Git repository with no remote, backed up with encrypted Restic backups to targets you choose.
 
-Lares is not an app you download. It is source code plus a setup guide. Your agent installs it into a new vault, adapts it to you, and keeps it up to date with signed releases.
+Lares is not an app you download. It is source code plus a setup guide. Your agent installs it into a new vault, adapts it to you, and keeps it up to date from tagged releases, reviewing every change before it applies.
 
 > **Status: v0.1 beta.** macOS is the supported platform; Linux and Windows are experimental. Expect rough edges and format changes before v1. See [the work queue](docs/work/TODO.md).
 
@@ -29,7 +29,7 @@ If you use it for work, check first that your employer allows notes about work i
 
    Use the address of the page you are reading. `/setup` is the guided install in [setup/SETUP.md](setup/SETUP.md); your agent follows it step by step.
 2. **Answer the interview.** What the vault is for, its name and folder (for example `~/brain`), your language and timezone, which agents you use, and how to back it up. Modules such as the household ledger are offered only when they fit.
-3. **Check the release and confirm in your own terminal.** Your agent fetches a signed release tag, verifies it against the signing keys published below, shows you everything it will install, and gives you one command to confirm. Nothing is installed until you do.
+3. **Review the release and confirm in your own terminal.** Your agent fetches a release tag over HTTPS, notes its exact commit, reads the Lares code it is about to install and run, and tells you in plain words what it does: anything that uses the network, your credentials or the scheduler, or writes outside the vault, is called out. Then it gives you one command to confirm. Nothing is installed until you do.
 4. **Set up a backup before real data goes in.** You create the Restic password yourself and keep it on paper; your agent never sees it. Then `lares backup run` makes a backup and checks it with a test restore.
 5. **Open the dashboard:** `lares dashboard --build` (the first build takes a few minutes).
 
@@ -69,13 +69,15 @@ Every screenshot here comes from [demo-vault](demo-vault/), a fictional persona 
 - **What your agent reads goes to its model provider**, under that provider's terms. Keep sensitive areas out of agent tasks if that matters to you.
 - Lares assumes a trusted, encrypted machine. Its guards prevent accidents by an agent using the normal hooks and CLI; they don't stop a deliberately malicious agent. [Threat model](docs/security/threat-model.md)
 
-## Release signing
+## How you can trust an install
 
-Releases are SSH-signed Git tags. Setup and `/upgrade` refuse a tag that isn't signed by a key in the allowed-signers file you pinned when you set up the vault.
+Releases are **not signed**. What you rely on, plainly:
 
-Authorized signing-key fingerprints (SHA-256), to compare with `ssh-keygen -lf` and with the repository owner's GitHub-published SSH signing keys:
+1. **The maintainer's GitHub account**, which has two-factor authentication, and **HTTPS** to github.com.
+2. **Pinning.** Setup installs one named release tag and records its exact commit in your vault (`.lares/upstream.lock`); if the tag is moved after your agent's review, setup refuses it. `/upgrade` only moves to a named, newer tag and records the new commit.
+3. **Your agent's review.** Before anything is installed, your agent reads the Lares code it will run (the CLI, the hooks and their wrappers, the setup and upgrade code, the desktop opener) and explains it to you. Every `/upgrade` shows what changed since your installed commit, your agent reviews the changed files the same way, and changes to hooks, permissions, dependencies or dashboard access need your confirmation in your own terminal.
 
-- _Published by the maintainer before the first release._
+The limits: if the maintainer's GitHub account were taken over, someone could publish a bad release under a new tag, and your agent's review is then the only check. A review can miss things, and third-party dependencies are not read line by line: they are checked against a committed license record, a 14-day minimum release age and a vulnerability audit instead. [ADR 0021](docs/decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) · [Threat model](docs/security/threat-model.md)
 
 [Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)
 

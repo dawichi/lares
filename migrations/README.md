@@ -1,6 +1,6 @@
 # Release migration guides
 
-The maintainer includes a Markdown guide named `vX.Y.Z.md` before signing each release. Keep earlier guides so vaults can upgrade across multiple releases. Even a release without manual steps needs a guide.
+The maintainer includes a Markdown guide named `vX.Y.Z.md` before tagging each release. Keep earlier guides so vaults can upgrade across multiple releases. Even a release without manual steps needs a guide.
 
 Each guide describes the changes, affected paths, toolchain requirements, manual steps and verification. Record each new reserved core schema name as a breaking change and name its kind.
 

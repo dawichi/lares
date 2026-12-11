@@ -20,7 +20,8 @@ import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
 
-const SETUP_USAGE = `Usage: lares setup --source <release checkout> --signers <file> --vault <path> --name <name> --timezone <IANA zone>
+const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
+                   --vault <path> --name <name> --timezone <IANA zone>
                    [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|none]
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
 Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.`;
@@ -41,7 +42,7 @@ Commands:
   backup init|run|check|status|schedule|none
                                      Encrypted backups with Restic, or a confirmed "no backup" (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
-  upgrade plan|apply                 Merge an authenticated release into the vault (lares upgrade --help)
+  upgrade plan|apply                 Merge a newer, reviewed release tag into the vault (lares upgrade --help)
   propose plan|write                 Review and save a local structural proposal (lares propose --help)
   reset-app plan|apply               Restore app files from the locked release (lares reset-app --help)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision

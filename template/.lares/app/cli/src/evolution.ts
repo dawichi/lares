@@ -292,7 +292,7 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
         throw new Error(`The target pins Bun ${data.bun}. See the migration guide before applying.`);
       plan = reviewPlan(
         `Upgrade ${lock.upstream.tag} → ${options.tag}`,
-        [head, data.from, data.commit, ...data.signerNotes],
+        [head, ...data.review],
         [...data.changes, lockChange(vault, cache.dir)],
         data.guideText,
       );

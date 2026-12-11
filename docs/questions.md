@@ -11,15 +11,16 @@ Unresolved decisions. Each has an owner and a next action. When one is resolved,
 | ID | Outcome | Recorded in |
 |---|---|---|
 | Q-010 | Vulnerabilities are reported only through GitHub private vulnerability reporting; there is no public security email. Response policy: best effort, acknowledgement within 7 days, no bounty. Dependency advisories follow the same channel and the existing CI gates (DEP-006, SEC-009) | [`SECURITY.md`](../SECURITY.md), [dependencies](architecture/dependencies.md) |
+| Q-001 (revisited) | Releases are not signed for the beta: no allowed-signers file or fingerprints. Setup pins the named tag's commit that the user's agent reviewed, upgrades move only to a named newer tag, and the agent reviews Lares's own code before installing and every change before upgrading. The 2026-12-08 outcome below is superseded for signing | [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) |
 | Q-015 | Contributions use the DCO (`Signed-off-by:`), no CLA. No pull requests are accepted until v1; issues and discussions are welcome | [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`.github/pull_request_template.md`](../.github/pull_request_template.md) |
 
-Also decided by the maintainer on 2026-12-11 (not a listed question): **Windows is experimental in v0.1** and does not block publishing. macOS is the supported platform; Linux and Windows are experimental. The Windows checks moved from the publish gate (LARES-080) to LARES-081, and CI has a non-required Windows job. Recorded in [`delivery-plan.md`](delivery-plan.md) and [`work/TODO.md`](work/TODO.md).
+Also decided by the maintainer on 2026-12-11 (not a listed question): **Windows is experimental in v0.1** and does not block publishing. macOS is the supported platform; Linux and Windows are experimental. The Windows checks moved from the publish gate (LARES-080) to LARES-081, and CI has a non-required Windows job. The Linux checks that need a person moved the same way to LARES-082 (LARES-067). The maintainer also accepted that the history's commit authorship becomes public (no rewrite). Recorded in [`delivery-plan.md`](delivery-plan.md) and [`work/TODO.md`](work/TODO.md).
 
 ## Resolved (2026-12-08)
 
 | ID | Outcome | Recorded in |
 |---|---|---|
-| Q-001 | Signed release tags, a pinned signer file, and signer rotation authorized by a current key. | [ADR 0018](decisions/0018-release-authenticity-and-review.md) |
+| Q-001 | Signed release tags, a pinned signer file, and signer rotation authorized by a current key (signing superseded by ADR 0021 on 2026-12-11). | [ADR 0018](decisions/0018-release-authenticity-and-review.md) |
 | Q-019 | Agent app customizations stay declarative. The built-in finance-ledger UI remains the v1 exception. | [ADR 0018](decisions/0018-release-authenticity-and-review.md) |
 
 ## Resolved (2026-12-07)

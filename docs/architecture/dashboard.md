@@ -114,6 +114,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
   - the vault commands allowed and still enforcing their rules;
   - core plugin commands denied;
   - core building the snapshot through the Rust reader;
+  - on the demo vault, the full walkthrough below; on any other vault (a fresh one from `/setup`, for example), the checks every vault passes: startup, every page every vault has, the commit history, Settings and the CSP, with a bounded worst case (LARES-067; `ui/src/self-test-scope.ts` picks by the manifest's vault name, and its test keeps the worst case inside the app's 120 s limit);
   - every page, including the Agenda's list, board and calendar, a linked note and Settings;
   - the sidebar: its order, that it stays fixed while the page scrolls, that Areas and Views list every area and view, and that it collapses and expands;
   - Raw data paging and newest-first sorting, the Budget tiles, a tooltip and a month's transactions;
@@ -126,7 +127,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 
   A Rust unit test checks the same on the compiled context: not dev, no devUrl, `index.html` embedded, and the CSP directives.
 
-  `bun run selftest:desktop` and `bun run selftest:web` (with `LARES_DASHBOARD_BIN` set to the built app) run it on a throwaway Git copy of the demo vault (`scripts/selftest-vault.ts`), so the Changes view has history, including an agent commit that touches `sources/`.
+  `bun run selftest:desktop` and `bun run selftest:web` (with `LARES_DASHBOARD_BIN` set to the built app) run it on a throwaway Git copy of the demo vault (`scripts/selftest-vault.ts`), so the Changes view has history, including an agent commit that touches `sources/`. `selftest:desktop` then runs it a second time on a fresh vault built from the template (`freshTestVault()`), which used to time out.
 
 ## Views
 

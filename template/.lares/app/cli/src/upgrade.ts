@@ -13,15 +13,7 @@ import {
 import type { Change } from "./change-plan.ts";
 import { mergeImages, readImage, safeLocation, sameImage, skillLink } from "./evolution-files.ts";
 import { sha256, writeUpstreamLock } from "./lock.ts";
-import {
-  type FileImage,
-  type ReleaseCache,
-  releaseFramework,
-  SIGNERS_FILE,
-  SIGNERS_PATH,
-  signerFingerprints,
-  textImage,
-} from "./release.ts";
+import { type FileImage, type ReleaseCache, releaseFramework, textImage } from "./release.ts";
 
 type ModuleEntry = { name: string; version: string; source: "upstream" | "local" };
 const CORE_SCHEMA = /^\.lares\/schemas\/(?:datasets|types|registries)\/[a-z0-9-]+\.(?:resource|schema)\.json$/;
@@ -59,7 +51,7 @@ export function loadManifest(vault: string) {
 }
 
 export function releaseRoots(modules: readonly string[]): string[] {
-  return ["template/.lares", "migrations", SIGNERS_FILE, ...modules.map((name) => `modules/${name}`)];
+  return ["template/.lares", "migrations", ...modules.map((name) => `modules/${name}`)];
 }
 
 export function checkedBase(
@@ -141,9 +133,7 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
     throw new Error("Choose a newer release tag.");
   const old = checkedBase(cache, source, local, lock, manifest.upstream);
   const commit = cache.fetch(source, tag, local);
-  const signers = readImage(vault, SIGNERS_PATH);
-  if (signers === null) throw new Error("No pinned signers. Follow the manual re-trust instructions before upgrading.");
-  cache.verify(tag, signers);
+  cache.checkTag(tag, commit);
   const tree = cache.files(commit, releaseRoots(manifest.upstream));
   const next = releaseFramework(tree, manifest.upstream);
   const guides = [...tree]
@@ -200,14 +190,6 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
     before: manifest.file,
     after: textImage(updateManifestVersions(manifest.file.bytes.toString("utf8"), tag.slice(1), manager[1], versions)),
   });
-  const rotation = tree.get(SIGNERS_FILE);
-  const signerNotes: string[] = [];
-  if (rotation !== undefined && !sameImage(signers, rotation)) {
-    signerNotes.push(
-      ...signerFingerprints(cache.repo, rotation).map((fingerprint) => `Next allowed signer: ${fingerprint}`),
-    );
-    changes.push({ path: SIGNERS_PATH, before: signers, after: textImage(rotation.bytes.toString("utf8")) });
-  }
   // Serialize through the lock writer in the disposable cache.
   const snapshot = join(cache.dir, ".lares");
   const makeLock = () =>
@@ -216,7 +198,14 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
       { ...lock.upstream, tag, commit },
       new Map([...next.files].map(([p, f]) => [p, f.bytes.toString("utf8")])),
     );
-  return { changes, guideText, signerNotes, commit, from: lock.upstream.commit, bun: manager[1], snapshot, makeLock };
+  // What the owner's agent reviews before approving (ADR 0021): the upstream diff of Lares's own files between
+  // the recorded commit and the target, with the same rules as the review before setup.
+  const review = [
+    `Installed: ${lock.upstream.tag} at ${lock.upstream.commit} (recorded in upstream.lock)`,
+    `Target: ${tag} at ${commit}`,
+    `Review the changed Lares files before approving: git diff ${lock.upstream.commit} ${commit} -- ${releaseRoots(manifest.upstream).join(" ")}`,
+  ];
+  return { changes, guideText, review, commit, from: lock.upstream.commit, bun: manager[1], snapshot, makeLock };
 }
 
 export function lockChange(vault: string, scratch: string): Change {
