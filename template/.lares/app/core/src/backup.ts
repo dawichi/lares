@@ -74,6 +74,34 @@ export function isRemoteRepository(repository: string): boolean {
   return REMOTE_BACKEND.test(repository);
 }
 
+/**
+ * Why a repository address carries a credential, or null. A password or token in the address would be stored in
+ * manifest.yaml and committed. Plain SSH user names (`sftp:user@host:/path`, `sftp://user@host/path`) are fine;
+ * any user or password in an HTTP(S) address (`rest:`, `s3:`, `swift:`), a password in an `sftp://` address and
+ * inline rclone parameters (`rclone::s3,secret_access_key=…:`) are not.
+ */
+export function inlineCredential(repository: string): string | null {
+  const http = /^(?:rest|s3|swift):https?:\/\/(.*)$/.exec(repository);
+  const sftp = /^sftp:\/\/(.*)$/.exec(repository);
+  const rest = http?.[1] ?? sftp?.[1];
+  if (rest !== undefined) {
+    // The authority ends at the first /, ? or #; user information is what comes before its last @.
+    const authority = /^[^/?#]*/.exec(rest)?.[0] ?? "";
+    const at = authority.lastIndexOf("@");
+    if (at < 0) return null;
+    const userinfo = authority.slice(0, at);
+    if (userinfo.includes(":")) return "it has a password or token in it";
+    return http !== null && userinfo !== "" ? "it has a user name or token in it" : null;
+  }
+  if (repository.startsWith("rclone:") && /[,:][^,:=/]+=/.test(repository.slice("rclone:".length)))
+    return "it has inline rclone parameters (keys or secrets) in it";
+  return null;
+}
+
+/** What to do instead of an inline credential (docs/operations/backup.md, "Remote targets"). */
+export const BACKEND_AUTH_HINT =
+  "Keep the address plain and configure the backend's sign-in outside the vault: SSH keys and ~/.ssh/config for sftp, `rclone config` for rclone remotes, the provider's own environment variables or credentials file for s3, b2, azure and gs.";
+
 /** The `backup:` section of manifest.yaml. A missing section means no targets. */
 export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | null): BackupConfigResult {
   const section = manifest?.["backup"];
@@ -109,6 +137,12 @@ export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | 
       return { ok: false, message: `Backup target "${name}" needs a repository` };
     }
     if (targets.some((t) => t.name === name)) return { ok: false, message: `Duplicate backup target "${name}"` };
+    const credential = inlineCredential(repository);
+    if (credential !== null)
+      return {
+        ok: false,
+        message: `The repository of backup target "${name}" can't be stored in manifest.yaml: ${credential}. Remove it, change that password or token (it may already be in Git history), then ${BACKEND_AUTH_HINT.charAt(0).toLowerCase()}${BACKEND_AUTH_HINT.slice(1)}`,
+      };
     targets.push({ name, repository });
   }
   if (mode === "none" && targets.length > 0)
@@ -185,6 +219,10 @@ export function credentialAccount(vaultName: string, target: string): string {
 // Status file (.lares/state/backup-status.json): written by every run, read by `doctor` without network access.
 
 export interface TargetStatus {
+  /** The repository address these times are about. Times recorded for another address don't count. */
+  readonly repository?: string;
+  /** Restic's repository ID (`restic cat config`): a repository created again at the same address starts over. */
+  readonly repositoryId?: string;
   /** ISO time of the last successful backup. */
   readonly lastSuccess?: string;
   readonly lastSnapshot?: string;
@@ -224,6 +262,9 @@ export function parseBackupStatus(text: string | null): BackupStatus | null {
     for (const key of ["lastSuccess", "lastVerified", "lastMaintenance"]) {
       if (v[key] !== undefined && !isIso(v[key])) return null;
     }
+    for (const key of ["repository", "repositoryId", "lastSnapshot"]) {
+      if (v[key] !== undefined && typeof v[key] !== "string") return null;
+    }
     const error = v["lastError"] as Record<string, unknown> | undefined;
     if (
       error !== undefined &&
@@ -241,6 +282,28 @@ export function parseBackupStatus(text: string | null): BackupStatus | null {
 
 export function updateTargetStatus(status: BackupStatus, target: string, change: Partial<TargetStatus>): BackupStatus {
   return { version: 1, targets: { ...status.targets, [target]: { ...status.targets[target], ...change } } };
+}
+
+/**
+ * A target's recorded times, only if they are about the repository the manifest names now. Times from before this
+ * check (no recorded repository) or from another address don't count: that target starts unverified.
+ */
+export function targetStatus(status: BackupStatus | null, target: BackupTarget): TargetStatus | undefined {
+  const s = status?.targets[target.name];
+  return s !== undefined && s.repository === target.repository ? s : undefined;
+}
+
+/**
+ * Binds a target's status to the repository Restic just opened. A new address or a different repository ID
+ * (a repository created again, or another one under the old name) drops the old times, so it starts unverified.
+ */
+export function bindTargetStatus(status: BackupStatus, target: BackupTarget, repositoryId: string): BackupStatus {
+  const s = targetStatus(status, target);
+  if (s !== undefined && s.repositoryId === repositoryId) return status;
+  return {
+    version: 1,
+    targets: { ...status.targets, [target.name]: { repository: target.repository, repositoryId } },
+  };
 }
 
 export function serializeBackupStatus(status: BackupStatus): string {
@@ -319,8 +382,9 @@ export function backupFindings(
     ];
   }
   const findings: BackupFinding[] = [];
-  for (const { name } of config.targets) {
-    const s = status.targets[name];
+  for (const target of config.targets) {
+    const { name } = target;
+    const s = targetStatus(status, target);
     if (s?.lastSuccess === undefined) {
       findings.push({
         code: "backup.missing",

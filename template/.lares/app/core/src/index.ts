@@ -27,6 +27,7 @@ export {
 } from "./agenda-annotation.ts";
 export {
   addBackupTarget,
+  BACKEND_AUTH_HINT,
   BACKUP_CODES,
   BACKUP_EXCLUDES,
   BACKUP_MODES,
@@ -39,10 +40,12 @@ export {
   type BackupStatus,
   type BackupTarget,
   backupFindings,
+  bindTargetStatus,
   CHECK_SUBSET,
   compareRestore,
   credentialAccount,
   EMPTY_STATUS,
+  inlineCredential,
   isBackupExcluded,
   isRemoteRepository,
   isTargetName,
@@ -58,6 +61,7 @@ export {
   setBackupMode,
   type TargetStatus,
   type TreeEntry,
+  targetStatus,
   updateTargetStatus,
   verifyDue,
 } from "./backup.ts";

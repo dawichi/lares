@@ -125,11 +125,11 @@ describe("lares backup init", () => {
 
   test("connects an existing repository, and refuses a wrong password without storing it", async () => {
     const t = setup();
-    t.restic.repos.set(t.repo, { password: PASSWORD, snapshots: [] });
+    t.restic.repos.set(t.repo, { id: "existing", password: PASSWORD, snapshots: [] });
     expect((await t.cmd("init", { target: "usb", repository: t.repo })).out).toContain("Connected");
 
     const u = setup({ password: "not-the-right-one" });
-    u.restic.repos.set(u.repo, { password: PASSWORD, snapshots: [] });
+    u.restic.repos.set(u.repo, { id: "existing", password: PASSWORD, snapshots: [] });
     const refused = await u.cmd("init", { target: "usb", repository: u.repo });
     expect(refused.code).toBe(1);
     expect(u.store.saved.size).toBe(0);
@@ -145,7 +145,7 @@ describe("lares backup init", () => {
     const inside = await u.cmd("init", { target: "usb", repository: join(u.vault, "backups") });
     expect(inside.out).toContain("can't be inside the vault");
     expect((await u.cmd("init", { target: "usb", repository: u.repo })).code).toBe(0);
-    expect((await u.cmd("init", { target: "usb", repository: `${u.repo}2` })).out).toContain("already exists");
+    expect((await u.cmd("init", { target: "usb", repository: `${u.repo}2` })).out).toContain(`uses ${u.repo}, not`);
     expect((await u.cmd("init", { target: "Bad Name", repository: u.repo })).code).toBe(2);
   });
 
@@ -184,6 +184,101 @@ describe("lares backup init", () => {
   });
 });
 
+describe("repositories, reconnection and credentials (B3, B4, S4)", () => {
+  test("a new repository under an old target name starts unverified (status keyed by repository and ID)", async () => {
+    const t = setup();
+    const manifest = readFileSync(join(t.vault, MANIFEST_PATH), "utf8");
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    expect((await t.cmd("run")).code).toBe(0);
+    expect(t.status()?.targets["usb"]?.lastVerified).toBeDefined();
+    // The owner removes the target and adds another repository under the same name.
+    writeFileSync(join(t.vault, MANIFEST_PATH), manifest);
+    expect((await t.cmd("init", { target: "usb", repository: `${t.repo}-b` })).code).toBe(0);
+    const status = await t.cmd("status");
+    expect(status.out).toContain("last backup: never   last verified restore: never");
+    expect(status.out).toContain("backup.missing");
+    // Even a hand-edited manifest pointing the old name at a new address doesn't inherit the old times.
+    const doctorCodes = async () =>
+      JSON.parse((await doctor({ vault: t.vault, json: true, only: "backup", wallClock: t.deps.now })).out).backup.map(
+        (f: { code: string }) => f.code,
+      );
+    writeFileSync(
+      join(t.vault, MANIFEST_PATH),
+      readFileSync(join(t.vault, MANIFEST_PATH), "utf8").replace(`${t.repo}-b`, `${t.repo}-c`),
+    );
+    expect(await doctorCodes()).toEqual(["backup.missing"]);
+  });
+
+  test("a repository created again at the same address drops the old verification and maintenance", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    await t.cmd("run");
+    t.restic.repos.set(t.repo, { id: "recreated", password: PASSWORD, snapshots: [] });
+    t.advance(DAY);
+    t.restic.calls.length = 0;
+    expect((await t.cmd("run")).code).toBe(0);
+    // Not a plain daily backup: maintenance and a test restore run again for the new repository.
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual([
+      "version",
+      "cat",
+      "backup",
+      "forget",
+      "check",
+      "restore",
+    ]);
+    expect(t.status()?.targets["usb"]?.repositoryId).toBe("recreated");
+  });
+
+  test("init reconnects a target the restored manifest already lists, on a machine without its password", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    await t.cmd("run");
+    const manifest = readFileSync(join(t.vault, MANIFEST_PATH), "utf8");
+    t.store.saved.clear(); // a new machine: the credential store is empty
+    expect((await t.cmd("run")).code).toBe(1);
+    const other = await t.cmd("init", { target: "usb", repository: `${t.repo}-other` });
+    expect(other.code).toBe(2);
+    expect(other.out).toContain("without --repository");
+    const again = await t.cmd("init", { target: "usb" });
+    expect(again.code).toBe(0);
+    expect(again.out).toContain('Reconnected the "usb" backup target');
+    expect(readFileSync(join(t.vault, MANIFEST_PATH), "utf8")).toBe(manifest);
+    expect(t.store.saved.get("lares/test/usb")).toBe(PASSWORD);
+    expect(t.restic.repos.get(t.repo)?.snapshots).toHaveLength(1); // opened, not created again
+    expect((await t.cmd("check")).code).toBe(0);
+  });
+
+  test("reconnecting never creates a repository, and a wrong password stores nothing", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    t.restic.repos.delete(t.repo);
+    t.store.saved.clear();
+    const missing = await t.cmd("init", { target: "usb" });
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain("can't be reconnected");
+    expect(t.restic.repos.size).toBe(0);
+    t.restic.repos.set(t.repo, { id: "x", password: "another-password-1", snapshots: [] });
+    expect((await t.cmd("init", { target: "usb" })).code).toBe(1);
+    expect(t.store.saved.size).toBe(0);
+  });
+
+  test("a repository address with a password or token is refused before anything runs", async () => {
+    const t = setup();
+    const before = readFileSync(join(t.vault, MANIFEST_PATH), "utf8");
+    for (const repository of [
+      "rest:https://robin:fictional-token@example.invalid/repo",
+      "sftp://robin:fictional-pass@host.example.invalid/backups",
+    ]) {
+      const refused = await t.cmd("init", { target: "cloud", repository });
+      expect(refused.code).toBe(2);
+      expect(refused.out).toContain("SSH keys");
+      expect(refused.out).not.toContain("fictional-");
+    }
+    expect(readFileSync(join(t.vault, MANIFEST_PATH), "utf8")).toBe(before);
+    expect(t.restic.calls).toEqual([]);
+  });
+});
+
 describe("lares backup run and check", () => {
   test("first run: backup with excludes, prune, check and a verified test restore; the temp folder is removed", async () => {
     const t = setup();
@@ -194,17 +289,18 @@ describe("lares backup run and check", () => {
     expect(result.out).toContain("test restore matches the vault (4 files)");
     expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual([
       "version",
+      "cat",
       "backup",
       "forget",
       "check",
       "restore",
     ]);
-    const backupCall = t.restic.calls[1]?.cmd ?? [];
+    const backupCall = t.restic.calls[2]?.cmd ?? [];
     expect(backupCall).toContain(join(t.vault, "derived"));
     expect(backupCall).toContain(join(t.vault, ".lares/state"));
     expect(backupCall).toContain("node_modules");
     expect(backupCall.at(-1)).toBe(".");
-    expect(t.restic.calls[2]?.cmd).toEqual(
+    expect(t.restic.calls[3]?.cmd).toEqual(
       expect.arrayContaining(["--keep-daily", "7", "--keep-weekly", "8", "--keep-monthly", "24", "--prune"]),
     );
     const snapshot = t.restic.repos.get(t.repo)?.snapshots[0];
@@ -229,12 +325,13 @@ describe("lares backup run and check", () => {
     t.advance(DAY);
     t.restic.calls.length = 0;
     await t.cmd("run");
-    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "backup"]);
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "cat", "backup"]);
     t.advance(31 * DAY);
     t.restic.calls.length = 0;
     await t.cmd("run");
     expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual([
       "version",
+      "cat",
       "backup",
       "forget",
       "check",
@@ -290,8 +387,8 @@ describe("lares backup run and check", () => {
     t.restic.calls.length = 0;
     const result = await t.cmd("check", { target: "usb" });
     expect(result.code).toBe(0);
-    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "backup", "check", "restore"]);
-    expect(t.restic.calls[2]?.cmd).toContain("--read-data-subset=5%");
+    expect(t.restic.calls.map((c) => c.cmd[3] ?? c.cmd[1])).toEqual(["version", "cat", "backup", "check", "restore"]);
+    expect(t.restic.calls[3]?.cmd).toContain("--read-data-subset=5%");
   });
 
   test("no target, an unknown target, or no Restic", async () => {

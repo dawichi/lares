@@ -2,6 +2,7 @@
  * `lares backup` (LARES-032, ADR 0004): a thin wrapper around Restic.
  *
  *   init <target> --repository <repo>   create (or connect) a repository; the password goes to the OS credential store
+ *   init <target>                       reconnect a target the manifest already lists (recovery on a new machine)
  *   run [target] [--notify]             back up; monthly prune, check and test restore; status file; notify on failure
  *   check [target]                      back up, `restic check`, then a test restore compared with the vault
  *   status                              the status file and doctor's backup findings (no network, no password)
@@ -25,15 +26,19 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   addBackupTarget,
+  BACKEND_AUTH_HINT,
   BACKUP_STATUS_PATH,
   type BackupConfigResult,
   type BackupStatus,
   type BackupTarget,
   backupFindings,
+  bindTargetStatus,
   CHECK_SUBSET,
   compareRestore,
   compareVersions,
   credentialAccount,
+  EMPTY_STATUS,
+  inlineCredential,
   isBackupExcluded,
   isTargetName,
   launchdDefinition,
@@ -54,6 +59,7 @@ import {
   systemdDefinition,
   type TargetStatus,
   type TreeEntry,
+  targetStatus,
   taskSchedulerDefinition,
   updateTargetStatus,
   verifyDue,
@@ -104,6 +110,8 @@ export const BACKUP_USAGE = `Usage: lares backup <command> [options]
                                       password in the OS credential store. The password is asked on the
                                       terminal, or read from stdin when piped (for example from a password
                                       manager's CLI). Never pass it as an argument.
+  init <target>                       Reconnect a target already in manifest.yaml (a restored vault or a new
+                                      machine): checks the password against its repository and stores it again
   run [target] [--notify]             Back up every target (or one). Monthly: forget --prune, check and a test
                                       restore. --notify shows an OS notification on failure (the scheduler uses it)
   check [target]                      Back up, run \`restic check\`, then restore into a temporary folder and
@@ -220,6 +228,16 @@ class Restic {
   }
 }
 
+/** Restic's repository ID from `restic cat config` output, or null. */
+function repositoryIdOf(stdout: string): string | null {
+  try {
+    const id = (JSON.parse(stdout) as { id?: unknown }).id;
+    return typeof id === "string" && id !== "" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function resticVersion(deps: BackupDeps): Promise<string | null> {
   if (deps.restic === null) return null;
   const out = await deps.run([deps.restic, "version"], { env: resticEnv(deps.env, null), replaceEnv: true });
@@ -270,12 +288,26 @@ export async function backupInit(
   if (name === undefined || !isTargetName(name)) {
     return { code: 2, out: `backup init needs a target name in lowercase-with-dashes.\n\n${BACKUP_USAGE}` };
   }
-  if (args.repository === undefined)
+  const listed = vault.targets.find((t) => t.name === name);
+  if (args.repository === undefined && listed === undefined)
     return { code: 2, out: `backup init needs --repository <repo>.\n\n${BACKUP_USAGE}` };
-  if (vault.targets.some((t) => t.name === name)) {
-    return { code: 2, out: `A backup target named "${name}" already exists in ${MANIFEST_PATH}.` };
+  const repository =
+    args.repository === undefined ? (listed as BackupTarget).repository : normalizeRepository(args.repository, cwd);
+  // A target the manifest already lists (a restored vault, a new machine) is reconnected: same repository only.
+  const reconnect = listed !== undefined;
+  if (listed !== undefined && listed.repository !== repository) {
+    return {
+      code: 2,
+      out: `The backup target "${name}" in ${MANIFEST_PATH} uses ${listed.repository}, not ${repository}. To reconnect it, run \`lares backup init ${name}\` without --repository; for another repository, choose a new target name.`,
+    };
   }
-  const repository = normalizeRepository(args.repository, cwd);
+  const credential = inlineCredential(repository);
+  if (credential !== null) {
+    return {
+      code: 2,
+      out: `The repository address can't be used: ${credential}, and it would be stored in ${MANIFEST_PATH} and committed. ${BACKEND_AUTH_HINT} Nothing was changed.`,
+    };
+  }
   if (!REMOTE_BACKEND.test(repository) && inside(repository, vault.root)) {
     return { code: 2, out: "The repository can't be inside the vault: choose another disk or folder." };
   }
@@ -284,7 +316,7 @@ export async function backupInit(
   const target: BackupTarget = { name, repository };
   const restic = new Restic(deps, bin, vault);
 
-  const password = await deps.readPassword(true);
+  const password = await deps.readPassword(!reconnect);
   if (password === null || password === "") return { code: 2, out: "No password given; nothing was changed." };
 
   // Probe with the password on stdin: an existing repository must accept it; a new one is created with it.
@@ -295,6 +327,12 @@ export async function backupInit(
     return {
       code: 1,
       out: `The repository at ${repository} exists, and this password doesn't open it. Nothing was changed.`,
+    };
+  }
+  if (probe.code === RESTIC_NO_REPOSITORY && reconnect) {
+    return {
+      code: 1,
+      out: `No Restic repository answers at ${repository}, so the "${name}" target can't be reconnected. Check that the disk is mounted or the remote is reachable. Nothing was changed.`,
     };
   }
   if (probe.code === RESTIC_NO_REPOSITORY) {
@@ -327,13 +365,20 @@ export async function backupInit(
     };
   }
 
-  const edited = addBackupTarget(vault.manifestText, target);
-  if (!edited.ok) return { code: 1, out: edited.message };
-  writeFileSync(join(vault.root, MANIFEST_PATH), edited.text);
+  const repositoryId = repositoryIdOf(check.stdout);
+  if (repositoryId === null) return { code: 1, out: `Restic opened ${repository} but reported no repository ID.` };
+
+  if (!reconnect) {
+    const edited = addBackupTarget(vault.manifestText, target);
+    if (!edited.ok) return { code: 1, out: edited.message };
+    writeFileSync(join(vault.root, MANIFEST_PATH), edited.text);
+  }
+  // Times recorded for another repository under this name don't carry over: this one starts unverified.
+  writeStatus(vault.root, bindTargetStatus(readStatus(vault.root) ?? EMPTY_STATUS, target, repositoryId));
   return {
     code: 0,
     out: [
-      `${created ? "Created" : "Connected"} the "${name}" backup target: ${repository}`,
+      `${created ? "Created" : reconnect ? "Reconnected" : "Connected"} the "${name}" backup target: ${repository}`,
       `The password is in the ${deps.store.label} (account ${account}). Keep it in your password manager and on paper too:`,
       "without it this backup can't be restored.",
       "",
@@ -459,12 +504,21 @@ async function runTarget(
     };
   };
 
+  // Which repository answers at this address: times recorded for another one don't count.
+  const config = await restic.exec(target, ["cat", "config"], { timeoutMs: SHORT_MS });
+  const repositoryId = config?.code === 0 ? repositoryIdOf(config.stdout) : null;
+  if (config === null || repositoryId === null) {
+    const message = config === null ? "Restic could not be run or timed out." : resticError(config.stderr, "no output");
+    return fail({ step: "open repository", message }, status);
+  }
+  status = bindTargetStatus(status, target, repositoryId);
+
   let snapshot = await backupOnce(restic, target, vault, deps.platform);
   if (isFailure(snapshot)) return fail(snapshot, status);
   status = updateTargetStatus(status, target.name, { lastSuccess: iso(), lastSnapshot: snapshot.id });
   lines.push(`✓ ${target.name}: snapshot ${snapshot.id.slice(0, 8)}`);
 
-  const previous: TargetStatus | undefined = status.targets[target.name];
+  const previous: TargetStatus | undefined = targetStatus(status, target);
   const maintain = mode === "run" && maintenanceDue(previous, deps.now());
   if (maintain) {
     const forget = await restic.exec(target, [
@@ -557,7 +611,7 @@ export function backupStatus(vaultArg: string, args: BackupArgs, deps: Pick<Back
     return { code, out: JSON.stringify({ targets: vault.targets, status, findings }, null, 2) };
   }
   const lines = vault.targets.map((t) => {
-    const s = status?.targets[t.name];
+    const s = targetStatus(status, t);
     return `${t.name}  ${t.repository}\n  last backup: ${s?.lastSuccess ?? "never"}   last verified restore: ${s?.lastVerified ?? "never"}`;
   });
   for (const f of findings) lines.push(`${f.severity === "error" ? "error  " : "warning"}  ${f.code}  ${f.message}`);

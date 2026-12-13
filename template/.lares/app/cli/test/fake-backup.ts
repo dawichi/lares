@@ -55,7 +55,7 @@ interface Snapshot {
 export interface FakeRestic {
   readonly run: Runner;
   readonly calls: Call[];
-  readonly repos: Map<string, { password: string; snapshots: Snapshot[] }>;
+  readonly repos: Map<string, { id: string; password: string; snapshots: Snapshot[] }>;
   /** `restore` corrupts the named file, `corruptTimes` times (a damaged backup). */
   corrupt?: string;
   corruptTimes: number;
@@ -85,14 +85,18 @@ export function fakeRestic(store: ReturnType<typeof fakeStore>): FakeRestic {
       const repo = fake.repos.get(repoPath);
       if (command === "init") {
         if (repo !== undefined) return { code: 1, stdout: "", stderr: "Fatal: config file already exists" };
-        fake.repos.set(repoPath, { password: password ?? "", snapshots: [] });
+        fake.repos.set(repoPath, {
+          id: Bun.hash(`${repoPath}:${fake.repos.size}:${fake.calls.length}`).toString(16).padStart(16, "0"),
+          password: password ?? "",
+          snapshots: [],
+        });
         return { code: 0, stdout: "created restic repository\n", stderr: "" };
       }
       if (repo === undefined) return { code: 10, stdout: "", stderr: "Fatal: repository does not exist" };
       if (password !== repo.password) return { code: 12, stdout: "", stderr: "Fatal: wrong password or no key found" };
       switch (command) {
         case "cat":
-          return { code: 0, stdout: "{}", stderr: "" };
+          return { code: 0, stdout: JSON.stringify({ version: 2, id: repo.id }), stderr: "" };
         case "backup": {
           if (fake.failBackup !== undefined) {
             const message = fake.failBackup;

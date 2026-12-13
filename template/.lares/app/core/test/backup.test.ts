@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   addBackupTarget,
   backupFindings,
+  bindTargetStatus,
   compareRestore,
   credentialAccount,
   EMPTY_STATUS,
+  inlineCredential,
   isBackupExcluded,
   launchdDefinition,
   maintenanceDue,
@@ -18,6 +20,7 @@ import {
   setBackupMode,
   systemdDefinition,
   type TreeEntry,
+  targetStatus,
   taskSchedulerDefinition,
   updateTargetStatus,
   verifyDue,
@@ -97,7 +100,7 @@ describe("status file", () => {
 });
 
 describe("doctor findings", () => {
-  const status = (s: object) => ({ version: 1 as const, targets: { usb: s } });
+  const status = (s: object) => ({ version: 1 as const, targets: { usb: { repository: "/backup/usb", ...s } } });
 
   test("no targets is a warning; an invalid config or status file is an error", () => {
     expect(codes(backupFindings({ ok: true, targets: [] }, EMPTY_STATUS, NOW))).toEqual([
@@ -136,6 +139,69 @@ describe("doctor findings", () => {
     expect(found[0]?.message).toContain("disk not mounted");
     const recovered = { ...failing, lastSuccess: iso(NOW + 1) };
     expect(backupFindings(TARGETS, status(recovered), NOW + 1)).toEqual([]);
+  });
+});
+
+describe("status bound to a repository (B3)", () => {
+  const verified = { lastSuccess: iso(NOW), lastVerified: iso(NOW), lastMaintenance: iso(NOW) };
+  const target = { name: "usb", repository: "/backup/usb" };
+
+  test("times recorded for another repository address, or with none recorded, don't count", () => {
+    const other = {
+      version: 1 as const,
+      targets: { usb: { repository: "/backup/old", repositoryId: "a", ...verified } },
+    };
+    expect(codes(backupFindings(TARGETS, other, NOW))).toEqual(["error:backup.missing"]);
+    const legacy = { version: 1 as const, targets: { usb: verified } };
+    expect(codes(backupFindings(TARGETS, legacy, NOW))).toEqual(["error:backup.missing"]);
+    expect(targetStatus(legacy, target)).toBeUndefined();
+  });
+
+  test("a new repository ID at the same address drops the old times; the same ID keeps them", () => {
+    const status = {
+      version: 1 as const,
+      targets: { usb: { repository: "/backup/usb", repositoryId: "a", ...verified } },
+    };
+    expect(bindTargetStatus(status, target, "a")).toBe(status);
+    expect(bindTargetStatus(status, target, "b").targets["usb"]).toEqual({
+      repository: "/backup/usb",
+      repositoryId: "b",
+    });
+    const moved = bindTargetStatus(status, { name: "usb", repository: "/backup/new" }, "a");
+    expect(moved.targets["usb"]).toEqual({ repository: "/backup/new", repositoryId: "a" });
+    expect(parseBackupStatus(JSON.stringify({ version: 1, targets: { usb: { repositoryId: 7 } } }))).toBeNull();
+  });
+});
+
+describe("inline credentials in repository addresses (S4)", () => {
+  test("refuses passwords, tokens and inline rclone secrets; keeps plain SSH user names", () => {
+    for (const bad of [
+      "rest:https://user:secret@example.invalid/repo",
+      "rest:https://token@example.invalid/repo",
+      "s3:https://key:secret@s3.example.invalid/bucket",
+      "sftp://user:secret@host.example.invalid/backups",
+      "rclone::s3,access_key_id=AKIA,secret_access_key=x:bucket/path",
+    ])
+      expect(inlineCredential(bad)).not.toBeNull();
+    for (const good of [
+      "/Volumes/Disk/brain",
+      "sftp:robin@host.example.invalid:/backups/brain",
+      "sftp://robin@host.example.invalid/backups/brain",
+      "rest:https://example.invalid/repo",
+      "s3:https://s3.example.invalid/bucket/brain",
+      "rclone:remote:brain",
+      "b2:bucket:brain",
+    ])
+      expect(inlineCredential(good)).toBeNull();
+  });
+
+  test("a manifest with an inline credential is an invalid backup configuration", () => {
+    const result = parseBackupConfig({
+      backup: { targets: [{ name: "cloud", repository: "rest:https://user:secret@example.invalid/repo" }] },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.ok ? "" : result.message).toContain("password or token");
+    expect(result.ok ? "" : result.message).not.toContain("secret@");
   });
 });
 

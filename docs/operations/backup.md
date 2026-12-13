@@ -36,7 +36,8 @@ backup:
 
 | Command | What it does |
 |---|---|
-| `lares backup init <target> --repository <repo>` | Asks for the password (twice, echo off), or reads the first line of stdin when piped, for example from a password manager's CLI. Opens the repository if it exists (a wrong password changes nothing) or creates it (at least 12 characters). Then saves the password in the OS credential store, checks that Restic can read it back, and adds the target to `manifest.yaml` |
+| `lares backup init <target> --repository <repo>` | Asks for the password (twice, echo off), or reads the first line of stdin when piped, for example from a password manager's CLI. Opens the repository if it exists (a wrong password changes nothing) or creates it (at least 12 characters). Then saves the password in the OS credential store, checks that Restic can read it back, and adds the target to `manifest.yaml`. A repository address with a password or token in it is refused ([Remote targets](#remote-targets)) |
+| `lares backup init <target>` | Reconnects a target that `manifest.yaml` already lists (a restored vault, a new machine): opens its repository with the password you type, never creates one, saves the password in this machine's credential store and leaves the manifest unchanged ([Recovery](#recovery-j7)). With `--repository`, the address must match the listed one |
 | `lares backup run [target] [--notify]` | Backs up every target (or one). Monthly, or when never done: `forget --prune` (7 daily, 8 weekly, 24 monthly), `check --read-data-subset=5%` and a test restore. `--notify` shows an OS notification on failure; the scheduler uses it |
 | `lares backup check [target]` | Backs up, runs `restic check --read-data-subset=5%`, then restores into a temporary folder and compares it with the vault |
 | `lares backup status [--json]` | The last backup and last verified restore of each target, plus doctor's backup findings. No network, no password |
@@ -54,7 +55,23 @@ backup:
       repository: rclone:remote:brain
 ```
 
-Remote backends use Restic's own credentials (environment variables or rclone configuration). Cloud-provider setup beyond what Restic supports natively is out of scope.
+### Remote targets
+
+`manifest.yaml` is committed, so a repository address must not carry a secret. `lares backup init` refuses, and doctor reports as `backup.config-invalid`:
+
+- a user name, password or token in an HTTP(S) address: `rest:https://user:token@host/…`, `s3:https://key:secret@host/…`;
+- a password in an `sftp://` address;
+- inline rclone parameters: `rclone::s3,secret_access_key=…:bucket`.
+
+Plain SSH user names stay allowed: `sftp:robin@host:/backups/brain`, `sftp://robin@host/backups/brain`. Configure the sign-in outside the vault instead:
+
+- **sftp:** SSH keys and `~/.ssh/config` (host, user, key file);
+- **rclone:** a named remote from `rclone config` (`rclone:remote:brain`); rclone keeps its own configuration file;
+- **s3, b2, azure, gs:** the provider's standard environment variables or credentials file (for example `~/.aws/credentials`). Lares removes only `RESTIC_*` variables before running Restic, so these still reach it. A scheduled job doesn't get your shell's variables: prefer the credentials file.
+
+If an address with a secret was already committed, change that password or token: it stays in the vault's Git history and in its backups.
+
+Cloud-provider setup beyond what Restic supports natively is out of scope.
 
 ## Password handling
 
@@ -85,12 +102,14 @@ Lares restores the snapshot it just made into a new private temporary folder out
 
 ## Status and `doctor`
 
-Each run writes `.lares/state/backup-status.json` with these times per target:
+Each run writes `.lares/state/backup-status.json`. Per target, it records the repository address and Restic's repository ID (from `restic cat config`), and these times:
 
 - the last success and its snapshot;
 - the last verified restore;
 - the last maintenance;
 - the last error, with its step and message.
+
+Times count only for the repository they were recorded for. A target whose address in `manifest.yaml` differs from the recorded one, a status written before addresses were recorded, or a repository whose ID changed (another repository under the old name, or one created again at the same address) starts over: no backup, no verified restore, maintenance due. `lares backup init` resets the target's times the same way, and `lares backup run` and `check` compare the ID before every backup.
 
 Agents can't write the status file: `lares hook pre-write` denies it, as it does `.lares/app/`, so an agent can't silence a stale backup by accident. Like every hook, this is accident protection, not a sandbox: a shell write is not caught. `lares doctor` reads the status file without network or passwords; `--only backup` runs just this part. Backup findings never block a commit: `doctor --staged`, which the Git pre-commit hook runs, skips them.
 
@@ -119,9 +138,30 @@ The job's PATH holds the folders of Bun and Restic. On failure, the OS notificat
 
 ## Recovery (J7)
 
-1. Install Restic and Git on the new machine.
-2. `restic -r <target> restore latest --target ~/<vault>` using the paper or password-manager password. Snapshots hold the vault's contents at their root.
-3. Run `/setup --restore`: reinstall Bun at the pinned version, `bun install --frozen-lockfile`, rebuild the app, reinstall hooks, schedulers and adapters, then `lares doctor`. (`--restore` is not implemented yet; until then, run `bun install --frozen-lockfile` in `.lares/app`, `lares hooks install`, `lares backup init` for each target, which connects the existing repository, and `lares backup schedule`.)
+On a new machine (or after a disk loss), with the target's password from your password manager or paper copy. The end-to-end test runs exactly these steps (`bun run e2e:setup`, "recovery:" checks).
+
+1. Install Git, Restic and the Bun version that `.lares/manifest.yaml` pins (`bun:`; check it in the restored file after step 2 if you don't remember it).
+2. Restore the latest snapshot. Restic asks for the password:
+
+   ```sh
+   restic -r <repository> restore latest --target ~/<vault>
+   ```
+
+   Snapshots hold the vault's contents at their root, `.git/` included. Not restored, because backups exclude them: `derived/`, `.lares/state/`, `node_modules/` and desktop build output.
+3. Reinstall the vault's dependencies from its lockfile:
+
+   ```sh
+   cd ~/<vault>/.lares/app && bun install --frozen-lockfile
+   ```
+
+4. From the vault folder, point Git at the vault's hooks: `.lares/bin/lares hooks install`.
+5. Reconnect each target listed in `manifest.yaml`: `.lares/bin/lares backup init <target>` (no `--repository`). It opens the existing repository with the password you type (it never creates one), saves the password in this machine's credential store and leaves `manifest.yaml` unchanged. A target that is not in the manifest yet is added with `--repository`, as usual.
+6. `.lares/bin/lares backup check`: a backup and a test restore from this machine. Until it passes, doctor reports `backup.missing`: verification times are kept per machine and per repository, never restored.
+7. `.lares/bin/lares doctor`: no errors expected.
+8. `.lares/bin/lares backup schedule`, then run the activation command it prints.
+9. Agents: the vault's adapter files (`.claude/settings.json`, `.codex/hooks.json`) are restored with it. Codex asks you to trust the project and its hooks again on a new machine. If you use the desktop dashboard, rebuild it with `lares dashboard --build`.
+
+The `lares` command on `PATH` is a launcher that `/setup` writes, outside the vault. Until a `/setup` writes it on this machine, run `.lares/bin/lares` from the vault folder, as above.
 
 ## Failure modes
 
