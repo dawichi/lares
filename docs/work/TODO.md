@@ -18,6 +18,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done, LARES-067 (drop release signing for the beta, 2026-12-11):** [ADR 0021](../decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) supersedes ADR 0018's signing part. No signature checks, `--signers` or allowed-signers file: `lares setup --commit <sha>` pins the reviewed commit, upgrades move only to a named newer annotated tag and print the diff to review, and `setup/SETUP.md` step 4 has the agent review Lares's own code before installing it. `lares dashboard --self-test` works on a fresh vault. The Linux checks that need a person moved out of the gate to LARES-082; the commit-authorship question is resolved (accepted as public).
 - **Done, LARES-069 (fixes from the independent Codex review, 2026-12-13):** one lock per vault for `lares import --write`; the `lares` launcher on `PATH` finds the vault from the current folder (or `--vault`) and refuses outside one; backup status is bound to the repository and its Restic ID; `lares backup init <target>` reconnects, with one tested recovery procedure ([backup.md](../operations/backup.md#recovery-j7)); plus the "should fix" and smaller items. Details in the LARES-069 entry below. Deferred from that review: LARES-096 to LARES-098.
 - **Done, LARES-072 (Codex's recheck of LARES-069, 2026-12-13):** the import lock is never taken over; a blocked turn-end commit unstages what it staged; `migrations/v0.1.0-beta.md` is on `main` and the e2e installs that tag with it; plus four smaller fixes. Details in the LARES-072 entry below.
+- **Done, LARES-073 (Codex's recheck of LARES-072, 2026-12-13):** turn-end asks Git whether each file has staged changes and never resets the index; the e2e clones its throwaway release with `--no-tags`, so it runs before and after `v0.1.0-beta` is published. Details in the LARES-073 entry below.
 - **Publish gate:** what is left and who owns it is in [`delivery-plan.md`](../delivery-plan.md#publish-gate-status).
 - **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
 - **Dated follow-ups:**
@@ -254,10 +255,22 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Origin:** Codex rechecked `main` at 8d9a2ad and confirmed most of LARES-069. These items held the tag. Each has a regression test that fails before the fix; Codex's probes are the tests where practical.
 - **Done:**
   - **Import lock:** two waiters could both take over a dead holder's lock, and a live lock older than 10 minutes was taken over. Now `cli/src/vault-lock.ts` never removes another process's lock. A live holder is waited for (60 s), and a lock whose holder is gone stops the command at once with what to check (`git status`, `lares doctor`, no other lares command running) before deleting it. Tests: six waiters on a dead lock, in one process and as six `lares import` processes; a live lock a day old.
-  - **Turn-end retries:** ownership was remembered by path, so a file the user restaged after a blocked commit was committed with their lines. Now a blocked or failed commit unstages what turn-end staged; anything staged before the next attempt is the user's. The `staged` field in `turn.json` is gone. A failing `git diff --cached` after `git add` keeps the turn pending and reports the failure.
+  - **Turn-end retries:** ownership was remembered by path, so a file the user restaged after a blocked commit was committed with their lines. LARES-072 unstaged on failure; LARES-073 replaced that (see below). A failing `git diff --cached` after `git add` keeps the turn pending and reports the failure.
   - **Release guide:** `migrations/v0.1.0-beta.md` comes from `unreleased.md` (reset to its header). The e2e tags `v0.1.0-beta` in a throwaway clone and installs it with the repository's own guide.
   - **Smaller:** `lares backup init` checks inline credentials before the repository mismatch and doesn't repeat the given address; the sidebar self-test check waits for the final width (CI run 49161040922); a release fetch that fails names the tag and both possible causes; the threat model's status and a line on unfamiliar vaults.
 - **Verification:** the full local suite, `bun run e2e:setup`, both self-tests, and Codex's failing probes re-run against the fix.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-13
+
+### [LARES-073] [P1] [fix] Codex's recheck of LARES-072: the index hand-back
+
+- **Status:** Done (2026-12-13)
+- **Origin:** Codex rechecked `main` at 5160d61. Everything from LARES-072 held except the Git index hand-back.
+- **Done:**
+  - **Unicode paths:** ownership compared file names in JS, so on macOS a name reported in NFD missed the NFC name Git listed; the user's staged change was unstaged, committed as the agent's, or lost. Now Git answers per path (`git diff --cached --quiet`: 0 clean, 1 staged, anything else a failure).
+  - **No reset:** the hand-back `git reset` could undo staging the user did meanwhile, and ran after a failed `git add`. It is gone: the index is never reset. After a successful `git add`, turn-end records each path's index entry (`git ls-files -s`) in `turn.json`; a staged path is the agent's only while Git still reports that entry, so a blocked commit can still be retried, and anything else staged is the user's and is held with the note. A failed `git add` records nothing.
+  - **e2e:** the throwaway releases are cloned with `--no-tags`, so the run works in a checkout that already has the real `v0.1.0-beta` tag.
+- **Tests:** Codex's unicode.sh and stagedonly.sh (macOS: the agent reports the NFD name; blocked, allowed and staged-only), overlap.sh and handback.ts (the user stages during a blocked commit or a failed `git add`); the e2e run in a scratch clone with a local annotated `v0.1.0-beta`.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-13
 
