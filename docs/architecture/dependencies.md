@@ -113,3 +113,11 @@ Lares is MIT-licensed ([ADR 0012](../decisions/0012-mit-license.md)). Every pack
 - **OFL-1.1** covers the IBM Plex fonts bundled into the dashboard, with their notice in `template/.lares/app/THIRD-PARTY-NOTICES.md`.
 - **Adapted code** (copied into Lares' own files, not installed): SES's `harden.js` (Apache-2.0), the shadcn/ui components (MIT) and the IBM Plex fonts keep their notices and license texts, listed in `THIRD-PARTY-NOTICES.md` and checked by `scripts/third-party-notices.test.ts`.
 - Result on 2026-12-11: 251 npm packages and 432 crates, all compatible. The few packages with several licenses to choose from (for example `MIT OR Apache-2.0 OR LGPL-2.1-or-later`) are used under a permissive one.
+
+## Landing page (LARES-070)
+
+| Package | Purpose | Justification | Status |
+| --- | --- | --- | --- |
+| Astro 7.4.13 | Static site generator, build only | [ADR 0014](../decisions/0014-landing-static-on-vercel.md) specifies Astro for isolated static output with local assets. The site ships no client JavaScript. | Pinned in the independent [landing project](../../landing/README.md), outside the vault workspaces. |
+
+The separate lockfile uses the same 14-day minimum and high/critical audit threshold as the root. On 2026-12-13 the unfiltered audit reported three moderate advisories for `css-what` 7.0.0 through SVGO. The site uses fixed local assets and takes no user-supplied SVG input. Recheck when SVGO accepts a patched version. No audit exclusions were added.

@@ -1,0 +1,26 @@
+<!-- A single decorative ink landscape. Keep the centre clear for the introduction. -->
+<svg class="landscape" viewBox="0 0 1440 340" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <defs>
+    <g id="tree">
+      <path fill="var(--paper)" d="M-2-5C-21-5-8-64 0-66 7-64 18-3 2-5"/>
+      <path d="M0 0q1-23 0-48m0 32-7-10m7 4 6-12M-7-15l4 4m-5-10 5 5m-4-10 4 4m-3-10 3 3m-2-9 2 2"/>
+    </g>
+    <g id="grass"><path d="m0 0-3-5m6 5 1-7m1 8 4-4"/></g>
+  </defs>
+  <path d="M-5 126q68-33 153 3t172 26q58-7 121 23m605-13q85-45 155-32t120-20q57-39 127-42"/>
+  <path d="M-5 99q42-13 112 15m125 33q54-23 108-7t75 26M1115 142q29-21 75-19t101 4M1310 111q64-9 136 29"/>
+  <path fill="var(--paper)" d="M-8 141q140-8 244 39t240 47l470-6q170 4 308-52t200-9v188H-8Z"/>
+  <path d="M-9 207q90-40 216-17t167 61M-8 230q90-42 170-39m915 56q73-57 167-42t200-7m-163 0q74-20 177-12"/>
+  <g transform="translate(113 152)">
+    <path fill="var(--paper)" d="M0 0v-30l22-22h53l20 22v47L44 9Z"/>
+    <path d="m-5-28 26-27h56l23 27H43L21-53M43-28V9M13 1v-21h12V4M56-10v-9h9v9zm19 0v-9h9v9zM54-55v-13h9v13"/>
+    {Array.from({ length: 12 }, (_, i) => <path d={`M${26+i*4} -51l17 20`} />)}
+    <path d="M57-76q-5-8 4-14t-1-14"/>
+  </g>
+  <use href="#tree" transform="translate(64 144) scale(1.4)"/><use href="#tree" x="86" y="146"/>
+  <use href="#tree" transform="translate(1309 158) scale(1.5)"/><use href="#tree" x="1335" y="152"/>
+  <use href="#tree" transform="translate(1385 150) scale(.8)"/>
+  <path d="M128 155q-67 15-24 32M157 161q-49 14-6 28M1148 211q66-37 124-44m-108 43q82-36 125-40"/>
+  <path d="M243 65q8-2 14 5 1-8 12-10m16-13q5-2 9 2 2-6 9-7m912 12q9-1 13 5 4-9 14-9"/>
+  {[[31,167],[48,171],[199,183],[255,208],[72,220],[1210,206],[1355,177],[1419,169],[1380,230]].map(([x,y]) => <use href="#grass" x={x} y={y}/>)}
+</svg>

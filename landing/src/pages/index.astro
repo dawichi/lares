@@ -1,0 +1,100 @@
+---
+// biome-ignore lint/correctness/noUnusedImports: Used by the Astro template below.
+import Landscape from "../Landscape.astro";
+import "../style.css";
+
+const repo = "https://github.com/dawichi/lares";
+// biome-ignore lint/correctness/noUnusedVariables: Used by links in the Astro template.
+const demo = `${repo}/tree/main/demo-vault`;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lares — A second brain maintained by your AI agent</title>
+    <meta name="description" content="Organize personal notes, tasks and spending with Claude Code or Codex. Keep the plain files and explore them in a local, read-only dashboard." />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="wordmark" href="/">Lares</a>
+      <nav aria-label="Main">
+        <a href="#example">How it works</a>
+        <a href={repo + "/tree/main/docs"}>Docs</a>
+        <a href={repo}>GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main>
+      <div class="intro">
+        <Landscape />
+        <p class="label">Open source <span>✳</span> v0.1 beta</p>
+        <h1>Your life, in <em>plain text.</em></h1>
+        <p>Lares is a second brain maintained by Claude&nbsp;Code or Codex. Tell your agent what to remember, then find it in your files or on a local dashboard.</p>
+        <div class="actions">
+          <a class="button" href="#setup">Get started <span aria-hidden="true">→</span></a>
+          <a href={demo}>Explore the demo vault <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <section id="example" class="wrap">
+        <div class="frame">
+          <h2 class="label">Illustrative example</h2>
+          <blockquote>“Add ‘Check if the winter wipers streak’ to my car tasks for December 17, 2026.”</blockquote>
+          <a class="capture" href="/agenda.png" aria-label="Open the full demo Agenda screenshot">
+            <img src="/agenda.png" width="1440" height="900" alt="The wipers task at the top of Later in the December 10 demo Agenda." />
+          </a>
+        </div>
+        <p class="caption">On December 10, the wipers task appears under <b>Later</b>. The dashboard reads it from <a href={repo + "/blob/main/demo-vault/loops.md"}>loops.md</a>.</p>
+      </section>
+      <section class="wrap split">
+        <div>
+          <p class="label">Inside the vault</p>
+          <h2>It’s a folder.</h2>
+          <p>Your agent files tasks, notes and dates in Markdown, CSV and YAML. Open them in any editor, check changes in Git or ask what’s coming up.</p>
+          <p>Each vault belongs to one person. Even if you stop using Lares, the files are yours.</p>
+        </div>
+        <div class="files">
+          <pre aria-label="Example vault folders and files">~/brain/
+├── areas/
+│   ├── car/
+│   ├── career/
+│   └── journal/
+├── events.csv
+└── <strong>loops.md</strong></pre>
+          <div><small>loops.md · L-014</small><br />Check if the winter wipers streak<br /><small>open · car · 2026-12-17</small></div>
+        </div>
+      </section>
+      <section class="wrap split money">
+        <div>
+          <p class="label">Custom views</p>
+          <h2>What did I spend?</h2>
+          <p>Ask your agent to chart monthly car costs or group interviews by status. It writes the view alongside your records.</p>
+          <p>The optional household ledger lets you import a bank export and see how spending compares with your budget.</p>
+          <a href={demo + "/areas"}>Browse the fictional records ↗</a>
+        </div>
+        <a class="budget" href="/budget.png"><img src="/budget.png" width="1440" height="900" loading="lazy" alt="Demo household budget for November 2026 with spending and limits by category. Open full image." /></a>
+      </section>
+      <section id="setup">
+        <div class="wrap split">
+          <div>
+            <p class="label">Getting started</p>
+            <h2>Bring your own agent.</h2>
+            <p>Lares installs from source on macOS. Linux and Windows are experimental. Check the <a href={repo + "#before-you-start"}>prerequisites</a>, then paste this into Claude Code or Codex from your home folder.</p>
+            <pre><code>Set up Lares from {repo}.
+Read setup/SETUP.md and run /setup with me.</code></pre>
+          </div>
+          <div>
+            <h3>Where your data goes</h3>
+            <p><strong>Your agent sends what it reads to its model provider</strong> (Anthropic or OpenAI). Your usual provider terms and fees apply.</p>
+            <p>The vault uses local Git with no remote. A hook blocks pushes. The read-only desktop dashboard has no network access. The browser version uses loopback.</p>
+            <p>Optional backups are encrypted before they leave your computer.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span class="wordmark">Lares</span>
+      <p>In ancient Rome, the Lares guarded the household.<br />This one lives in your home directory.</p>
+      <a href={repo + "/blob/main/LICENSE"}>MIT license ↗</a>
+    </footer>
+  </body>
+</html>

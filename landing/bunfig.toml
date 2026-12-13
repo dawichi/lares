@@ -1,0 +1,4 @@
+[install]
+exact = true
+minimumReleaseAge = 1209600
+auto = "disable"

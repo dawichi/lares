@@ -1,0 +1,13 @@
+{
+  "name": "lares-landing",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": [],
+  "scripts": {
+    "build": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro build"
+  },
+  "devDependencies": {
+    "astro": "7.4.13"
+  }
+}
