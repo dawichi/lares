@@ -212,11 +212,11 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
     return { decision: "done" };
   }
   // Changes the owner staged in the same files would be swept into the agent's commit (`--only` commits the whole
-  // file): leave those files out and say why. Files a blocked commit of this hook staged are not the owner's.
+  // file): leave those files out and say why. Anything staged is the owner's: this hook never leaves its own
+  // staging behind (see `unstage` below).
   const preStaged = await git(["diff", "--cached", "--name-only", "--no-renames", "-z", "--", ...eligible]);
   if (preStaged === null || preStaged.code !== 0) return gitFailed("diff --cached", preStaged);
-  const ours = new Set(state.staged ?? []);
-  const owners = preStaged.stdout.split("\0").filter((p) => p !== "" && !ours.has(p));
+  const owners = preStaged.stdout.split("\0").filter((p) => p !== "");
   const held = eligible.filter((p) => owners.includes(p));
   const paths = eligible.filter((p) => !owners.includes(p));
   const heldNote =
@@ -236,12 +236,23 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
         "Nothing was committed: Git has no user identity. Set it with `git config user.name` and `git config user.email`.",
     };
   }
+  // When no commit happens, the staging is handed back: these paths had nothing staged before `git add` (the
+  // owner's were held above), so resetting them restores the index exactly. A later `git add` by the owner is
+  // then never mistaken for the agent's, and a retry starts from the same state.
+  const unstage = () => git(["reset", "-q", "--", ...paths]);
   const add = await git(["add", "-A", "--", ...paths]);
-  const changed = await git(["diff", "--cached", "--name-only", "-z", "--", ...paths]);
-  const staged = (changed?.stdout ?? "").split("\0").filter(Boolean);
-  if (add?.code === 0 && staged.length === 0) {
-    writeTurnState(vault, { paths: held, retries: 0 });
-    return held.length > 0 ? { decision: "done", reason: heldNote } : { decision: "done" };
+  let staged: string[] = [];
+  if (add !== null && add.code === 0) {
+    const changed = await git(["diff", "--cached", "--name-only", "-z", "--", ...paths]);
+    if (changed === null || changed.code !== 0) {
+      await unstage();
+      return gitFailed("diff --cached", changed);
+    }
+    staged = changed.stdout.split("\0").filter(Boolean);
+    if (staged.length === 0) {
+      writeTurnState(vault, { paths: held, retries: 0 });
+      return held.length > 0 ? { decision: "done", reason: heldNote } : { decision: "done" };
+    }
   }
   const message = commitMessage(staged.length > 0 ? staged : paths);
   // `--only` commits just these paths, so changes the user staged themselves stay out of the commit.
@@ -265,18 +276,22 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
 
   const output = `${commit?.stdout ?? ""}${commit?.stderr ?? ""}`.trim() || "git commit could not be run";
   const attempts = retries + 1;
-  const ourStaged = [...new Set([...(state.staged ?? []), ...paths])];
+  const reset = await unstage();
+  const leftStaged =
+    reset === null || reset.code !== 0
+      ? "\nThe agent's changes could not be unstaged; they are staged and will be treated as the user's."
+      : "";
   if (attempts <= MAX_COMMIT_RETRIES) {
-    writeTurnState(vault, { ...state, retries: attempts, staged: ourStaged });
+    writeTurnState(vault, { ...state, retries: attempts });
     return {
       decision: "continue",
-      reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}`,
+      reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}${leftStaged}`,
     };
   }
-  writeTurnState(vault, { ...state, retries: 0, staged: ourStaged });
+  writeTurnState(vault, { ...state, retries: 0 });
   return {
     decision: "done",
-    reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries. The changes are staged and waiting. Tell the user about these issues:\n${output}`,
+    reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries. The changes are in the working tree, not staged, and are retried at the end of the next turn. Tell the user about these issues:\n${output}${leftStaged}`,
   };
 }
 

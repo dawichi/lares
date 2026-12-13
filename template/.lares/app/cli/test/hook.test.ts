@@ -3,6 +3,8 @@ import { chmodSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { commitMessage, type HookDecision, hook } from "../src/hook.ts";
 import { run } from "../src/main.ts";
+import { runProcess } from "../src/process.ts";
+import { readTurnState } from "../src/turn-state.ts";
 import { git, tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
@@ -141,7 +143,7 @@ describe("post-write and turn-end", () => {
     expect(git(dir, "log", "-1", "--format=%B").trim()).toBe("lares: update notes/b.md");
   });
 
-  test("a blocked commit continues the turn at most twice, then leaves the changes staged", async () => {
+  test("a blocked commit continues the turn at most twice, then hands the changes back unstaged", async () => {
     const dir = vault();
     write(
       dir,
@@ -159,7 +161,8 @@ describe("post-write and turn-end", () => {
     const last = await call(dir, "turn-end", { continued: true });
     expect(last.decision).toBe("done");
     expect(last.decision === "done" && last.reason).toContain("Nothing was committed after 2 retries");
-    expect(git(dir, "status", "--porcelain")).toContain("A  notes/agent.md");
+    expect(git(dir, "status", "--porcelain")).toContain("?? notes/agent.md");
+    expect(git(dir, "diff", "--cached", "--name-only")).toBe("");
     expect(git(dir, "log", "--format=%s").trim()).toBe("init");
 
     // A new turn starts with fresh retries; once fixed, the commit goes through.
@@ -167,6 +170,46 @@ describe("post-write and turn-end", () => {
     write(dir, "notes/agent.md", "fixed\n");
     expect((await call(dir, "turn-end", { continued: true })).decision).toBe("done");
     expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
+  });
+
+  test("after a blocked commit, the user restaging the same file keeps their lines out of the retry (LARES-072)", async () => {
+    // Codex's retry.sh: the commit is rejected, the user then stages their own line in the same file.
+    const dir = vault();
+    const head = git(dir, "log", "-1", "--format=%s").trim();
+    write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\necho 'review rejected' >&2\nexit 1\n");
+    chmodSync(join(dir, ".lares/hooks/pre-commit"), 0o755);
+    write(dir, "notes/existing.md", "# Existing\nagent before rejection\n");
+    await call(dir, "post-write", { paths: ["notes/existing.md"] });
+    expect((await call(dir, "turn-end", {})).decision).toBe("continue");
+    expect(git(dir, "diff", "--cached", "--name-only")).toBe("");
+    write(dir, "notes/existing.md", "# Existing\nagent before rejection\nOwner staged after rejection\n");
+    git(dir, "add", "notes/existing.md");
+    write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\nexit 0\n");
+    const retry = await call(dir, "turn-end", { continued: true });
+    expect(retry.decision === "done" && retry.reason).toContain("notes/existing.md also had changes the user staged");
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe(head);
+    expect(git(dir, "diff", "--cached", "--name-only").trim()).toBe("notes/existing.md");
+  });
+
+  test("a failing `git diff --cached` after `git add` keeps the turn pending and unstages (LARES-072)", async () => {
+    // Codex's postadd.ts: the second diff fails; the turn must not be reported as done with the file staged.
+    const dir = vault();
+    write(dir, "notes/agent.md", "# Agent\n");
+    await call(dir, "post-write", { paths: ["notes/agent.md"] });
+    let added = false;
+    const result = await hook("turn-end", "{}", {
+      vault: dir,
+      run: async (cmd, opts) => {
+        if (cmd.includes("add")) added = true;
+        if (added && cmd.includes("diff")) return { code: 128, stdout: "", stderr: "synthetic failed diff" };
+        return runProcess(cmd, opts);
+      },
+    });
+    const decision = JSON.parse(result.out) as HookDecision;
+    expect(decision.decision === "done" && decision.reason).toContain("`git diff --cached` failed");
+    expect(decision.decision === "done" && decision.reason).toContain("synthetic failed diff");
+    expect(readTurnState(dir).paths).toEqual(["notes/agent.md"]);
+    expect(git(dir, "status", "--porcelain")).toContain("?? notes/agent.md");
   });
 
   test("a file the user staged changes in is left out of the automatic commit, with the reason (S5)", async () => {
