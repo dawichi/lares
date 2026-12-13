@@ -4,6 +4,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -12,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import * as hookModule from "../template/.lares/app/cli/src/hook.ts";
 import { hook } from "../template/.lares/app/cli/src/hook.ts";
@@ -250,5 +251,35 @@ describe("lares import", () => {
     expect(names.filter((n) => ledger.includes(n))).toEqual(names);
     expect(readTurnState(dir).imports).toHaveLength(6);
     expect(readdirSync(join(dir, ".lares/state")).filter((f) => f.endsWith(".lock"))).toEqual([]);
+  }, 60_000);
+
+  test("six imports started together against a lock whose holder is gone all stop, and nothing is written", async () => {
+    const dir = vault();
+    const before = readFileSync(join(dir, LEDGER), "utf8");
+    mkdirSync(join(dir, ".lares/state"), { recursive: true });
+    const lock = `${Bun.spawnSync(["true"]).pid}\n${hostname()}\n2026-12-01T09:00:00.000Z\n`;
+    writeFileSync(join(dir, ".lares/state/import.lock"), lock);
+    const files = Array.from({ length: 6 }, (_, i) =>
+      addSource(dir, `Dead${i}.csv`, `Demo Bank\nx\nDate;Description;Amount;Balance\n08/12/2026;Dead${i};-1,00;0\n`),
+    );
+    const main = join(REPO, "template/.lares/app/cli/src/main.ts");
+    const runs = files.map((file) =>
+      Bun.spawn(["bun", main, "import", "demo-bank", file, "--write", "--json", "--vault", dir], {
+        stdout: "pipe",
+        stderr: "pipe",
+      }),
+    );
+    const results = await Promise.all(
+      runs.map(async (p) => ({
+        code: await p.exited,
+        out: `${await new Response(p.stdout).text()}${await new Response(p.stderr).text()}`,
+      })),
+    );
+    for (const r of results) {
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("stopped before finishing");
+    }
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(before);
+    expect(readFileSync(join(dir, ".lares/state/import.lock"), "utf8")).toBe(lock);
   }, 60_000);
 });

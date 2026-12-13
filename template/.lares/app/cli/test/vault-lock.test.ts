@@ -1,9 +1,9 @@
-/** The per-vault lock (`withVaultLock`): one holder at a time, dead holders taken over, a clear timeout. */
+/** The per-vault lock (`withVaultLock`): one holder at a time, never taken over, a clear way out. */
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
-import { VaultLockTimeout, withVaultLock } from "../src/vault-lock.ts";
+import { VaultLockBusy, withVaultLock } from "../src/vault-lock.ts";
 
 const temps: string[] = [];
 afterAll(() => {
@@ -13,6 +13,14 @@ function vault(): string {
   const dir = mkdtempSync(join(tmpdir(), "lares-vault-lock-"));
   temps.push(dir);
   return dir;
+}
+const LOCK = ".lares/state/import.lock";
+function deadLock(dir: string): string {
+  mkdirSync(join(dir, ".lares/state"), { recursive: true });
+  const dead = Bun.spawnSync(["true"]).pid;
+  const text = `${dead}\n${hostname()}\n2026-12-01T09:00:00.000Z\n`;
+  writeFileSync(join(dir, LOCK), text);
+  return text;
 }
 
 describe("withVaultLock", () => {
@@ -27,23 +35,54 @@ describe("withVaultLock", () => {
       });
     await Promise.all([task("a"), task("b"), task("c")]);
     for (let i = 0; i < order.length; i += 2) expect(order[i + 1]).toBe(order[i]?.replace("in", "out"));
-    expect(existsSync(join(dir, ".lares/state/import.lock"))).toBe(false);
+    expect(existsSync(join(dir, LOCK))).toBe(false);
   });
 
-  test("takes over a lock left by a process that is gone", async () => {
+  test("a lock left by a process that is gone stops every waiter at once and is never removed", async () => {
     const dir = vault();
-    mkdirSync(join(dir, ".lares/state"), { recursive: true });
-    const dead = Bun.spawnSync(["true"]).pid;
-    writeFileSync(join(dir, ".lares/state/import.lock"), `${dead}\n${hostname()}\n`);
-    expect(await withVaultLock(dir, "import", async () => "ran", { timeoutMs: 1_000 })).toBe("ran");
+    const text = deadLock(dir);
+    let ran = 0;
+    // Six waiters at the same moment (Codex's dead-PID probe): none may remove the lock or run.
+    const runs = Array.from({ length: 6 }, () =>
+      withVaultLock(
+        dir,
+        "import",
+        async () => {
+          ran++;
+        },
+        { timeoutMs: 1_000 },
+      ).then(
+        () => "ran",
+        (e: Error) => e,
+      ),
+    );
+    for (const result of await Promise.all(runs)) {
+      expect(result).toBeInstanceOf(VaultLockBusy);
+      expect(String(result)).toContain("stopped before finishing");
+      expect(String(result)).toContain(`delete ${LOCK}`);
+      expect(String(result)).toContain("git status");
+    }
+    expect(ran).toBe(0);
+    expect(readFileSync(join(dir, LOCK), "utf8")).toBe(text);
   });
 
-  test("gives up with a clear message while a live process holds it", async () => {
+  test("a live holder is never taken over, however old its lock", async () => {
     const dir = vault();
-    mkdirSync(join(dir, ".lares/state"), { recursive: true });
-    writeFileSync(join(dir, ".lares/state/import.lock"), `${process.pid}\n${hostname()}\n`);
-    const run = withVaultLock(dir, "import", async () => "ran", { timeoutMs: 100 });
-    await expect(run).rejects.toBeInstanceOf(VaultLockTimeout);
-    await expect(run).rejects.toThrow("Another lares command is still writing to this vault");
+    const file = join(dir, LOCK);
+    const log: string[] = [];
+    await withVaultLock(dir, "import", async () => {
+      // Codex's probe: a laptop that slept for longer than any staleness window.
+      const past = new Date(Date.now() - 24 * 60 * 60_000);
+      utimesSync(file, past, past);
+      const second = await withVaultLock(dir, "import", async () => log.push("entered"), { timeoutMs: 100 }).catch(
+        (e: Error) => e,
+      );
+      expect(second).toBeInstanceOf(VaultLockBusy);
+      expect(String(second)).toContain("Another lares command is still writing to this vault");
+      expect(existsSync(file)).toBe(true);
+      log.push("first finished");
+    });
+    expect(log).toEqual(["first finished"]);
+    expect(existsSync(file)).toBe(false);
   });
 });

@@ -3,21 +3,22 @@
  * can't both read the old file and each replace it with only their own rows.
  *
  * The lock is a file in `.lares/state/` (never committed) created with `wx`, so only one process holds it.
- * It records the holder's PID and host. A lock left by a process that is gone (same host, PID not running)
- * or older than `staleMs` is taken over. Waiting gives up after `timeoutMs` with a clear message.
+ * It records the holder's PID, host and start time. Only its holder removes it: a lock is never taken over,
+ * however old (a laptop that sleeps keeps a live holder for hours). A lock whose holder is gone stops the
+ * command at once with what to check and what to remove; a live holder is waited for up to `timeoutMs`.
  */
-import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { STATE_DIR } from "./turn-state.ts";
 
 export interface VaultLockOptions {
   readonly timeoutMs?: number;
-  readonly staleMs?: number;
   readonly pollMs?: number;
 }
 
-export class VaultLockTimeout extends Error {}
+/** The lock could not be taken: the message says why and what the owner can do. */
+export class VaultLockBusy extends Error {}
 
 function alive(pid: number): boolean {
   try {
@@ -29,25 +30,35 @@ function alive(pid: number): boolean {
   }
 }
 
-function isStale(file: string, staleMs: number): boolean {
+interface Holder {
+  readonly pid: number;
+  readonly host: string;
+  readonly since: string;
+}
+
+function readHolder(file: string): Holder | null {
   try {
-    if (Date.now() - statSync(file).mtimeMs > staleMs) return true;
-    const [pid, host] = readFileSync(file, "utf8").split("\n");
+    const [pid, host, since] = readFileSync(file, "utf8").split("\n");
     const n = Number(pid);
-    return host === hostname() && Number.isInteger(n) && n > 0 && !alive(n);
+    return Number.isInteger(n) && n > 0 ? { pid: n, host: host ?? "", since: since ?? "" } : null;
   } catch {
-    return false; // removed meanwhile, or unreadable: try again
+    return null; // removed meanwhile, or not written yet
   }
 }
 
-/** Runs `fn` while holding the vault's `name` lock. */
+function describe(holder: Holder | null): string {
+  if (holder === null) return "";
+  return ` (process ${holder.pid} on ${holder.host || "an unknown computer"}${holder.since ? `, since ${holder.since}` : ""})`;
+}
+
+/** Runs `fn` while holding the vault's `name` lock. Throws `VaultLockBusy` when it can't be taken. */
 export async function withVaultLock<T>(
   vault: string,
   name: string,
   fn: () => Promise<T>,
   options: VaultLockOptions = {},
 ): Promise<T> {
-  const { timeoutMs = 60_000, staleMs = 10 * 60_000, pollMs = 25 } = options;
+  const { timeoutMs = 60_000, pollMs = 25 } = options;
   const dir = join(vault, STATE_DIR);
   mkdirSync(dir, { recursive: true });
   const ignore = join(dir, ".gitignore");
@@ -56,7 +67,9 @@ export async function withVaultLock<T>(
   } catch {
     // already there
   }
+  const lock = `${STATE_DIR}/${name}.lock`;
   const file = join(dir, `${name}.lock`);
+  const recovery = `Check that no lares command is running for this vault (another terminal, an agent, the scheduler), then check \`git status\` and \`lares doctor\` before you delete ${lock} and retry.`;
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try {
@@ -64,13 +77,15 @@ export async function withVaultLock<T>(
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (isStale(file, staleMs)) {
-        rmSync(file, { force: true });
-        continue;
+      const holder = readHolder(file);
+      if (holder !== null && holder.host === hostname() && !alive(holder.pid)) {
+        throw new VaultLockBusy(
+          `A lares command that stopped before finishing left ${lock}${describe(holder)}. Nothing was written. ${recovery}`,
+        );
       }
       if (Date.now() > deadline) {
-        throw new VaultLockTimeout(
-          `Another lares command is still writing to this vault (${STATE_DIR}/${name}.lock). Wait for it to finish, then retry.`,
+        throw new VaultLockBusy(
+          `Another lares command is still writing to this vault${describe(holder)}: ${lock} is held. Wait for it to finish, then retry. If that command is gone (for example a closed terminal), ${recovery.charAt(0).toLowerCase()}${recovery.slice(1)}`,
         );
       }
       await Bun.sleep(pollMs + Math.floor(Math.random() * pollMs));

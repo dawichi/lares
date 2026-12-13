@@ -27,7 +27,7 @@ import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { contractErrors, writeProblems } from "./hook.ts";
 import { readTurnState, writeTurnState } from "./turn-state.ts";
-import { VaultLockTimeout, withVaultLock } from "./vault-lock.ts";
+import { VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
 export const IMPORT_USAGE = `Usage: lares import <mapping> <file in sources/> [--write] [--json] [--vault <path>]
 Previews the rows a mapping produces from a bank export: new rows, duplicates skipped, rows that failed.
@@ -127,7 +127,7 @@ export async function importCommand(args: ImportArgs, ops: WriteOps = NODE_OPS):
   try {
     return await withVaultLock(vault, "import", () => runImport(vault, args, ops));
   } catch (error) {
-    if (error instanceof VaultLockTimeout) return fail(1, error.message);
+    if (error instanceof VaultLockBusy) return fail(1, error.message);
     throw error;
   }
 }
