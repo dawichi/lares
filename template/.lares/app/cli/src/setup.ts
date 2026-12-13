@@ -5,7 +5,7 @@
  *
  *   template/.lares → .lares (framework, locked)      template/vault → vault root (user files)
  *   modules → planner (framework locked, scaffold)     manifest.yaml, bun install, git init (no remote),
- *   hooks, agent adapters, skill links, upstream.lock, a `lares` forwarder on PATH, doctor, first commit.
+ *   hooks, agent adapters, skill links, upstream.lock, the `lares` launcher on PATH, doctor, first commit.
  *
  * It never deletes anything. If a step fails after writing started, it stops and reports the partial vault.
  */
@@ -26,6 +26,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   BACKUP_MODES,
   type BackupMode,
+  compileJsonSchema,
   fillTemplate,
   isInstalledOrBuilt,
   isLockable,
@@ -33,19 +34,29 @@ import {
   isVaultUse,
   LANGUAGE_TAG,
   NO_BACKUP_PHRASE,
+  parseYamlMapping,
   planModuleInstall,
+  satisfies,
+  stringifyYamlMapping,
   useProfile,
   useTemplateVars,
   VAULT_USES,
   type VaultUse,
 } from "@lares/core";
 import { confirmTyped } from "./backup-platform.ts";
-import { type Confirm, reviewPlan, terminalConfirm } from "./change-plan.ts";
+import { type ChangePlan, type Confirm, reviewPlan, terminalConfirm } from "./change-plan.ts";
 import { type CommandResult, doctor } from "./doctor.ts";
 import { putImage } from "./evolution-files.ts";
 import { installHooks } from "./git-floor.ts";
 import { writeUpstreamLock } from "./lock.ts";
-import { type Runner, runProcess } from "./process.ts";
+import {
+  COMMIT_TIMEOUT_MS,
+  failureReason,
+  INSTALL_TIMEOUT_MS,
+  PROBE_TIMEOUT_MS,
+  type Runner,
+  runProcess,
+} from "./process.ts";
 import { OBJECT_ID, ReleaseCache, upstreamUrl } from "./release.ts";
 import { defaultSafetyContext, hostPlatform, locationFindings } from "./safety.ts";
 
@@ -69,7 +80,7 @@ export interface SetupOptions {
   /** Modules are opt-in: none is installed unless named here. */
   readonly modules: readonly string[];
   readonly agents: readonly Agent[];
-  /** Where to put the `lares` forwarder (default: ~/.local/bin). */
+  /** Where to put the `lares` launcher (default: ~/.local/bin). */
   readonly binDir?: string | undefined;
   /** The install date for scaffold files (default: today in `timezone`). */
   readonly date?: string | undefined;
@@ -78,9 +89,81 @@ export interface SetupOptions {
   readonly commit?: string | undefined;
   readonly tag?: string | undefined;
   readonly confirm?: Confirm;
+  /** Print the full file inventory and the release notes, write nothing. */
+  readonly listFiles?: boolean | undefined;
 }
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Marks the `lares` launcher on PATH, so a later /setup may refresh it. */
+export const LAUNCHER_MARK = "Lares launcher written by /setup";
+/** The one-vault forwarder earlier betas wrote; /setup replaces it with the launcher. */
+const OLD_FORWARDER = "# lares forwarder written by /setup for ";
+
+const NOT_IN_VAULT =
+  "lares: this folder is not inside a Lares vault (no .lares/manifest.yaml here or in a parent folder). cd into your vault, or pass --vault <path>.";
+
+/**
+ * The `lares` launcher /setup puts on PATH. It is the same for every vault: with `--vault <path>` it runs that
+ * vault's shim; otherwise it looks for `.lares/manifest.yaml` and `.lares/bin/lares` in the current folder and its
+ * parents, and refuses outside a vault.
+ */
+export function launcherScript(platform: "posix" | "win32"): string {
+  if (platform === "win32") {
+    return [
+      "@echo off",
+      `rem ${LAUNCHER_MARK}: runs the lares of the vault you are in (or --vault).`,
+      "setlocal",
+      'set "dir="',
+      ":args",
+      'if "%~1"=="" goto walk',
+      'if "%~1"=="--vault" set "dir=%~f2"',
+      "shift",
+      "goto args",
+      ":walk",
+      "if defined dir goto check",
+      'set "dir=%CD%"',
+      ":up",
+      'if exist "%dir%\\.lares\\manifest.yaml" if exist "%dir%\\.lares\\bin\\lares.cmd" goto run',
+      'for %%I in ("%dir%\\..") do set "parent=%%~fI"',
+      'if /I "%parent%"=="%dir%" goto none',
+      'set "dir=%parent%"',
+      "goto up",
+      ":check",
+      'if not exist "%dir%\\.lares\\bin\\lares.cmd" goto none',
+      ":run",
+      'endlocal & call "%dir%\\.lares\\bin\\lares.cmd" %*',
+      "exit /b %ERRORLEVEL%",
+      ":none",
+      `echo ${NOT_IN_VAULT} 1>&2`,
+      "exit /b 2",
+      "",
+    ].join("\r\n");
+  }
+  return `#!/bin/sh
+# ${LAUNCHER_MARK}: runs the lares of the vault you are in (or --vault).
+vault=
+prev=
+for arg in "$@"; do
+  if [ "$prev" = "--vault" ]; then vault=$arg; fi
+  case $arg in --vault=*) vault=\${arg#--vault=} ;; esac
+  prev=$arg
+done
+if [ -n "$vault" ]; then
+  if [ -x "$vault/.lares/bin/lares" ]; then exec "$vault/.lares/bin/lares" "$@"; fi
+  echo "lares: $vault is not a Lares vault (no .lares/bin/lares)." >&2
+  exit 2
+fi
+dir=$(pwd -P)
+while :; do
+  if [ -f "$dir/.lares/manifest.yaml" ] && [ -x "$dir/.lares/bin/lares" ]; then exec "$dir/.lares/bin/lares" "$@"; fi
+  [ "$dir" = "/" ] && break
+  dir=$(dirname "$dir")
+done
+echo "${NOT_IN_VAULT}" >&2
+exit 2
+`;
+}
 
 function readOrNull(path: string): string | null {
   try {
@@ -134,6 +217,80 @@ function todayIn(timezone: string): string | null {
   }
 }
 
+/**
+ * The setup confirmation, on one screen: what is created, from which release, with which choices, and what it does
+ * outside the vault. The digest covers every file (the full inventory: `--list-files`).
+ */
+export function setupSummary(
+  o: SetupOptions & { readonly binDir: string },
+  vault: string,
+  tag: string,
+  commit: string,
+  plan: ChangePlan,
+): string {
+  const count = (test: (path: string) => boolean) => plan.changes.filter((c) => test(c.path)).length;
+  const framework = count((p) => p.startsWith(".lares/"));
+  const modules = count((p) => p.startsWith("modules/"));
+  const backup =
+    o.backup === undefined
+      ? "decide later (`lares backup init` or `lares backup none`)"
+      : o.backup === "none"
+        ? "none: you type a confirmation next; this machine will be the only copy"
+        : `${o.backup}: after setup, you add a target with \`lares backup init\``;
+  return [
+    `Set up a new Lares vault from ${tag} (commit ${commit.slice(0, 12)})`,
+    `  Destination   ${vault} (a new folder)`,
+    `  Vault         ${o.name}, use ${o.use ?? "personal"}, language ${o.language ?? "en"}, timezone ${o.timezone}`,
+    `  Agents        ${o.agents.length > 0 ? o.agents.join(", ") : "none"}`,
+    `  Modules       ${o.modules.length > 0 ? o.modules.join(", ") : "none"}`,
+    `  Backup        ${backup}`,
+    `  Files         ${plan.changes.length}: ${framework} framework (.lares/), ${modules} from modules, ${plan.changes.length - framework - modules} vault files. Full list: add --list-files`,
+    "Outside the vault",
+    "  Network       bun install --frozen-lockfile downloads the release's pinned packages",
+    `  Writes        the lares launcher in ${o.binDir}, and Bun's package cache`,
+    "  Credentials   none now; a backup password is stored only when you run `lares backup init`",
+    "  Scheduled     none now; `lares backup schedule` writes a daily job that you activate",
+    "  Git           a new repository with no remote; nothing is pushed",
+    "",
+    `Plan digest: ${plan.digest}`,
+    "Run this in your own terminal: an agent can't confirm it.",
+  ].join("\n");
+}
+
+/** The vault's manifest.yaml as a value (written with the YAML library, never by hand). */
+export function manifestValue(
+  o: SetupOptions,
+  version: string,
+  bun: string,
+  date: string,
+  modules: readonly { readonly name: string; readonly version: string; readonly source: string }[],
+): Record<string, unknown> {
+  return {
+    lares: version,
+    bun,
+    vault: { name: o.name, timezone: o.timezone, use: o.use ?? "personal", language: o.language ?? "en" },
+    modules: modules.map((m) => ({ name: m.name, version: m.version, source: m.source })),
+    ...(o.backup === undefined
+      ? {}
+      : { backup: { mode: o.backup, ...(o.backup === "none" ? { confirmed: date } : {}) } }),
+  };
+}
+
+/** Problems with a manifest value against the release's own manifest schema (the one doctor uses). */
+export function manifestProblems(source: string, manifest: Record<string, unknown>): string[] {
+  const text = readOrNull(join(source, "template/.lares/schemas/framework/manifest.schema.json"));
+  let compiled: ReturnType<typeof compileJsonSchema>;
+  try {
+    compiled = compileJsonSchema(text === null ? null : JSON.parse(text));
+  } catch {
+    return ["the release's manifest schema can't be read"];
+  }
+  if (!compiled.ok) return [`the release's manifest schema is invalid: ${compiled.message}`];
+  const reread = parseYamlMapping(stringifyYamlMapping(manifest));
+  if (!reread.ok) return [reread.message];
+  return compiled.schema.validate(reread.value).map((v) => `${v.pointer || "/"}: ${v.message}`);
+}
+
 /** Checks that need no writes. Returns the problems; an empty list means setup may start. */
 async function preflight(o: SetupOptions, vault: string, run: Runner) {
   const problems: string[] = [];
@@ -157,6 +314,10 @@ async function preflight(o: SetupOptions, vault: string, run: Runner) {
     );
 
   if (!NAME.test(o.name)) problems.push(`Vault name "${o.name}" must be lowercase words joined by hyphens.`);
+  // The manifest this setup would write must pass the release's schema, before anything is written.
+  else if (release.tag !== "" && todayIn(o.timezone) !== null)
+    for (const problem of manifestProblems(o.source, manifestValue(o, version, pinned ?? "0.0.0", "2000-01-01", [])))
+      problems.push(`manifest.yaml would be invalid: ${problem}`);
   if (todayIn(o.timezone) === null)
     problems.push(`Unknown timezone "${o.timezone}" (use an IANA name such as Europe/Madrid).`);
   if (o.date !== undefined && !isValidDate(o.date)) problems.push(`--date must be YYYY-MM-DD: ${o.date}`);
@@ -166,8 +327,22 @@ async function preflight(o: SetupOptions, vault: string, run: Runner) {
     problems.push(`Language "${o.language}" must be a language tag such as en, es or pt-BR.`);
   if (o.backup !== undefined && !(BACKUP_MODES as readonly string[]).includes(o.backup))
     problems.push(`Unknown backup choice "${o.backup}" (known: ${BACKUP_MODES.join(", ")}).`);
-  for (const module of o.modules)
-    if (!existsSync(join(o.source, "modules", module, "module.yaml"))) problems.push(`Unknown module "${module}".`);
+  for (const module of o.modules) {
+    const text = NAME.test(module) ? readOrNull(join(o.source, "modules", module, "module.yaml")) : null;
+    if (text === null) {
+      problems.push(`Unknown module "${module}".`);
+      continue;
+    }
+    // Compatibility before anything is written: the module must accept this release's version.
+    const parsed = parseYamlMapping(text);
+    const range = parsed.ok ? parsed.value["lares"] : undefined;
+    const fits = typeof range === "string" && release.tag !== "" ? satisfies(version, range) : null;
+    if (typeof range !== "string") problems.push(`Module "${module}" has no valid lares version range.`);
+    else if (fits === false)
+      problems.push(`Module "${module}" supports Lares ${range}, not ${version}. Choose another release or module.`);
+    else if (fits === null && release.tag !== "")
+      problems.push(`Module "${module}" has an invalid lares version range: ${range}.`);
+  }
   for (const agent of o.agents)
     if (!(AGENTS as readonly string[]).includes(agent))
       problems.push(`Unknown agent "${agent}" (known: ${AGENTS.join(", ")}).`);
@@ -212,7 +387,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
   if (o.commit === undefined || !OBJECT_ID.test(o.commit))
     return {
       code: 2,
-      out: "Supply --commit <the full release commit SHA you reviewed> (setup/SETUP.md, step 4). Nothing was written.",
+      out: "Supply --commit <the full release commit SHA you reviewed> (setup/SETUP.md, step 3). Nothing was written.",
     };
   const run = o.run ?? runProcess;
   const source = resolve(o.source);
@@ -273,7 +448,10 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         })),
       [target.bytes.toString("utf8")],
     );
-    if (!(await (o.confirm ?? terminalConfirm)(plan)))
+    if (o.listFiles === true)
+      return { code: 0, out: `${plan.summary}\n\nNothing was written (--list-files). Run without it to set up.` };
+    const short = setupSummary({ ...o, binDir }, vault, tag, commit, plan);
+    if (!(await (o.confirm ?? terminalConfirm)({ ...plan, summary: short })))
       throw new Error("Terminal confirmation was declined or unavailable.");
     if (o.backup === "none") {
       const message = [
@@ -309,9 +487,12 @@ async function installSetup(
   const step = (line: string) => log.push(`✓ ${line}`);
   const fail = (what: string, detail: string) => ({
     code: 1,
-    out: [...log, `✗ ${what}: ${detail}`, `Setup stopped. The partial vault is at ${vault}; nothing was deleted.`].join(
-      "\n",
-    ),
+    out: [
+      ...log,
+      `✗ ${what}: ${detail}`,
+      `Setup stopped. The partial vault is at ${vault}; nothing was deleted.`,
+      'To retry: move that folder aside (or delete it yourself), then run the same setup command again. Setup only creates new vaults (setup/SETUP.md, "If setup stops").',
+    ].join("\n"),
   });
   const date = o.date ?? todayIn(o.timezone) ?? "";
   const upstream = new Map<string, string>(); // vault path → upstream content, for upstream.lock
@@ -364,32 +545,22 @@ async function installSetup(
   };
   for (const rel of walk(join(template, "vault")))
     writeFile(join(vault, rel), fillTemplate(readFileSync(join(template, "vault", rel), "utf8"), vars));
-  const manifest = [
-    `lares: ${pre.release.version}`,
-    `bun: ${pre.pinned}`,
-    "vault:",
-    `  name: ${o.name}`,
-    `  timezone: ${o.timezone}`,
-    `  use: ${use}`,
-    `  language: ${language}`,
-    entries.length === 0 ? "modules: []" : "modules:",
-    ...entries.flatMap((e) => [`  - name: ${e.name}`, `    version: ${e.version}`, `    source: ${e.source}`]),
-    ...(o.backup === undefined
-      ? []
-      : ["backup:", `  mode: ${o.backup}`, ...(o.backup === "none" ? [`  confirmed: ${date}`] : [])]),
-  ].join("\n");
-  writeFile(join(vault, ".lares/manifest.yaml"), `${manifest}\n`);
+  const manifest = manifestValue(o, pre.release.version, pre.pinned, date, entries);
+  const invalid = manifestProblems(o.source, manifest);
+  if (invalid.length > 0) return fail("manifest.yaml", invalid.join("; "));
+  writeFile(join(vault, ".lares/manifest.yaml"), stringifyYamlMapping(manifest));
   step("vault files and manifest.yaml written");
 
   // 4. Dependencies from the release's lockfile only.
-  const install = await run(["bun", "install", "--frozen-lockfile"], { cwd: join(vault, ".lares/app") });
+  const installCmd = ["bun", "install", "--frozen-lockfile"];
+  const install = await run(installCmd, { cwd: join(vault, ".lares/app"), timeoutMs: INSTALL_TIMEOUT_MS });
   if (install === null || install.code !== 0)
-    return fail("bun install --frozen-lockfile", (install?.stderr ?? "bun could not be run").trim());
+    return fail("bun install --frozen-lockfile", failureReason(installCmd, install, INSTALL_TIMEOUT_MS));
   step("dependencies installed (frozen lockfile)");
 
   // 5. Git: a repository with no remote, and the hooks.
   const init = await run(["git", "-c", "init.defaultBranch=main", "init", "-q"], { cwd: vault });
-  if (init === null || init.code !== 0) return fail("git init", init?.stderr ?? "");
+  if (init === null || init.code !== 0) return fail("git init", failureReason(["git", "init"], init, PROBE_TIMEOUT_MS));
   const hooks = await installHooks(vault, run);
   if (hooks.code !== 0) return fail("hooks", hooks.out);
   step("Git repository created (no remote), hooks installed");
@@ -421,20 +592,19 @@ async function installSetup(
   );
   step(`upstream.lock written (${pre.release.tag} at ${pre.release.commit}, ${upstream.size} files)`);
 
-  // 8. `lares` on PATH: a forwarder to the vault's shim.
+  // 8. `lares` on PATH: one launcher for every vault. It finds the vault from the current folder (or --vault)
+  // and runs that vault's shim; hooks and scheduled backups call the absolute shim instead.
   const binDir = resolve(o.binDir ?? join(homedir(), ".local/bin"));
-  const forwarder = join(binDir, hostPlatform() === "win32" ? "lares.cmd" : "lares");
-  const body =
-    hostPlatform() === "win32"
-      ? `@echo off\r\n"${join(vault, ".lares", "bin", "lares.cmd")}" %*\r\n`
-      : `#!/bin/sh\n# lares forwarder written by /setup for ${vault}\nexec "${vault}/.lares/bin/lares" "$@"\n`;
+  const win = hostPlatform() === "win32";
+  const forwarder = join(binDir, win ? "lares.cmd" : "lares");
+  const body = launcherScript(win ? "win32" : "posix");
   const existing = readOrNull(forwarder);
-  if (existing !== null && existing !== body)
-    log.push(`note: ${forwarder} already exists and was left unchanged; it does not point at this vault.`);
+  if (existing !== null && existing !== body && !existing.includes(LAUNCHER_MARK) && !existing.includes(OLD_FORWARDER))
+    log.push(`note: ${forwarder} already exists and is not a Lares launcher; it was left unchanged.`);
   else {
     writeFile(forwarder, body, 0o755);
     step(
-      `lares forwarder: ${forwarder}${isAbsolute(binDir) && !(process.env["PATH"] ?? "").split(":").includes(binDir) ? ` (add ${binDir} to PATH)` : ""}`,
+      `lares launcher: ${forwarder}${isAbsolute(binDir) && !(process.env["PATH"] ?? "").split(":").includes(binDir) ? ` (add ${binDir} to PATH)` : ""}`,
     );
   }
 
@@ -442,13 +612,13 @@ async function installSetup(
   const checked = await doctor({ vault, json: false, run });
   if (checked.code !== 0) return fail("lares doctor", checked.out);
   step("lares doctor: no errors");
-  const add = await run(["git", "add", "-A"], { cwd: vault });
-  const commit =
-    add?.code === 0
-      ? await run(["git", "commit", "-q", "-m", `lares: new vault from ${pre.release.tag}`], { cwd: vault })
-      : add;
+  const add = await run(["git", "add", "-A"], { cwd: vault, timeoutMs: COMMIT_TIMEOUT_MS });
+  if (add === null || add.code !== 0)
+    return fail("git add", failureReason(["git", "add", "-A"], add, COMMIT_TIMEOUT_MS));
+  const commitCmd = ["git", "commit", "-q", "-m", `lares: new vault from ${pre.release.tag}`];
+  const commit = await run(commitCmd, { cwd: vault, timeoutMs: COMMIT_TIMEOUT_MS });
   if (commit === null || commit.code !== 0)
-    return fail("first commit", `${commit?.stdout ?? ""}${commit?.stderr ?? ""}`.trim());
+    return fail("first commit", failureReason(["git", "commit"], commit, COMMIT_TIMEOUT_MS));
   step("first commit");
 
   const next = [
@@ -474,6 +644,10 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     const arg = argv[i] ?? "";
     const match =
       /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag)(?:=(.*))?$/.exec(arg);
+    if (arg === "--list-files") {
+      values["list-files"] = "1";
+      continue;
+    }
     if (match === null) return { error: `Unexpected argument: ${arg}` };
     const value = match[2] ?? argv[++i];
     if (value === undefined) return { error: `--${match[1]} needs a value` };
@@ -496,5 +670,6 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     tag: values["tag"],
     binDir: values["bin-dir"],
     date: values["date"],
+    ...(values["list-files"] === "1" ? { listFiles: true } : {}),
   };
 }

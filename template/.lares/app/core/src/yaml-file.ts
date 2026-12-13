@@ -1,5 +1,5 @@
 /** Parses a framework YAML file (manifest, module.yaml): YAML 1.2 core schema, unique keys, a mapping at the root. */
-import { isMap, parseDocument } from "yaml";
+import { isMap, parseDocument, stringify } from "yaml";
 import { normalizeText } from "./text.ts";
 
 export type YamlMappingResult =
@@ -29,4 +29,12 @@ export function updateManifestVersions(
   doc.set("bun", bun);
   for (const [index, moduleVersion] of modules) doc.setIn(["modules", index, "version"], moduleVersion);
   return doc.toString({ lineWidth: 0 });
+}
+
+/**
+ * Writes a framework YAML file (the manifest) from a value, with the YAML library rather than by hand, so a value
+ * like the vault name `123` or `yes` stays a string.
+ */
+export function stringifyYamlMapping(value: Readonly<Record<string, unknown>>): string {
+  return stringify(value, { lineWidth: 0 });
 }

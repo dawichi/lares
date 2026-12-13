@@ -34,7 +34,7 @@ Part of the target format, but **deferred**. A package that contains any of thes
 ```yaml
 name: media-log                   # lowercase words joined by hyphens; also the area folder name
 version: 0.1.0                    # the module's own semver (separate from the Lares release version)
-lares: ">=0.0.0 <0.1.0"          # compatible Lares versions: space-separated comparators, all must hold
+lares: ">=0.0.0 <0.2.0-0"          # compatible Lares versions: space-separated comparators, all must hold
 description: Games owned or played, with the platforms they run on.
 provides:                         # short names, without the module prefix
   datasets: [games, platforms]
@@ -44,6 +44,8 @@ depends: []                       # modules this one may reference (cross-module
 ```
 
 The format is validated by `.lares/schemas/framework/module.schema.json`. Unknown keys are rejected.
+
+`lares` versions compare by SemVer precedence: a prerelease sorts before its release, and `0.1.0-beta.2` before `0.1.0-beta.10`. To cover a whole minor series and its betas, write the upper bound as the lowest prerelease of the next one: `">=0.0.0 <0.2.0-0"` accepts `0.1.0-beta.1`, `0.1.0` and `0.1.7`, and refuses `0.2.0-beta.1` and `0.2.0`. `/setup` checks every chosen module against the release before it writes anything.
 
 ## Installing
 

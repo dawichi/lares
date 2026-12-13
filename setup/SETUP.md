@@ -4,7 +4,7 @@
 
 **Platforms:** macOS is the supported platform; Linux and Windows are experimental. On Linux or Windows, tell the user so before the interview, and let them decide whether to go on.
 
-**Where you start:** the user gave you this repository's URL (the "upstream URL" below). You don't need to clone it to read this guide; the release itself is fetched and reviewed in step 4.
+**Where you start:** the user gave you this repository's URL (the "upstream URL" below). You don't need to clone it to read this guide; the release itself is fetched and reviewed in step 3.
 
 ## 1. Interview
 
@@ -37,16 +37,7 @@ Ask the user, one topic at a time, and wait for each answer. Ask only what you n
 
 The vault's `AGENTS.md` lists the suggested areas for the chosen use, with an example of a fact in that use. Use the user's own examples when you explain what goes where: "renewed the car insurance, 2026-12-01" for a personal vault, "sent invoice 2026-014, due 2027-01-09" for a freelance one, "the release review moved to 2026-12-15" for work.
 
-## 2. Plan
-
-Show the user what will happen, and wait for a yes:
-
-- the vault folder that will be created, and the release tag that will be installed;
-- the use, language, agents, backup choice and any modules chosen;
-- **data never leaves the machine except through encrypted backups.** The vault has no Git remote and is never pushed;
-- **what the agent reads goes to its model provider**, under that provider's terms. Sensitive areas can be kept out of agent tasks.
-
-## 3. Checks
+## 2. Checks
 
 All of these must pass before anything is installed:
 
@@ -56,7 +47,7 @@ All of these must pass before anything is installed:
 - **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose no backup.
 - **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the vault works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
 
-## 4. Fetch and review the release
+## 3. Fetch and review the release
 
 ### Fetch the tag
 
@@ -71,17 +62,30 @@ git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
 
 Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows. Show the user the tag, `<commit>` and the migration guide. The setup in step 5 installs `<commit>` and nothing else: if the tag is moved after your review, setup refuses it.
 
+The modules the user asked for must support this release: each `modules/<name>/module.yaml` has a `lares:` range (for example `">=0.0.0 <0.2.0-0"`). The setup checks it again before writing anything.
+
 ### Look over the code, briefly
 
 Before running anything from the checkout, look over the Lares code it installs: the CLI (`template/.lares/app/cli/src/`), the Git hooks (`template/.lares/hooks/`) and the agent wrappers (`template/.lares/bin/`, `template/.lares/adapters/`). Skim; you don't need to read every line or the dependencies.
 
 Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the vault (the `lares` command in `~/.local/bin`, a cache folder). If something looks off or does more than this guide says, say so and wait for the user.
 
-When they're happy, run `bun install --frozen-lockfile` from the release's `template/.lares/app`.
+## 4. Plan
+
+Now that the release is resolved, show the user what will happen, and wait for a yes:
+
+- the vault folder that will be created, and the release tag and `<commit>` that will be installed;
+- the use, language, agents, backup choice and any modules chosen;
+- what it does outside the vault: `bun install` downloads the release's pinned packages (network); the `lares` command goes into `~/.local/bin`; nothing is stored in the credential store and no job is scheduled until the backup step, and only with the user's own commands;
+- **the vault has no Git remote and is never pushed.** Backups, if chosen, are encrypted before they leave the machine;
+- **what the agent reads goes to its model provider**, under that provider's terms. Sensitive areas can be kept out of agent tasks;
+- **the user runs the setup command in their own terminal** (step 5): it shows a one-screen summary and asks them to type part of its digest. You can't confirm it for them.
 
 ## 5. Install
 
-Run the setup from the release checkout. It checks everything again before writing anything, and it only ever creates a new folder:
+First run `bun install --frozen-lockfile` in the release's `template/.lares/app` (the release's own pinned packages).
+
+Then give the user the setup command, filled in with their answers. **They run it in their own terminal**, not you: the setup prints a one-screen summary (destination, use, modules, backup choice and what it does outside the vault) and asks them to type the first 12 characters of the plan's digest. From a pipe or an agent's shell it refuses. It checks everything again before writing anything, and it only ever creates a new folder:
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
@@ -89,17 +93,23 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
   --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex
 ```
 
-Add `--modules media-log,finance-ledger` only for modules the user asked for. With `--backup none`, the user types `this machine is the only copy` in their terminal after confirming the plan.
+Add `--modules media-log,finance-ledger` only for modules the user asked for. With `--backup none`, the user types `this machine is the only copy` in their terminal after confirming the plan. To see every file the setup will write, add `--list-files`: it prints the full inventory and writes nothing.
 
 It then:
 1. copies the framework into `.lares/` and installs the modules;
 2. writes the starting files (adapted to the use and language) and `manifest.yaml` (with the use, language and backup choice), and installs dependencies from the release's lockfile;
 3. creates a Git repository with **no remote** and installs the Git hooks;
 4. installs the agent adapters and skill links;
-5. writes `.lares/upstream.lock` (the release tag, `<commit>` and a hash of every framework file), and puts a `lares` command in `~/.local/bin`;
+5. writes `.lares/upstream.lock` (the release tag, `<commit>` and a hash of every framework file), and puts a `lares` launcher in `~/.local/bin`. It is the same for every vault: it runs the `lares` of the vault you are in, and refuses outside a vault unless you pass `--vault`;
 6. runs `lares doctor` and makes the first commit.
 
-If it stops, show the user the message. It never deletes anything: a partially created vault is left as it is.
+### If setup stops
+
+Show the user the message. Setup never deletes anything: if it stopped after it started writing, the partial vault is left as it is. Setup says why it stopped: a program that isn't installed, a step that timed out (`bun install` gets 15 minutes, the first commit 2 minutes), or a command that failed, with its output. To retry:
+
+1. fix the cause (install the program, check the network, read the command's output);
+2. move the partial vault folder aside, or delete it if the user agrees: setup only creates new vaults and refuses a folder that isn't empty;
+3. run the same setup command again. A `lares` launcher it already wrote in `~/.local/bin` is reused.
 
 ## 6. Agents
 
@@ -111,7 +121,9 @@ If it stops, show the user the message. It never deletes anything: a partially c
 
 ## 7. Backups
 
-**With `offsite` or `local`,** do this before any real data goes in. For each target (with `offsite`, at least one off the machine):
+**With `offsite` or `local`,** do this before any real data goes in. First check that `lares` runs from the vault folder: `cd ~/brain && command -v lares && lares doctor`. If `lares` isn't found, `~/.local/bin` is not on `PATH`: help the user add it to their shell's startup file, or use `.lares/bin/lares` from the vault folder in the commands below. `lares` acts on the vault of the current folder, so run these commands from inside the vault.
+
+For each target (with `offsite`, at least one off the machine):
 
 1. **The user creates the password, never the agent.** Ask them to generate it in their password manager and to write it on paper. The agent must not see it, type it or store it anywhere.
 2. **The user runs the init command in their own terminal**, where the password is asked with echo off. Alternatively they pipe it from their password manager's CLI. Lares saves it in the OS credential store; it never goes into the vault, a command line or a log.
@@ -119,6 +131,8 @@ If it stops, show the user the message. It never deletes anything: a partially c
    ```sh
    lares backup init usb-disk --repository /Volumes/BackupDisk/brain
    ```
+
+   A repository address never carries a password or token: sign-in for `sftp:`, `rclone:` and cloud storage is set up outside the vault (SSH keys, `rclone config`, the provider's credentials file), and the setup refuses an address with a secret in it.
 
 3. **Back up and verify:** `lares backup run`. The first run makes a backup, checks the repository and restores it into a temporary folder to compare it with the vault byte for byte. Only a verified restore counts.
 4. **Schedule it:** `lares backup schedule` writes the daily job and prints one activation command. Show it to the user; they run it.
@@ -128,7 +142,7 @@ If it stops, show the user the message. It never deletes anything: a partially c
 
 ## 8. Afterwards
 
-1. Make sure `~/.local/bin` is on `PATH`, then run `lares doctor` from the vault. It must report no errors.
+1. Run `lares doctor` from the vault folder (step 7 checked `PATH`). It must report no errors.
 2. Delete the release checkout from the cache.
 3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `none`, the user has accepted the risk; don't repeat the warning every session.
 4. Ask how the owner wants to be addressed, and anything else useful for working with them, and write it into `about/profile.md` with its date.

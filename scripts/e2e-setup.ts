@@ -130,7 +130,7 @@ async function backupPhase(): Promise<void> {
     return r;
   };
   const doctorBackup = () => {
-    const r = sh([join(bin, "lares"), "doctor", "--only", "backup", "--json"], home);
+    const r = sh([join(bin, "lares"), "doctor", "--only", "backup", "--json"], vault);
     outputs.push(r.out);
     const codes = (JSON.parse(r.out) as { backup: { code: string; severity: string }[] }).backup.map(
       (f) => `${f.severity}:${f.code}`,
@@ -211,6 +211,76 @@ async function backupPhase(): Promise<void> {
     leaks.map(([p]) => p).join(),
   );
   check("backup: no notification on success", notifications.length === 0);
+
+  // Recovery on a new machine, exactly as docs/operations/backup.md ("Recovery") describes: a new HOME, an empty
+  // credential store, and the password from the owner's paper copy. First a backup of the committed vault.
+  const latest = await lares("check");
+  check("backup: check backs up the committed vault and verifies it", latest.code === 0, latest.out);
+  const machine = join(root, "new-machine");
+  const recovered = join(machine, "brain");
+  const paper = join(root, "paper-password");
+  writeFileSync(paper, password, { mode: 0o600 });
+  const machineEnv = {
+    ...env,
+    HOME: machine,
+    USERPROFILE: machine,
+    XDG_CONFIG_HOME: join(machine, ".config"),
+    XDG_CACHE_HOME: join(machine, ".cache"),
+    XDG_DATA_HOME: join(machine, ".local/share"),
+    GIT_CONFIG_GLOBAL: join(machine, ".gitconfig"),
+  };
+  mkdirSync(machine, { recursive: true });
+  writeFileSync(machineEnv.GIT_CONFIG_GLOBAL, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
+  const onMachine = (cmd: string[], cwd: string, extra: Record<string, string> = {}) => {
+    const r = Bun.spawnSync(cmd, { cwd, env: { ...machineEnv, ...extra } });
+    return { code: r.exitCode, out: `${r.stdout.toString()}${r.stderr.toString()}` };
+  };
+  const step2 = onMachine([RESTIC as string, "-r", repo, "restore", "latest", "--target", recovered], machine, {
+    RESTIC_PASSWORD_FILE: paper,
+  });
+  check("recovery: restic restores the latest snapshot with the paper password", step2.code === 0, step2.out);
+  const step3 = onMachine(["bun", "install", "--frozen-lockfile"], join(recovered, ".lares/app"));
+  check("recovery: bun install --frozen-lockfile in .lares/app", step3.code === 0, step3.out);
+  const shim = join(recovered, ".lares/bin/lares");
+  const step4 = onMachine([shim, "hooks", "install"], recovered);
+  check("recovery: lares hooks install", step4.code === 0, step4.out);
+  const machineDeps: BackupDeps = {
+    ...deps,
+    store: fileStore(join(machine, "secrets")),
+    env: { ...deps.env, HOME: machine },
+    home: machine,
+    makeTempDir: () => mkdtempSync(join(machine, "restore-")),
+    readPassword: async () => readFileSync(paper, "utf8"),
+  };
+  const before = onMachine([shim, "doctor", "--only", "backup", "--json"], recovered);
+  check(
+    "recovery: the restored vault starts with no verified backup on this machine",
+    before.out.includes("backup.missing"),
+    before.out,
+  );
+  const step5 = await backup(recovered, { sub: "init", target: "local" }, machineDeps, recovered);
+  check(
+    "recovery: lares backup init <target> reconnects the restored target and stores its password",
+    step5.code === 0 && step5.out.includes('Reconnected the "local" backup target'),
+    step5.out,
+  );
+  const step6 = await backup(recovered, { sub: "check" }, machineDeps, recovered);
+  check("recovery: lares backup check backs up and verifies a test restore", step6.code === 0, step6.out);
+  const step7 = onMachine([shim, "doctor", "--json"], recovered);
+  const changes = onMachine(["git", "status", "--porcelain"], recovered).out.trim();
+  check(
+    "recovery: lares doctor reports no errors, and the restored vault has no changes",
+    step7.code === 0 &&
+      (JSON.parse(step7.out) as { summary: { errors: number } }).summary.errors === 0 &&
+      changes === "",
+    `${step7.out}\n${changes}`,
+  );
+  const step8 = await backup(recovered, { sub: "schedule" }, machineDeps, recovered);
+  check(
+    "recovery: lares backup schedule writes the job under the new HOME, for the restored vault",
+    step8.code === 0 && step8.out.includes(machine),
+    step8.out,
+  );
 }
 
 try {
@@ -264,11 +334,18 @@ try {
   writeFileSync(
     setupDriver,
     `import { parseSetupArgs, setup } from "./cli/src/setup.ts";
+import { runProcess } from "./cli/src/process.ts";
 const args = parseSetupArgs(Bun.argv.slice(2));
 if ("error" in args) throw new Error(args.error);
 const result = await setup({
   ...args,
-  confirm: async (plan) => plan.sensitive,
+  // E2E_SLOW_INSTALL: bun install takes longer than the 5-second probe timeout, as on a slow network.
+  run: async (cmd, options) =>
+    process.env["E2E_SLOW_INSTALL"] === "1" && cmd[0] === "bun" && cmd[1] === "install"
+      ? runProcess(["sh", "-c", "sleep 6; exec bun install --frozen-lockfile"], options)
+      : runProcess(cmd, options),
+  // The confirmation fits one screen (N1); the full inventory is behind --list-files.
+  confirm: async (plan) => plan.sensitive && plan.summary.split("\\n").length <= 24 && plan.summary.length < 2500,
   confirmTyped: async (_message, phrase) => process.env["E2E_TYPED"] === phrase,
 });
 console.log(result.out);
@@ -290,11 +367,26 @@ process.exit(result.code);
     untyped.code === 2 && !existsSync(noBackup),
     untyped.out,
   );
+  env["E2E_SLOW_INSTALL"] = "1";
   const result = sh(["bun", setupDriver, "--vault", vault, ...args, "--backup", "local"], root);
+  delete env["E2E_SLOW_INSTALL"];
   console.log(result.out);
-  check("setup exits 0", result.code === 0, result.out);
+  check(
+    "setup exits 0 after a one-screen confirmation, when the package install takes longer than the 5-second probe timeout",
+    result.code === 0,
+    result.out,
+  );
+  const listed = sh(["bun", setupDriver, "--vault", join(home, "listed"), ...args, "--list-files"], root);
+  check(
+    "setup --list-files prints the full inventory and writes nothing",
+    listed.code === 0 &&
+      listed.out.includes("add .lares/app/cli/src/setup.ts") &&
+      listed.out.split("\n").length > 100 &&
+      !existsSync(join(home, "listed")),
+    listed.out.slice(-500),
+  );
 
-  const doctor = sh([join(bin, "lares"), "doctor", "--json"], home);
+  const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {
     summary: { errors: number };
     safety: { code: string; severity: string }[];
@@ -348,10 +440,46 @@ process.exit(result.code);
     /use: freelance/.test(manifestText) && /language: es/.test(manifestText) && /mode: local/.test(manifestText),
     manifestText,
   );
-  check("`lares today` works", sh([join(bin, "lares"), "today"], home).code === 0);
+  check("`lares today` works", sh([join(bin, "lares"), "today"], vault).code === 0);
   check(
     "derived/ is ignored",
-    sh([join(bin, "lares"), "build"], home).code === 0 && must(["git", "status", "--porcelain"], vault).trim() === "",
+    sh([join(bin, "lares"), "build"], vault).code === 0 && must(["git", "status", "--porcelain"], vault).trim() === "",
+  );
+
+  // Two vaults, one `lares` on PATH: it acts on the vault of the current folder, never on the first vault.
+  const second = join(home, "work-notes");
+  const secondSetup = sh(
+    // A vault name YAML would read as a number: the manifest must still say it is a string (S10).
+    ["bun", setupDriver, "--vault", second, ...args, "--name", "2026", "--use", "work", "--modules", ""],
+    root,
+  );
+  check(
+    "a second vault, named 2026, sets up next to the first with a valid manifest",
+    secondSetup.code === 0 && readFileSync(join(second, ".lares/manifest.yaml"), "utf8").includes('name: "2026"'),
+    secondSetup.out,
+  );
+  rmSync(join(vault, "derived"), { recursive: true, force: true });
+  const builtSecond = sh([join(bin, "lares"), "build"], join(second, "about"));
+  check(
+    "`lares` from a subfolder of the second vault builds the second vault only",
+    builtSecond.code === 0 && existsSync(join(second, "derived/today.json")) && !existsSync(join(vault, "derived")),
+    builtSecond.out,
+  );
+  const outside = sh([join(bin, "lares"), "doctor"], home);
+  check(
+    "`lares` outside a vault refuses with a clear message",
+    outside.code === 2 && outside.out.includes("not inside a Lares vault"),
+    outside.out,
+  );
+  check(
+    "`lares --vault` works from outside a vault",
+    sh([join(bin, "lares"), "doctor", "--only", "contract", "--vault", second], home).code === 0,
+  );
+  const crossed = sh([join(vault, ".lares/bin/lares"), "doctor"], second);
+  check(
+    "one vault's shim run by hand inside another vault refuses instead of acting on its own vault",
+    crossed.code === 2 && crossed.out.includes(`the current folder is in the vault ${second}`),
+    crossed.out,
   );
 
   const bare = join(root, "bare.git");
@@ -441,9 +569,14 @@ process.exit(result.code);
   );
   const digest = (summary: string) => /Plan digest: ([a-f0-9]{64})/.exec(summary)?.[1] ?? "";
   // Alternate tags in this throwaway clone exercise stops before any vault write.
-  const unsigned = "v0.0.3-unsigned";
-  must(["git", "tag", unsigned], clone);
-  check("upgrade rejects an unsigned target", evolution(["upgrade", "plan", "--tag", unsigned]).code !== 0);
+  const lightweightTarget = "v0.0.3-lightweight";
+  must(["git", "tag", lightweightTarget], clone);
+  const notAnnotated = evolution(["upgrade", "plan", "--tag", lightweightTarget]);
+  check(
+    "upgrade rejects a lightweight (not annotated) target tag",
+    notAnnotated.code !== 0 && notAnnotated.out.includes("annotated tag"),
+    notAnnotated.out,
+  );
   const collidingFile = ".lares/schemas/datasets/local.resource.json";
   const demo = readFileSync(join(REPO, "demo-vault/.lares/schemas/datasets/events.resource.json"), "utf8");
   const localSchema = JSON.parse(demo) as { name: string };

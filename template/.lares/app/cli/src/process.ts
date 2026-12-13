@@ -20,6 +20,30 @@ export type Runner = (
 ) => Promise<RunResult | null>;
 
 export const PROBE_TIMEOUT_MS = 5_000;
+/** `bun install` and builds (setup, upgrade, reset): slow networks and first installs take minutes. */
+export const INSTALL_TIMEOUT_MS = 15 * 60_000;
+/** A commit through the Git floor (the pre-commit hook runs doctor). */
+export const COMMIT_TIMEOUT_MS = 120_000;
+
+/**
+ * Why a command failed, telling apart a missing program, a timeout (or another stop) and a non-zero exit.
+ * The Runner gives null for the first two; a program found on PATH that gave null timed out or was stopped.
+ */
+export function failureReason(
+  cmd: readonly string[],
+  result: RunResult | null,
+  timeoutMs: number,
+  which: (bin: string) => string | null = Bun.which,
+): string {
+  const bin = cmd[0] ?? "";
+  if (result === null) {
+    if (which(bin) === null) return `${bin} was not found on PATH. Install it, then retry.`;
+    const minutes = timeoutMs >= 60_000 ? `${Math.round(timeoutMs / 60_000)} min` : `${timeoutMs / 1000} s`;
+    return `${cmd.join(" ")} did not finish within ${minutes} (timed out or was stopped). Check the network, then retry.`;
+  }
+  const output = `${result.stderr}${result.stdout}`.trim();
+  return `${cmd.join(" ")} exited with code ${result.code}${output === "" ? "." : `:\n${output}`}`;
+}
 
 export const runProcess: Runner = async (cmd, options = {}) => {
   try {

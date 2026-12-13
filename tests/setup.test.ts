@@ -1,10 +1,33 @@
 /** `lares setup` refusals that need no network (the full install is scripts/e2e-setup.ts). */
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseSetupArgs, setup } from "../template/.lares/app/cli/src/setup.ts";
-import { EXECUTABLE_ROOTS } from "../template/.lares/app/core/src/index.ts";
+import { reviewPlan } from "../template/.lares/app/cli/src/change-plan.ts";
+import {
+  launcherScript,
+  manifestProblems,
+  manifestValue,
+  parseSetupArgs,
+  setup,
+  setupSummary,
+} from "../template/.lares/app/cli/src/setup.ts";
+import { GIT_ENV } from "../template/.lares/app/cli/test/git-vault.ts";
+import {
+  EXECUTABLE_ROOTS,
+  parseYamlMapping,
+  satisfies,
+  stringifyYamlMapping,
+} from "../template/.lares/app/core/src/index.ts";
 import { REPO } from "./helpers.ts";
 
 const dirs: string[] = [];
@@ -130,11 +153,11 @@ test("setup/SETUP.md suggests the same areas and modules per use as core (ADR 00
   }
 });
 
-/** Step 4 of setup/SETUP.md: the agent's review of Lares's own code before anything is installed (ADR 0021). */
+/** Step 3 of setup/SETUP.md: the agent's review of Lares's own code before anything is installed (ADR 0021). */
 async function reviewSection(): Promise<string> {
   const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
-  const start = guide.indexOf("## 4. Fetch and review the release");
-  const end = guide.indexOf("## 5. Install");
+  const start = guide.indexOf("## 3. Fetch and review the release");
+  const end = guide.indexOf("## 4. Plan");
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
   return guide.slice(start, end);
@@ -158,17 +181,166 @@ test("the pre-install review names only paths that exist, and covers every file 
   expect(runs.filter((file) => !covered(file))).toEqual([]);
 });
 
-test("the pre-install look-over mentions network, credentials, scheduled jobs and writes outside the vault", async () => {
+test("the pre-install look-over fetches an exact annotated tag and pins its commit, without running it", async () => {
   const review = await reviewSection();
-  for (const phrase of [
-    "uses the network",
-    "credential",
-    "scheduled job",
-    "writes outside the vault",
-    "rev-parse HEAD",
-  ])
-    expect(review).toContain(phrase);
+  const fence = review.match(/```sh\n([\s\S]*?)```/)?.[1] ?? "";
+  const commands = fence
+    .split("\n")
+    .map((line) => line.replace(/\s+#.*$/, "").trim())
+    .filter(Boolean);
+  expect(commands[0]).toMatch(/^git clone --depth 1 --branch vX\.Y\.Z "<upstream URL>" "<cache>\/lares-vX\.Y\.Z"$/);
+  expect(commands).toContain('git -C "<cache>/lares-vX.Y.Z" cat-file -t refs/tags/vX.Y.Z');
+  expect(commands).toContain('git -C "<cache>/lares-vX.Y.Z" rev-parse HEAD');
+  // Only git reads the release: nothing from it runs before the user confirms.
+  expect(commands.every((command) => command.startsWith("git "))).toBe(true);
+  // The outside effects it lists name real places: the launcher's folder and the scheduled backup.
+  expect(review).toContain("~/.local/bin");
   const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
-  expect(guide).toContain("--commit <commit>");
+  const setupBlock =
+    [...guide.matchAll(/```sh\n([\s\S]*?)```/g)].map((m) => m[1] ?? "").find((b) => b.includes('main.ts" setup')) ?? "";
+  expect(setupBlock).toContain("--commit <commit>");
+  expect(setupBlock).toContain('--source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z');
   expect(guide).not.toMatch(/--signers|allowed-signers|verify-tag/);
+});
+
+test("the `lares` launcher on PATH runs the vault of the current folder, --vault, or refuses (two vaults)", () => {
+  const root = temp();
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "lares"), launcherScript("posix"), { mode: 0o755 });
+  // Two vaults whose shims print which vault they are.
+  for (const name of ["brain", "work-notes"]) {
+    mkdirSync(join(root, name, ".lares/bin"), { recursive: true });
+    mkdirSync(join(root, name, "about"));
+    writeFileSync(join(root, name, ".lares/manifest.yaml"), `vault:\n  name: ${name}\n`);
+    writeFileSync(join(root, name, ".lares/bin/lares"), `#!/bin/sh\necho "${name} $*"\n`, { mode: 0o755 });
+  }
+  const lares = (cwd: string, ...args: string[]) => {
+    const r = Bun.spawnSync([join(bin, "lares"), ...args], { cwd });
+    return { code: r.exitCode, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
+  };
+  expect(lares(join(root, "brain"), "build")).toEqual({ code: 0, out: "brain build" });
+  expect(lares(join(root, "work-notes", "about"), "build")).toEqual({ code: 0, out: "work-notes build" });
+  expect(lares(join(root, "brain"), "doctor", "--vault", join(root, "work-notes"))).toEqual({
+    code: 0,
+    out: `work-notes doctor --vault ${join(root, "work-notes")}`,
+  });
+  const outside = lares(root, "doctor");
+  expect(outside.code).toBe(2);
+  expect(outside.out).toContain("not inside a Lares vault");
+  expect(lares(root, "doctor", `--vault=${join(root, "nope")}`).code).toBe(2);
+});
+
+test("the Windows launcher walks up from the current folder and honors --vault", () => {
+  const cmd = launcherScript("win32");
+  expect(cmd).toContain('if "%~1"=="--vault" set "dir=%~f2"');
+  expect(cmd).toContain('if exist "%dir%\\.lares\\manifest.yaml" if exist "%dir%\\.lares\\bin\\lares.cmd" goto run');
+  expect(cmd).toContain("not inside a Lares vault");
+  expect(cmd.split("\r\n").length).toBeGreaterThan(10);
+});
+
+test("the manifest is written with the YAML library: a vault named 123 stays a string and passes the schema (S10)", () => {
+  const value = manifestValue({ ...base, name: "123", vault: "/v", backup: "none" }, "0.1.0", "1.4.4", "2026-12-13", [
+    { name: "media-log", version: "0.1.0", source: "upstream" },
+  ]);
+  const text = stringifyYamlMapping(value);
+  const parsed = parseYamlMapping(text);
+  expect(parsed.ok && (parsed.value["vault"] as Record<string, unknown>)["name"]).toBe("123");
+  expect(manifestProblems(REPO, value)).toEqual([]);
+  expect(manifestProblems(REPO, { ...value, lares: "one" })[0]).toContain("/lares");
+});
+
+/** A tiny tagged release checkout: enough for setup's preflight, which runs before anything is written. */
+function fakeRelease(range: string): string {
+  const source = temp();
+  const put = (path: string, text: string) => {
+    mkdirSync(join(source, path, ".."), { recursive: true });
+    writeFileSync(join(source, path), text);
+  };
+  put("template/.lares/app/cli/src/main.ts", "");
+  put("template/.lares/app/package.json", JSON.stringify({ packageManager: `bun@${Bun.version}` }));
+  put(
+    "template/.lares/schemas/framework/manifest.schema.json",
+    readFileSync(join(REPO, "template/.lares/schemas/framework/manifest.schema.json"), "utf8"),
+  );
+  put("modules/media-log/module.yaml", `name: media-log\nversion: 0.1.0\nlares: "${range}"\n`);
+  const git = (...args: string[]) =>
+    Bun.spawnSync(["git", ...args], { cwd: source, env: { ...process.env, ...GIT_ENV } }).stdout.toString();
+  git("init", "-q");
+  git("add", "-A");
+  git("commit", "-qm", "release");
+  git("tag", "-a", "-m", "release", "v0.1.0");
+  return source;
+}
+
+test("setup checks module compatibility with the release before writing anything (S9)", async () => {
+  const parent = temp();
+  const vault = join(parent, "brain");
+  const refused = await setup({ ...base, source: fakeRelease(">=0.0.0 <0.1.0"), vault, commit: "0".repeat(40) });
+  expect(refused.code).toBe(2);
+  expect(refused.out).toContain('Module "media-log" supports Lares >=0.0.0 <0.1.0, not 0.1.0');
+  expect(readdirSync(parent)).toEqual([]);
+  const fits = await setup({ ...base, source: fakeRelease(">=0.0.0 <0.2.0-0"), vault, commit: "0".repeat(40) });
+  expect(fits.out).not.toContain("supports Lares");
+});
+
+test("the shipped modules accept the 0.1 release series (S9)", async () => {
+  for (const module of ["media-log", "finance-ledger"]) {
+    const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
+    const range = parsed.ok ? String(parsed.value["lares"]) : "";
+    for (const version of ["0.1.0-beta", "0.1.0-beta.10", "0.1.0", "0.1.3"])
+      expect(satisfies(version, range)).toBe(true);
+    expect(satisfies("0.2.0", range)).toBe(false);
+  }
+});
+
+test("setup/SETUP.md resolves the release before the plan, and checks PATH before the first backup command (N1)", async () => {
+  const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
+  const at = (heading: string) => guide.indexOf(heading);
+  expect(at("## 3. Fetch and review the release")).toBeLessThan(at("## 4. Plan"));
+  expect(at("## 4. Plan")).toBeLessThan(at("## 5. Install"));
+  const plan = guide.slice(at("## 4. Plan"), at("## 5. Install"));
+  expect(plan).toContain("`<commit>`");
+  const backups = guide.slice(at("## 7. Backups"), at("## 8. Afterwards"));
+  expect(backups.indexOf("command -v lares")).toBeGreaterThan(0);
+  expect(backups.indexOf("command -v lares")).toBeLessThan(backups.indexOf("lares backup init"));
+  // The install step names the flag that prints the full inventory, and setup accepts it.
+  expect(guide).toContain("--list-files");
+  expect(
+    parseSetupArgs(["--source", "s", "--vault", "v", "--name", "n", "--timezone", "UTC", "--list-files"]),
+  ).toMatchObject({
+    listFiles: true,
+  });
+});
+
+test("the setup confirmation fits one screen and names the external effects (N1)", () => {
+  const files = Array.from({ length: 400 }, (_, i) => ({
+    path: i < 300 ? `.lares/app/file-${i}.ts` : `about/note-${i}.md`,
+    before: null,
+    after: { bytes: Buffer.from("x\n".repeat(50)), executable: false },
+  }));
+  const plan = reviewPlan("Set up vault from v0.1.0", ["context"], files, ["# Release notes\n".repeat(80)]);
+  expect(plan.summary.split("\n").length).toBeGreaterThan(400); // the full inventory, behind --list-files
+  const short = setupSummary(
+    { ...base, vault: "/home/robin/brain", binDir: "/home/robin/.local/bin", backup: "offsite", use: "personal" },
+    "/home/robin/brain",
+    "v0.1.0",
+    "a".repeat(40),
+    plan,
+  );
+  expect(short.split("\n").length).toBeLessThanOrEqual(24);
+  for (const part of [
+    "/home/robin/brain",
+    "media-log",
+    "offsite",
+    "400: 300 framework",
+    "--list-files",
+    "Network",
+    "Credentials",
+    "Scheduled",
+    "/home/robin/.local/bin",
+    plan.digest,
+    "your own terminal",
+  ])
+    expect(short).toContain(part);
 });

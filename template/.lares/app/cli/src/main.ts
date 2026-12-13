@@ -3,8 +3,8 @@
  * `lares` CLI entry point. Runs from source with Bun (ADR 0007).
  * Exit codes: 0 success, 1 data errors found, 2 usage or environment error.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
 import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
@@ -23,8 +23,9 @@ import { buildCommand, todayCommand } from "./today.ts";
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
                    --vault <path> --name <name> --timezone <IANA zone>
                    [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|none]
-                   [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
-Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.`;
+                   [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD] [--list-files]
+Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.
+The owner confirms a one-screen summary in their own terminal; --list-files prints every file and writes nothing.`;
 
 const USAGE = `Usage: lares <command> [options]
 
@@ -172,12 +173,50 @@ export function parseBackupArgs(
   return parsed;
 }
 
+/** The vault containing `dir` (the nearest folder with `.lares/manifest.yaml`), or null. */
+export function vaultAbove(dir: string): string | null {
+  let current = resolve(dir);
+  for (;;) {
+    if (existsSync(join(current, MANIFEST_PATH))) return current;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
+
+const real = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+};
+
+/**
+ * A vault's shim acts on its own vault (LARES_VAULT), which hooks and scheduled backups rely on. Run by hand from
+ * inside another vault without --vault, that would act on the wrong vault, so it is refused.
+ */
+export function wrongVault(
+  argv: readonly string[],
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+): string | null {
+  const own = env["LARES_VAULT"];
+  if (own === undefined || argv[0] === "setup" || argv.some((a) => a === "--vault" || a.startsWith("--vault=")))
+    return null;
+  const here = vaultAbove(cwd);
+  if (here === null || real(here) === real(own)) return null;
+  return `lares: this is the lares command of ${own}, but the current folder is in the vault ${here}. Run ${join(here, ".lares", "bin", "lares")} (or \`lares\` from PATH), or pass --vault.`;
+}
+
 export async function run(
   argv: readonly string[],
   cwd: string = process.cwd(),
   readStdin: () => Promise<string> = () => Bun.stdin.text(),
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CommandResult> {
+  const elsewhere = wrongVault(argv, cwd, env);
+  if (elsewhere !== null) return { code: 2, out: elsewhere };
   if (argv[0] === "setup") {
     const options = parseSetupArgs(argv.slice(1));
     return "error" in options ? { code: 2, out: `${options.error}\n\n${SETUP_USAGE}` } : setup(options);
