@@ -19,6 +19,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done, LARES-069 (fixes from the independent Codex review, 2026-12-13):** one lock per vault for `lares import --write`; the `lares` launcher on `PATH` finds the vault from the current folder (or `--vault`) and refuses outside one; backup status is bound to the repository and its Restic ID; `lares backup init <target>` reconnects, with one tested recovery procedure ([backup.md](../operations/backup.md#recovery-j7)); plus the "should fix" and smaller items. Details in the LARES-069 entry below. Deferred from that review: LARES-096 to LARES-098.
 - **Done, LARES-072 (Codex's recheck of LARES-069, 2026-12-13):** the import lock is never taken over; a blocked turn-end commit unstages what it staged; `migrations/v0.1.0-beta.md` is on `main` and the e2e installs that tag with it; plus four smaller fixes. Details in the LARES-072 entry below.
 - **Done, LARES-073 (Codex's recheck of LARES-072, 2026-12-13):** turn-end asks Git whether each file has staged changes and never resets the index; the e2e clones its throwaway release with `--no-tags`, so it runs before and after `v0.1.0-beta` is published. Details in the LARES-073 entry below.
+- **Done, LARES-074 (the automatic-commit policy, 2026-12-13):** any staged change is the user's; turn-end commits from a temporary index and never stages in the real one; a path is committed only while it is exactly what the agent left. Details in the LARES-074 entry below.
 - **Publish gate:** what is left and who owns it is in [`delivery-plan.md`](../delivery-plan.md#publish-gate-status).
 - **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
 - **Dated follow-ups:**
@@ -271,6 +272,22 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
   - **No reset:** the hand-back `git reset` could undo staging the user did meanwhile, and ran after a failed `git add`. It is gone: the index is never reset. After a successful `git add`, turn-end records each path's index entry (`git ls-files -s`) in `turn.json`; a staged path is the agent's only while Git still reports that entry, so a blocked commit can still be retried, and anything else staged is the user's and is held with the note. A failed `git add` records nothing.
   - **e2e:** the throwaway releases are cloned with `--no-tags`, so the run works in a checkout that already has the real `v0.1.0-beta` tag.
 - **Tests:** Codex's unicode.sh and stagedonly.sh (macOS: the agent reports the NFD name; blocked, allowed and staged-only), overlap.sh and handback.ts (the user stages during a blocked commit or a failed `git add`); the e2e run in a scratch clone with a local annotated `v0.1.0-beta`.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-13
+
+### [LARES-074] [P1] [fix] The automatic-commit policy, instead of more ownership bookkeeping
+
+- **Status:** Done (2026-12-13)
+- **Origin:** Codex rechecked `main` at d1b85f9. Three rounds of tracking what turn-end had staged kept producing edge cases: an owner's edit committed as the agent's on a retry, an owner's staging recorded as the agent's in a race, blocked deletions left staged and forgotten, a failed read reported as the user's staging.
+- **Done (ADR 0017 amended):**
+  - Any staged change is the user's: held, with a note.
+  - turn-end builds the commit in a temporary index (`GIT_INDEX_FILE`: HEAD plus the recorded paths) and never stages in the real index; a blocked commit leaves it exactly as it was. Chosen over `git commit --only`, which refuses new untracked files unless they are first added to the real index. After a successful commit, the real index is brought to the new commit for those paths.
+  - `post-write` and `lares import` record a fingerprint of what the agent left (SHA-256 of the bytes, of a symlink's target, or "deleted"). A path that no longer matches is dropped and left for the user, with a note; the agent's own fix is a new write and is retried.
+  - Deletions stay recorded until committed; Git resolves every path (no `Set` of names).
+  - A failed Git read keeps the path recorded and says turn-end couldn't tell.
+  - Removed: the `staged` index-entry map in `turn.json`.
+  - Accepted limitation, documented in ADR 0017 and the turn-end row: a user editing or staging the same file while a turn ends gives an undefined result that stays in Git history.
+- **Tests:** from Codex's retries.sh (restage, unstaged edit, deletion), more.ts (read failure, held then edited, deletion under NFD on macOS) and overlap073.sh (the real index is unchanged after a blocked commit; no temporary index is left); the real Git floor test checks the temporary index with `doctor --staged`.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-13
 
