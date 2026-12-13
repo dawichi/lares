@@ -19,6 +19,8 @@ export interface TurnState {
   readonly paths: readonly string[];
   readonly retries: number;
   readonly imports?: readonly RecordedImport[];
+  /** Paths the turn-end commit staged itself (a blocked commit leaves them staged), as opposed to the owner. */
+  readonly staged?: readonly string[];
 }
 
 const EMPTY: TurnState = { paths: [], retries: 0 };
@@ -38,6 +40,7 @@ export function readTurnState(vault: string): TurnState {
       paths: Array.isArray(parsed.paths) ? parsed.paths.filter((p): p is string => typeof p === "string") : [],
       retries: typeof parsed.retries === "number" ? parsed.retries : 0,
       imports: Array.isArray(parsed.imports) ? parsed.imports.filter(isImport) : [],
+      staged: Array.isArray(parsed.staged) ? parsed.staged.filter((p): p is string => typeof p === "string") : [],
     };
   } catch {
     return EMPTY;
@@ -51,9 +54,10 @@ export function writeTurnState(vault: string, state: TurnState): void {
   if (!existsSync(ignore)) writeFileSync(ignore, "# Hook state: never committed.\n*\n");
   const tmp = join(dir, `turn.json.${process.pid}.tmp`);
   const imports = state.imports ?? [];
+  const staged = [...new Set(state.staged ?? [])].sort();
   writeFileSync(
     tmp,
-    `${JSON.stringify({ paths: [...new Set(state.paths)].sort(), retries: state.retries, ...(imports.length > 0 ? { imports } : {}) })}\n`,
+    `${JSON.stringify({ paths: [...new Set(state.paths)].sort(), retries: state.retries, ...(imports.length > 0 ? { imports } : {}), ...(staged.length > 0 ? { staged } : {}) })}\n`,
   );
   renameSync(tmp, join(dir, "turn.json"));
 }

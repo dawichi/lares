@@ -169,6 +169,61 @@ describe("post-write and turn-end", () => {
     expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
   });
 
+  test("a file the user staged changes in is left out of the automatic commit, with the reason (S5)", async () => {
+    const dir = vault();
+    write(dir, "notes/existing.md", "# Existing\nStaged by the user\n");
+    git(dir, "add", "notes/existing.md");
+    write(dir, "notes/existing.md", "# Existing\nStaged by the user\nAgent edit\n");
+    write(dir, "notes/agent.md", "# Agent\n");
+    await call(dir, "post-write", { paths: ["notes/existing.md", "notes/agent.md"] });
+    const end = await call(dir, "turn-end", { agent: "codex" });
+    expect(end).toMatchObject({ decision: "done", context: "Committed: lares: update notes/agent.md" });
+    expect(end.decision === "done" && end.reason).toContain("notes/existing.md also had changes the user staged");
+    expect(git(dir, "show", "HEAD:notes/existing.md")).toBe("# Existing\n");
+    expect(git(dir, "diff", "--cached", "--name-only").trim()).toBe("notes/existing.md");
+    // Once the user commits their staged change, a later turn commits the agent's edit.
+    git(dir, "commit", "-q", "-m", "user change");
+    const later = await call(dir, "turn-end", {});
+    expect(later).toEqual({ decision: "done", context: "Committed: lares: update notes/existing.md" });
+    expect(git(dir, "show", "HEAD:notes/existing.md")).toContain("Agent edit");
+  });
+
+  test("ignored paths are left out even with literal pathspecs; a failing Git command is a failure (S6)", async () => {
+    const dir = vault();
+    write(dir, ".gitignore", "derived/\n");
+    git(dir, "add", ".gitignore");
+    git(dir, "commit", "-q", "-m", "ignore derived");
+    write(dir, "derived/example.txt", "generated\n");
+    write(dir, "notes/agent.md", "# Agent\n");
+    await call(dir, "post-write", { paths: ["derived/example.txt", "notes/agent.md"] });
+    expect(await call(dir, "turn-end", {})).toEqual({
+      decision: "done",
+      context: "Committed: lares: update notes/agent.md",
+    });
+    expect(git(dir, "status", "--porcelain")).toBe("");
+
+    write(dir, "notes/b.md", "# B\n");
+    await call(dir, "post-write", { paths: ["notes/b.md"] });
+    const broken = await hook("turn-end", "{}", {
+      vault: dir,
+      run: async (cmd) =>
+        cmd.includes("check-ignore") ? { code: 128, stdout: "", stderr: "fatal: something went wrong" } : null,
+    });
+    const decision = JSON.parse(broken.out) as HookDecision;
+    expect(decision.decision).toBe("done");
+    expect(decision.decision === "done" && decision.reason).toContain("`git ls-files` failed");
+    const failing = await hook("turn-end", "{}", {
+      vault: dir,
+      run: async (cmd) =>
+        cmd.includes("check-ignore")
+          ? { code: 128, stdout: "", stderr: "fatal: something went wrong" }
+          : { code: 0, stdout: "notes/b.md\0", stderr: "" },
+    });
+    const reason = (JSON.parse(failing.out) as HookDecision & { reason?: string }).reason;
+    expect(reason).toContain("`git check-ignore` failed (exit 128: fatal: something went wrong)");
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
+  });
+
   test("a recorded file that was deleted is committed as a deletion; vanished new files are dropped", async () => {
     const dir = vault();
     git(dir, "rm", "-q", "--cached", "notes/existing.md");
@@ -213,5 +268,27 @@ describe("protocol", () => {
     expect(commitMessage(["areas/media-log/data/games.csv", "areas/media-log/status.md", "loops.md"])).toBe(
       "lares: update 3 files (areas/media-log, loops.md)",
     );
+  });
+});
+
+describe("skills and the pre-write hook agree (N2)", () => {
+  test("a vault path a skill names that the hook refuses is always left to the user", async () => {
+    const { readdirSync } = await import("node:fs");
+    const skills = join(import.meta.dir, "../../../skills");
+    const dir = vault();
+    const refused: string[] = [];
+    for (const skill of readdirSync(skills)) {
+      const text = readFileSync(join(skills, skill, "SKILL.md"), "utf8");
+      for (const path of new Set(
+        [...text.matchAll(/`(\.?[a-z][\w.-]*\/[\w./-]*\.(?:md|csv|yaml|json))`/g)].map((m) => m[1] as string),
+      )) {
+        const decision = await call(dir, "pre-write", { writes: [{ path, content: "# Note\n" }] });
+        if (decision.decision !== "deny") continue;
+        refused.push(path);
+        for (const line of text.split("\n").filter((l) => l.includes(`\`${path}\``)))
+          expect(`${skill}: ${line}`).toMatch(/the user records it/);
+      }
+    }
+    expect(refused).toContain(".lares/app/CUSTOM.md");
   });
 });

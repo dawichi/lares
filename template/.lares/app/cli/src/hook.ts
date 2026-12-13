@@ -178,12 +178,18 @@ export function commitMessage(paths: readonly string[]): string {
 async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<HookDecision> {
   const state = readTurnState(vault);
   const retries = input.continued === true ? state.retries : 0;
-  const git = (args: readonly string[], stdin?: string) =>
+  // Literal pathspecs, so an agent-written name like `*.md` is never a glob. Not for check-ignore, which takes
+  // paths (not pathspecs) and refuses the literal magic.
+  const git = (args: readonly string[], stdin?: string, literal = true) =>
     run(["git", "-c", "core.quotePath=false", ...args], {
       cwd: vault,
-      env: { GIT_LITERAL_PATHSPECS: "1" },
+      ...(literal ? { env: { GIT_LITERAL_PATHSPECS: "1" } } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
     });
+  const gitFailed = (what: string, result: { stdout: string; stderr: string; code: number } | null): HookDecision => ({
+    decision: "done",
+    reason: `Nothing was committed: \`git ${what}\` failed (${result === null ? "could not be run" : `exit ${result.code}: ${`${result.stderr}${result.stdout}`.trim()}`}). The changes stay in the working tree; tell the user.`,
+  });
 
   if (state.paths.length === 0) {
     if (retries !== state.retries) writeTurnState(vault, { ...state, retries });
@@ -191,15 +197,35 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   }
   // Only paths that still exist or are tracked (a deletion), and that Git does not ignore.
   const tracked = await git(["ls-files", "-z", "--", ...state.paths]);
-  const trackedSet = new Set((tracked?.stdout ?? "").split("\0").filter(Boolean));
+  if (tracked === null || tracked.code !== 0) return gitFailed("ls-files", tracked);
+  const trackedSet = new Set(tracked.stdout.split("\0").filter(Boolean));
   const candidates = state.paths.filter((p) => existsSync(resolve(vault, p)) || trackedSet.has(p));
+  // check-ignore exits 0 when some path is ignored and 1 when none is; anything else is a failure.
   const ignoredOut =
-    candidates.length > 0 ? await git(["check-ignore", "-z", "--stdin"], `${candidates.join("\0")}\0`) : null;
+    candidates.length > 0 ? await git(["check-ignore", "-z", "--stdin"], `${candidates.join("\0")}\0`, false) : null;
+  if (candidates.length > 0 && (ignoredOut === null || (ignoredOut.code !== 0 && ignoredOut.code !== 1)))
+    return gitFailed("check-ignore", ignoredOut);
   const ignored = new Set((ignoredOut?.stdout ?? "").split("\0").filter(Boolean));
-  const paths = candidates.filter((p) => !ignored.has(p));
-  if (paths.length === 0) {
+  const eligible = candidates.filter((p) => !ignored.has(p));
+  if (eligible.length === 0) {
     writeTurnState(vault, { paths: [], retries: 0 });
     return { decision: "done" };
+  }
+  // Changes the owner staged in the same files would be swept into the agent's commit (`--only` commits the whole
+  // file): leave those files out and say why. Files a blocked commit of this hook staged are not the owner's.
+  const preStaged = await git(["diff", "--cached", "--name-only", "--no-renames", "-z", "--", ...eligible]);
+  if (preStaged === null || preStaged.code !== 0) return gitFailed("diff --cached", preStaged);
+  const ours = new Set(state.staged ?? []);
+  const owners = preStaged.stdout.split("\0").filter((p) => p !== "" && !ours.has(p));
+  const held = eligible.filter((p) => owners.includes(p));
+  const paths = eligible.filter((p) => !owners.includes(p));
+  const heldNote =
+    held.length > 0
+      ? `Not committed: ${held.join(", ")} also had changes the user staged themselves, which an automatic commit would include. Ask the user to commit or unstage their staged changes; the agent's changes are committed at the end of a later turn.`
+      : "";
+  if (paths.length === 0) {
+    writeTurnState(vault, { ...state, paths: held, retries: 0 });
+    return { decision: "done", reason: heldNote };
   }
 
   const identity = await git(["var", "GIT_COMMITTER_IDENT"]);
@@ -214,8 +240,8 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   const changed = await git(["diff", "--cached", "--name-only", "-z", "--", ...paths]);
   const staged = (changed?.stdout ?? "").split("\0").filter(Boolean);
   if (add?.code === 0 && staged.length === 0) {
-    writeTurnState(vault, { paths: [], retries: 0 });
-    return { decision: "done" };
+    writeTurnState(vault, { paths: held, retries: 0 });
+    return held.length > 0 ? { decision: "done", reason: heldNote } : { decision: "done" };
   }
   const message = commitMessage(staged.length > 0 ? staged : paths);
   // `--only` commits just these paths, so changes the user staged themselves stay out of the commit.
@@ -229,20 +255,25 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
   const commit =
     add?.code === 0 ? await git(["commit", "-q", "--only", "-m", message, ...trailer, "--", ...paths]) : add;
   if (commit !== null && commit.code === 0) {
-    writeTurnState(vault, { paths: [], retries: 0 });
-    return { decision: "done", context: `Committed: ${message}` };
+    writeTurnState(vault, { paths: held, retries: 0 });
+    return {
+      decision: "done",
+      context: `Committed: ${message}`,
+      ...(held.length > 0 ? { reason: heldNote } : {}),
+    };
   }
 
   const output = `${commit?.stdout ?? ""}${commit?.stderr ?? ""}`.trim() || "git commit could not be run";
   const attempts = retries + 1;
+  const ourStaged = [...new Set([...(state.staged ?? []), ...paths])];
   if (attempts <= MAX_COMMIT_RETRIES) {
-    writeTurnState(vault, { ...state, retries: attempts });
+    writeTurnState(vault, { ...state, retries: attempts, staged: ourStaged });
     return {
       decision: "continue",
       reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}`,
     };
   }
-  writeTurnState(vault, { ...state, retries: 0 });
+  writeTurnState(vault, { ...state, retries: 0, staged: ourStaged });
   return {
     decision: "done",
     reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries. The changes are staged and waiting. Tell the user about these issues:\n${output}`,
