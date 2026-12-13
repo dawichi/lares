@@ -2,7 +2,7 @@
 
 **Your own records, kept by your AI agent, in plain files on your own machine.**
 
-Lares turns one folder in your home directory into a vault: notes, registries and datasets in Markdown, CSV and YAML that your AI agent (Claude Code or Codex) writes and maintains as you work with it, that you can always read yourself, and that a local, read-only dashboard shows as an agenda, area pages, charts and a budget. Nothing is uploaded: the vault is a Git repository with no remote, backed up with encrypted Restic backups to targets you choose.
+Lares turns one folder in your home directory into a vault: notes, registries and datasets in Markdown, CSV and YAML that your AI agent (Claude Code or Codex) writes and maintains as you work with it, that you can always read yourself, and that a local, read-only dashboard shows as an agenda, area pages, charts and a budget. The vault stays on your machine: it is a Git repository with no remote, and backups, if you choose them, are encrypted with Restic before they go to targets you pick. What your agent reads from the vault is sent to its model provider (Anthropic or OpenAI), like anything else you show it.
 
 Lares is not an app you download. It is source code plus a setup guide. Your agent installs it into a new vault, adapts it to you, and keeps it up to date from tagged releases, reviewing every change before it applies.
 

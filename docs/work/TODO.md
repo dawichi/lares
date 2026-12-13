@@ -1,6 +1,6 @@
 # Work Queue
 
-Last updated: 2026-12-11. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-13. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
 
@@ -16,6 +16,7 @@ Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: 
 - **Done, LARES-066 (publish-gate preparation, 2026-12-11):** Q-010 and Q-015 resolved ([SECURITY.md](../../SECURITY.md), [CONTRIBUTING.md](../../CONTRIBUTING.md), a PR template: no pull requests before v1); the public README with demo screenshots and the quickstart; the license check (`scripts/check-licenses.ts`); the macOS and Linux CI jobs that start when the repository is public, and a non-required Windows job; the [stranger rehearsal checklist](../operations/stranger-rehearsal.md); the maintainer-only steps in [`delivery-plan.md`](../delivery-plan.md#maintainer-only-steps-in-order). **Windows is experimental in v0.1** (maintainer, 2026-12-11): its checks are LARES-081, outside the gate.
 - **Done, LARES-068 (plainer user-facing docs, 2026-12-13):** maintainer decision: user-facing text reads like a small open-source project, not a company. `SECURITY.md`, `CONTRIBUTING.md` and the PR template are a few lines each (the DCO steps return to `CONTRIBUTING.md` when pull requests open at v1); the README drops the trust section, the threat-model wording and the employer reminder; `/setup` step 4 and `/upgrade` ask for a brief look-over of Lares's own code that mentions network, credentials, scheduled jobs and writes outside the vault, instead of a full read plus dependency checks (CI already runs licenses, release age and audits). This narrows ADR 0021's review part; the pinning part is unchanged. Process notes ("approved by the maintainer") left `spec/`.
 - **Done, LARES-067 (drop release signing for the beta, 2026-12-11):** [ADR 0021](../decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) supersedes ADR 0018's signing part. No signature checks, `--signers` or allowed-signers file: `lares setup --commit <sha>` pins the reviewed commit, upgrades move only to a named newer annotated tag and print the diff to review, and `setup/SETUP.md` step 4 has the agent review Lares's own code before installing it. `lares dashboard --self-test` works on a fresh vault. The Linux checks that need a person moved out of the gate to LARES-082; the commit-authorship question is resolved (accepted as public).
+- **Done, LARES-069 (fixes from the independent Codex review, 2026-12-13):** one lock per vault for `lares import --write`; the `lares` launcher on `PATH` finds the vault from the current folder (or `--vault`) and refuses outside one; backup status is bound to the repository and its Restic ID; `lares backup init <target>` reconnects, with one tested recovery procedure ([backup.md](../operations/backup.md#recovery-j7)); plus the "should fix" and smaller items. Details in the LARES-069 entry below. Deferred from that review: LARES-096 to LARES-098.
 - **Publish gate:** what is left and who owns it is in [`delivery-plan.md`](../delivery-plan.md#publish-gate-status).
 - **M6 decisions:** [ADR 0018](../decisions/0018-release-authenticity-and-review.md) records Q-001, Q-019 and the approved confirmation guard.
 - **Dated follow-ups:**
@@ -225,6 +226,27 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-11
 
+### [LARES-069] [P1] [fix] Fixes from the independent Codex review, before v0.1.0-beta
+
+- **Status:** Done (2026-12-13)
+- **Origin:** an independent review by Codex (2026-12-13). Each item was reproduced first, fixed at the root, and has a regression test that fails before the fix.
+- **Done:**
+  - **B1, concurrent imports:** `lares import --write` holds `.lares/state/import.lock` (`cli/src/vault-lock.ts`: an exclusive create, a dead or stale holder is taken over, a 60 s wait) and reads the dataset only after the lock is held. Test: six imports started at once keep all six statements' rows (`tests/cli-import.test.ts`).
+  - **B2, two vaults:** the `lares` launcher on `PATH` finds the vault from the current folder and its parents, or `--vault`, and refuses outside a vault (exit 2). A vault's own shim refuses to run on another vault's folder. Hooks and the scheduled backup keep the absolute per-vault shim. Tests: `tests/setup.test.ts`, `cli/test/main.test.ts`, and two vaults in the e2e.
+  - **B3, repository-bound status:** `backup-status.json` records each target's repository and Restic repository ID; a changed or new repository starts unverified (`core/src/backup.ts` `bindTargetStatus`, `targetStatus`).
+  - **B4, recovery:** `lares backup init <target>` reconnects a listed target and never creates a repository then. The recovery procedure in `docs/operations/backup.md` runs end to end in the e2e (new HOME, a disposable Restic repository, the fake credential store). `/setup --restore` (never implemented) is gone.
+  - **S1:** setup's `bun install` uses the install timeout, the first commit its own; a timeout, a missing program and a non-zero exit read differently (`failureReason`); `setup/SETUP.md` "If setup stops".
+  - **S2:** upgrade and reset build the desktop candidate only when the vault has a built dashboard, or with `--desktop`.
+  - **S4:** repository addresses with an inline password, token or rclone secret are refused, with where to configure backend auth instead.
+  - **S5, S6:** the turn-end commit skips files the user staged themselves and says why; `check-ignore` runs without literal pathspecs; a failing Git read stops the commit instead of reading as "nothing".
+  - **S7:** the self-test waits for the intended route and its own element, and for focus inside a dialog before Escape; no fixed sleeps. This was the red CI run on `main`.
+  - **S8:** `lares dashboard --build` and the upgrade build share `--target-dir .lares/app/desktop/target`.
+  - **S9, S10, S11:** module ranges `>=0.0.0 <0.2.0-0` and a compatibility check before setup writes anything; `manifest.yaml` written with the YAML library and validated against its schema first; SemVer prerelease precedence per identifier.
+  - **N1–N4:** a one-screen setup summary (`--list-files` for the full inventory) that the user confirms in their own terminal, and `SETUP.md` resolves the release before the plan and checks `PATH` before the first backup command; the `lares-doctor` skill matches the pre-write hook; stale docs updated; the e2e check names the lightweight-tag rejection, and the SETUP.md test checks commands instead of phrases.
+- **Verification:** the full local suite, `bun run e2e:setup`, both self-tests, and Codex's reproductions re-run against the fix.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-13
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
@@ -247,3 +269,6 @@ Each item is expanded to the full format when it becomes Ready.
 | LARES-093 | `career` and `home` modules | v1.x (ADR 0013) |
 | LARES-094 | finance-ledger business extras: clients, invoices with VAT lines, invoice due dates on the agenda | v1.x (maintainer, 2026-12-08). Country tax rules stay in user vaults |
 | LARES-095 | finance-ledger: a share-weighted holder view in the budget page (a joint account counted at the holder's share instead of its full amount) | v1.x (maintainer, 2026-12-08). v1 shows full amounts and says so |
+| LARES-096 | Backup: compare the offsite policy with the coverage actually verified (S3 of the Codex review) | Deferred by the maintainer from LARES-069: doctor and `backup status` should say when the chosen policy (offsite) is not what the verified targets actually cover |
+| LARES-097 | Split the dashboard self-test into smaller, independent walkthroughs | Deferred from LARES-069. One long walkthrough fails as a whole; smaller ones would say which page broke |
+| LARES-098 | Browser mode (`lares serve`) as the default first path, the desktop build optional | Deferred from LARES-069. Would spare first-time users the Rust toolchain |

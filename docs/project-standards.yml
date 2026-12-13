@@ -8,7 +8,7 @@ standards_source:
 project:
   name: Lares
   lifecycle: greenfield
-  maturity: m1 # M1 and M2 done: contract core, doctor, today, build, hook commands, Git floor, Claude Code and Codex adapters; setup, modules, dashboard not yet
+  maturity: m1 # standards maturity; delivery: M1-M6 done (contract core, hooks, setup, modules, backup, dashboard, finance-ledger, upgrade and reset), v0.1 beta with friendly testers; the repository is public
 
 standards:
   - documentation
@@ -103,9 +103,9 @@ compliance:
     - { id: DEP-008, status: gap, evidence: "Agent adapters are first-party; no third-party agent tooling planned", priority: low, next_action: Review any agent tooling added later }
     # CI/CD
     - { id: CI-001, status: compliant, evidence: ".github/workflows/ci.yml runs on every push and PR; first run on the private remote green (2026-12-07)", priority: high, next_action: None }
-    - { id: CI-002, status: partial, evidence: "CI runs install, check (including the license check), typecheck, test, audit, doctor on the demo vault, the e2e, and the desktop path rules (fmt, clippy, tests), crate age and cargo audit on Linux; a non-required Windows job (tests, dashboard build, --self-test); macOS validation and the macOS and Linux dashboard builds with both self-tests are in ci.yml and start when the repository is public", priority: high, next_action: "LARES-090: turns on with the switch to public; then mark the jobs required (CI-004)" }
+    - { id: CI-002, status: compliant, evidence: "CI runs install, check (including the license check), typecheck, test, audit, doctor on the demo vault, the e2e, and the desktop path rules (fmt, clippy, tests), crate age and cargo audit on Linux; macOS validation and the macOS and Linux dashboard builds with both self-tests; a non-required Windows job (LARES-081). Running since the repository went public (2026-12-13)", priority: high, next_action: None }
     - { id: CI-003, status: compliant, evidence: "Frozen lockfile, Bun pinned via packageManager, pinned action SHAs; first run from a clean runner green", priority: high, next_action: None }
-    - { id: CI-004, status: deferred, evidence: "Branch protection is not available for private repositories on the current plan", priority: medium, next_action: "Configure required checks on main when the repository goes public (publish gate, LARES-080)" }
+    - { id: CI-004, status: compliant, evidence: "Branch protection on main requires Validate (Linux), Validate (macOS), Desktop path rules, and the macOS and Linux dashboard self-tests; the Windows job is not required (2026-12-13)", priority: medium, next_action: None }
     - { id: CI-005, status: compliant, evidence: "permissions: contents: read, persist-credentials: false, no secrets used; ran green", priority: high, next_action: None }
     - { id: CI-006, status: partial, evidence: "Concurrency group, 10-minute job timeout; first run green", priority: medium, next_action: Record queue/setup/execution timings once a few runs exist }
     - { id: CI-007, status: partial, evidence: "Step logs on GitHub Actions; no retained test report artifacts", priority: low, next_action: Revisit when E2E tests produce artifacts (M4) }
@@ -168,15 +168,10 @@ exceptions:
     summary: JSON Schema with an eval-free validator instead of Zod.
 
 deferred_work:
-  - id: CI-004
-    rules: [CI-004]
-    summary: Required CI checks on main (branch protection)
-    rationale: Not available for private repositories on the current plan. Until then, the maintainer reviews pushes and the full local suite runs before every push.
-    trigger: Repository becomes public (publish gate, LARES-080)
   - id: release-signing
     rules: []
     summary: Releases are unsigned annotated tags for the beta (ADR 0021, superseding the signing part of ADR 0018); no allowed-signers file or fingerprints
-    rationale: For v0.1, key management, a pinned signer file and rotation cost more than they protect; the published fingerprints would come from the same GitHub account as the code. Compensating controls - the maintainer's GitHub account with two-factor authentication, credential-free HTTPS fetches, setup pinned to the commit the user's agent reviewed (lares setup --commit) and recorded in upstream.lock, upgrades only to a named newer tag with a plan digest bound to the target commit, and the agent's review of Lares's own code before setup and of every change before an upgrade (setup/SETUP.md step 4, tests/setup.test.ts). Residual risk - a compromise of the maintainer's GitHub account (docs/security/threat-model.md).
+    rationale: For v0.1, key management, a pinned signer file and rotation cost more than they protect; the published fingerprints would come from the same GitHub account as the code. Compensating controls - the maintainer's GitHub account with two-factor authentication, credential-free HTTPS fetches, setup pinned to the commit the user's agent reviewed (lares setup --commit) and recorded in upstream.lock, upgrades only to a named newer tag with a plan digest bound to the target commit, and the agent's review of Lares's own code before setup and of every change before an upgrade (setup/SETUP.md step 3, tests/setup.test.ts). Residual risk - a compromise of the maintainer's GitHub account (docs/security/threat-model.md).
     trigger: A new ADR once there are users to protect across many upgrades (signed tags or a transparency log on top of tag and commit pinning)
   - id: LARES-090
     rules: [CI-002, CI-006]

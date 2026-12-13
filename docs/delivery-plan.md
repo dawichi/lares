@@ -20,15 +20,17 @@ Prepared by LARES-066 and LARES-067 (2026-12-11). What is left, and who owns it:
 | Item | State | Owner |
 |---|---|---|
 | Q-010 and Q-015 | Resolved: [`SECURITY.md`](../SECURITY.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), the PR template | Done |
-| Public README with demo screenshots and the quickstart | Done, with "How you can trust an install" (no signing, [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)) | Done (agent) |
+| Public README with demo screenshots and the quickstart | Done; plainer since LARES-068 (no trust section: the setup guide's look-over and [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) cover it) | Done (agent) |
 | Release signing | Dropped for the beta (LARES-067, [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)): no allowed-signers file or fingerprints; setup pins the reviewed commit, and the agent reviews Lares's code before installing it | Done (agent) |
 | Commit authorship | Resolved: the maintainer accepts that the authorship of the history (name and GitHub no-reply address) becomes public (2026-12-11). File contents and commit messages were checked clean against the privacy-scan list the same day. No rewrite | Done (maintainer) |
 | License check | Done: every locked package is MIT-compatible, checked in `bun run check` ([dependencies](architecture/dependencies.md#licenses)) | Done (agent) |
 | Demo vault doctor-clean and privacy-clean | Done: doctor, `.git/privacy-scan.sh`, and a review for real names and companies | Done (agent) |
-| macOS and Linux CI matrix | Prepared in `ci.yml`. It starts by itself when the repository is public and has never run (LARES-090) | Agent fixes the first failures after the switch |
-| Stranger `/setup` rehearsal, passes A and B, with Claude Code and Codex | Checklist ready: [operations/stranger-rehearsal.md](operations/stranger-rehearsal.md) | Maintainer runs it; agent fixes the gaps |
-| macOS backup on a real account (Keychain, `launchd`, a scheduled run, the failure notification) and the dashboard's clipboard and link-chip buttons pressed by hand | Folded into the rehearsal | Maintainer |
-| Maintainer-only steps 1–8 below | Not started | Maintainer |
+| macOS and Linux CI matrix | Running since the repository went public (2026-12-13). Its first runs found the dashboard self-test race fixed in LARES-069; the Windows job stays non-required (LARES-081) | Done (agent) |
+| Repository public, branch protection with the five required checks, private vulnerability reporting | Done (2026-12-13): maintainer-only steps 4, 5 and 6 below | Done (maintainer) |
+| iCloud "Desktop & Documents" check (step 2) and the stranger `/setup` rehearsal, passes A and B (steps 3 and 8) | Skipped by maintainer decision (2026-12-13): the first friendly testers act as the rehearsal, and their reports are fixed like rehearsal gaps. The [checklist](operations/stranger-rehearsal.md) stays as a guide for watching a tester's setup | Maintainer |
+| Independent review before the beta (Codex, 2026-12-13) | Fixed in LARES-069: concurrent imports, the global `lares` command with two vaults, backup status per repository, the recovery procedure, and the "should fix" items | Done (agent) |
+| macOS backup on a real account (Keychain, `launchd`, a scheduled run, the failure notification) and the dashboard's clipboard and link-chip buttons pressed by hand | With the first friendly testers, on their own machines (LARES-080) | Maintainer and testers |
+| Maintainer-only steps 1 and 7 below | Two-factor check and the `v0.1.0-beta` tag: pending | Maintainer |
 | Linux checks that need a person (Secret Service, `systemd`, a real desktop session, `xdg-open`) | Moved out of the gate to LARES-082 (Linux is experimental, like Windows in LARES-081). The Linux CI jobs stay in the gate | Maintainer, after v0.1 |
 
 ## Maintainer-only steps, in order

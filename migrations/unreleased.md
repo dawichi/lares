@@ -45,3 +45,17 @@ The maintainer moves these notes into `vX.Y.Z.md` before tagging the next releas
 - **Affected paths:** `.lares/app/cli/src/` (`release.ts`, `setup.ts`, `upgrade.ts`, `evolution.ts`, `hook.ts`, `change-plan.ts`, `main.ts`), `.lares/app/core/src/lock.ts`, `.lares/app/desktop/ui/src/`, `.lares/skills/upgrade/SKILL.md`.
 - **Existing vaults:** nothing needs migrating. A vault created by an earlier test run may still contain `.lares/upstream-signers`; nothing reads it any more, and you can delete it and commit the deletion. (No such vault is in real use.)
 - **Verification:** `lares doctor` reports no errors; `.lares/upstream.lock` names the tag and commit you installed.
+
+## Fixes from the independent review (LARES-069)
+
+- **Changes:**
+  - The `lares` command on your `PATH` is now a launcher for all your vaults: it runs the vault that holds the current folder (or `--vault <folder>`) and refuses outside a vault. `/setup` writes it; an older forwarder is replaced the next time setup runs, and a file there that Lares didn't write is left alone.
+  - `.lares/state/backup-status.json` now records each target's repository and its Restic ID. After the upgrade, each target counts as unverified until its next backup and check run. A target moved to another repository also starts unverified.
+  - `lares backup init <target>` reconnects a target that `manifest.yaml` already lists (a restored vault, a new machine), without creating a repository. Repository addresses with a password or token inside are refused; configure that access outside the vault (SSH keys, `rclone config`, the provider's environment variables).
+  - `lares import --write` takes a lock in `.lares/state/`, so imports started together no longer lose rows.
+  - The module ranges are now `>=0.0.0 <0.2.0-0`, so the `v0.1.0-beta` prereleases are accepted.
+  - The turn-end commit leaves out a file you staged yourself and tells the agent why.
+  - `lares upgrade` and `lares reset-app` rebuild the desktop dashboard only if this vault has it built, or with `--desktop`.
+- **Affected paths:** `.lares/app/` (`cli/src/`, `core/src/`, `desktop/ui/src/`), `.lares/skills/lares-doctor/SKILL.md`, `modules/*/module.yaml`.
+- **Existing vaults:** nothing needs editing. Run `lares backup check` once after upgrading so the status shows verified again.
+- **Verification:** `lares doctor` reports no errors after `lares backup check`; `lares backup status` shows the repository for each target.
