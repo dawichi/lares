@@ -1,6 +1,6 @@
 # Vault Contract
 
-**Status:** Implemented in core (`template/.lares/app/core/src/`). The Table Schema subset below was approved by the maintainer ([Q-004](../docs/questions.md), 2026-12-07).
+**Status:** Implemented in core (`template/.lares/app/core/src/`).
 
 The contract makes structured facts in a vault checkable. Schemas live **in the vault** under `.lares/schemas/`, so a user's agent can add a type without touching app code ([ADR 0008](../docs/decisions/0008-vault-contract-shapes.md)). Violations are reported as data issues and never hidden; the codes are listed in [`issues.ts`](../template/.lares/app/core/src/issues.ts).
 

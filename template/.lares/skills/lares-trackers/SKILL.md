@@ -13,7 +13,7 @@ The vault keeps a small copy of the tickets the owner follows: one CSV row per t
 - **Sync only when asked.** No scheduled or background sync. "Sync my tickets", "refresh ABC-123" and "add the ticket I was just assigned" are requests; a session starting is not.
 - **Read only.** Never change a ticket in the tracker (status, comment, assignee) unless the owner asks for exactly that change in this session.
 - **Copy only what the owner needs** to plan their work: key, title, status, address, and when you checked it. Not descriptions, comments or attachments: they belong to the tracker, may hold other people's data, and go stale.
-- **Respect the owner's context.** A work tracker may be covered by an employer's rules. Follow what the vault's `about/profile.md` says about work data; when in doubt, ask.
+- **Respect the owner's context.** Follow what the vault's `about/profile.md` says about work data; when in doubt, ask.
 
 ## The dataset
 

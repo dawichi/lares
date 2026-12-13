@@ -43,7 +43,7 @@ The components follow [shadcn/ui](https://ui.shadcn.com) (MIT): its source is co
 
 ## Colour
 
-The maintainer's warm "paper" palette (LARES-063), defined as CSS variables in `desktop/ui/src/styles.css` under shadcn/ui's names; components use the semantic names only, never raw colours.
+A warm "paper" palette, defined as CSS variables in `desktop/ui/src/styles.css` under shadcn/ui's names; components use the semantic names only, never raw colours.
 
 | Token (design name) | Light | Dark | Use |
 |---|---|---|---|
@@ -67,7 +67,7 @@ The maintainer's warm "paper" palette (LARES-063), defined as CSS variables in `
 - **Charts:** a categorical palette derived from the accent, warm companions at similar lightness: light `#3f6c9e` `#b8742a` `#5a8757` `#a5525e` `#7a68a6` `#3e878c`, dark `#7aa6d6` `#e0a35e` `#8fbf88` `#de8f99` `#ad9bdb` `#6fc0c4` (`--chart-1` to `--chart-6`); a sequential ramp on the accent, light `#d5e1ee` → `#284a72`, dark `#2c3a4b` → `#c4d8ee` (`--seq-1` to `--seq-5`).
 - **Status colours (LARES-064):** every status value has one tone, the same in the agenda list, board, calendar, item sheet, table views and board views (`desktop/ui/src/lib/status.ts`): **open** (open, active, playing…) `primary`; **waiting** (waiting, blocked, on hold…) `violet`; **pending** (pending, scheduled, backlog…) `warning`; **done** (done, finished, closed…) `success`; **dropped** (dropped, dismissed, cancelled…) `muted-foreground`; **late** `destructive`. A value not in those groups is open or done by the schema's own `open` list. Chips carry the word, so colour is never the only signal; the calendar shows the tone as a pill's left bar and board views as a dot before the column name.
 - **Theme** follows the Theme setting: System (default, `prefers-color-scheme`), Light or Dark (`data-theme` on `<html>`).
-- **Contrast:** every text token (`foreground`, `muted-foreground`, `primary`, `destructive`, `warning`, `success`, `violet`, and `sidebar-foreground`) meets WCAG AA (4.5:1) on every surface (`background`, `card`, `popover`, `muted`, `accent`, `sidebar`, `sidebar-accent`) in both themes, and each tone on its badge tint (10%, 8% for the accent). Every chart colour and the darker sequential steps meet 3:1 against the card and the page (WCAG 1.4.11). `desktop/ui/test/contrast.test.ts` reads the tokens from `styles.css`, checks every pair, checks the maintainer's values are applied as given, and fails if `subtle` or `dot` colour an element that isn't `aria-hidden`.
+- **Contrast:** every text token (`foreground`, `muted-foreground`, `primary`, `destructive`, `warning`, `success`, `violet`, and `sidebar-foreground`) meets WCAG AA (4.5:1) on every surface (`background`, `card`, `popover`, `muted`, `accent`, `sidebar`, `sidebar-accent`) in both themes, and each tone on its badge tint (10%, 8% for the accent). Every chart colour and the darker sequential steps meet 3:1 against the card and the page (WCAG 1.4.11). `desktop/ui/test/contrast.test.ts` reads the tokens from `styles.css`, checks every pair, checks the palette's values are applied as given, and fails if `subtle` or `dot` colour an element that isn't `aria-hidden`.
 - **Never colour alone:** overdue and due-today items carry a text label ("8 days late", "due today"); error and warning badges carry the word; the source type of an agenda item is an icon and a word; chart categories are named on their axis.
 
 ## Spacing, shape, density and motion

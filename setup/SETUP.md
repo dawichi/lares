@@ -16,7 +16,7 @@ Ask the user, one topic at a time, and wait for each answer. Ask only what you n
    - **work:** their own work notes (projects, meetings, people, the tickets they follow);
    - **mix:** personal and work in one vault.
 
-   A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). Remind a work user to check that their employer allows notes about work in a personal tool and with their agent's model provider. If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
+   A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
 2. **Names.** What to call the vault (`--name`, lowercase words joined by hyphens) and how agents should address the owner (you write that into `about/profile.md` after setup). Suggest `~/brain`, `~/work-notes` or `~/<name>`: a plain folder in the home directory. Not inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those).
 3. **Language.** The language agents write notes in, as a tag: `en`, `es`, `pt-BR`… (`--language`).
 4. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
@@ -58,8 +58,6 @@ All of these must pass before anything is installed:
 
 ## 4. Fetch and review the release
 
-**Tell the user what happens here.** You fetch one release, note its exact commit, and read Lares's own code before anything is installed or run. Dependencies are checked (licenses, release age, audit), not read line by line.
-
 ### Fetch the tag
 
 Ask the user which release to install; offer the newest tag (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any vault, without running anything from it:
@@ -73,38 +71,13 @@ git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
 
 Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows. Show the user the tag, `<commit>` and the migration guide. The setup in step 5 installs `<commit>` and nothing else: if the tag is moved after your review, setup refuses it.
 
-### Review Lares's own code before installing it
+### Look over the code, briefly
 
-Read the Lares code that setup installs and that runs on the user's machine, from the checkout at `<commit>`, before you run any of it. Read these in full:
+Before running anything from the checkout, look over the Lares code it installs: the CLI (`template/.lares/app/cli/src/`), the Git hooks (`template/.lares/hooks/`) and the agent wrappers (`template/.lares/bin/`, `template/.lares/adapters/`). Skim; you don't need to read every line or the dependencies.
 
-| What | Files |
-|---|---|
-| The CLI (every command, the agent hook logic, the local web mode) | `template/.lares/app/cli/src/` |
-| The Git hooks | `template/.lares/hooks/` |
-| The hook wrappers and agent adapters (what the agents run, and when) | `template/.lares/bin/`, `template/.lares/adapters/` |
-| The setup and upgrade code | `template/.lares/app/cli/src/setup.ts`, `template/.lares/app/cli/src/upgrade.ts`, `template/.lares/app/cli/src/evolution.ts`, `template/.lares/app/cli/src/release.ts` |
-| The desktop opener (builds and starts the dashboard, opens links in the browser) | `template/.lares/app/cli/src/dashboard.ts`, `template/.lares/app/desktop/src-tauri/src/main.rs`, `template/.lares/app/desktop/vault-access/src/external.rs` |
+Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the vault (the `lares` command in `~/.local/bin`, a cache folder). If something looks off or does more than this guide says, say so and wait for the user.
 
-The core library (`template/.lares/app/core/src/`) does no I/O by rule (its type check has no runtime APIs, so file, network or process access fails to compile): check that rule in `template/.lares/app/core/tsconfig.json` and skim it rather than reading every line. The dashboard's UI runs in a window with no network access and read-only vault commands; you don't need to read it line by line.
-
-Then tell the user, in plain words and in a few lines per part, what each part does. **Flag explicitly anything that:**
-
-- **uses the network:** for example Restic backups, `bun install`, the loopback web mode (`lares serve`), opening a link in the browser, fetching a release;
-- **touches credentials:** for example the backup password in the OS credential store;
-- **touches the scheduler:** for example the daily backup job (written as a file; the user runs the activation command);
-- **writes outside the vault:** for example the `lares` forwarder in `~/.local/bin`, the release cache, temporary folders, the dashboard's settings file.
-
-If something does more than this guide and the README say, or you can't tell what it does, say so and stop until the user decides.
-
-### Dependencies: checked, not read
-
-Say honestly that you did not read the third-party dependencies line by line. Check them this way instead, and report each result:
-
-- **Licenses:** every package in the lockfiles (`bun.lock`, `template/.lares/app/bun.lock`, `template/.lares/app/desktop/Cargo.lock`) is in the committed license record `scripts/data/licenses.json` with an allowed license. Read `scripts/check-licenses.ts` (it is short and offline), then run `bun scripts/check-licenses.ts` from the checkout.
-- **The 14-day rule:** `template/.lares/app/bunfig.toml` sets `minimumReleaseAge = 1209600` (14 days; the Bun lockfiles were resolved under it), and every crate in `Cargo.lock` is at least 14 days old: read `scripts/check-crate-age.ts`, then run `bun scripts/check-crate-age.ts` (offline).
-- **Known vulnerabilities:** `bun audit --audit-level=high` from `template/.lares/app` (it sends the lockfile's package names and versions to the npm registry's advisory service). The Rust crates are audited in the release's CI.
-
-Then show the user the inventory (`git -C "<cache>/lares-vX.Y.Z" ls-tree -r --name-only HEAD -- template modules`) and the hooks, and wait for their go-ahead. Only then run `bun install --frozen-lockfile` from the release's `template/.lares/app`. The setup command checks the tag and `<commit>` again and renders the vault-specific plan for confirmation in the user's terminal.
+When they're happy, run `bun install --frozen-lockfile` from the release's `template/.lares/app`.
 
 ## 5. Install
 

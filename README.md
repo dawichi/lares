@@ -19,8 +19,6 @@ One person who wants their agent to keep records for them. Every vault has **one
 - **work:** your own work notes: projects, meetings, people, the tickets you follow (read with the tracker's own CLI and your own sign-in; no credential goes into the vault);
 - **mix:** personal and work in one vault. Or keep them apart in two vaults.
 
-If you use it for work, check first that your employer allows notes about work in a personal tool and with your agent's model provider.
-
 ## Quickstart
 
 1. **Point your agent at this repository's URL and run `/setup`.** Open Claude Code or Codex in your home folder and say:
@@ -29,7 +27,7 @@ If you use it for work, check first that your employer allows notes about work i
 
    Use the address of the page you are reading. `/setup` is the guided install in [setup/SETUP.md](setup/SETUP.md); your agent follows it step by step.
 2. **Answer the interview.** What the vault is for, its name and folder (for example `~/brain`), your language and timezone, which agents you use, and how to back it up. Modules such as the household ledger are offered only when they fit.
-3. **Review the release and confirm in your own terminal.** Your agent fetches a release tag over HTTPS, notes its exact commit, reads the Lares code it is about to install and run, and tells you in plain words what it does: anything that uses the network, your credentials or the scheduler, or writes outside the vault, is called out. Then it gives you one command to confirm. Nothing is installed until you do.
+3. **Confirm in your own terminal.** Your agent fetches a release, tells you briefly what the code it installs does, and gives you one command to run. Nothing is installed until you do.
 4. **Set up a backup before real data goes in.** You create the Restic password yourself and keep it on paper; your agent never sees it. Then `lares backup run` makes a backup and checks it with a test restore.
 5. **Open the dashboard:** `lares dashboard --build` (the first build takes a few minutes).
 
@@ -63,21 +61,20 @@ Then just work with your agent in the vault: tell it facts ("renewed the car ins
 
 Every screenshot here comes from [demo-vault](demo-vault/), a fictional persona with an invented bank.
 
-## Privacy and safety
+## Privacy
 
-- Your data stays on your machine, except through the encrypted backups you configure. The vault has no Git remote, and a hook blocks `git push`.
-- **What your agent reads goes to its model provider**, under that provider's terms. Keep sensitive areas out of agent tasks if that matters to you.
-- Lares assumes a trusted, encrypted machine. Its guards prevent accidents by an agent using the normal hooks and CLI; they don't stop a deliberately malicious agent. [Threat model](docs/security/threat-model.md)
+- Your data stays on your machine, except for the encrypted backups you set up. The vault has no Git remote, and a hook blocks `git push`.
+- **What your agent reads goes to its model provider** (Anthropic for Claude Code, OpenAI for Codex), under their terms.
 
 ## Installs and upgrades
 
-Setup installs a named release and records its exact commit in your vault. Before installing, your agent reads the Lares code it will run and tells you what it does. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies.
+Setup installs a named release and records its exact commit in your vault. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies.
 
 [Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)
 
 ## Contributing and security
 
-Issues and discussions are welcome. **Pull requests are not accepted before v1.** Report vulnerabilities only through GitHub private vulnerability reporting. [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+Issues and discussions are welcome; pull requests aren't accepted yet. Report security problems privately from the Security tab. [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## For developers
 

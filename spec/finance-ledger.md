@@ -1,6 +1,6 @@
 # finance-ledger
 
-**Status:** Decided for LARES-050 (maintainer, 2026-12-08). Normative for the module `modules/finance-ledger/`, its import mappings and its built-in logic.
+**Status:** Normative for the module `modules/finance-ledger/`, its import mappings and its built-in logic.
 
 One ledger for a whole household: many accounts, each with one or more holders, each typed `personal` or `business`. Views filter by holder and type, so the household view and a freelancer's business view come from the same data. **Country-specific tax rules stay in user vaults**; upstream ships generic fields and an invented example bank. Business extras (clients, invoices, VAT lines) are a v1.x item.
 
@@ -80,4 +80,4 @@ A v1 exception (ADR 0015 amendment): the page is framework code in `desktop/ui`,
 - Per expense category with a `monthly_limit`, for the selected month (default: the last complete month): spent vs the limit; the 3-month, 6-month and all-time monthly averages; exceptional expenses flagged, with "this month without them".
 - Clicking a month shows that month's transactions for the category.
 - Filters by holder and account type; totals per currency; transfers excluded; refunds netted.
-- With a holder filter, a joint account counts at its full amount, not the holder's share, and the page says so, naming the joint accounts it includes (maintainer, 2026-12-08). A share-weighted view is LARES-095 (v1.x).
+- With a holder filter, a joint account counts at its full amount, not the holder's share, and the page says so, naming the joint accounts it includes. A share-weighted view is LARES-095 (v1.x).
