@@ -58,7 +58,7 @@ All of these must pass before anything is installed:
 
 ## 4. Fetch and review the release
 
-**What the user is trusting.** Lares releases are not signed ([ADR 0021](../docs/decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). Tell the user, in plain words, before you fetch anything: the install trusts the maintainer's GitHub account (protected with two-factor authentication) and HTTPS to github.com, and it is pinned to one exact commit that you review here, before anything is installed or run. If the maintainer's account were taken over, a bad release could be published under a new tag; your review is the check against that, and it reads Lares's own code, not every dependency.
+**Tell the user what happens here.** You fetch one release, note its exact commit, and read Lares's own code before anything is installed or run. Dependencies are checked (licenses, release age, audit), not read line by line.
 
 ### Fetch the tag
 

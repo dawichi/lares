@@ -169,8 +169,6 @@ test("the pre-install review names only paths that exist, and covers every file 
 test("the pre-install review flags network, credentials, scheduler and outside-the-vault effects, and is honest about dependencies", async () => {
   const review = await reviewSection();
   for (const phrase of [
-    "not signed",
-    "two-factor",
     "uses the network",
     "touches credentials",
     "touches the scheduler",

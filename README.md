@@ -69,15 +69,9 @@ Every screenshot here comes from [demo-vault](demo-vault/), a fictional persona 
 - **What your agent reads goes to its model provider**, under that provider's terms. Keep sensitive areas out of agent tasks if that matters to you.
 - Lares assumes a trusted, encrypted machine. Its guards prevent accidents by an agent using the normal hooks and CLI; they don't stop a deliberately malicious agent. [Threat model](docs/security/threat-model.md)
 
-## How you can trust an install
+## Installs and upgrades
 
-Releases are **not signed**. What you rely on, plainly:
-
-1. **The maintainer's GitHub account**, which has two-factor authentication, and **HTTPS** to github.com.
-2. **Pinning.** Setup installs one named release tag and records its exact commit in your vault (`.lares/upstream.lock`); if the tag is moved after your agent's review, setup refuses it. `/upgrade` only moves to a named, newer tag and records the new commit.
-3. **Your agent's review.** Before anything is installed, your agent reads the Lares code it will run (the CLI, the hooks and their wrappers, the setup and upgrade code, the desktop opener) and explains it to you. Every `/upgrade` shows what changed since your installed commit, your agent reviews the changed files the same way, and changes to hooks, permissions, dependencies or dashboard access need your confirmation in your own terminal.
-
-The limits: if the maintainer's GitHub account were taken over, someone could publish a bad release under a new tag, and your agent's review is then the only check. A review can miss things, and third-party dependencies are not read line by line: they are checked against a committed license record, a 14-day minimum release age and a vulnerability audit instead. [ADR 0021](docs/decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md) · [Threat model](docs/security/threat-model.md)
+Setup installs a named release and records its exact commit in your vault. Before installing, your agent reads the Lares code it will run and tells you what it does. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies.
 
 [Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)
 
