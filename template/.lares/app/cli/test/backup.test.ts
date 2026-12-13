@@ -277,6 +277,23 @@ describe("repositories, reconnection and credentials (B3, B4, S4)", () => {
     expect(readFileSync(join(t.vault, MANIFEST_PATH), "utf8")).toBe(before);
     expect(t.restic.calls).toEqual([]);
   });
+
+  test("for a target already listed, an address with a token is refused without echoing it (LARES-072)", async () => {
+    // Codex's same.ts: the mismatch message repeated the proposed address, token included.
+    const t = setup();
+    expect((await t.cmd("init", { target: "usb", repository: t.repo })).code).toBe(0);
+    const refused = await t.cmd("init", {
+      target: "usb",
+      repository: "rest:https://robin:fictional-token@example.invalid/repo",
+    });
+    expect(refused.code).toBe(2);
+    expect(refused.out).toContain("SSH keys");
+    expect(refused.out).not.toContain("fictional-");
+    const other = await t.cmd("init", { target: "usb", repository: "rest:https://example.invalid/other-repo" });
+    expect(other.code).toBe(2);
+    expect(other.out).toContain(`uses ${t.repo}, not the repository given`);
+    expect(other.out).not.toContain("other-repo");
+  });
 });
 
 describe("lares backup run and check", () => {

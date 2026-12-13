@@ -99,8 +99,20 @@ export class ReleaseCache {
 
   git(args: string[]): Buffer {
     const result = isolatedGit(this.repo, args);
-    if (result.exitCode !== 0) throw new Error(`Release Git operation failed (${args[0]}).`);
+    if (result.exitCode !== 0) {
+      // Name the Git command, not a leading `-c name=value` option.
+      const command = args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c") ?? "git";
+      throw new Error(`Release Git operation failed (${command}).`);
+    }
     return Buffer.from(result.stdout);
+  }
+
+  private gitOr(message: string, args: string[]): Buffer {
+    try {
+      return this.git(args);
+    } catch {
+      throw new Error(message);
+    }
   }
 
   fetch(source: string, tag: string, local = false): string {
@@ -108,21 +120,25 @@ export class ReleaseCache {
     if (!upstreamUrl(source) && !(local && isAbsolute(source)))
       throw new Error("Use a credential-free HTTPS upstream or an explicit local release checkout.");
     const ref = `refs/tags/${tag}`;
-    this.git([
-      "-c",
-      `protocol.file.allow=${local ? "always" : "never"}`,
-      "-c",
-      "protocol.ext.allow=never",
-      "-c",
-      "http.followRedirects=false",
-      "fetch",
-      "--depth=1",
-      "--no-tags",
-      "--no-auto-gc",
-      "--",
-      source,
-      `${ref}:${ref}`,
-    ]);
+    // A failed fetch can't tell a missing tag from an unreachable source: name both, claim neither.
+    this.gitOr(
+      `Couldn't fetch release ${tag} from ${source}. Check that the tag exists and that the release source is reachable.`,
+      [
+        "-c",
+        `protocol.file.allow=${local ? "always" : "never"}`,
+        "-c",
+        "protocol.ext.allow=never",
+        "-c",
+        "http.followRedirects=false",
+        "fetch",
+        "--depth=1",
+        "--no-tags",
+        "--no-auto-gc",
+        "--",
+        source,
+        `${ref}:${ref}`,
+      ],
+    );
     return this.git(["rev-parse", "--verify", `${ref}^{commit}`])
       .toString()
       .trim();

@@ -89,3 +89,16 @@ test("release fetches refuse anything but a credential-free HTTPS upstream or an
     cache.close();
   }
 });
+
+test("a release that can't be fetched names the tag and both possible causes (LARES-072)", () => {
+  // Codex's retry.sh ended with `upgrade plan --tag v0.1.9`: "Release Git operation failed (-c)."
+  const f = evolutionFixture();
+  const cache = new ReleaseCache(f.vault);
+  try {
+    expect(() => cache.fetch(f.source, "v0.1.9", true)).toThrow(
+      `Couldn't fetch release v0.1.9 from ${f.source}. Check that the tag exists and that the release source is reachable.`,
+    );
+  } finally {
+    cache.close();
+  }
+});

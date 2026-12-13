@@ -88,6 +88,22 @@ async function waitFor<T>(found: () => T | null | undefined | false | 0, tries =
 
 const pause = (ms = 100) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * The element's width once a size transition has finished: on the expected side and unchanged between two polls,
+ * so a measurement never lands mid-transition. If it never settles, the last width (the check then reports it).
+ */
+async function settledWidth(el: Element | null | undefined, expected: (width: number) => boolean): Promise<number> {
+  let last = -1;
+  const width = () => el?.getBoundingClientRect().width ?? 0;
+  const settled = await waitFor(() => {
+    const now = width();
+    const done = expected(now) && now === last;
+    last = now;
+    return done ? { now } : null;
+  });
+  return settled?.now ?? width();
+}
+
 /** Radix menus open from the keyboard (they ignore a synthetic click): Enter on the focused trigger. */
 function pressKey(element: Element | null, key: string) {
   if (!(element instanceof HTMLElement)) return;
@@ -289,11 +305,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     // Collapsing keeps every section reachable by its label, then it expands again.
     const collapse = nav?.querySelector<HTMLButtonElement>('button[aria-label="Collapse the sidebar"]');
     collapse?.click();
-    await pause(250);
-    const narrow = panel?.getBoundingClientRect().width ?? 0;
+    const narrow = await settledWidth(panel, (w) => w < 80);
     nav?.querySelector<HTMLButtonElement>('button[aria-label="Expand the sidebar"]')?.click();
-    await pause(250);
-    const wide = panel?.getBoundingClientRect().width ?? 0;
+    const wide = await settledWidth(panel, (w) => w >= 200);
     add(
       "the sidebar collapses to icons and expands again",
       collapse === null || collapse === undefined

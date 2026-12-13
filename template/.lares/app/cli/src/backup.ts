@@ -293,19 +293,20 @@ export async function backupInit(
     return { code: 2, out: `backup init needs --repository <repo>.\n\n${BACKUP_USAGE}` };
   const repository =
     args.repository === undefined ? (listed as BackupTarget).repository : normalizeRepository(args.repository, cwd);
-  // A target the manifest already lists (a restored vault, a new machine) is reconnected: same repository only.
-  const reconnect = listed !== undefined;
-  if (listed !== undefined && listed.repository !== repository) {
-    return {
-      code: 2,
-      out: `The backup target "${name}" in ${MANIFEST_PATH} uses ${listed.repository}, not ${repository}. To reconnect it, run \`lares backup init ${name}\` without --repository; for another repository, choose a new target name.`,
-    };
-  }
+  // Checked first, so no message below repeats an address with a password or token in it.
   const credential = inlineCredential(repository);
   if (credential !== null) {
     return {
       code: 2,
       out: `The repository address can't be used: ${credential}, and it would be stored in ${MANIFEST_PATH} and committed. ${BACKEND_AUTH_HINT} Nothing was changed.`,
+    };
+  }
+  // A target the manifest already lists (a restored vault, a new machine) is reconnected: same repository only.
+  const reconnect = listed !== undefined;
+  if (listed !== undefined && listed.repository !== repository) {
+    return {
+      code: 2,
+      out: `The backup target "${name}" in ${MANIFEST_PATH} uses ${listed.repository}, not the repository given. To reconnect it, run \`lares backup init ${name}\` without --repository; for another repository, choose a new target name.`,
     };
   }
   if (!REMOTE_BACKEND.test(repository) && inside(repository, vault.root)) {
