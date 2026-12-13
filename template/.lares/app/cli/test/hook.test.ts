@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { commitMessage, type HookDecision, hook } from "../src/hook.ts";
 import { run } from "../src/main.ts";
@@ -143,7 +143,7 @@ describe("post-write and turn-end", () => {
     expect(git(dir, "log", "-1", "--format=%B").trim()).toBe("lares: update notes/b.md");
   });
 
-  test("a blocked commit continues the turn at most twice, leaves its staging, and a fixed retry commits", async () => {
+  test("a blocked commit continues the turn at most twice, stages nothing, and the agent's fix commits", async () => {
     const dir = vault();
     write(
       dir,
@@ -160,90 +160,123 @@ describe("post-write and turn-end", () => {
     expect((await call(dir, "turn-end", { continued: true })).decision).toBe("continue");
     const last = await call(dir, "turn-end", { continued: true });
     expect(last.decision).toBe("done");
-    expect(last.decision === "done" && last.reason).toContain("Nothing was committed after 2 retries");
-    expect(last.decision === "done" && last.reason).toContain("Nothing was unstaged");
-    expect(git(dir, "status", "--porcelain")).toContain("A  notes/agent.md");
+    expect(last.decision === "done" && last.reason).toContain(
+      "Nothing was committed after 2 retries, and nothing was staged",
+    );
+    expect(git(dir, "status", "--porcelain")).toContain("?? notes/agent.md");
     expect(git(dir, "log", "--format=%s").trim()).toBe("init");
 
-    // A new turn starts with fresh retries; once fixed, the commit goes through.
+    // A new turn starts with fresh retries; the agent's fix (a new write) commits.
     expect((await call(dir, "turn-end", { continued: false })).decision).toBe("continue");
     write(dir, "notes/agent.md", "fixed\n");
+    await call(dir, "post-write", { paths: ["notes/agent.md"] });
     expect((await call(dir, "turn-end", { continued: true })).decision).toBe("done");
     expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
+    expect(git(dir, "status", "--porcelain")).not.toContain("notes/agent.md");
   });
 
-  test("after a blocked commit, the user restaging the same file keeps their lines out of the retry (LARES-072)", async () => {
-    // Codex's retry.sh: the commit is rejected, the user then stages their own line in the same file.
-    const dir = vault();
-    const head = git(dir, "log", "-1", "--format=%s").trim();
-    write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\necho 'review rejected' >&2\nexit 1\n");
-    chmodSync(join(dir, ".lares/hooks/pre-commit"), 0o755);
-    write(dir, "notes/existing.md", "# Existing\nagent before rejection\n");
-    await call(dir, "post-write", { paths: ["notes/existing.md"] });
-    expect((await call(dir, "turn-end", {})).decision).toBe("continue");
-    expect(git(dir, "diff", "--cached", "--name-only").trim()).toBe("notes/existing.md");
-    write(dir, "notes/existing.md", "# Existing\nagent before rejection\nOwner staged after rejection\n");
-    git(dir, "add", "notes/existing.md");
-    write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\nexit 0\n");
-    const retry = await call(dir, "turn-end", { continued: true });
-    expect(retry.decision === "done" && retry.reason).toContain("notes/existing.md also had changes the user staged");
-    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe(head);
-    expect(git(dir, "diff", "--cached", "--name-only").trim()).toBe("notes/existing.md");
-    expect(git(dir, "show", ":notes/existing.md")).toContain("Owner staged after rejection");
+  test("after a blocked commit, what the user stages or edits is never committed as the agent's (LARES-074)", async () => {
+    // Codex's retries.sh: restage (the user stages their line) and unstaged (the user only edits the file).
+    for (const mode of ["restage", "unstaged"] as const) {
+      const dir = vault();
+      const head = git(dir, "log", "-1", "--format=%s").trim();
+      write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\necho 'review rejected' >&2\nexit 1\n");
+      chmodSync(join(dir, ".lares/hooks/pre-commit"), 0o755);
+      write(dir, "notes/existing.md", "# Existing\nagent\n");
+      await call(dir, "post-write", { paths: ["notes/existing.md"] });
+      expect((await call(dir, "turn-end", { agent: "codex" })).decision).toBe("continue");
+      expect(git(dir, "diff", "--cached", "--name-only")).toBe("");
+      write(dir, "notes/existing.md", "# Existing\nagent\nowner\n");
+      if (mode === "restage") git(dir, "add", "notes/existing.md");
+      write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\nexit 0\n");
+      const retry = await call(dir, "turn-end", { agent: "codex", continued: true });
+      expect(retry.decision === "done" && retry.reason).toContain(
+        mode === "restage" ? "also had changes the user staged" : "changed after the agent last wrote it",
+      );
+      expect(git(dir, "log", "-1", "--format=%s").trim()).toBe(head);
+      if (mode === "restage") expect(git(dir, "show", ":notes/existing.md")).toContain("owner");
+    }
   });
 
-  test("a failing `git diff --cached` after `git add` keeps the turn pending and the index as it is (LARES-072)", async () => {
-    // Codex's postadd.ts: the second diff fails; the turn must not be reported as done with the file staged.
+  test("a failing Git read means 'couldn't tell', never 'the user staged it' (LARES-074)", async () => {
+    // Codex's more.ts post-add-read-fails: a failed read made the agent's own staging look like the user's.
     const dir = vault();
     write(dir, "notes/agent.md", "# Agent\n");
     await call(dir, "post-write", { paths: ["notes/agent.md"] });
-    let added = false;
     const result = await hook("turn-end", "{}", {
       vault: dir,
-      run: async (cmd, opts) => {
-        if (cmd.includes("add")) added = true;
-        if (added && cmd.includes("diff")) return { code: 128, stdout: "", stderr: "synthetic failed diff" };
-        return runProcess(cmd, opts);
-      },
+      run: async (cmd, opts) =>
+        cmd.includes("--quiet") && cmd.includes("--cached") && !cmd.includes("HEAD")
+          ? { code: 128, stdout: "", stderr: "synthetic read failure" }
+          : runProcess(cmd, opts),
     });
     const decision = JSON.parse(result.out) as HookDecision;
-    expect(decision.decision === "done" && decision.reason).toContain("`git diff --cached` failed");
-    expect(decision.decision === "done" && decision.reason).toContain("synthetic failed diff");
-    expect(decision.decision === "done" && decision.reason).toContain("Nothing was reset");
+    expect(decision.decision === "done" && decision.reason).toContain("couldn't tell who staged notes/agent.md");
+    expect(decision.decision === "done" && decision.reason).not.toContain("the user staged");
     expect(readTurnState(dir).paths).toEqual(["notes/agent.md"]);
-    expect(git(dir, "status", "--porcelain")).toContain("A  notes/agent.md");
-    // The next turn recognizes its own staging and commits it.
+    expect(git(dir, "status", "--porcelain")).toContain("?? notes/agent.md");
     expect(await call(dir, "turn-end", {})).toEqual({
       decision: "done",
       context: "Committed: lares: update notes/agent.md",
     });
   });
 
-  test("staging by the user while a blocked commit runs, or while `git add` fails, is never undone (LARES-073)", async () => {
-    // Codex's overlap.sh and handback.ts: the user stages between the hook's checks and the end of the turn.
-    for (const at of ["commit", "add"] as const) {
+  test("a blocked commit leaves the real index exactly as it was, whatever the user staged (LARES-074)", async () => {
+    // Codex's overlap073.sh, without the synchronised race: the user stages another file while the turn ends.
+    const dir = vault();
+    write(dir, "notes/user.md", "# User\n");
+    git(dir, "add", "notes/user.md");
+    write(dir, "notes/agent.md", "# Agent\n");
+    await call(dir, "post-write", { paths: ["notes/agent.md"] });
+    const before = git(dir, "ls-files", "-s");
+    const result = await hook("turn-end", "{}", {
+      vault: dir,
+      run: async (cmd, opts) =>
+        cmd.includes("commit") ? { code: 1, stdout: "", stderr: "synthetic commit failure" } : runProcess(cmd, opts),
+    });
+    expect(JSON.parse(result.out).decision).toBe("continue");
+    expect(git(dir, "ls-files", "-s")).toBe(before);
+    expect(readdirSync(join(dir, ".git")).filter((f) => f.startsWith("lares-turn-index"))).toEqual([]);
+  });
+
+  test("a blocked deletion stays pending until it commits, also under the other Unicode form (LARES-074)", async () => {
+    // Codex's retries.sh delete and more.ts retry-delete / nfd-delete.
+    const forms = process.platform === "darwin" ? (["NFC", "NFD"] as const) : (["NFC"] as const);
+    for (const form of forms) {
       const dir = vault();
-      write(dir, "notes/existing.md", "# Existing\nagent edit\n");
-      await call(dir, "post-write", { paths: ["notes/existing.md"] });
-      const result = await hook("turn-end", "{}", {
-        vault: dir,
-        run: async (cmd, opts) => {
-          if (cmd.includes(at)) {
-            write(dir, "notes/existing.md", "# Existing\nagent edit\nowner\n");
-            git(dir, "add", "notes/existing.md");
-            return { code: 1, stdout: "", stderr: `synthetic ${at} failure` };
-          }
-          return runProcess(cmd, opts);
-        },
-      });
-      expect(JSON.parse(result.out).decision).toBe("continue");
-      expect(git(dir, "show", ":notes/existing.md")).toContain("owner");
-      // The retry sees the user's staging, holds the file and commits nothing.
-      const retry = await call(dir, "turn-end", { continued: true });
-      expect(retry.decision === "done" && retry.reason).toContain("notes/existing.md also had changes the user staged");
-      expect(git(dir, "log", "-1", "--format=%s").trim()).not.toContain("lares: update");
-      expect(git(dir, "show", ":notes/existing.md")).toContain("owner");
+      const name = "notes/café.md".normalize("NFC");
+      write(dir, name, "# Notes\n");
+      git(dir, "add", name);
+      git(dir, "commit", "-q", "-m", "seed");
+      write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\necho blocked >&2\nexit 1\n");
+      chmodSync(join(dir, ".lares/hooks/pre-commit"), 0o755);
+      rmSync(join(dir, name));
+      await call(dir, "post-write", { paths: [name.normalize(form)] });
+      expect((await call(dir, "turn-end", {})).decision).toBe("continue");
+      expect(git(dir, "diff", "--cached", "--name-only")).toBe("");
+      expect(readTurnState(dir).paths).toEqual([name.normalize(form)]);
+      write(dir, ".lares/hooks/pre-commit", "#!/bin/sh\nexit 0\n");
+      expect(await call(dir, "turn-end", { continued: true })).toMatchObject({ decision: "done" });
+      expect(git(dir, "log", "-1", "--format=%s").trim()).toStartWith("lares: update notes/caf");
+      expect(git(dir, "ls-files", "notes")).not.toContain("caf");
+      expect(git(dir, "status", "--porcelain")).toBe("");
     }
+  });
+
+  test("a held file the user commits, then edits again, is not committed as the agent's (LARES-074)", async () => {
+    // Codex's more.ts user-committed-held.
+    const dir = vault();
+    write(dir, "notes/existing.md", "# Existing\nowner staged\n");
+    git(dir, "add", "notes/existing.md");
+    write(dir, "notes/existing.md", "# Existing\nowner staged\nagent\n");
+    await call(dir, "post-write", { paths: ["notes/existing.md"] });
+    expect((await call(dir, "turn-end", {})).decision).toBe("done");
+    git(dir, "commit", "-q", "-m", "owner");
+    write(dir, "notes/existing.md", "# Existing\nowner staged\nagent\nowner after commit\n");
+    const later = await call(dir, "turn-end", {});
+    expect(later.decision === "done" && later.reason).toContain("changed after the agent last wrote it");
+    expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("owner");
+    expect(readTurnState(dir).paths).toEqual([]);
   });
 
   // macOS returns a name in NFC or NFD (core.precomposeunicode); elsewhere the two forms are different files.
@@ -315,7 +348,7 @@ describe("post-write and turn-end", () => {
     });
     const decision = JSON.parse(broken.out) as HookDecision;
     expect(decision.decision).toBe("done");
-    expect(decision.decision === "done" && decision.reason).toContain("`git ls-files` failed");
+    expect(decision.decision === "done" && decision.reason).toContain("couldn't tell who staged notes/b.md");
     const failing = await hook("turn-end", "{}", {
       vault: dir,
       run: async (cmd) =>
@@ -324,8 +357,11 @@ describe("post-write and turn-end", () => {
           : { code: 0, stdout: "notes/b.md\0", stderr: "" },
     });
     const reason = (JSON.parse(failing.out) as HookDecision & { reason?: string }).reason;
-    expect(reason).toContain("`git check-ignore` failed (exit 128: fatal: something went wrong)");
+    expect(reason).toContain(
+      "couldn't check whether Git ignores notes/b.md (`git check-ignore` exit 128: fatal: something went wrong)",
+    );
     expect(git(dir, "log", "-1", "--format=%s").trim()).toBe("lares: update notes/agent.md");
+    expect(readTurnState(dir).paths).toEqual(["notes/b.md"]);
   });
 
   test("a recorded file that was deleted is committed as a deletion; vanished new files are dropped", async () => {

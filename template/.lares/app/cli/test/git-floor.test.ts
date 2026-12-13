@@ -154,6 +154,7 @@ describe("turn-end through the real Git floor", () => {
     expect(blocked.reason).toContain("registry.row-invalid");
 
     write(dir, "loops.md", LOOPS("open"));
+    await call("post-write", { paths: ["loops.md"] }); // the agent's fix goes through post-write too
     expect((await call("turn-end", { continued: true })).decision).toBe("done");
     expect(git(dir, "show", "--name-only", "--format=%s", "HEAD").trim().split("\n")).toEqual([
       "lares: update loops.md",

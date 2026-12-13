@@ -26,7 +26,7 @@ import {
 import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { contractErrors, writeProblems } from "./hook.ts";
-import { readTurnState, writeTurnState } from "./turn-state.ts";
+import { readTurnState, recordWrites, writeTurnState } from "./turn-state.ts";
 import { VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
 export const IMPORT_USAGE = `Usage: lares import <mapping> <file in sources/> [--write] [--json] [--vault <path>]
@@ -232,8 +232,7 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
   writeAtomic(csvPath, next, ops);
   const state = readTurnState(vault);
   writeTurnState(vault, {
-    ...state,
-    paths: [...state.paths, target.path],
+    ...recordWrites(vault, state, [target.path]),
     imports: [...(state.imports ?? []), { mapping: mapping.name, sha256 }],
   });
   return {

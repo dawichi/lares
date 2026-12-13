@@ -3,8 +3,8 @@
  * native payload into a normalized event on stdin and map the normalized decision on stdout back.
  * Protocol: docs/architecture/core-cli-hooks.md ("Hook protocol").
  */
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import {
   analyzeBash,
   BACKUP_STATUS_PATH,
@@ -25,7 +25,7 @@ import { BunVaultReader, hostPathStyle } from "./fs-reader.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext } from "./safety.ts";
 import { resolveDate } from "./today.ts";
-import { readTurnState, writeTurnState } from "./turn-state.ts";
+import { fingerprint, readTurnState, recordWrites, type TurnState, writeTurnState } from "./turn-state.ts";
 
 export const HOOK_EVENTS = ["pre-write", "pre-bash", "post-write", "turn-end", "session-start"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
@@ -148,7 +148,7 @@ function preBash(input: HookInput, vault: string): HookDecision {
 async function postWrite(input: HookInput, vault: string): Promise<HookDecision> {
   const written = (input.paths ?? []).map((p) => toVaultRelative(vault, p)).filter((p): p is string => p !== null);
   const state = readTurnState(vault);
-  writeTurnState(vault, { ...state, paths: [...state.paths, ...written] });
+  writeTurnState(vault, recordWrites(vault, state, written));
   const issues = await contractErrors(vault, written);
   if (issues.length === 0) return { decision: "allow" };
   return {
@@ -186,65 +186,83 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
       ...(literal ? { env: { GIT_LITERAL_PATHSPECS: "1" } } : {}),
       ...(stdin !== undefined ? { stdin } : {}),
     });
+  const failure = (result: { stdout: string; stderr: string; code: number } | null) =>
+    result === null ? "could not be run" : `exit ${result.code}: ${`${result.stderr}${result.stdout}`.trim()}`;
   const gitFailed = (what: string, result: { stdout: string; stderr: string; code: number } | null): HookDecision => ({
     decision: "done",
-    reason: `Nothing was committed: \`git ${what}\` failed (${result === null ? "could not be run" : `exit ${result.code}: ${`${result.stderr}${result.stdout}`.trim()}`}). Nothing was reset: check \`git status\` for what is staged, and tell the user.`,
+    reason: `Nothing was committed: \`git ${what}\` failed (${failure(result)}). Nothing was staged; the changes stay in the working tree. Tell the user.`,
   });
 
   if (state.paths.length === 0) {
     if (retries !== state.retries) writeTurnState(vault, { ...state, retries });
     return { decision: "done" };
   }
-  // Only paths that still exist or are tracked (a deletion), and that Git does not ignore.
-  const tracked = await git(["ls-files", "-z", "--", ...state.paths]);
-  if (tracked === null || tracked.code !== 0) return gitFailed("ls-files", tracked);
-  const trackedSet = new Set(tracked.stdout.split("\0").filter(Boolean));
-  const candidates = state.paths.filter((p) => existsSync(resolve(vault, p)) || trackedSet.has(p));
-  // check-ignore exits 0 when some path is ignored and 1 when none is; anything else is a failure.
-  const ignoredOut =
-    candidates.length > 0 ? await git(["check-ignore", "-z", "--stdin"], `${candidates.join("\0")}\0`, false) : null;
-  if (candidates.length > 0 && (ignoredOut === null || (ignoredOut.code !== 0 && ignoredOut.code !== 1)))
-    return gitFailed("check-ignore", ignoredOut);
-  const ignored = new Set((ignoredOut?.stdout ?? "").split("\0").filter(Boolean));
-  const eligible = candidates.filter((p) => !ignored.has(p));
-  if (eligible.length === 0) {
-    writeTurnState(vault, { paths: [], retries: 0 });
-    return { decision: "done" };
-  }
-  // Changes the owner staged in the same files would be swept into the agent's commit (`--only` commits the whole
-  // file): leave those files out and say why. Git decides what is staged, path by path, never a comparison of
-  // file names here (macOS can hand back a name in NFC or NFD). A staged path is the owner's unless Git reports
-  // exactly the index entry this hook recorded after its own `git add` (a blocked commit leaves that staged).
-  const ours = state.staged ?? {};
-  const entryOf = async (p: string) => {
-    const r = await git(["ls-files", "-s", "-z", "--", p]);
-    return r === null || r.code !== 0 ? { failed: r } : { entry: r.stdout };
-  };
-  const held: string[] = [];
-  const paths: string[] = [];
-  for (const p of eligible) {
+  // Each recorded path is checked on its own, and every question about it is asked of Git or the file system:
+  // names are never compared here (macOS can report one file under two Unicode forms).
+  const recorded = state.written ?? {};
+  const commit: string[] = []; // committed now
+  const held: string[] = []; // staged by the user: stays pending
+  const unsure: string[] = []; // a Git read failed: stays pending
+  const changed: string[] = []; // not what the agent left: dropped, the user decides
+  const notes: string[] = [];
+  for (const p of [...new Set(state.paths)]) {
+    // 1. Any staged change is the user's: commit nothing that would mix with it.
     const cached = await git(["diff", "--cached", "--quiet", "--", p]);
-    if (cached === null || (cached.code !== 0 && cached.code !== 1)) return gitFailed("diff --cached", cached);
-    const recorded = ours[p];
-    if (cached.code === 1 && recorded === undefined) {
-      held.push(p);
+    if (cached === null || (cached.code !== 0 && cached.code !== 1)) {
+      unsure.push(p);
+      notes.push(`Not committed: couldn't tell who staged ${p} (\`git diff --cached\` ${failure(cached)}).`);
       continue;
     }
     if (cached.code === 1) {
-      const now = await entryOf(p);
-      if ("failed" in now) return gitFailed("ls-files", now.failed);
-      (now.entry === recorded ? paths : held).push(p);
+      held.push(p);
       continue;
     }
-    paths.push(p);
+    // 2. Still exactly what the agent left? An edit after the agent's write is the user's to commit.
+    const now = fingerprint(vault, p);
+    if (recorded[p] === undefined || recorded[p] !== now) {
+      changed.push(p);
+      continue;
+    }
+    // 3. Ignored by Git: never committed (check-ignore takes paths, not pathspecs: no literal magic).
+    const ignored = await git(["check-ignore", "-q", "--", p], undefined, false);
+    if (ignored === null || (ignored.code !== 0 && ignored.code !== 1)) {
+      unsure.push(p);
+      notes.push(`Not committed: couldn't check whether Git ignores ${p} (\`git check-ignore\` ${failure(ignored)}).`);
+      continue;
+    }
+    if (ignored.code === 0) continue;
+    // 4. A deletion is committed only if Git tracks the path (index clean, so the index is HEAD here).
+    if (now === "deleted") {
+      const tracked = await git(["ls-files", "-z", "--", p]);
+      if (tracked === null || tracked.code !== 0) {
+        unsure.push(p);
+        notes.push(`Not committed: couldn't check whether Git tracks ${p} (\`git ls-files\` ${failure(tracked)}).`);
+        continue;
+      }
+      if (tracked.stdout === "") continue;
+    }
+    commit.push(p);
   }
-  const heldNote =
-    held.length > 0
-      ? `Not committed: ${held.join(", ")} also had changes the user staged themselves, which an automatic commit would include. Ask the user to commit or unstage their staged changes; the agent's changes are committed at the end of a later turn.`
-      : "";
-  if (paths.length === 0) {
-    writeTurnState(vault, { ...state, paths: held, retries: 0 });
-    return { decision: "done", reason: heldNote };
+  if (held.length > 0)
+    notes.unshift(
+      `Not committed: ${held.join(", ")} also had changes the user staged themselves, which an automatic commit would include. Ask the user to commit or unstage their staged changes; the agent's changes are committed at the end of a later turn.`,
+    );
+  if (changed.length > 0)
+    notes.push(
+      `Not committed: ${changed.join(", ")} changed after the agent last wrote it (probably edited by the user), so the automatic commit left it alone. Tell the user to review and commit it themselves.`,
+    );
+  const reason = notes.join("\n");
+  // Paths that stay pending keep their fingerprints; everything else is forgotten.
+  const pending = (paths: readonly string[], retriesLeft: number): TurnState => ({
+    ...state,
+    paths,
+    retries: retriesLeft,
+    written: Object.fromEntries(paths.filter((p) => recorded[p] !== undefined).map((p) => [p, recorded[p] as string])),
+  });
+  const settled = (): TurnState => ({ ...pending([...held, ...unsure], 0), imports: [] });
+  if (commit.length === 0) {
+    writeTurnState(vault, settled());
+    return reason === "" ? { decision: "done" } : { decision: "done", reason };
   }
 
   const identity = await git(["var", "GIT_COMMITTER_IDENT"]);
@@ -255,64 +273,69 @@ async function turnEnd(input: HookInput, vault: string, run: Runner): Promise<Ho
         "Nothing was committed: Git has no user identity. Set it with `git config user.name` and `git config user.email`.",
     };
   }
-  // The index is never reset: the owner may stage something at any moment. If no commit follows, what this hook
-  // staged stays staged, and the entries recorded here let the next attempt tell it from the owner's staging.
-  const add = await git(["add", "-A", "--", ...paths]);
-  const staging: Record<string, string> = {};
-  let staged: string[] = [];
-  if (add !== null && add.code === 0) {
-    for (const p of paths) {
-      const now = await entryOf(p);
-      if ("failed" in now) return gitFailed("ls-files", now.failed);
-      staging[p] = now.entry;
-    }
-    const changed = await git(["diff", "--cached", "--name-only", "-z", "--", ...paths]);
-    if (changed === null || changed.code !== 0) {
-      writeTurnState(vault, { ...state, staged: { ...ours, ...staging } });
-      return gitFailed("diff --cached", changed);
-    }
-    staged = changed.stdout.split("\0").filter(Boolean);
-    if (staged.length === 0) {
-      writeTurnState(vault, { paths: held, retries: 0 });
-      return held.length > 0 ? { decision: "done", reason: heldNote } : { decision: "done" };
-    }
-  }
-  const message = commitMessage(staged.length > 0 ? staged : paths);
-  // `--only` commits just these paths, so changes the user staged themselves stay out of the commit.
-  // ADR 0017: the agent's name goes in a trailer, which the dashboard's Changes view shows.
+  // The commit is built in a temporary index from HEAD plus these paths, never in the real index: a blocked
+  // commit leaves the user's index exactly as it was, and new files and deletions work the same way (`git commit
+  // --only` refuses an untracked file until it is added to the real index). The pre-commit floor checks this
+  // index (Git passes GIT_INDEX_FILE to hooks).
+  const gitDir = await git(["rev-parse", "--absolute-git-dir"]);
+  if (gitDir === null || gitDir.code !== 0) return gitFailed("rev-parse", gitDir);
+  const index = join(gitDir.stdout.trim(), `lares-turn-index-${process.pid}`);
+  const temp = (args: readonly string[]) =>
+    run(["git", "-c", "core.quotePath=false", ...args], {
+      cwd: vault,
+      env: { GIT_LITERAL_PATHSPECS: "1", GIT_INDEX_FILE: index },
+    });
+  const message = commitMessage(commit);
   // `lares import` runs since the last commit add one `Lares-Import:` trailer each (mapping, source SHA-256).
+  // ADR 0017: the agent's name goes in a trailer, which the dashboard's Changes view shows.
   const trailers = [
     ...(/^[a-z0-9-]{1,40}$/.test(input.agent ?? "") ? [`${AGENT_TRAILER}: ${input.agent}`] : []),
     ...(state.imports ?? []).map((i) => `${IMPORT_TRAILER}: ${i.mapping} ${i.sha256}`),
   ];
   const trailer = trailers.length > 0 ? ["-m", trailers.join("\n")] : [];
-  const commit =
-    add?.code === 0 ? await git(["commit", "-q", "--only", "-m", message, ...trailer, "--", ...paths]) : add;
-  if (commit !== null && commit.code === 0) {
-    writeTurnState(vault, { paths: held, retries: 0 });
-    return {
-      decision: "done",
-      context: `Committed: ${message}`,
-      ...(held.length > 0 ? { reason: heldNote } : {}),
-    };
+  let result: { stdout: string; stderr: string; code: number } | null;
+  try {
+    const base = await temp(["read-tree", "HEAD"]);
+    if (base === null || base.code !== 0) return gitFailed("read-tree HEAD", base);
+    result = await temp(["add", "-A", "--", ...commit]);
+    if (result !== null && result.code === 0) {
+      const changes = await temp(["diff", "--cached", "--quiet", "HEAD", "--", ...commit]);
+      if (changes === null || (changes.code !== 0 && changes.code !== 1)) return gitFailed("diff --cached", changes);
+      if (changes.code === 0) {
+        writeTurnState(vault, settled());
+        return reason === "" ? { decision: "done" } : { decision: "done", reason };
+      }
+      result = await temp(["commit", "-q", "-m", message, ...trailer]);
+    }
+  } finally {
+    rmSync(index, { force: true });
+  }
+  if (result !== null && result.code === 0) {
+    writeTurnState(vault, settled());
+    // The real index still has the old content for these paths: bring it to the new commit (what `--only` does).
+    const sync = await git(["reset", "-q", "--", ...commit]);
+    const syncNote =
+      sync === null || sync.code !== 0
+        ? `The index could not be updated for ${commit.join(", ")} (\`git reset\` ${failure(sync)}): \`git status\` may list them as staged. Tell the user to run \`git reset -- <path>\` for each.`
+        : "";
+    const after = [reason, syncNote].filter((n) => n !== "").join("\n");
+    return { decision: "done", context: `Committed: ${message}`, ...(after !== "" ? { reason: after } : {}) };
   }
 
-  const output = `${commit?.stdout ?? ""}${commit?.stderr ?? ""}`.trim() || "git commit could not be run";
+  const output = `${result?.stdout ?? ""}${result?.stderr ?? ""}`.trim() || "git commit could not be run";
   const attempts = retries + 1;
-  // A failed `git add` records nothing: whatever it staged counts as the owner's from now on.
-  const kept = { ...state, staged: { ...ours, ...staging } };
-  const indexNote = `\nNothing was unstaged: check \`git status\`. ${paths.join(", ")} may be staged; the user can commit them, or unstage them with \`git restore --staged\`.`;
+  const stillPending = [...commit, ...held, ...unsure];
   if (attempts <= MAX_COMMIT_RETRIES) {
-    writeTurnState(vault, { ...kept, retries: attempts });
+    writeTurnState(vault, pending(stillPending, attempts));
     return {
       decision: "continue",
-      reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}`,
+      reason: `The automatic commit was blocked (retry ${attempts} of ${MAX_COMMIT_RETRIES}). Fix these issues, then finish the turn again:\n${output}${reason === "" ? "" : `\n${reason}`}`,
     };
   }
-  writeTurnState(vault, { ...kept, retries: 0 });
+  writeTurnState(vault, pending(stillPending, 0));
   return {
     decision: "done",
-    reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries; the automatic commit tries again at the end of the next turn. Tell the user about these issues:\n${output}${indexNote}`,
+    reason: `Nothing was committed after ${MAX_COMMIT_RETRIES} retries, and nothing was staged: the changes stay in the working tree, and the automatic commit tries again at the end of the next turn. Tell the user about these issues:\n${output}${reason === "" ? "" : `\n${reason}`}`,
   };
 }
 
