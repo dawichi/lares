@@ -1,6 +1,6 @@
 # Threat Model
 
-**Status:** Decided scope ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). Implemented: the `lares doctor` safety checks ([platform checks](platform-checks.md)), the secret scan ([rules](secret-scan.md)), the hook commands, the Git floor (`pre-commit`, `pre-push`), and framework integrity against `upstream.lock`. Agent adapters, the dashboard and the backup controls below are proposed design and are not implemented yet. This document satisfies SEC-001. A user-facing version ships in `spec/security.md` (M3).
+**Status:** Decided scope ([0004](../decisions/0004-data-never-leaves-unencrypted.md)). Implemented: the `lares doctor` safety checks ([platform checks](platform-checks.md)), the secret scan ([rules](secret-scan.md)), the hook commands, the Git floor (`pre-commit`, `pre-push`), framework integrity against `upstream.lock`, the Claude Code and Codex adapters, the desktop dashboard ([dashboard](../architecture/dashboard.md)) and the Restic backup controls with a verified test restore ([backup](../operations/backup.md)). This document satisfies SEC-001. A user-facing version is planned as `spec/security.md`.
 
 ## Assets
 
@@ -45,6 +45,7 @@
 - **A compromised, unlocked machine** or malicious local processes running as the user. They can read the plain-text vault directly.
 - **A malicious agent** that deliberately bypasses hooks (`--no-verify`, editing the hooks). Hooks prevent accidents. They are not a sandbox.
 - **The model provider.** Any vault content the agent reads is sent to that agent's model provider under the provider's terms. Users must choose a provider, plan and settings (data retention, training opt-out) accordingly, and may keep the most sensitive areas out of agent tasks. The setup guide states this explicitly.
+- **A vault from someone else.** Treat an unfamiliar vault as software you run: inside it, the `lares` launcher, the hooks and the agent wrappers run that vault's own `.lares/` code.
 - **Coercion, shoulder-surfing, or physical access while unlocked.**
 - **Forgotten passwords.** Restic encryption has no recovery path. That is why a paper copy is part of setup.
 - **A compromise of the maintainer's GitHub account** (the main residual risk for releases). Releases are not signed, so whoever controls that account can publish a new release tag with malicious code, and Lares can't tell it apart from a real one. The mitigation is two-factor authentication on the account. What remains for users is the agent's review of the exact commit before setup and of every change before an upgrade, and pinning: an already reviewed commit can't be swapped by moving its tag. A review can miss a well-hidden change, and third-party dependencies are checked (license record, 14-day release age, audit), not read line by line.
