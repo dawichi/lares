@@ -203,7 +203,7 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
   const review = [
     `Installed: ${lock.upstream.tag} at ${lock.upstream.commit} (recorded in upstream.lock)`,
     `Target: ${tag} at ${commit}`,
-    `Review the changed Lares files before approving: git diff ${lock.upstream.commit} ${commit} -- ${releaseRoots(manifest.upstream).join(" ")}`,
+    `Review the changed Lares files before approving, in a clone of the release (the commits are not in the vault): git diff ${lock.upstream.commit} ${commit} -- ${releaseRoots(manifest.upstream).join(" ")}`,
   ];
   return { changes, guideText, review, commit, from: lock.upstream.commit, bun: manager[1], snapshot, makeLock };
 }

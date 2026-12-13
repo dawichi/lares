@@ -111,3 +111,37 @@ test("the CLI rejects ordinary approval for a sensitive plan and respects a term
   expect(readFileSync(join(f.vault, path), "utf8")).toBe(local);
   expect(existsSync(join(f.vault, MARKER))).toBe(false);
 });
+
+test("an upgrade or reset without Rust: the desktop dashboard is built only when the vault has it, or with --desktop", async () => {
+  const f = evolutionFixture();
+  write(f.vault, APP, "// Local edit.\n");
+  f.commit(f.vault);
+  const calls: string[] = [];
+  // No cargo on this machine.
+  const noCargo: Runner = async (args, opts) => {
+    calls.push(args.join(" "));
+    return args[0] === "cargo" ? null : f.run(args, opts);
+  };
+  const reset = (args: string[]) =>
+    parseEvolution("reset-app", [...args, "--source", f.source, "--path", APP], f.vault);
+  const digest = (out: string) => /Plan digest: ([a-f0-9]{64})/.exec(out)?.[1] ?? "";
+  const plan = await evolve(reset(["plan"]), { run: noCargo });
+  const applied = await evolve(reset(["apply", "--approve", `ordinary:${digest(plan.out)}`]), { run: noCargo });
+  expect(applied.code).toBe(0);
+  expect(applied.out).toContain("not rebuilt");
+  expect(calls.some((c) => c.startsWith("cargo"))).toBe(false);
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe(BASE);
+
+  // Asked for explicitly, the build runs (and fails clearly without cargo), with the vault's target folder.
+  write(f.vault, APP, "// Another local edit.\n");
+  f.commit(f.vault);
+  calls.length = 0;
+  const again = await evolve(reset(["plan"]), { run: noCargo });
+  const desktop = await evolve(reset(["apply", "--desktop", "--approve", `ordinary:${digest(again.out)}`]), {
+    run: noCargo,
+  });
+  expect(desktop.code).toBe(2);
+  expect(desktop.out).toContain("Desktop build failed");
+  expect(calls.find((c) => c.startsWith("cargo"))).toContain("--target-dir");
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe("// Another local edit.\n");
+});

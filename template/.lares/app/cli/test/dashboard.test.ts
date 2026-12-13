@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseDashboardConfig } from "@lares/core";
-import { dashboard, dashboardBinary, launchArgs } from "../src/dashboard.ts";
+import { dashboard, dashboardBinary, dashboardCargoBuild, dashboardTargetDir, launchArgs } from "../src/dashboard.ts";
 import { tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
@@ -50,7 +50,7 @@ test("--build runs vite then cargo --locked, then starts the binary with the man
   expect(result.code).toBe(0);
   expect(calls).toEqual([
     "bun run build @ /.lares/app/desktop/ui",
-    "cargo build --release --locked -p lares-dashboard @ /.lares/app/desktop",
+    `cargo build --release --locked --target-dir ${join(v.dir, ".lares/app/desktop/target")} -p lares-dashboard @ /.lares/app/desktop`,
     `${dashboardBinary(v.dir)} --vault ${v.dir} --allow areas --allow sources/notes @ `,
   ]);
 });
@@ -69,4 +69,13 @@ test("not built, no cargo, or a failed build stop with a clear message", async (
     cmd[0] === "bun" ? 1 : 0,
   );
   expect(failed).toEqual({ code: 1, out: "The dashboard UI build (vite build) failed." });
+});
+
+test("the build always names the vault's target folder, so CARGO_TARGET_DIR can't move the binary", () => {
+  const cmd = dashboardCargoBuild("/v");
+  expect(cmd.slice(cmd.indexOf("--target-dir"), cmd.indexOf("--target-dir") + 2)).toEqual([
+    "--target-dir",
+    dashboardTargetDir("/v"),
+  ]);
+  expect(dashboardBinary("/v", "linux").startsWith(dashboardTargetDir("/v"))).toBe(true);
 });

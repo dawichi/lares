@@ -51,7 +51,7 @@ test("the plan names the recorded and target commits and the diff to review; a l
     expect(plan.review).toEqual([
       `Installed: ${OLD} at ${f.baseCommit} (recorded in upstream.lock)`,
       `Target: ${NEXT} at ${target}`,
-      `Review the changed Lares files before approving: git diff ${f.baseCommit} ${target} -- template/.lares migrations`,
+      `Review the changed Lares files before approving, in a clone of the release (the commits are not in the vault): git diff ${f.baseCommit} ${target} -- template/.lares migrations`,
     ]);
     expect(plan.changes.map((change) => change.path)).toContain(APP);
     expect(readFileSync(join(f.vault, APP), "utf8")).toBe(BASE);

@@ -27,12 +27,30 @@ export const foreground: ForegroundRunner = async (cmd, cwd) => {
   }
 };
 
+/**
+ * Where a vault's dashboard is built. Always passed to cargo as `--target-dir`, so a CARGO_TARGET_DIR set in the
+ * environment (or in a Cargo config) can't move the binary somewhere `lares dashboard` and upgrades don't look.
+ */
+export function dashboardTargetDir(vault: string): string {
+  return join(vault, ".lares/app/desktop/target");
+}
+
 export function dashboardBinary(vault: string, platform: string = process.platform): string {
-  return join(
-    vault,
-    ".lares/app/desktop/target/release",
-    platform === "win32" ? "lares-dashboard.exe" : "lares-dashboard",
-  );
+  return join(dashboardTargetDir(vault), "release", platform === "win32" ? "lares-dashboard.exe" : "lares-dashboard");
+}
+
+/** The cargo command that builds a vault's dashboard (run in `.lares/app/desktop`). */
+export function dashboardCargoBuild(vault: string): string[] {
+  return [
+    "cargo",
+    "build",
+    "--release",
+    "--locked",
+    "--target-dir",
+    dashboardTargetDir(vault),
+    "-p",
+    "lares-dashboard",
+  ];
 }
 
 /** The launch arguments: the vault and its allow-list. */
@@ -57,7 +75,7 @@ export async function dashboard(options: DashboardOptions, run: ForegroundRunner
   if (options.build) {
     const ui = await run(["bun", "run", "build"], join(desktop, "ui"));
     if (ui !== 0) return { code: 1, out: "The dashboard UI build (vite build) failed." };
-    const app = await run(["cargo", "build", "--release", "--locked", "-p", "lares-dashboard"], desktop);
+    const app = await run(dashboardCargoBuild(vault), desktop);
     if (app === null) {
       return { code: 2, out: "cargo could not be run. Install Rust (see the README requirements) and retry." };
     }

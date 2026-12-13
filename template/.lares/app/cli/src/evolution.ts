@@ -1,10 +1,10 @@
 import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Change, type ChangePlan, type Confirm, reviewPlan, reviewText, terminalConfirm } from "./change-plan.ts";
-import { dashboardBinary } from "./dashboard.ts";
+import { dashboardBinary, dashboardCargoBuild } from "./dashboard.ts";
 import type { CommandResult } from "./doctor.ts";
 import { appFiles, putImage, readImage, safeLocation, sameImage } from "./evolution-files.ts";
-import { type Runner, runProcess } from "./process.ts";
+import { INSTALL_TIMEOUT_MS, type Runner, runProcess } from "./process.ts";
 import { ReleaseCache } from "./release.ts";
 import { resetChanges } from "./reset-app.ts";
 import { checkedBase, loadLock, loadManifest, lockChange, upgradeChanges } from "./upgrade.ts";
@@ -13,7 +13,8 @@ type Operation = "upgrade" | "reset-app";
 export const EVOLUTION_USAGE = `Usage:
   lares upgrade plan|apply --tag vX.Y.Z [--vault <vault>] [--source <release checkout>]
   lares reset-app plan|apply [--full | --path <path> ... | --feature <heading> ...] [--vault <vault>] [--source <release checkout>]
-  Apply with --approve ordinary:<full digest> for ordinary changes or --terminal for security-relevant changes.`;
+  Apply with --approve ordinary:<full digest> for ordinary changes or --terminal for security-relevant changes.
+  The desktop dashboard (Rust) is rebuilt only when this vault has it built, or with --desktop.`;
 
 export interface EvolutionOptions {
   readonly operation: Operation;
@@ -23,6 +24,8 @@ export interface EvolutionOptions {
   readonly source?: string;
   readonly approve?: string;
   readonly terminal: boolean;
+  /** Build the desktop dashboard even if this vault has no built one. */
+  readonly desktop?: boolean;
   readonly full: boolean;
   readonly paths: readonly string[];
   readonly features: readonly string[];
@@ -36,9 +39,21 @@ export function parseEvolution(operation: Operation, args: readonly string[], cw
   const features: string[] = [];
   for (let i = 1; i < args.length; i++) {
     const key = args[i] ?? "";
-    if (!["--vault", "--tag", "--source", "--approve", "--terminal", "--full", "--path", "--feature"].includes(key))
+    if (
+      ![
+        "--vault",
+        "--tag",
+        "--source",
+        "--approve",
+        "--terminal",
+        "--desktop",
+        "--full",
+        "--path",
+        "--feature",
+      ].includes(key)
+    )
       throw new Error("Unknown option. See --help.");
-    if (key === "--terminal" || key === "--full") {
+    if (key === "--terminal" || key === "--full" || key === "--desktop") {
       values.set(key, "");
       continue;
     }
@@ -54,6 +69,7 @@ export function parseEvolution(operation: Operation, args: readonly string[], cw
     apply: sub === "apply",
     vault: values.get("--vault") ?? cwd,
     terminal: values.has("--terminal"),
+    desktop: values.has("--desktop"),
     full: values.has("--full"),
     paths,
     features,
@@ -84,7 +100,7 @@ export interface EvolutionDeps {
   readonly build?: (candidate: string, run: Runner) => Promise<void>;
 }
 
-const BUILD_TIMEOUT = 15 * 60_000;
+const BUILD_TIMEOUT = INSTALL_TIMEOUT_MS;
 
 async function execute(run: Runner, cmd: string[], cwd: string, reason: string, timeoutMs = 10_000) {
   const outcome = await run(cmd, { cwd, timeoutMs });
@@ -138,7 +154,7 @@ async function buildCandidate(candidate: string, run: Runner) {
   await buildUi(candidate, run);
   await execute(
     run,
-    ["cargo", "build", "--release", "--locked", "--target-dir", join(desktop, "target"), "-p", "lares-dashboard"],
+    dashboardCargoBuild(candidate),
     desktop,
     "Desktop build failed. Check the Rust and platform requirements.",
     BUILD_TIMEOUT,
@@ -167,6 +183,7 @@ async function applyPlan(
   cache: ReleaseCache,
   deps: EvolutionDeps,
   operation: Operation,
+  desktop: boolean,
 ) {
   const run = deps.run ?? runProcess;
   const marker = join(vault, ".git/lares-evolution");
@@ -183,7 +200,8 @@ async function applyPlan(
   try {
     appCandidate(vault, candidate, plan.changes);
     await install(candidate, run);
-    await (deps.build ?? buildCandidate)(candidate, run);
+    // Rust is needed only by the desktop dashboard: build it when this vault uses it, or when asked.
+    if (desktop) await (deps.build ?? buildCandidate)(candidate, run);
     if ((await cleanHead(vault, run)) !== head) throw new Error("The vault HEAD changed. Plan again.");
     checkInputs(vault, plan);
     const paths = plan.changes.map((c) => c.path);
@@ -316,12 +334,16 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
         return { code: 2, out: "Terminal confirmation was declined or unavailable. No vault files changed." };
     } else if (options.approve !== `ordinary:${plan.digest}`)
       return { code: 2, out: "The digest does not match the current plan. Review a new plan." };
-    await applyPlan(vault, plan, head, cache, deps, options.operation);
+    const desktop = options.desktop === true || existsSync(dashboardBinary(vault));
+    await applyPlan(vault, plan, head, cache, deps, options.operation, desktop);
     const codex = plan.changes.some((change) => change.path === ".codex/hooks.json");
     return {
       code: 0,
       out: [
         `Applied and committed ${options.operation} (${plan.digest.slice(0, 12)}).`,
+        ...(desktop
+          ? []
+          : ["The desktop dashboard is not built in this vault, so it was not rebuilt (`lares dashboard --build`)."]),
         ...(codex ? ["In Codex, run /hooks to review and re-trust the updated hooks."] : []),
       ].join("\n"),
     };
