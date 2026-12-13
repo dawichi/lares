@@ -385,6 +385,25 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
+  // The real first release: its own clone, tagged v0.1.0-beta, with the repository's migration guide (nothing
+  // generated), so a tag on main installs as is.
+  const asIsClone = join(root, "release-as-is");
+  must(["git", "clone", "-q", "--no-hardlinks", clone, asIsClone], root);
+  must(["git", "remote", "remove", "origin"], asIsClone);
+  must(["git", "tag", "-d", TAG], asIsClone);
+  must(["git", "tag", "-a", "-m", "v0.1.0-beta", "v0.1.0-beta"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.1.0-beta.md"), "utf8");
+  const asIs = sh(
+    ["bun", setupDriver, "--vault", join(home, "as-is"), ...args.map((a) => (a === clone ? asIsClone : a))],
+    root,
+  );
+  check(
+    "setup installs the real v0.1.0-beta tag with the repository's own migrations/v0.1.0-beta.md",
+    asIs.code === 0 &&
+      readFileSync(join(asIsClone, "migrations/v0.1.0-beta.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.1.0-beta"'),
+    asIs.out.slice(-500),
+  );
 
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {

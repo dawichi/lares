@@ -96,7 +96,7 @@ The Windows job is never required. Then set CI-004 in [`project-standards.yml`](
 
 **6. Enable private vulnerability reporting.** Open Settings → Advanced Security → **Private vulnerability reporting** → Enable, or run `gh api -X PUT repos/<owner>/lares/private-vulnerability-reporting`. Check that the Security tab shows "Report a vulnerability" to a signed-in account that isn't yours. [`SECURITY.md`](../SECURITY.md) points there.
 
-**7. The `v0.1.0-beta` release tag.** A release is a normal annotated tag on a green `main` commit, created and pushed by the maintainer; it is not signed. Move the notes from [`migrations/unreleased.md`](../migrations/unreleased.md) into `migrations/v0.1.0-beta.md`. This is the first public release, so a fresh setup has nothing to migrate: the guide can say so and keep the notes for reference. Reset `unreleased.md` to its header, run the full local suite, commit and push, and wait for a green CI. Then:
+**7. The `v0.1.0-beta` release tag.** A release is a normal annotated tag on a green `main` commit, created and pushed by the maintainer; it is not signed. The guide [`migrations/v0.1.0-beta.md`](../migrations/v0.1.0-beta.md) is on `main` (LARES-072), and the e2e installs that tag with it. Notes added to `unreleased.md` after that go into the guide before tagging. Wait for a green CI on `main`, then:
 
 ```sh
 git switch main && git pull --ff-only
