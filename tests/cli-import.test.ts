@@ -19,7 +19,7 @@ import { hook } from "../template/.lares/app/cli/src/hook.ts";
 import { IMPORT_CHECKS, importCommand, writeAtomic } from "../template/.lares/app/cli/src/import.ts";
 import { readTurnState } from "../template/.lares/app/cli/src/turn-state.ts";
 import { GIT_ENV, git } from "../template/.lares/app/cli/test/git-vault.ts";
-import { DEMO_VAULT } from "./helpers.ts";
+import { DEMO_VAULT, REPO } from "./helpers.ts";
 
 const LEDGER = "areas/finance-ledger/data/transactions.csv";
 const STATEMENT = "sources/demo-bank/2026-12-07.csv";
@@ -225,4 +225,30 @@ describe("lares import", () => {
     expect(body).toBe(`lares: update ${LEDGER}\n\nLares-Agent: claude-code\nLares-Import: demo-bank ${sha}`);
     expect(readTurnState(dir).imports).toEqual([]);
   }, 30_000);
+
+  test("six imports run at the same time keep all six statements' rows (one lock per vault)", async () => {
+    const dir = vault();
+    const names = Array.from({ length: 6 }, (_, i) => `ParallelBatch${i}`);
+    const files = names.map((name) =>
+      addSource(dir, `${name}.csv`, `Demo Bank\nx\nDate;Description;Amount;Balance\n08/12/2026;${name};-1,00;0\n`),
+    );
+    const main = join(REPO, "template/.lares/app/cli/src/main.ts");
+    const runs = files.map((file) =>
+      Bun.spawn(["bun", main, "import", "demo-bank", file, "--write", "--json", "--vault", dir], {
+        stdout: "pipe",
+        stderr: "pipe",
+      }),
+    );
+    const results = await Promise.all(
+      runs.map(async (p) => ({ code: await p.exited, out: await new Response(p.stdout).text() })),
+    );
+    for (const r of results) {
+      expect(r.code).toBe(0);
+      expect(JSON.parse(r.out).written).toBe(true);
+    }
+    const ledger = readFileSync(join(dir, LEDGER), "utf8");
+    expect(names.filter((n) => ledger.includes(n))).toEqual(names);
+    expect(readTurnState(dir).imports).toHaveLength(6);
+    expect(readdirSync(join(dir, ".lares/state")).filter((f) => f.endsWith(".lock"))).toEqual([]);
+  }, 60_000);
 });

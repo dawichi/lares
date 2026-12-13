@@ -5,7 +5,7 @@
  * - only rows the mapping engine produced, only to the mapping's target, which must be a module dataset
  *   marked `lares:import`; the input must be inside `sources/`. There is no other write path;
  * - after the exact checks `lares hook` runs (`writeProblems`, `contractErrors`), not copies;
- * - atomically (temporary file, then rename);
+ * - atomically (temporary file, then rename), with the whole read-to-record step under a per-vault lock;
  * - recording the path and the import for the turn-end commit, which gets a `Lares-Import:` trailer.
  */
 import { createHash } from "node:crypto";
@@ -27,6 +27,7 @@ import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { contractErrors, writeProblems } from "./hook.ts";
 import { readTurnState, writeTurnState } from "./turn-state.ts";
+import { VaultLockTimeout, withVaultLock } from "./vault-lock.ts";
 
 export const IMPORT_USAGE = `Usage: lares import <mapping> <file in sources/> [--write] [--json] [--vault <path>]
 Previews the rows a mapping produces from a bank export: new rows, duplicates skipped, rows that failed.
@@ -120,7 +121,18 @@ export async function importCommand(args: ImportArgs, ops: WriteOps = NODE_OPS):
   } catch {
     return fail(2, `${args.vault}: not found`);
   }
+  if (!args.write) return runImport(vault, args, ops);
+  // Read, dedupe, check and replace under one per-vault lock, so concurrent imports can't drop each other's
+  // rows: everything is read after the lock is held.
+  try {
+    return await withVaultLock(vault, "import", () => runImport(vault, args, ops));
+  } catch (error) {
+    if (error instanceof VaultLockTimeout) return fail(1, error.message);
+    throw error;
+  }
+}
 
+async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promise<CommandResult> {
   // The mapping: exactly one file with that name.
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(args.mapping)) return fail(2, `${args.mapping}: not a mapping name`);
   const files = mappingFiles(vault, args.mapping);
