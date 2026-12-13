@@ -1,37 +1,68 @@
 # Lares
 
-**Your own records, kept by your AI agent, in plain files on your own machine.**
+**A second brain maintained by your AI agent.**
 
-Lares turns one folder in your home directory into a vault: notes, registries and datasets in Markdown, CSV and YAML that your AI agent (Claude Code or Codex) writes and maintains as you work with it, that you can always read yourself, and that a local, read-only dashboard shows as an agenda, area pages, charts and a budget. The vault stays on your machine: it is a Git repository with no remote, and backups, if you choose them, are encrypted with Restic before they go to targets you pick. What your agent reads from the vault is sent to its model provider (Anthropic or OpenAI), like anything else you show it.
+Tell Claude Code or Codex what you want to remember. Your agent organizes your notes, tasks and records in a folder on your computer. Ask about them later, open the files yourself or see what's coming up in a local, read-only dashboard.
 
-Lares is not an app you download. It is source code plus a setup guide. Your agent installs it into a new vault, adapts it to you, and keeps it up to date from tagged releases, reviewing every change before it applies.
+[Getting started](#getting-started) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-> **Status: v0.1 beta.** macOS is the supported platform; Linux and Windows are experimental. Expect rough edges and format changes before v1. See [the work queue](docs/work/TODO.md).
+**v0.1 beta** · MIT · macOS supported · Linux and Windows experimental
 
-![The Agenda board of the fictional demo vault: overdue, today, this week and later columns of loops, reminders and events](docs/images/agenda.png)
+## How it works
 
-## Who it is for
+**Illustrative example** from the fictional [demo vault](demo-vault/). Imagine asking your agent:
 
-One person who wants their agent to keep records for them. Every vault has **one owner**; it is never shared. When you set it up, you say what it is for:
+> Add “Check if the winter wipers streak” to my car tasks for December 17, 2026.
 
-- **personal:** your own life: money, home, health, documents, a journal;
-- **freelance:** your own practice: clients, projects, invoices, admin;
-- **work:** your own work notes: projects, meetings, people, the tickets you follow (read with the tracker's own CLI and your own sign-in; no credential goes into the vault);
-- **mix:** personal and work in one vault. Or keep them apart in two vaults.
+On December 10, the task appears at the top of **Later** in the Agenda.
 
-## Quickstart
+![Agenda on December 10, 2026, with the winter wipers task in Later for December 17](docs/images/agenda.png)
 
-1. **Point your agent at this repository's URL and run `/setup`.** Open Claude Code or Codex in your home folder and say:
+The dashboard reads that task from a Markdown table. Here's the matching row in [loops.md](demo-vault/loops.md):
 
-   > Set up Lares from `<this repository's URL>`: read `setup/SETUP.md` and run `/setup` with me.
+| id | title | status | opened | review | area | source | notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| L-014 | Check if the winter wipers streak | open | 2026-10-16 | 2026-12-17 | car | Robin |  |
 
-   Use the address of the page you are reading. `/setup` is the guided install in [setup/SETUP.md](setup/SETUP.md); your agent follows it step by step.
-2. **Answer the interview.** What the vault is for, its name and folder (for example `~/brain`), your language and timezone, which agents you use, and how to back it up. Modules such as the household ledger are offered only when they fit.
-3. **Confirm in your own terminal.** Your agent fetches a release, tells you briefly what the code it installs does, and gives you one command to run. Nothing is installed until you do.
-4. **Set up a backup before real data goes in.** You create the Restic password yourself and keep it on paper; your agent never sees it. Then `lares backup run` makes a backup and checks it with a test restore.
-5. **Open the dashboard:** `lares dashboard --build` (the first build takes a few minutes).
+Later you can ask, “What else do I need to do for the car this month?”
 
-Then just work with your agent in the vault: tell it facts ("renewed the car insurance, 2026-12-01"), ask what is due, import a bank export. It files things where they belong, and every turn is a commit you can review.
+## What you can track
+
+Each folder, or **vault**, belongs to one person. Use it for personal records such as renewals and journal entries, freelance projects and invoices, or your own meeting notes and follow-ups at work. Mix them in one vault or keep them separate.
+
+## A look inside
+
+Your agent works with plain Markdown, CSV and YAML files. You can open them in any editor and review changes in local Git history. Here's part of the [demo vault](demo-vault/):
+
+```text
+~/brain/
+├── areas/
+│   ├── car/
+│   ├── career/
+│   ├── home/
+│   └── journal/
+├── events.csv
+└── loops.md
+```
+
+With the optional household ledger, you can import bank exports and compare spending with your budget.
+
+![November spending by category, with limits and six-month averages from the fictional bank](docs/images/budget.png)
+
+<details>
+<summary>Explore custom views and an interview board</summary>
+
+Ask your agent to show car costs by month or group interview steps by status. It can define charts, tables and boards in files alongside your records.
+
+![Views including car costs by month, a reading log and a games backlog](docs/images/views.png)
+
+![Career board in dark mode with active, waiting and closed interview steps](docs/images/area-board-dark.png)
+
+</details>
+
+## Getting started
+
+Lares installs from source. Expect rough edges and format changes before v1. **What your agent reads goes to its model provider** (Anthropic for Claude Code or OpenAI for Codex). Read the [privacy notes](#privacy-and-ownership) before adding sensitive information.
 
 ### Before you start
 
@@ -42,35 +73,34 @@ Then just work with your agent in the vault: tell it facts ("renewed the car ins
 - **Rust** at the version in [rust-toolchain.toml](template/.lares/app/desktop/rust-toolchain.toml), to build the desktop dashboard from source. Without it, `lares serve` shows the same read-only dashboard in your browser over loopback, with a per-run token ([web-mode security](docs/architecture/dashboard.md#web-mode-lares-serve-opt-in)).
 - A vault folder **outside cloud-synced folders** (iCloud Drive, Desktop and Documents with iCloud, Dropbox, OneDrive, Google Drive). Setup refuses them.
 
-## What you get
+### Set up a vault
 
-| | |
-|---|---|
-| ![Budget page: spending per category against its limit, with sparklines](docs/images/budget.png) | ![Views page: charts, tables and numbers defined as files in the vault](docs/images/views.png) |
-| **Budget** from the optional household ledger: categories against limits, averages, exceptional spending. | **Views**: charts, tables, stat tiles and boards, declared as small files your agent writes. |
+Open Claude Code or Codex in your home folder and paste this prompt:
 
-![An area page in dark mode: a board of interview steps grouped by status](docs/images/area-board-dark.png)
+```text
+Set up Lares from https://github.com/dawichi/lares.
+Read setup/SETUP.md and run /setup with me.
+```
 
-- **A vault:** plain Markdown, CSV and YAML in one folder, versioned with Git locally and never pushed anywhere.
-- **A contract:** typed notes, registries and datasets with schemas that live in the vault. `lares doctor` checks them, and Git hooks block a commit that breaks them.
-- **A CLI (`lares`):** `doctor`, `today`, `import`, `backup`, `upgrade` and more, run with Bun from source.
-- **A dashboard:** a Tauri desktop app that only reads the vault, through an allow-list, with no network access.
-- **Modules:** `finance-ledger` (one household ledger with bank imports, reconciliation and shared balances) and `media-log`.
-- **Agent skills and hooks** for Claude Code and Codex, with Git hooks as the protection floor for any agent.
-- **Encrypted backups** with Restic to as many targets as you like, each checked by a real test restore.
+1. Follow the [guided setup](setup/SETUP.md). Choose a folder, language, timezone, agents, modules and backup plan.
+2. Review the release with your agent. Run the confirmation command yourself in your terminal to install it.
+3. If you choose backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data.
+4. Open the dashboard with `lares serve` in your browser or build the desktop app with `lares dashboard --build`. The first build can take a few minutes.
 
-Every screenshot here comes from [demo-vault](demo-vault/), a fictional persona with an invented bank.
+Start your next agent session in the vault folder.
 
-## Privacy
+## Privacy and ownership
 
-- Your data stays on your machine, except for the encrypted backups you set up. The vault has no Git remote, and a hook blocks `git push`.
-- **What your agent reads goes to its model provider** (Anthropic for Claude Code, OpenAI for Codex), under their terms.
+- The vault is a local Git repository with no remote. A hook blocks `git push`. Your files stay readable even if you stop using Lares.
+- The desktop dashboard is read-only and has no network access. The browser version runs locally over loopback.
+- **Your agent sends what it reads to its model provider**, under that provider's terms. Only use information you're comfortable sharing with Anthropic or OpenAI.
+- Optional Restic backups are encrypted before they go to the destinations you choose. Without a backup, losing the drive can mean losing the vault and its history.
 
-## Installs and upgrades
+## Under the hood
 
-Setup installs a named release and records its exact commit in your vault. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies.
-
-[Setup instructions](setup/SETUP.md) · [Release migration guides](migrations/README.md)
+- **Checks.** Schemas in the vault describe the records. `lares doctor` validates them, and Git hooks block commits that break the rules.
+- **Agents and tools.** Claude Code and Codex use Lares skills and hooks. The Bun CLI includes `today`, `import`, `backup` and `upgrade`. Optional modules include [finance-ledger](modules/finance-ledger/) and [media-log](modules/media-log/).
+- **Updates.** Setup records the installed release and its exact commit. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies. See the [migration guides](migrations/README.md).
 
 ## Contributing and security
 
