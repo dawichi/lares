@@ -8,6 +8,7 @@
  */
 import { buildSnapshot, readVaultFiles } from "@lares/core";
 import { DESKTOP, invoke } from "./ipc.ts";
+import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
@@ -46,17 +47,33 @@ function inlineScriptRuns(): Promise<boolean> {
   });
 }
 
-/** Waits until the page shows an h1 and is no longer loading; returns the h1 or the failure text. */
-async function settled(root: HTMLElement): Promise<{ title: string; failed: string | null }> {
+/**
+ * Waits until the page for `hash` is rendered (`main[data-route]`), shows an h1 and is no longer loading, and
+ * `ready` holds; returns the h1 or the failure text. Checking the route first means the previous page's h1 is
+ * never taken for the new one, however slowly the route changes.
+ */
+async function settled(
+  root: HTMLElement,
+  hash = window.location.hash,
+  ready: (root: HTMLElement) => boolean = () => true,
+): Promise<{ title: string; failed: string | null }> {
+  const route = href(parseRoute(hash));
+  let current = "";
   for (let i = 0; i < 100; i++) {
     await new Promise((r) => setTimeout(r, 50));
+    current = root.querySelector<HTMLElement>("main")?.dataset["route"] ?? "";
+    if (current !== route) continue;
     const failed = root.querySelector('main [role="alert"]');
     if (failed !== null) return { title: "", failed: failed.textContent ?? "failed" };
     const h1 = root.querySelector("main h1");
-    if (h1 !== null && root.querySelector('[aria-busy="true"]') === null)
+    if (h1 !== null && root.querySelector('[aria-busy="true"]') === null && ready(root))
       return { title: h1.textContent ?? "", failed: null };
   }
-  return { title: "", failed: "timed out" };
+  const h1 = root.querySelector("main h1")?.textContent ?? "";
+  return {
+    title: h1,
+    failed: current !== route ? `timed out on ${current || "no route"}, waiting for ${route}` : null,
+  };
 }
 
 /** Polls until `found` returns something other than null, undefined, false or 0 (or about 5 s pass). */
@@ -78,9 +95,15 @@ function pressKey(element: Element | null, key: string) {
   element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 }
 
-async function visit(root: HTMLElement, hash: string) {
+async function visit(root: HTMLElement, hash: string, ready?: (root: HTMLElement) => boolean) {
   window.location.hash = hash;
-  return settled(root);
+  return settled(root, hash, ready);
+}
+
+/** Escape from a dialog or sheet, once focus has moved inside it (Radix listens for keys on the focused content). */
+async function escapeFrom(element: Element | null | undefined) {
+  if (element !== null && element !== undefined) await waitFor(() => element.contains(document.activeElement));
+  pressKey(document.activeElement, "Escape");
 }
 
 /** Mounts the real app and visits every view (spec/ui.md, Views), its dialogs, menus, tooltips and toasts. */
@@ -176,7 +199,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   window.location.hash = "#/agenda";
   const startup = performance.now();
   mount();
-  const initial = await settled(root);
+  const initial = await settled(root, "#/agenda");
   checks.push({
     name: "startup reaches the agenda",
     ok: initial.failed === null && initial.title === "Agenda",
@@ -203,7 +226,8 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     detail: chartChunkLoaded() ? "loaded at startup" : "not loaded",
   });
   for (const [hash, title, check] of views) {
-    const page = await visit(root, hash);
+    // Ready when the route's own h1 and its own content are there (or the wait ends and the check reports why).
+    const page = await visit(root, hash, (r) => r.querySelector("main h1")?.textContent === title && check(r) === null);
     const problem = page.failed ?? (page.title !== title ? `h1 is "${page.title}"` : check(root));
     checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
   }
@@ -396,7 +420,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
     const prompt = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
     const locked = document.body.style.overflow === "hidden";
-    pressKey(document.activeElement ?? dialog, "Escape");
+    await escapeFrom(dialog);
     const closed = await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
     add(
       "a prompt dialog opens from the page header, naming only view files, and closes with Escape",
@@ -501,10 +525,10 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     done?.click();
     const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
     const prompt = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
-    pressKey(document.activeElement ?? dialog, "Escape");
+    await escapeFrom(dialog);
     const dialogClosed = await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
     const sheetStayed = document.querySelector("[data-item-sheet]") !== null;
-    pressKey(document.activeElement ?? sheet, "Escape");
+    await escapeFrom(sheet);
     const sheetClosed = await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     add(
       "an agenda item opens a sheet with its record, history and agent prompts",
@@ -529,12 +553,12 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     await visit(root, "#/agenda/board");
     root.querySelector<HTMLButtonElement>("[data-board-card] [data-open-item]")?.click();
     const fromBoard = await waitFor(() => document.querySelector("[data-item-sheet]"));
-    pressKey(document.activeElement, "Escape");
+    await escapeFrom(fromBoard);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     await visit(root, "#/agenda/calendar");
     root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]")?.click();
     const fromCalendar = await waitFor(() => document.querySelector("[data-item-sheet]"));
-    pressKey(document.activeElement, "Escape");
+    await escapeFrom(fromCalendar);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     add(
       "the item sheet opens from the board and the calendar too",
@@ -671,7 +695,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
     const fields = sheet?.querySelectorAll("[data-record-fields] dt").length ?? 0;
     const reference = /areas\/car\/data\/costs\.csv:\d+/.test(sheet?.textContent ?? "");
-    pressKey(document.activeElement ?? sheet, "Escape");
+    await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
     add(
       "a table view shows formatted rows, newest first, and a row opens its record",
@@ -695,7 +719,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const cards = root.querySelectorAll("[data-board-item]").length;
     root.querySelector<HTMLButtonElement>("[data-board-item] [data-open-record]")?.click();
     const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
-    pressKey(document.activeElement ?? sheet, "Escape");
+    await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
     // Stat tiles on the media log's Overview.
     await visit(root, "#/areas/media-log");
@@ -789,7 +813,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     pill?.click();
     const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
     const same = sheet?.querySelector("h2")?.textContent ?? "";
-    pressKey(document.activeElement ?? sheet, "Escape");
+    await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     const days = [...root.querySelectorAll<HTMLButtonElement>("[data-calendar-day]")];
     const other = days.find((d) => d.getAttribute("aria-pressed") === "false");
@@ -948,7 +972,7 @@ export async function checkAnyVaultViews(root: HTMLElement, mount: () => void): 
   window.location.hash = "#/agenda";
   const startup = performance.now();
   mount();
-  const initial = await settled(root);
+  const initial = await settled(root, "#/agenda");
   checks.push({
     name: "startup reaches the agenda",
     ok: initial.failed === null && initial.title === "Agenda",

@@ -261,7 +261,8 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
       <Sidebar label="Main">
         <Navigation route={props.route} />
       </Sidebar>
-      <SidebarInset>
+      {/* data-route: the route this page renders, so the self-test waits for the page it asked for. */}
+      <SidebarInset data-route={href(props.route)}>
         <MobileBar />
         <div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10">{props.children}</div>
       </SidebarInset>
