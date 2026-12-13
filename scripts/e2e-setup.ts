@@ -288,7 +288,8 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  must(["git", "clone", "-q", "--no-hardlinks", REPO, clone], root);
+  // --no-tags: release tags in this checkout (a published v0.1.0-beta) never reach the throwaway release.
+  must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
     .split("\0")
@@ -388,9 +389,8 @@ process.exit(result.code);
   // The real first release: its own clone, tagged v0.1.0-beta, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
-  must(["git", "clone", "-q", "--no-hardlinks", clone, asIsClone], root);
+  must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-d", TAG], asIsClone);
   must(["git", "tag", "-a", "-m", "v0.1.0-beta", "v0.1.0-beta"], asIsClone);
   const realGuide = readFileSync(join(REPO, "migrations/v0.1.0-beta.md"), "utf8");
   const asIs = sh(
