@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import type { ForegroundRunner } from "./dashboard.ts";
 
 const FORMAT = "lares-macos-v1";
@@ -74,7 +74,7 @@ function checkContents(path: string) {
     "Contents/_CodeSignature/CodeResources",
   ]);
   for (const name of readdirSync(path, { recursive: true, encoding: "utf8" })) {
-    if (!expected.has(name) || lstatSync(join(path, name)).isSymbolicLink())
+    if (!expected.has(name.split(sep).join("/")) || lstatSync(join(path, name)).isSymbolicLink())
       throw new Error(`Unexpected files in ${path}. Move it aside before reinstalling.`);
   }
 }
