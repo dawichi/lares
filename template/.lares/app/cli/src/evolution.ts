@@ -1,9 +1,10 @@
 import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type Change, type ChangePlan, type Confirm, reviewPlan, reviewText, terminalConfirm } from "./change-plan.ts";
-import { dashboardBinary, dashboardCargoBuild } from "./dashboard.ts";
+import { dashboardBinary, dashboardCargoBuild, foreground } from "./dashboard.ts";
 import type { CommandResult } from "./doctor.ts";
 import { appFiles, putImage, readImage, safeLocation, sameImage } from "./evolution-files.ts";
+import { appLocation, installMacApp } from "./macos-app.ts";
 import { INSTALL_TIMEOUT_MS, type Runner, runProcess } from "./process.ts";
 import { ReleaseCache } from "./release.ts";
 import { resetChanges } from "./reset-app.ts";
@@ -301,6 +302,10 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
     const source = options.source === undefined ? lock.upstream.repository : realpathSync(resolve(options.source));
     const local = options.source !== undefined;
     cache = new ReleaseCache(vault);
+    const managedApp =
+      process.platform === "darwin" && existsSync(dashboardBinary(vault)) && appLocation(vault).managed
+        ? [`Also refresh the installed macOS dashboard at ${appLocation(vault).path}`]
+        : [];
     let plan: ChangePlan;
     if (options.operation === "upgrade" && options.tag !== undefined) {
       const data = upgradeChanges(vault, cache, source, local, options.tag);
@@ -310,7 +315,7 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
         throw new Error(`The target pins Bun ${data.bun}. See the migration guide before applying.`);
       plan = reviewPlan(
         `Upgrade ${lock.upstream.tag} → ${options.tag}`,
-        [head, ...data.review],
+        [head, ...data.review, ...managedApp],
         [...data.changes, lockChange(vault, cache.dir)],
         data.guideText,
       );
@@ -319,7 +324,7 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
       const data = resetChanges(vault, base, options);
       plan = reviewPlan(
         `Reset app to ${lock.upstream.tag}`,
-        [head, lock.upstream.commit, ...data.context],
+        [head, lock.upstream.commit, ...data.context, ...managedApp],
         data.changes,
       );
     }
@@ -336,6 +341,16 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
       return { code: 2, out: "The digest does not match the current plan. Review a new plan." };
     const desktop = options.desktop === true || existsSync(dashboardBinary(vault));
     await applyPlan(vault, plan, head, cache, deps, options.operation, desktop);
+    if (managedApp.length && appLocation(vault).managed) {
+      try {
+        await installMacApp(vault, dashboardBinary(vault), foreground);
+      } catch (error) {
+        return {
+          code: 2,
+          out: `Vault ${options.operation} committed. App refresh failed. ${error instanceof Error ? error.message : ""} Retry with lares dashboard --install-app.`,
+        };
+      }
+    }
     const codex = plan.changes.some((change) => change.path === ".codex/hooks.json");
     return {
       code: 0,

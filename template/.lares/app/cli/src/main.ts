@@ -41,7 +41,7 @@ Commands:
   context "topic or ID"              Find notes and records with source references
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
-  dashboard [--build] [--self-test]   Build (from source: vite and cargo) and open the read-only desktop dashboard
+  dashboard [--build] [--install-app] [--self-test]  Open the dashboard. --install-app installs a macOS app in ~/Applications
   serve [--build]                    Web mode (fallback): the dashboard on 127.0.0.1 with a per-run token
   import <mapping> <file> [--write]  Preview, then append, the rows a bank-export mapping produces
                                      (lares import --help)
@@ -70,6 +70,7 @@ interface ParsedArgs {
   staged?: boolean;
   build?: boolean;
   selfTest?: boolean;
+  installApp?: boolean;
   date?: string;
   days?: number;
   /** `hook --agent <name>`: translate that agent's native payload and output. */
@@ -86,6 +87,7 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
     if (arg === "--json") parsed.json = true;
     else if (arg === "--staged") parsed.staged = true;
     else if (arg === "--build") parsed.build = true;
+    else if (arg === "--install-app" && parsed.command === "dashboard") parsed.installApp = true;
     else if (arg === "--self-test") parsed.selfTest = true;
     else if (arg === "--date") {
       const value = argv[++i];
@@ -287,7 +289,12 @@ export async function run(
     case "build":
       return buildCommand({ vault: args.vault, date: args.date });
     case "dashboard":
-      return dashboard({ vault: args.vault, build: args.build === true, selfTest: args.selfTest === true });
+      return dashboard({
+        vault: args.vault,
+        build: args.build === true,
+        selfTest: args.selfTest === true,
+        installApp: args.installApp === true,
+      });
     case "serve":
       return serve({ vault: args.vault, build: args.build === true }, foreground);
     case "hooks":

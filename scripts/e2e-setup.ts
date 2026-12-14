@@ -288,7 +288,7 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  // --no-tags: release tags in this checkout (a published v0.2.1-beta) never reach the throwaway release.
+  // --no-tags: release tags in this checkout (a published v0.2.2-beta) never reach the throwaway release.
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
@@ -394,13 +394,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.2.1-beta, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.2.2-beta, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.2.1-beta", "v0.2.1-beta"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.2.1-beta.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.2.2-beta", "v0.2.2-beta"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.2.2-beta.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -442,10 +442,10 @@ process.exit(result.code);
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.2.1-beta tag with the repository's own migrations/v0.2.1-beta.md",
+    "setup installs the real v0.2.2-beta tag with the repository's own migrations/v0.2.2-beta.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.2.1-beta.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.2.1-beta"'),
+      readFileSync(join(asIsClone, "migrations/v0.2.2-beta.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.2.2-beta"'),
     asIs.out.slice(-500),
   );
 

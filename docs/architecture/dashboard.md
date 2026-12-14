@@ -6,6 +6,14 @@
 
 The desktop app is built from source on macOS 13+, Windows 10 22H2 and 11 (WebView2), Ubuntu 22.04+, Debian 12+ and Fedora 40+ (webkit2gtk 4.1, required by Tauri v2). Older systems use `lares serve` (LARES-045).
 
+## Native macOS application
+
+`lares dashboard --build --install-app` builds the dashboard and installs a per-user bundle. The main executable is the Tauri binary. Launch Services opens it without a terminal and a reopen event restores the existing window. The first vault uses `~/Applications/Lares.app`. Additional vaults get a stable name and identifier derived from their canonical paths.
+
+The CLI stages and ad hoc signs the bundle before replacing an existing signed installation for the same vault. A foreign app, an altered signature or unexpected files stop replacement. The bundle contains the executable, icon, a manifest parser built from the same core code as the CLI, and local paths to Bun and the vault. Keep these paths private. It contains no copy of vault records. At startup the native app runs the bundled parser with an absolute Bun path and no inherited environment. An unreadable manifest or invalid allow-list stops launch. No shell is involved in loading the vault. The dashboard reads from the vault through the existing Rust access checks.
+
+The first install is opt-in. The CLI opens a managed bundle with `open` and refreshes it on rebuild. Upgrade and reset previews include the managed path. A refresh failure after a successful vault commit can be retried with `lares dashboard --install-app`. Quit the app before replacing it. The bundle lives outside backups of the vault and can be recreated after restore.
+
 ## Architecture
 
 ```

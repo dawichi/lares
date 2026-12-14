@@ -9,11 +9,13 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
 import { type CommandResult, isVault } from "./doctor.ts";
+import { appLocation, installMacApp } from "./macos-app.ts";
 
 export interface DashboardOptions {
   readonly vault: string;
   readonly build: boolean;
   readonly selfTest: boolean;
+  readonly installApp?: boolean;
 }
 
 /** Runs a command in the foreground with inherited output; the exit code, or null when it can't start. */
@@ -59,14 +61,17 @@ export function launchArgs(vault: string, allow: readonly string[], selfTest: bo
 }
 
 export async function dashboard(options: DashboardOptions, run: ForegroundRunner = foreground): Promise<CommandResult> {
+  if (options.installApp && (process.platform !== "darwin" || options.selfTest))
+    return { code: 2, out: "--install-app is for macOS desktop launches only." };
   const vault = resolve(options.vault);
   if (!isVault(vault)) return { code: 2, out: `Not a Lares vault: ${vault} (no .lares/ folder).` };
   let manifest: Record<string, unknown> | null = null;
   try {
     const parsed = parseYamlMapping(readFileSync(join(vault, MANIFEST_PATH), "utf8"));
-    manifest = parsed.ok ? parsed.value : null;
+    if (!parsed.ok) return { code: 2, out: "Invalid dashboard manifest." };
+    manifest = parsed.value;
   } catch {
-    manifest = null;
+    return { code: 2, out: "Could not read the dashboard manifest." };
   }
   const config = parseDashboardConfig(manifest);
   if (!config.ok) return { code: 2, out: `${MANIFEST_PATH}: ${config.message}` };
@@ -83,6 +88,18 @@ export async function dashboard(options: DashboardOptions, run: ForegroundRunner
   }
   const binary = dashboardBinary(vault);
   if (!existsSync(binary)) return { code: 2, out: "The dashboard is not built yet. Run `lares dashboard --build`." };
+  if (process.platform === "darwin" && !options.selfTest) {
+    try {
+      const current = appLocation(vault);
+      if (options.installApp || current.managed) {
+        const path = options.installApp || options.build ? await installMacApp(vault, binary, run) : current.path;
+        const opened = await run(["/usr/bin/open", path], vault);
+        return opened === 0 ? { code: 0, out: `Opened ${path}` } : { code: 2, out: `Could not open ${path}` };
+      }
+    } catch (error) {
+      return { code: 2, out: error instanceof Error ? error.message : "Could not install Lares.app." };
+    }
+  }
   const code = await run([binary, ...launchArgs(vault, config.allow, options.selfTest)], vault);
   return { code: code ?? 2, out: "" };
 }

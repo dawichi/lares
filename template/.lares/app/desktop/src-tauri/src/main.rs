@@ -9,6 +9,9 @@
 //! `lares dashboard` starts it with the allow-list from manifest.yaml (`dashboard.allow`, default ".").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(target_os = "macos")]
+mod macos;
+
 use lares_vault_access::external::{check_external_url, open_external};
 use lares_vault_access::settings::{check_settings, read_settings, write_settings};
 use lares_vault_access::{AccessError, Commit, EntryKind, Vault};
@@ -354,7 +357,15 @@ fn main() -> ExitCode {
             }
         };
     }
-    let args = match parse_args(raw) {
+    #[cfg(target_os = "macos")]
+    let parsed = if raw.iter().all(|arg| arg.starts_with("-psn_")) {
+        macos::from_bundle()
+    } else {
+        parse_args(raw)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let parsed = parse_args(raw);
+    let args = match parsed {
         Ok(args) => args,
         Err(message) => {
             eprintln!("lares-dashboard: {message}");
@@ -400,9 +411,21 @@ fn main() -> ExitCode {
             open_external_link,
             self_test_report
         ])
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(app) => {
+            app.run(|_app, _event| {
+                #[cfg(target_os = "macos")]
+                if let tauri::RunEvent::Reopen { .. } = _event {
+                    if let Some(window) = _app.get_webview_window("main") {
+                        let _ = window.unminimize();
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                }
+            });
+            ExitCode::SUCCESS
+        }
         Err(error) => {
             eprintln!("lares-dashboard: {error}");
             ExitCode::FAILURE
