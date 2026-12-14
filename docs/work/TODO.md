@@ -4,6 +4,8 @@ Last updated: 2026-12-14. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## Current state
 
+- **v0.2.1-beta** — Agent-assisted setup for local and offsite backup choices. See the [migration guide](../../migrations/v0.2.1-beta.md).
+
 - **In progress, LARES-102** — [Durable memory integration and field tests](memory.md). Local integration checks pass. Live agent handoffs, concurrent writes and Windows testing remain open.
 
 Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: [`../development.md`](../development.md); standing rules: [`../AGENTS.md`](../AGENTS.md) ("Agent safety rules").

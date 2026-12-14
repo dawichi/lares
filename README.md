@@ -6,7 +6,7 @@ Tell Claude Code or Codex what you want to remember. Your agent organizes your n
 
 [Getting started](#getting-started) · [Daily and Knowledge](#daily-and-knowledge) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.2.0-beta** · MIT · macOS supported · Linux and Windows experimental
+**v0.2.1-beta** · MIT · macOS supported · Linux and Windows experimental
 
 ## How it works
 
@@ -101,7 +101,7 @@ Read setup/SETUP.md and run /setup with me.
 ```
 
 1. Follow the [guided setup](setup/SETUP.md). Choose a folder, language, timezone, agents, modules and backup plan.
-2. Review the release with your agent. Run the confirmation command yourself in your terminal to install it.
+2. Review the release with your agent. With local or offsite backups selected, approve the plan in chat and your agent can install it. Skipping backups requires terminal confirmation.
 3. If you choose backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data.
 4. Open the dashboard with `lares serve` in your browser or build the desktop app with `lares dashboard --build`. The first build can take a few minutes.
 

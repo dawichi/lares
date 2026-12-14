@@ -72,28 +72,25 @@ Then tell the user in a few lines what Lares will do on their machine, mentionin
 
 ## 4. Plan
 
-Now that the release is resolved, show the user what will happen, and wait for a yes:
+Work outside existing vaults. For releases before v0.2.1-beta, use the guide inside the selected tag. Those versions require interactive setup.
 
-- the vault folder that will be created, and the release tag and `<commit>` that will be installed;
-- the use, language, agents, backup choice and any modules chosen;
-- what it does outside the vault: `bun install` downloads the release's pinned packages (network); the `lares` command goes into `~/.local/bin`; nothing is stored in the credential store and no job is scheduled until the backup step, and only with the user's own commands;
-- **the vault has no Git remote and is never pushed.** Backups, if chosen, are encrypted before they leave the machine;
-- **what the agent reads goes to its model provider**, under that provider's terms. Sensitive areas can be kept out of agent tasks;
-- **the user runs the setup command in their own terminal** (step 5): it shows a one-screen summary and asks them to type part of its digest. You can't confirm it for them.
-
-## 5. Install
-
-First run `bun install --frozen-lockfile` in the release's `template/.lares/app` (the release's own pinned packages).
-
-Then give the user the setup command, filled in with their answers. **They run it in their own terminal**, not you: the setup prints a one-screen summary (destination, use, modules, backup choice and what it does outside the vault) and asks them to type the first 12 characters of the plan's digest. From a pipe or an agent's shell it refuses. It checks everything again before writing anything, and it only ever creates a new folder:
+After reviewing the release, run `bun install --frozen-lockfile` in its `template/.lares/app` directory. Run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules.
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
   --source "<cache>/lares-vX.Y.Z" --tag vX.Y.Z --commit <commit> --vault ~/brain --name brain \
-  --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex
+  --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex --plan
 ```
 
-Add `--modules media-log,finance-ledger` only for modules the user asked for. With `--backup none`, the user types `this machine is the only copy` in their terminal after confirming the plan. To see every file the setup will write, add `--list-files`: it prints the full inventory and writes nothing.
+The preview leaves the vault untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The vault has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
+
+Get explicit approval in chat before creating the vault. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
+
+## 5. Install
+
+For local or offsite backups, run the exact preview command again, replacing `--plan` with `--approve setup:<digest>`. Use all 64 characters from the preview yourself. Keep the digest out of the conversation unless requested. The user does not need to type a code. If the plan changes, stop, preview again, explain any differences and obtain fresh approval. Never silently retry a rejected plan.
+
+For no backup, an undecided backup choice or a user who prefers manual installation, give the user the command without `--plan` or `--approve` to run in their own terminal. With `--backup none`, the user also types `this machine is the only copy`. Never supply that confirmation for them. The optional `--list-files` mode shows the full inventory without installing.
 
 It then:
 1. copies the framework into `.lares/` and installs the modules;
@@ -109,7 +106,7 @@ Show the user the message. Setup never deletes anything: if it stopped after it 
 
 1. fix the cause (install the program, check the network, read the command's output);
 2. move the partial vault folder aside, or delete it if the user agrees: setup only creates new vaults and refuses a folder that isn't empty;
-3. run the same setup command again. A `lares` launcher it already wrote in `~/.local/bin` is reused.
+3. preview again and confirm the revised plan before retrying. A `lares` launcher it already wrote in `~/.local/bin` is reused.
 
 ## 6. Agents
 

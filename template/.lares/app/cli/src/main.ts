@@ -24,9 +24,12 @@ import { buildCommand, todayCommand } from "./today.ts";
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
                    --vault <path> --name <name> --timezone <IANA zone>
                    [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|none]
-                   [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD] [--list-files]
+                   [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
+                   [--plan | --list-files | --approve setup:<digest>]
 Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.
-The owner confirms a one-screen summary in their own terminal; --list-files prints every file and writes nothing.`;
+Preview with --plan or inspect every file with --list-files. Both leave the vault untouched.
+With local or offsite backup selected, an agent can pass the full plan digest after the owner agrees in chat.
+Without --approve, setup asks for confirmation in the owner's terminal.`;
 
 const USAGE = `Usage: lares <command> [options]
 

@@ -288,7 +288,7 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  // --no-tags: release tags in this checkout (a published v0.2.0-beta) never reach the throwaway release.
+  // --no-tags: release tags in this checkout (a published v0.2.1-beta) never reach the throwaway release.
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
@@ -331,6 +331,8 @@ try {
     "--date",
     "2026-12-07",
   ];
+  const withChoices = (choices: Record<string, string>) =>
+    args.map((value, i) => (i % 2 === 1 ? (choices[args[i - 1] ?? ""] ?? value) : value));
   const setupDriver = join(clone, "template/.lares/app/e2e-driver.ts");
   writeFileSync(
     setupDriver,
@@ -353,9 +355,15 @@ console.log(result.out);
 process.exit(result.code);
 `,
   );
-  check("setup cannot be approved from a pipe", sh(["bun", main, "setup", "--vault", vault, ...args], root).code === 2);
+  check(
+    "setup without explicit approval refuses a pipe",
+    sh(["bun", main, "setup", "--vault", vault, ...args], root).code === 2,
+  );
   const unreviewed = join(home, "unreviewed");
-  const otherCommit = sh(["bun", setupDriver, "--vault", unreviewed, ...args, "--commit", "0".repeat(40)], root);
+  const otherCommit = sh(
+    ["bun", setupDriver, "--vault", unreviewed, ...withChoices({ "--commit": "0".repeat(40) })],
+    root,
+  );
   check(
     "setup refuses a release commit other than the reviewed one, and writes nothing",
     otherCommit.code === 2 && otherCommit.out.includes("not at the reviewed commit") && !existsSync(unreviewed),
@@ -386,28 +394,58 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.2.0-beta, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.2.1-beta, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.2.0-beta", "v0.2.0-beta"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.2.0-beta.md"), "utf8");
-  const asIs = sh(
-    [
-      "bun",
-      setupDriver,
-      "--vault",
-      join(home, "as-is"),
-      ...args.map((a) => (a === clone ? asIsClone : a === "media-log" ? "media-log,finance-ledger" : a)),
-    ],
-    root,
-  );
+  must(["git", "tag", "-a", "-m", "v0.2.1-beta", "v0.2.1-beta"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.2.1-beta.md"), "utf8");
+  // Exercise the shipped CLI without an injected confirmer or interactive stdin.
+  const destination = join(home, "as-is");
+  must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
+  const assisted = [
+    "bun",
+    join(asIsClone, "template/.lares/app/cli/src/main.ts"),
+    "setup",
+    "--vault",
+    destination,
+    "--backup",
+    "offsite",
+    ...withChoices({ "--source": asIsClone, "--modules": "media-log,finance-ledger" }),
+  ];
+  const preview = sh([...assisted, "--plan"], root);
+  const approval = /Plan digest: ([a-f0-9]{64})/.exec(preview.out)?.[1];
   check(
-    "setup installs the real v0.2.0-beta tag with the repository's own migrations/v0.2.0-beta.md",
+    "setup preview is read-only and names external effects",
+    preview.code === 0 &&
+      approval !== undefined &&
+      preview.out.includes("Outside the vault") &&
+      !existsSync(destination),
+    preview.out,
+  );
+  for (const [from, to] of [
+    [destination, join(home, "other")],
+    ["offsite", "local"],
+    ["offsite", "none"],
+    ["es", "en"],
+  ] as const) {
+    const changed = sh([...assisted.map((a) => (a === from ? to : a)), "--approve", `setup:${approval}`], root);
+    check(
+      `setup refuses altered ${from} before writes`,
+      changed.code === 2 &&
+        !existsSync(destination) &&
+        !existsSync(join(home, "other")) &&
+        changed.out.includes(from === "offsite" && to === "none" ? "requires a local" : "plan changed"),
+      changed.out,
+    );
+  }
+  const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
+  check(
+    "setup installs the real v0.2.1-beta tag with the repository's own migrations/v0.2.1-beta.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.2.0-beta.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.2.0-beta"'),
+      readFileSync(join(asIsClone, "migrations/v0.2.1-beta.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.2.1-beta"'),
     asIs.out.slice(-500),
   );
 
@@ -475,7 +513,7 @@ process.exit(result.code);
   const second = join(home, "work-notes");
   const secondSetup = sh(
     // A vault name YAML would read as a number: the manifest must still say it is a string (S10).
-    ["bun", setupDriver, "--vault", second, ...args, "--name", "2026", "--use", "work", "--modules", ""],
+    ["bun", setupDriver, "--vault", second, ...withChoices({ "--name": "2026", "--use": "work", "--modules": "" })],
     root,
   );
   check(

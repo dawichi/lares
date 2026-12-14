@@ -86,9 +86,12 @@ test("refuses an unknown use, language or backup choice before writing anything"
   expect(readdirSync(parent)).toEqual([]);
 });
 
-test("refuses a source that is not at a release tag (this working copy is not tagged)", async () => {
-  const result = await setup({ ...base, vault: join(temp(), "brain") });
-  expect(result.out).toMatch(/not at a release tag|nothing was written/);
+test("refuses a source that is not at a release tag", async () => {
+  const vault = join(temp(), "brain");
+  const result = await setup({ ...base, source: fakeRelease(">=0.0.0", false), vault });
+  expect(result.code).toBe(2);
+  expect(result.out).toContain("not at a release tag");
+  expect(existsSync(vault)).toBe(false);
 });
 
 test("refuses a non-empty target folder", async () => {
@@ -250,8 +253,8 @@ test("the manifest is written with the YAML library: a vault named 123 stays a s
   expect(manifestProblems(REPO, { ...value, lares: "one" })[0]).toContain("/lares");
 });
 
-/** A tiny tagged release checkout: enough for setup's preflight, which runs before anything is written. */
-function fakeRelease(range: string): string {
+/** A tiny release checkout: enough for setup's preflight, which runs before anything is written. */
+function fakeRelease(range: string, tagged = true): string {
   const source = temp();
   const put = (path: string, text: string) => {
     mkdirSync(join(source, path, ".."), { recursive: true });
@@ -269,7 +272,7 @@ function fakeRelease(range: string): string {
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "release");
-  git("tag", "-a", "-m", "release", "v0.1.0");
+  if (tagged) git("tag", "-a", "-m", "release", "v0.1.0");
   return source;
 }
 
@@ -344,4 +347,23 @@ test("the setup confirmation fits one screen and names the external effects (N1)
     "your own terminal",
   ])
     expect(short).toContain(part);
+});
+
+test("setup approval is scoped to a single operation and requires the entire digest", () => {
+  const args = ["--source", "s", "--vault", "v", "--name", "n", "--timezone", "UTC"];
+  const digest = "a".repeat(64);
+  const approve = ["--approve", `setup:${digest}`];
+  expect(parseSetupArgs([...args, "--plan"])).toMatchObject({ planOnly: true });
+  expect(parseSetupArgs([...args, ...approve])).toMatchObject({ approve: `setup:${digest}` });
+  for (const extra of [
+    ["--approve", "yes"],
+    ["--approve", `ordinary:${digest}`],
+    ["--approve", "setup:0123456789ab"],
+    ["--plan", ...approve],
+    ["--list-files", ...approve],
+    [...approve, ...approve],
+    ["--name", "--plan"],
+  ]) {
+    expect(parseSetupArgs([...args, ...extra])).toHaveProperty("error");
+  }
 });

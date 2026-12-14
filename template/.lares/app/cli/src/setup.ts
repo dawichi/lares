@@ -89,6 +89,9 @@ export interface SetupOptions {
   readonly commit?: string | undefined;
   readonly tag?: string | undefined;
   readonly confirm?: Confirm;
+  readonly planOnly?: boolean;
+  /** Agent-assisted fresh setup only. Binds choices to a preview, not proof of human consent. */
+  readonly approve?: string | undefined;
   /** Print the full file inventory and the release notes, write nothing. */
   readonly listFiles?: boolean | undefined;
 }
@@ -253,7 +256,9 @@ export function setupSummary(
     "  Git           a new repository with no remote; nothing is pushed",
     "",
     `Plan digest: ${plan.digest}`,
-    "Run this in your own terminal: an agent can't confirm it.",
+    o.backup === "local" || o.backup === "offsite"
+      ? "Confirm in your own terminal or approve this plan in chat with your agent."
+      : "Run setup in your own terminal for this backup choice.",
   ].join("\n");
 }
 
@@ -426,6 +431,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     const date = o.date ?? todayIn(o.timezone);
     if (date === null) throw new Error("Cannot determine the install date.");
     const binDir = resolve(o.binDir ?? join(homedir(), ".local/bin"));
+    const repository = upstreamUrl(pre.release.repository) ? pre.release.repository : "unknown";
     const plan = reviewPlan(
       `Set up vault from ${tag}`,
       [
@@ -436,8 +442,9 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         `use: ${o.use ?? "personal"}, language: ${o.language ?? "en"}, backup: ${o.backup ?? "decide later"}`,
         date,
         binDir,
-        ...o.agents,
-        ...o.modules,
+        repository,
+        JSON.stringify(o.agents),
+        JSON.stringify(o.modules),
       ],
       [...files]
         .filter(([path]) => /^(?:template\/|modules\/)/.test(path))
@@ -451,7 +458,15 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     if (o.listFiles === true)
       return { code: 0, out: `${plan.summary}\n\nNothing was written (--list-files). Run without it to set up.` };
     const short = setupSummary({ ...o, binDir }, vault, tag, commit, plan);
-    if (!(await (o.confirm ?? terminalConfirm)({ ...plan, summary: short })))
+    if (o.planOnly) return { code: 0, out: `${short}\nPreview only. Nothing was written.` };
+    if (o.approve !== undefined) {
+      if (o.backup !== "local" && o.backup !== "offsite")
+        throw new Error("Agent-assisted setup requires a local or offsite backup choice. Use your terminal otherwise.");
+      if (o.approve !== `setup:${plan.digest}`)
+        throw new Error(
+          "Setup plan changed or approval is invalid. Review a new --plan before retrying. Nothing was written.",
+        );
+    } else if (!(await (o.confirm ?? terminalConfirm)({ ...plan, summary: short })))
       throw new Error("Terminal confirmation was declined or unavailable.");
     if (o.backup === "none") {
       const message = [
@@ -463,7 +478,6 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         throw new Error("No backup was not confirmed in the terminal. Nothing was written.");
     }
     if (existsSync(vault) && readdirSync(vault).length > 0) throw new Error("The target now contains files.");
-    const repository = upstreamUrl(pre.release.repository) ? pre.release.repository : "unknown";
     return await installSetup(
       { ...o, source: input, date, binDir },
       vault,
@@ -643,16 +657,23 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
     const match =
-      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag)(?:=(.*))?$/.exec(arg);
-    if (arg === "--list-files") {
-      values["list-files"] = "1";
+      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag|approve)(?:=(.*))?$/.exec(
+        arg,
+      );
+    if (arg === "--list-files" || arg === "--plan") {
+      values[arg.slice(2)] = "1";
       continue;
     }
     if (match === null) return { error: `Unexpected argument: ${arg}` };
     const value = match[2] ?? argv[++i];
-    if (value === undefined) return { error: `--${match[1]} needs a value` };
+    if (value === undefined || value.startsWith("--")) return { error: `--${match[1]} needs a value` };
+    if (values[match[1] as string] !== undefined) return { error: `Duplicate argument: --${match[1]}` };
     values[match[1] as string] = value;
   }
+  if (["plan", "list-files", "approve"].filter((key) => values[key] !== undefined).length > 1)
+    return { error: "Choose only one of --plan, --list-files or --approve." };
+  if (values["approve"] !== undefined && !/^setup:[a-f0-9]{64}$/.test(values["approve"]))
+    return { error: "Expected --approve setup:<full plan digest>." };
   for (const required of ["source", "vault", "name", "timezone"])
     if (values[required] === undefined) return { error: `--${required} is required` };
   const list = (v: string | undefined) => (v === undefined || v === "" ? [] : v.split(",").map((s) => s.trim()));
@@ -670,6 +691,8 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     tag: values["tag"],
     binDir: values["bin-dir"],
     date: values["date"],
+    ...(values["plan"] === "1" ? { planOnly: true } : {}),
+    ...(values["approve"] !== undefined ? { approve: values["approve"] } : {}),
     ...(values["list-files"] === "1" ? { listFiles: true } : {}),
   };
 }
