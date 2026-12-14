@@ -59,7 +59,7 @@ export function boardColumns(result: Agenda, today: string): { columns: BoardCol
   }
   return {
     columns: [
-      { id: "overdue", title: "Overdue", items: buckets.overdue },
+      { id: "overdue", title: "Needs attention", items: buckets.overdue },
       { id: "today", title: "Today", items: buckets.today },
       { id: "week", title: "This week", items: buckets.week },
       { id: "later", title: "Later", items: buckets.later },

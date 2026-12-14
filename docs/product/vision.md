@@ -59,3 +59,7 @@ Out of scope:
 - `demo-vault/` passes `lares doctor`.
 - The dashboard runs on macOS.
 - Ideally, a real beta migration has validated the flow (done outside this repository).
+
+## Fresh sessions
+
+An owner can start a new conversation for each topic. An agent should recover the current agreement, its evidence, unresolved questions and the next step from files, even when a different agent handled the preceding conversation. Capture relevant outcomes during authorized work. Preserve the reason for a change without disclosing owner-only reasoning to other audiences. See the [integration and field tests](../work/memory.md).

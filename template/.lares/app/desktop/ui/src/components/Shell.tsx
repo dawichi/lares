@@ -3,15 +3,18 @@
  * Content sections on top (Agenda, Areas with its areas, Views, Budget); utilities at the bottom
  * (Raw data, Data issues with a count, Changes), then Settings and the collapse button.
  */
+import BookOpen from "lucide-react/icons/book-open";
 import CalendarDays from "lucide-react/icons/calendar-days";
 import ChartColumn from "lucide-react/icons/chart-column";
 import ChevronRight from "lucide-react/icons/chevron-right";
 import Database from "lucide-react/icons/database";
+import EyeOff from "lucide-react/icons/eye-off";
 import FolderOpen from "lucide-react/icons/folder-open";
 import History from "lucide-react/icons/history";
-import House from "lucide-react/icons/house";
 import PiggyBank from "lucide-react/icons/piggy-bank";
+import RefreshCw from "lucide-react/icons/refresh-cw";
 import Settings from "lucide-react/icons/settings";
+import Sun from "lucide-react/icons/sun";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
 import { type ReactNode, useEffect, useState } from "react";
 import { cn } from "../lib/utils.ts";
@@ -19,6 +22,7 @@ import { type Area, areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
+import { Button } from "./ui/button.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
 import {
   Sidebar,
@@ -125,9 +129,7 @@ function VaultName() {
   const { state } = useVault();
   return (
     <div className="flex min-w-0 items-center gap-2.5 px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-        <House aria-hidden="true" size={16} strokeWidth={2} />
-      </span>
+      <img className="size-8 shrink-0" src="./lares.svg" alt="" />
       <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
         <span className="truncate text-sm font-semibold text-foreground">
           {state.kind === "ready" ? state.name : "Lares"}
@@ -138,7 +140,7 @@ function VaultName() {
   );
 }
 
-function Navigation(props: { readonly route: Route }) {
+function Navigation(props: { readonly route: Route; readonly hide: () => void }) {
   const { state } = useVault();
   const { route } = props;
   const ready = state.kind === "ready" ? state : null;
@@ -157,6 +159,13 @@ function Navigation(props: { readonly route: Route }) {
         <SidebarGroup>
           <SidebarGroupLabel>Vault</SidebarGroupLabel>
           <SidebarMenu>
+            <Item to={{ view: "daily" }} label="Daily" icon={<Sun {...ICON} />} active={route.view === "daily"} />
+            <Item
+              to={{ view: "knowledge" }}
+              label="Knowledge"
+              icon={<BookOpen {...ICON} />}
+              active={route.view === "knowledge"}
+            />
             <Item
               to={{ view: "agenda" }}
               label="Agenda"
@@ -225,6 +234,10 @@ function Navigation(props: { readonly route: Route }) {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
+        <Button variant="ghost" size="sm" onClick={props.hide} aria-label="Hide vault">
+          <EyeOff />
+          <span className="group-data-[collapsible=icon]:hidden">Hide vault</span>
+        </Button>
         <SidebarMenu className="flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col">
           <Item
             to={{ view: "settings" }}
@@ -256,15 +269,66 @@ function MobileBar() {
 
 export function Shell(props: { readonly route: Route; readonly children: ReactNode }) {
   const { sidebarOpen, setSidebarOpen } = useSettings();
+  const { state, reload } = useVault();
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => {
+    function key(event: KeyboardEvent) {
+      if (!event.metaKey && !event.ctrlKey) return;
+      if (event.shiftKey && event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        setHidden(true);
+      }
+      if (!hidden && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        window.location.hash = href({ view: "knowledge" });
+        document.getElementById("knowledge-search")?.focus();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [hidden]);
+  if (hidden)
+    return (
+      <main className="grid min-h-screen place-items-center">
+        <Button onClick={() => setHidden(false)}>Show vault</Button>
+      </main>
+    );
   return (
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
       <Sidebar label="Main">
-        <Navigation route={props.route} />
+        <Navigation route={props.route} hide={() => setHidden(true)} />
       </Sidebar>
       {/* data-route: the route this page renders, so the self-test waits for the page it asked for. */}
       <SidebarInset data-route={href(props.route)}>
         <MobileBar />
-        <div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10">{props.children}</div>
+        <div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10">
+          <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
+            {state.kind === "ready" && state.stale !== undefined && (
+              <span role="alert" className="text-destructive">
+                Refresh failed. Showing the last snapshot.
+              </span>
+            )}
+            {state.kind === "ready" && (
+              <span>
+                Checked {new Date(state.checked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+              </span>
+            )}
+            <Button variant="ghost" size="icon-sm" aria-label="Refresh vault" title="Refresh vault" onClick={reload}>
+              <RefreshCw />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                window.location.hash = href({ view: "knowledge" });
+                document.getElementById("knowledge-search")?.focus();
+              }}
+            >
+              Search <kbd className="text-xs text-muted-foreground">⌘ / Ctrl K</kbd>
+            </Button>
+          </div>
+          {props.children}
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );

@@ -33,7 +33,7 @@ test("media-log installs into the demo vault's exact framework files (area AGENT
 });
 
 test("installing media-log into an empty template vault gives a doctor-clean vault", async () => {
-  const vault = new Map<VaultPath, string>();
+  const vault = new Map<VaultPath, string>(await readTree(join(REPO, "template/vault")));
   for (const [p, t] of await readTree(join(REPO, "template/.lares/schemas")))
     vault.set(vaultPath(`.lares/schemas/${p}`), t);
   vault.set(

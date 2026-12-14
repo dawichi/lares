@@ -35,7 +35,7 @@ function webToken(): string | null {
     } catch {
       // storage unavailable: the token still works for this page load
     }
-    history.replaceState(null, "", `${window.location.pathname}#/agenda`);
+    history.replaceState(null, "", `${window.location.pathname}#/daily`);
     return match[1];
   }
   try {

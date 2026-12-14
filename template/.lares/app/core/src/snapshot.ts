@@ -431,6 +431,36 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
     issues.push(...result.issues);
   }
 
+  for (const name of RESERVED_SCHEMA_NAMES.registries) {
+    const path = `${name}.md` as VaultPath;
+    if (
+      schemas.registries.has(name) &&
+      !issues.some((i) => i.path === path && i.severity === "error") &&
+      !registries.some((r) => r.path === path && r.schema === name)
+    ) {
+      issues.push(
+        issue("registry.missing-core", path, `Restore ${path} with type: registry, schema: ${name} and its table.`),
+      );
+    }
+  }
+  const ids = new Map<string, string>();
+  for (const registry of registries) {
+    for (const row of registry.rows) {
+      const id = row.cells["id"];
+      if (!id) continue;
+      const key = JSON.stringify([registry.schema, id]);
+      const first = ids.get(key);
+      if (first)
+        issues.push(
+          issue("registry.duplicate-id", registry.path, `ID already used at ${first}. Assign a unique ID.`, {
+            line: row.line,
+            field: "id",
+          }),
+        );
+      else ids.set(key, `${registry.path}:${row.line}`);
+    }
+  }
+
   const datasets = new Map<string, DatasetRecord>();
   for (const declaration of [...schemas.datasets.values()].sort((a, b) =>
     a.resource.name < b.resource.name ? -1 : 1,

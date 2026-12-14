@@ -117,6 +117,8 @@ function ItemMenu(props: { readonly item: AgendaItem; readonly className?: strin
 
 /** The time chip: late or due today. Only status-bearing items can be late. */
 function timeChip(item: AgendaItem, today: string, late: boolean): ReactNode {
+  if (sourceKind(item) === "loop" && item.open && (late || item.date === today))
+    return <Badge tone="outline">{item.status === "waiting" ? "Follow up" : "Review"}</Badge>;
   if (late) {
     const days = -daysFrom(today, item.date);
     return <Badge tone="danger">{days === 1 ? "1 day late" : `${days} days late`}</Badge>;
@@ -213,8 +215,8 @@ function ListView(props: { readonly snapshot: VaultSnapshot; readonly today: str
     <div className="flex flex-col gap-7">
       {result.overdue.length > 0 && (
         <section aria-labelledby="overdue">
-          <h2 id="overdue" className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-destructive">
-            Overdue <span className="tabular font-normal text-muted-foreground">{result.overdue.length}</span>
+          <h2 id="overdue" className="mb-2 flex items-baseline gap-2 text-sm font-semibold">
+            Needs attention <span className="tabular font-normal text-muted-foreground">{result.overdue.length}</span>
           </h2>
           <Card className="overflow-hidden">
             <ul>
@@ -305,10 +307,7 @@ function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: st
             >
               <h2
                 id={`column-${column.id}`}
-                className={cn(
-                  "flex items-center justify-between px-1.5 pt-1 pb-2 text-sm font-semibold",
-                  column.id === "overdue" && column.items.length > 0 && "text-destructive",
-                )}
+                className={cn("flex items-center justify-between px-1.5 pt-1 pb-2 text-sm font-semibold")}
               >
                 {column.title}
                 <span className="tabular rounded-md bg-card px-1.5 text-xs font-medium text-muted-foreground">

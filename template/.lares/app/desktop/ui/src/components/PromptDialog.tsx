@@ -68,7 +68,15 @@ export function PromptDialog(props: {
               setCopy("idle");
             }}
             rows={2}
-            placeholder="For example: show what I spent per month on games"
+            placeholder={
+              props.target.kind === "capture"
+                ? "What would you like to remember?"
+                : props.target.kind === "agenda-item"
+                  ? "What happened or changed?"
+                  : props.target.kind === "daily"
+                    ? "Anything to focus on?"
+                    : "For example: show what I spent per month on games"
+            }
           />
         </div>
         <div className="flex min-h-0 flex-col gap-1.5">

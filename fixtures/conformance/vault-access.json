@@ -2,6 +2,8 @@
   "$comment": "Shared conformance suite for the dashboard read API (LARES-045). The same cases run against the Rust crate (desktop/vault-access), the TS module (cli/src/serve/vault-access.ts) and the lares serve HTTP API. A case passes only if the result, error kind and message are identical. Paths in `tree` are relative to a fresh temp folder; symlink targets are relative to the link. Cases marked unix need symlinks.",
   "limit": 100,
   "tree": [
+    { "path": "vault/private/entry.md", "text": "Owner only" },
+    { "path": "vault/alias-private.md", "symlink": "private/entry.md" },
     {
       "path": "vault/.lares/manifest.yaml",
       "text": "lares: 0.0.0\n"
@@ -158,6 +160,31 @@
     }
   ],
   "cases": [
+    {
+      "name": "owner notes stay hidden even with a specific prefix",
+      "allow": [".", "private"],
+      "op": "read",
+      "path": "private/entry.md",
+      "error": "not-allowed",
+      "message": "private/entry.md: not in the dashboard allow-list"
+    },
+    {
+      "name": "owner notes cannot be listed",
+      "allow": ["."],
+      "op": "list",
+      "path": "private",
+      "error": "not-allowed",
+      "message": "private: not in the dashboard allow-list"
+    },
+    {
+      "name": "an alias cannot expose owner notes",
+      "unix": true,
+      "allow": ["."],
+      "op": "read",
+      "path": "alias-private.md",
+      "error": "not-allowed",
+      "message": "alias-private.md: not in the dashboard allow-list"
+    },
     {
       "name": "reads allowed text",
       "allow": ["."],

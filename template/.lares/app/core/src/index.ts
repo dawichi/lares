@@ -197,6 +197,7 @@ export {
 /** Version of the core contract implementation. Bumped with repository releases. */
 export const CORE_VERSION = "0.0.0";
 export * from "./area-tabs.ts";
+export { contextEntries, type Entry as ContextEntry, findContext } from "./context.ts";
 export {
   type CustomizationPrompt,
   customizationPrompt,

@@ -10,8 +10,10 @@ import { AgendaPage } from "./views/Agenda.tsx";
 import { AreasPage, NotePage } from "./views/Areas.tsx";
 import { BudgetPage, LEDGER } from "./views/Budget.tsx";
 import { ChangesPage } from "./views/Changes.tsx";
+import { Daily } from "./views/Daily.tsx";
 import { DataPage } from "./views/Data.tsx";
 import { IssuesPage } from "./views/Issues.tsx";
+import { Knowledge } from "./views/Knowledge.tsx";
 import { SettingsPage } from "./views/Settings.tsx";
 import { ViewsPage } from "./views/Views.tsx";
 
@@ -27,6 +29,10 @@ function Page() {
           <Loading />
         ) : state.kind === "failed" ? (
           <Failed message={state.message} />
+        ) : route.view === "daily" ? (
+          <Daily state={state} />
+        ) : route.view === "knowledge" ? (
+          <Knowledge state={state} />
         ) : route.view === "agenda" ? (
           <AgendaPage snapshot={state.snapshot} files={state.files} today={state.today} mode={route.mode} />
         ) : route.view === "areas" ? (
@@ -43,7 +49,13 @@ function Page() {
         ) : route.view === "changes" ? (
           <ChangesPage today={state.today} commit={route.commit} />
         ) : route.view === "data" ? (
-          <DataPage snapshot={state.snapshot} kind={route.kind} name={route.name} />
+          <DataPage
+            snapshot={state.snapshot}
+            kind={route.kind}
+            name={route.name}
+            line={route.line}
+            tablePath={route.tablePath}
+          />
         ) : (
           <IssuesPage snapshot={state.snapshot} />
         )}

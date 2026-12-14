@@ -9,6 +9,7 @@ import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
 import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
 import { defaultBackupDeps } from "./backup-platform.ts";
+import { contextCommand } from "./context.ts";
 import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { EVOLUTION_USAGE, evolve, parseEvolution } from "./evolution.ts";
@@ -34,6 +35,7 @@ Commands:
                                      Check the vault contract, safety and backup freshness (exit 1 on
                                      errors); --staged checks the Git index (contract and safety only)
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
+  context "topic or ID"              Find notes and records with source references
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
   build [--date d]                   Regenerate derived/ (git-ignored, never committed)
   dashboard [--build] [--self-test]   Build (from source: vite and cargo) and open the read-only desktop dashboard
@@ -107,6 +109,8 @@ export function parseArgs(argv: readonly string[], cwd: string): ParsedArgs {
         return { ...parsed, error: "--only needs contract, safety or backup" };
       parsed.only = value;
     } else if (parsed.command === undefined) parsed.command = arg;
+    else if (parsed.command === "context" && arg && !arg.startsWith("--"))
+      parsed.target = [parsed.target, arg].filter(Boolean).join(" ");
     else if (
       (parsed.command === "hook" || parsed.command === "hooks") &&
       parsed.target === undefined &&
@@ -273,6 +277,8 @@ export async function run(
       return { code: 0, out: USAGE };
     case "doctor":
       return doctor({ vault: args.vault, json: args.json, only: args.only, staged: args.staged });
+    case "context":
+      return contextCommand(args.vault, args.target, args.json);
     case "today":
       return todayCommand({ vault: args.vault, json: args.json, date: args.date, days: args.days });
     case "build":

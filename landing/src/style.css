@@ -67,6 +67,7 @@ blockquote {
   letter-spacing: -0.045em;
 }
 .wordmark {
+  white-space: nowrap;
   font-size: 36px;
   font-weight: bold;
   letter-spacing: -0.065em;
@@ -154,7 +155,8 @@ blockquote {
   text-wrap: balance;
 }
 .capture,
-.budget {
+.budget,
+.shot {
   display: block;
   overflow: hidden;
   box-shadow: 0 3px 20px #1228491a;
@@ -170,6 +172,12 @@ img {
   width: 100%;
   height: auto;
   display: block;
+}
+.wordmark img {
+  display: inline-block;
+  width: 0.96em;
+  height: 0.96em;
+  vertical-align: -0.11em;
 }
 .caption {
   text-align: center;
@@ -194,14 +202,6 @@ h2 {
 .split p:not(.label) {
   margin: 18px 0;
 }
-.files,
-code {
-  display: block;
-  background: white;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  overflow: hidden;
-}
 pre,
 code {
   font:
@@ -209,6 +209,14 @@ code {
     monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.files,
+pre code {
+  display: block;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
 }
 .files pre {
   padding: 24px 32px;
@@ -233,7 +241,7 @@ code {
   border: 0;
   grid-template-columns: 1.2fr 1fr;
 }
-code {
+pre code {
   padding: 18px;
   font-size: 14px;
   user-select: all;
@@ -241,6 +249,65 @@ code {
 h3 {
   font-size: 22px;
   letter-spacing: -0.025em;
+}
+.next {
+  padding: 88px 0;
+  border-top: 1px solid var(--line);
+  scroll-margin: 20px;
+}
+.heading {
+  max-width: 680px;
+  margin: 0 auto 38px;
+  text-align: center;
+}
+.heading p:not(.label) {
+  margin-top: 18px;
+}
+.trail,
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.trail {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.trail li {
+  padding: 24px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.trail p.said {
+  margin: 14px 0;
+  font:
+    21px / 1.35 Georgia,
+    serif;
+  color: var(--ink);
+}
+.trail pre {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  background: #e6edf5;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.next p.note {
+  max-width: 760px;
+  margin: 20px auto 0;
+  text-align: center;
+  font-size: 15px;
+}
+.next .shot {
+  margin: 48px 0 32px;
+}
+.features h3 {
+  margin-bottom: 8px;
+}
+.next p code {
+  font-size: 0.9em;
 }
 footer {
   padding: 45px 0;
@@ -260,6 +327,13 @@ footer p {
   }
   .budget {
     grid-area: auto;
+  }
+  .next {
+    padding: 48px 0;
+  }
+  .trail,
+  .features {
+    grid-template-columns: 1fr;
   }
   .landscape {
     bottom: -10vw;
@@ -340,5 +414,28 @@ footer p {
   footer p {
     order: 1;
     width: 100%;
+  }
+}
+@media (max-width: 420px) {
+  header,
+  nav {
+    gap: 10px;
+  }
+  nav {
+    font-size: 13px;
+  }
+  nav a {
+    white-space: nowrap;
+  }
+  .wordmark {
+    font-size: 27px;
+  }
+}
+@media (max-width: 350px) {
+  nav span {
+    display: none;
+  }
+  header {
+    width: 96%;
   }
 }

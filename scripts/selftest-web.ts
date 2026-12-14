@@ -27,7 +27,7 @@ const home = realpathSync(mkdtempSync(join(tmpdir(), "lares-websafe-")));
 const server = startServer({
   vault: vault.dir,
   allow: ["."],
-  assets: loadAssets(join(REPO, "template/.lares/app/desktop/ui/dist")),
+  assets: loadAssets(process.env["LARES_UI_DIST"] ?? join(REPO, "template/.lares/app/desktop/ui/dist")),
   selfTest: true,
   // The dashboard's settings file goes to the temporary HOME, never the real config folder.
   settingsDir: join(home, "settings"),

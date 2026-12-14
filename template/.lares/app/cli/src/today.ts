@@ -102,12 +102,14 @@ async function recentChanges(vault: string, date: string, run: Runner): Promise<
 
 function itemLine(item: TodayItem): string {
   const when =
-    item.days < 0
-      ? `${-item.days} day${item.days === -1 ? "" : "s"} late`
-      : item.days === 0
-        ? "today"
-        : `in ${item.days} day${item.days === 1 ? "" : "s"}`;
-  return `  ${item.date}  ${item.id.padEnd(6)} ${item.title}  [${item.area}, ${when}]  ${item.path}:${item.line}`;
+    item.kind === "loop" && item.days <= 0
+      ? "review"
+      : item.days < 0
+        ? `${-item.days} day${item.days === -1 ? "" : "s"} late`
+        : item.days === 0
+          ? "today"
+          : `in ${item.days} day${item.days === 1 ? "" : "s"}`;
+  return `  ${item.date}${item.time ? ` ${item.time}` : ""}  ${item.id.padEnd(6)} ${item.title}  [${item.area}, ${when}]  ${item.path}:${item.line}`;
 }
 
 function formatToday(report: TodayReport, changes: readonly RecentChange[], note?: string): string {
@@ -117,7 +119,14 @@ function formatToday(report: TodayReport, changes: readonly RecentChange[], note
     `Today ${report.date}`,
     ...(note !== undefined ? [note] : []),
     "",
-    ...section("Overdue", report.overdue),
+    ...section(
+      "Overdue",
+      report.overdue.filter((i) => i.kind !== "loop"),
+    ),
+    ...section(
+      "To review",
+      report.overdue.filter((i) => i.kind === "loop"),
+    ),
     ...section("Due today", report.dueToday),
     ...section(`Next ${report.horizonDays} days`, report.upcoming),
     "",

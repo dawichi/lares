@@ -91,6 +91,16 @@ export const LARES_DIR = join(import.meta.dir, "../../..");
  */
 export function fullVault(): { dir: string; cleanup: () => void } {
   const v = tempVault({ hooks: false });
+  for (const name of ["loops", "reminders", "decisions"]) {
+    const schema = JSON.parse(readFileSync(join(LARES_DIR, "schemas/registries", `${name}.schema.json`), "utf8")) as {
+      required: string[];
+    };
+    write(
+      v.dir,
+      `${name}.md`,
+      `---\ntype: registry\nschema: ${name}\n---\n| ${schema.required.join(" | ")} |\n|${schema.required.map(() => "---").join("|")}|\n`,
+    );
+  }
   cpSync(join(LARES_DIR, "schemas"), join(v.dir, ".lares/schemas"), { recursive: true });
   cpSync(join(LARES_DIR, "hooks"), join(v.dir, ".lares/hooks"), { recursive: true });
   cpSync(join(LARES_DIR, "bin"), join(v.dir, ".lares/bin"), { recursive: true });

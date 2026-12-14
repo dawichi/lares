@@ -383,7 +383,7 @@ describe("session-start", () => {
   test("summarizes the vault", async () => {
     const decision = await call(vault(), "session-start", {});
     expect(decision.decision === "allow" && decision.context).toMatch(
-      /^Lares vault "test"; \d{4}-\d{2}-\d{2}: 0 overdue, 0 due today \(lares today\); data issues:/,
+      /^Lares vault "test"; \d{4}-\d{2}-\d{2}: 0 overdue, 0 to review, 0 today \(lares today\); data issues:/,
     );
   });
 });
@@ -404,6 +404,7 @@ describe("protocol", () => {
   });
 
   test("commit messages are deterministic", () => {
+    expect(commitMessage(["private/entry.md"])).toBe("lares: update private notes");
     expect(commitMessage(["loops.md"])).toBe("lares: update loops.md");
     expect(commitMessage(["areas/media-log/data/games.csv", "areas/media-log/status.md", "loops.md"])).toBe(
       "lares: update 3 files (areas/media-log, loops.md)",

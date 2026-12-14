@@ -129,6 +129,8 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     checks.push({ name, ok: problem === null, detail: problem ?? detail });
   const text = (r: ParentNode) => (r as HTMLElement).textContent ?? "";
   const views: [string, string, (root: HTMLElement) => string | null][] = [
+    ["#/daily", "Daily", (r) => (r.querySelector("[data-daily]") ? null : "no daily overview")],
+    ["#/knowledge", "Knowledge", (r) => (r.querySelector("#knowledge-search") ? null : "no search")],
     [
       "#/agenda",
       "Agenda",
@@ -140,7 +142,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "Agenda",
       (r) => {
         const columns = [...r.querySelectorAll("[data-board-column] h2")].map((h) => h.firstChild?.textContent ?? "");
-        return columns.join("|") !== "Overdue|Today|This week|Later" ? `columns: ${columns.join("|")}` : null;
+        return columns.join("|") !== "Needs attention|Today|This week|Later" ? `columns: ${columns.join("|")}` : null;
       },
     ],
     [
@@ -212,13 +214,13 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     chartModuleLoaded = true;
   });
   const chartChunkLoaded = () => chartModuleLoaded;
-  window.location.hash = "#/agenda";
+  window.location.hash = "#/daily";
   const startup = performance.now();
   mount();
-  const initial = await settled(root, "#/agenda");
+  const initial = await settled(root, "#/daily");
   checks.push({
-    name: "startup reaches the agenda",
-    ok: initial.failed === null && initial.title === "Agenda",
+    name: "startup reaches Daily",
+    ok: initial.failed === null && initial.title === "Daily",
     detail: initial.failed ?? `${initial.title} ready in ${Math.round(performance.now() - startup)} ms from mount`,
   });
   // The bundled IBM Plex fonts load from the app itself (font-src 'self'), and the page uses them.
@@ -248,11 +250,86 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     checks.push({ name: `view ${hash} renders`, ok: problem === null, detail: problem ?? page.title });
   }
 
+  {
+    await visit(root, "#/daily");
+    const jump = [...root.querySelectorAll<HTMLButtonElement>('nav[aria-label="On this page"] button')].find((b) =>
+      b.textContent?.includes("current"),
+    );
+    jump?.click();
+    const focused = document.activeElement?.id === "daily-tickets";
+    const lookup = root.querySelector<HTMLInputElement>('input[aria-label="Look up a ticket"]');
+    if (lookup) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(lookup, "INK-9");
+      lookup.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    const done = await waitFor(() => text(root).includes("Name saved palettes"));
+    add(
+      "Daily jumps to tickets and finds a finished ticket",
+      focused && done ? null : "jump or lookup failed",
+      "INK-9",
+    );
+    const expand = root.querySelector<HTMLButtonElement>('[data-daily] button[aria-expanded="false"]');
+    if (expand) {
+      expand.click();
+      const expanded = await waitFor(() => expand.getAttribute("aria-expanded") === "true");
+      expand.click();
+      const collapsed = await waitFor(() => expand.getAttribute("aria-expanded") === "false");
+      add(
+        "Daily expands and collapses a long list",
+        expanded && collapsed ? null : "toggle failed",
+        "show all and fewer",
+      );
+    }
+  }
+  // Exercise the same shortcut, record link and privacy cover as an owner.
+  {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
+    const input = await waitFor(() => root.querySelector<HTMLInputElement>("#knowledge-search"));
+    if (input) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "winter wipers");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    const result = await waitFor(() => root.querySelector<HTMLAnchorElement>('main a[href^="#/data/registry/loops/"]'));
+    input?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    add(
+      "search keyboard navigation",
+      result && document.activeElement === result ? null : "first result not focused",
+      "ArrowDown",
+    );
+    result?.click();
+    const found = await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
+    add("global search opens the cited task row", found ? null : "missing task row", "winter wipers");
+    root.querySelector<HTMLButtonElement>('button[aria-label="Hide vault"]')?.click();
+    const show = await waitFor(() =>
+      root.querySelector<HTMLButtonElement>("main button")?.textContent === "Show vault"
+        ? root.querySelector<HTMLButtonElement>("main button")
+        : null,
+    );
+    const covered = show !== null && !text(root).includes("winter wipers") && !root.querySelector("nav");
+    show?.click();
+    const shown = await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
+    add(
+      "hide and restore the vault",
+      covered && shown ? null : "cover or restore failed",
+      "record hidden and restored",
+    );
+  }
   // The sidebar: a fixed panel with its own scroll, content sections on top and utilities below.
   {
     const nav = root.querySelector<HTMLElement>('nav[aria-label="Main"]');
     const labels = [...(nav?.querySelectorAll("a[aria-label]") ?? [])].map((a) => a.getAttribute("aria-label"));
-    const expected = ["Agenda", "Areas", "Views", "Budget", "Raw data", "Data issues", "Changes", "Settings"];
+    const expected = [
+      "Daily",
+      "Knowledge",
+      "Agenda",
+      "Areas",
+      "Views",
+      "Budget",
+      "Raw data",
+      "Data issues",
+      "Changes",
+      "Settings",
+    ];
     add(
       "the sidebar lists content first, then Raw data, Data issues and Changes, then Settings",
       labels.join("|") === expected.join("|") ? null : `links: ${labels.join("|")}`,
@@ -983,13 +1060,13 @@ export async function checkAnyVaultViews(root: HTMLElement, mount: () => void): 
   document.addEventListener("securitypolicyviolation", (e) =>
     violations.push(`${e.effectiveDirective} ${e.blockedURI}`),
   );
-  window.location.hash = "#/agenda";
+  window.location.hash = "#/daily";
   const startup = performance.now();
   mount();
-  const initial = await settled(root, "#/agenda");
+  const initial = await settled(root, "#/daily");
   checks.push({
-    name: "startup reaches the agenda",
-    ok: initial.failed === null && initial.title === "Agenda",
+    name: "startup reaches Daily",
+    ok: initial.failed === null && initial.title === "Daily",
     detail: initial.failed ?? `${initial.title} ready in ${Math.round(performance.now() - startup)} ms from mount`,
   });
   for (const [hash, title] of ANY_VAULT_VIEWS) {

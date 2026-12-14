@@ -1,0 +1,248 @@
+import { describe, expect, test } from "bun:test";
+import { buildSnapshot, contextEntries, findContext, vaultPath } from "../src/index.ts";
+
+function vault(files: Record<string, string>) {
+  const map = new Map(Object.entries(files).map(([path, text]) => [vaultPath(path), text]));
+  return contextEntries(buildSnapshot(map), map);
+}
+
+const where = (hits: ReturnType<typeof findContext>) => hits.map((h) => `${h.path}:${h.line}`);
+
+const registry = (schema: string, header: string, ...rows: string[]) =>
+  [
+    "---",
+    "type: registry",
+    `schema: ${schema}`,
+    "---",
+    "",
+    header,
+    header.replace(/[^|]+/g, " --- "),
+    ...rows,
+    "",
+  ].join("\n");
+
+const SCHEMAS = {
+  ".lares/schemas/registries/loops.schema.json": '{"type":"object"}',
+  ".lares/schemas/datasets/jobs.resource.json": JSON.stringify({
+    name: "jobs",
+    path: "areas/car/data/jobs.csv",
+    schema: {
+      fields: [
+        { name: "id", type: "string" },
+        { name: "cost", type: "number" },
+        { name: "what", type: "string" },
+        { name: "private", type: "boolean" },
+      ],
+      primaryKey: "id",
+    },
+  }),
+};
+
+test("search bridges topics across files, citing physical lines and omitting private material", () => {
+  const entries = vault({
+    "areas/car/status.md": "# Car\nReview motor cover.",
+    "knowledge/car.md": "---\naudience: shareable\n---\n# Notes\nMotor cover · revisión",
+    "private/car.md": "Motor cover",
+    "knowledge/hidden.md": "---\naudience: private\n---\nMotor cover",
+    "sources/_drop/log.md": "Motor cover",
+    "AGENTS.md": "Motor cover",
+  });
+  expect(where(findContext(entries, "cover motor"))).toEqual(["areas/car/status.md:2", "knowledge/car.md:5"]);
+  expect(findContext(entries, "REVISION")[0]?.line).toBe(5);
+  expect(findContext(entries, "missing")).toEqual([]);
+});
+
+describe("privacy", () => {
+  test("private paths and frontmatter are omitted, and unreadable frontmatter counts as private", () => {
+    const hidden = {
+      "areas/x/Private/a.md": "needle",
+      "areas/x/restricted/a.md": "needle",
+      "local-only/a.md": "needle",
+      "areas/x/CLAUDE.md": "needle",
+      "derived/a.md": "needle",
+      "a.md": "---\nprivate: true\n---\nneedle",
+      "b.md": "---\nprivate: yes\n---\nneedle",
+      "c.md": "---\nPrivate: true\n---\nneedle",
+      "d.md": "---\nprocessing: local\n---\nneedle",
+      "e.md": "---\nsummary: needle\naudience:\n---\n",
+      "f.md": "---\nprivate: [unclosed\n---\nneedle",
+      "g.md": "---\nprivate: true\nneedle",
+    };
+    expect(findContext(vault(hidden), "needle")).toEqual([]);
+    expect(findContext(vault({ "ok.md": "---\nprivate: false\n---\nneedle" }), "needle")).toHaveLength(1);
+  });
+
+  test("registry and dataset rows marked private are omitted, and so is a private registry", () => {
+    const entries = vault({
+      ...SCHEMAS,
+      "loops.md": registry(
+        "loops",
+        "| id | title | private |",
+        "| L-001 | needle open | false |",
+        "| L-002 | needle hidden | true |",
+      ),
+      "areas/car/data/jobs.csv":
+        "id,cost,what,private\nJ-1,10,needle open,false\nJ-2,10,needle hidden,true\nJ-3,x,needle broken,true\n",
+    });
+    expect(where(findContext(entries, "needle"))).toEqual(["loops.md:8", "areas/car/data/jobs.csv:2"]);
+    const marked = vault({
+      ...SCHEMAS,
+      "loops.md": registry("loops", "| id | title |", "| L-001 | needle |").replace(
+        "schema: loops",
+        "schema: loops\nprivate: true",
+      ),
+    });
+    expect(findContext(marked, "needle")).toEqual([]);
+  });
+
+  test("aliases from private notes and rows do not widen a search", () => {
+    const entries = vault({
+      "about/secret.md": "---\nprivate: true\naliases: [Nightjar]\n---\n# Sam Ortega\n",
+      "about/people.md": "| Name | Aliases | private |\n|---|---|---|\n| Ines Duarte | Wren | true |\n",
+      "notes.md": "Lunch with Sam Ortega and Ines Duarte.",
+    });
+    expect(findContext(entries, "Nightjar")).toEqual([]);
+    expect(findContext(entries, "Wren")).toEqual([]);
+    expect(findContext(entries, "Ines").map((h) => h.path)).toEqual([vaultPath("notes.md")]);
+  });
+});
+
+describe("matching", () => {
+  test("folds case, diacritics, width and special letters on both sides", () => {
+    const entries = vault({ "a.md": "Zoë Nuñez met Søren on Straße 5, Łódź: ﬁnal ΟΔΟΣ." });
+    for (const query of ["zoe nunez", "ZOË", "soren", "strasse", "lodz", "final", "οδος", "οδοσ", "Zoe\u200b"])
+      expect(findContext(entries, query)).toHaveLength(1);
+  });
+
+  test("ignores punctuation around words and possessives, and keeps IDs exact", () => {
+    const entries = vault({ "a.md": "Sam signed for L-001.", "b.md": "See L-0012." });
+    expect(where(findContext(entries, "Sam's (L-001)?"))).toEqual(["a.md:1"]);
+    expect(where(findContext(entries, "L-001"))).toEqual(["a.md:1"]);
+    expect(where(findContext(entries, "L-00"))).toEqual(["a.md:1", "b.md:1"]);
+  });
+
+  test("typographic and straight apostrophes are the same", () => {
+    const entries = vault({ "a.md": "Lunch with O’Brien." });
+    for (const query of ["O'Brien", "o’brien’s"]) expect(findContext(entries, query)).toHaveLength(1);
+  });
+
+  test("very short words match the start of a word, not its middle", () => {
+    const entries = vault({ "a.md": "A rain day.", "b.md": "Ask about AI tools." });
+    expect(where(findContext(entries, "ai"))).toEqual(["b.md:1"]);
+  });
+
+  test("odd queries do not throw", () => {
+    const entries = vault({ "a.md": "text (with) [brackets] *stars*" });
+    for (const query of ["(", "[a-", "*", "\\", "__proto__", "constructor", "x".repeat(10_000)])
+      expect(() => findContext(entries, query)).not.toThrow();
+  });
+
+  test("a declared alias finds the other names, below the words that were typed", () => {
+    const entries = vault({
+      "about/samuel.md": "---\naliases:\n  - Sammy\n---\n# Sam Ortega\nShares the flat.",
+      "about/people.md": "| Name | Aliases |\n|---|---|\n| Theo Brandt | the landlord, TB |\n",
+      "a.md": "Sam Ortega pays the rent.",
+      "b.md": "Sammy pays the rent.",
+      "c.md": "Theo Brandt called about the fan.",
+      "d.md": "A sample of rent figures.",
+    });
+    expect(where(findContext(entries, "sammy rent"))).toEqual(["b.md:1", "a.md:1"]);
+    expect(findContext(entries, "Sam Ortega").map((h) => h.path)).toContain(vaultPath("b.md"));
+    expect(findContext(entries, "the landlord fan").map((h) => h.path)).toEqual([vaultPath("c.md")]);
+  });
+});
+
+describe("ranking and citations", () => {
+  test("titles beat summaries, summaries beat prose, and an ID's own row beats mentions of it", () => {
+    const entries = vault({
+      ...SCHEMAS,
+      "areas/a/notes.md": "# Other\nThe boiler was mentioned.",
+      "areas/b/status.md": "---\nsummary: Boiler quote pending.\n---\n# Home",
+      "knowledge/boiler.md": "# Boiler\nAnnual service.",
+      "loops.md": registry("loops", "| id | title |", "| L-001 | Chase the quote |", "| L-002 | Reply after L-001 |"),
+    });
+    expect(where(findContext(entries, "boiler"))).toEqual([
+      "knowledge/boiler.md:2",
+      "areas/b/status.md:2",
+      "areas/a/notes.md:2",
+    ]);
+    expect(where(findContext(entries, "L-001"))).toEqual(["loops.md:8", "loops.md:9"]);
+    expect(where(findContext(entries, "quote"))).toEqual(["loops.md:8", "areas/b/status.md:2"]);
+  });
+
+  test("the order is the same whatever order the files and entries arrive in", () => {
+    const files = { "b.md": "same words", "a.md": "same words", "c/status.md": "same words" };
+    const forward = vault(files);
+    const backward = vault(Object.fromEntries(Object.entries(files).reverse()));
+    const expected = ["c/status.md:1", "a.md:1", "b.md:1"];
+    expect(where(findContext(forward, "words"))).toEqual(expected);
+    expect(where(findContext(backward, "words"))).toEqual(expected);
+    expect(where(findContext([...forward].reverse(), "words"))).toEqual(expected);
+    // Filtering (as the dashboard's folder filter does) keeps the relative order.
+    expect(
+      where(
+        findContext(
+          forward.filter((e) => e.path !== "a.md"),
+          "words",
+        ),
+      ),
+    ).toEqual(["c/status.md:1", "b.md:1"]);
+    expect(where(findContext(forward, ""))).toEqual(expected);
+  });
+
+  test("cites the line with most of the query, preferring text to headings", () => {
+    const entries = vault({
+      "a.md": "# Garden\n\n## Fence repair\n\nThe fence needs work.\nFence repair quoted by Theo.",
+    });
+    const [hit] = findContext(entries, "fence repair");
+    expect(hit).toMatchObject({ line: 6, excerpt: "Fence repair quoted by Theo." });
+    expect(findContext(entries, "garden")[0]).toMatchObject({ line: 5, excerpt: "The fence needs work." });
+  });
+
+  test("frontmatter summaries, tags and aliases are searchable at their own lines", () => {
+    const entries = vault({
+      "a.md": "---\nsummary: >\n  Rented flat.\n  Renewal pending.\ntags:\n  - lease\n---\n# Home\nBody.",
+    });
+    expect(findContext(entries, "renewal")[0]).toMatchObject({ line: 4, excerpt: "Renewal pending." });
+    expect(findContext(entries, "lease")[0]).toMatchObject({ line: 6, excerpt: "lease" });
+    expect(findContext(entries, "home")[0]).toMatchObject({ line: 3, excerpt: "Rented flat." });
+  });
+
+  test("frontmatter keys that are not searched do not leak into the field above them", () => {
+    const entries = vault({ "a.md": "---\nsummary: Fine.\nmy notes: zebra\nconstructor: zebra\n---\nBody." });
+    expect(findContext(entries, "zebra")).toEqual([]);
+  });
+
+  test("line numbers hold with CRLF, a BOM and multi-line CSV fields, and invalid rows are still found", () => {
+    const entries = vault({
+      ...SCHEMAS,
+      "a.md": "\ufeff---\r\ntitle: Windows\r\n---\r\n\r\nalpha\r\n",
+      "areas/car/data/jobs.csv": 'id,cost,what,private\nJ-1,10,"first\nsecond brakes",false\nJ-2,oops,clutch,false\n',
+    });
+    expect(where(findContext(entries, "alpha"))).toEqual(["a.md:5"]);
+    // A record is cited where it starts; the excerpt comes from the line that matched.
+    expect(findContext(entries, "brakes")[0]).toMatchObject({
+      line: 2,
+      excerpt: "second brakes · false",
+      title: "jobs",
+    });
+    expect(where(findContext(entries, "clutch"))).toEqual(["areas/car/data/jobs.csv:4"]);
+    expect(where(findContext(entries, "J-2"))).toEqual(["areas/car/data/jobs.csv:4"]);
+  });
+
+  test("excerpts are bounded, centered on the match and free of control characters", () => {
+    const long = `${"ß ".repeat(200)}needle ${"😀".repeat(200)}`;
+    const entries = vault({
+      "a.md": `# T\u001b[2J\u202eitle\n${long}`,
+      "b.md": "needle\u001b]0;x\u0007 \u009b31m end\u2028fake.md:1\u200b",
+    });
+    const hits = findContext(entries, "needle");
+    expect(hits).toHaveLength(2);
+    for (const hit of hits) {
+      expect(hit.excerpt).toContain("needle");
+      expect(hit.excerpt.length).toBeLessThanOrEqual(222);
+      expect(`${hit.title}${hit.excerpt}`).not.toMatch(/[\p{Cc}\u2028\u2029\u202e\u200b]/u);
+      expect(hit.excerpt).not.toMatch(/\p{Surrogate}/u);
+    }
+  });
+});

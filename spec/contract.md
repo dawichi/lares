@@ -133,3 +133,17 @@ The agenda skips a record whose date, `time` or `recurrence` value is invalid. B
   A recurring item is never overdue; its next occurrence is shown.
 - **Presentation:** a chronological list by default, a board of open items in time columns (Overdue, Today, This week, Later), and a month calendar (LARES-062, reversing the earlier "month grid after v1"). The default view is a dashboard setting ([`ui.md`](ui.md)).
 
+
+## Registry integrity
+
+Each installed core registry schema requires the matching root Markdown file with the correct registry frontmatter and table. Missing or untyped files produce `registry.missing-core`. Existing specific parse errors take precedence. Nonempty IDs must be unique within a registry schema, including across files (`registry.duplicate-id`). For tables with an id column, a detached core ID or another record with the same column count after the table ends triggers `registry.orphan-row` outside fenced examples. Repair the boundary before relying on the agenda. A header and delimiter with no records remain valid.
+
+## Local discovery conventions
+
+Knowledge and `lares context` search eligible notes and structured rows. Daily uses the same eligibility for tickets and inbox notes. Lookup skips path segments named `private`, `restricted` or `local-only`, plus `AGENTS.md` and `CLAUDE.md`, ignoring case.
+
+Optional frontmatter keys and registry or dataset columns have reserved meanings for discovery. A present `audience` must be `shareable` and a present `processing` must be `standard`. A `private` value other than false, no, null or empty excludes the record. String comparisons ignore case and surrounding whitespace. If a parsed row in the first Markdown table of an ordinary note is withheld, discovery omits the whole note because snippets can quote its body.
+
+Notes can declare `aliases: [Harbor, Port]` in frontmatter to associate alternative names with the title. A first table with `Name` and `Aliases` columns can also declare name groups. These hints expand keyword matches without changing any record or establishing identity.
+
+These filters do not redact prose, subsequent tables, Agenda, raw data views or exports. Put owner-only content under the vault's root `private/` directory, which the dashboard excludes from file access and Git patches. Filesystem readers, agents, Git history and backups can still retain or expose the content.

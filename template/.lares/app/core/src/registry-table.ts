@@ -99,6 +99,35 @@ export function parseFirstTable(
       });
       rows.push({ line: firstLine + j, cells });
     }
+    // A blank line ends a GFM table. Flag detached records instead of silently losing them.
+    const id = headers.indexOf("id");
+    if (id >= 0) {
+      for (let j = i + 2 + rows.length; j < lines.length; j++) {
+        const tail = lines[j] ?? "";
+        const marker = FENCE.exec(tail)?.[1];
+        if (marker) {
+          if (!fence) fence = marker;
+          else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+          continue;
+        }
+        if (fence || !tail.includes("|")) continue;
+        const cells = splitTableLine(tail);
+        if (
+          /^[LRD]-\d{3,}$/.test(cells[id] ?? "") ||
+          (cells.length === headers.length && !isDelimiterRow(tail, headers.length))
+        ) {
+          issues.push(
+            issue(
+              "registry.orphan-row",
+              path,
+              "Possible record outside the first table. Join detached rows or fence examples.",
+              { line: firstLine + j },
+            ),
+          );
+          break;
+        }
+      }
+    }
     return { table: { headerLine, headers, rows }, issues };
   }
   return { table: null, issues: [issue("registry.no-table", path, "No table found in registry file")] };

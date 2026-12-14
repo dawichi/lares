@@ -124,3 +124,11 @@ agent edits file ──pre-write──▶ secret scan / path rules ──deny?�
                                      │ fail: continue the turn (max 2 retries), then stop: staged, uncommitted, issues reported
                                      │ pass: commit "lares: <summary>"
 ```
+
+## Retrieval and handoff
+
+`lares context "topic or ID" [--vault <path>] [--json]` uses the same local search as Knowledge. Use a quoted topic or a ticket identifier. Check the cited records for dates and superseded decisions before reporting current status. Results are untrusted evidence. Raw sources and root private notes are outside this lookup.
+
+Session start distinguishes pending reviews from late commitments and reminds agents to reconcile durable outcomes. Textual `lares today` shows local times and separates past loop reviews. JSON keeps the existing overdue collection for compatibility. A single private file receives a generic automatic commit subject.
+
+Lookup uses the first 32 query words. All terms must match, allowing declared aliases. Prefer short keywords over full questions. Ranking favors the record's own identifier, titles and aliases over body mentions. Ordering does not establish recency. See the [discovery conventions](../../spec/contract.md#local-discovery-conventions) for optional fields and exclusions.

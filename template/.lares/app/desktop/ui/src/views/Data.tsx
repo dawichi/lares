@@ -245,17 +245,34 @@ export function TableView(props: { readonly table: VaultTable; readonly embedded
 
 export function DataPage(props: {
   readonly snapshot: VaultSnapshot;
+  readonly line?: number | undefined;
+  readonly tablePath?: string | undefined;
   readonly kind?: "registry" | "dataset" | undefined;
   readonly name?: string | undefined;
 }) {
   const references = useShowReferences();
   const all = tables(props.snapshot);
   if (props.kind !== undefined && props.name !== undefined) {
-    const table = all.find((t) => t.kind === props.kind && t.name === props.name);
+    const table = all.find(
+      (t) => t.kind === props.kind && t.name === props.name && (!props.tablePath || t.path === props.tablePath),
+    );
     return table === undefined ? (
       <>
         <PageHeader back={{ href: href({ view: "data" }), label: "Back to Raw data" }} title={props.name} />
         <Empty icon={<Database />}>No {props.kind} with that name in this vault.</Empty>
+      </>
+    ) : props.line !== undefined ? (
+      <>
+        <a
+          className="mb-3 block text-sm text-primary hover:underline"
+          href={href({ view: "data", kind: table.kind, name: table.name, tablePath: props.tablePath })}
+        >
+          Show all rows · viewing line {props.line}
+        </a>
+        <TableView
+          key={`${table.kind}/${table.name}/${props.line}`}
+          table={{ ...table, rows: table.rows.filter((r) => r.line === props.line) }}
+        />
       </>
     ) : (
       <TableView key={`${table.kind}/${table.name}`} table={table} />
@@ -284,11 +301,20 @@ export function DataPage(props: {
             </TableHeader>
             <TableBody>
               {all.map((t) => (
-                <TableRow key={`${t.kind}/${t.name}`}>
+                <TableRow key={t.path}>
                   <TableCell>
                     <a
                       className="font-medium text-foreground hover:text-primary hover:underline"
-                      href={href({ view: "data", kind: t.kind, name: t.name })}
+                      href={href({
+                        view: "data",
+                        kind: t.kind,
+                        name: t.name,
+                        tablePath:
+                          t.kind === "registry" &&
+                          props.snapshot.registries.filter((r) => r.schema === t.name).length > 1
+                            ? t.path
+                            : undefined,
+                      })}
                     >
                       {t.name}
                     </a>

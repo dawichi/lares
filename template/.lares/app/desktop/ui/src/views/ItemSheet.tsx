@@ -11,7 +11,7 @@ import Copy from "lucide-react/icons/copy";
 import Database from "lucide-react/icons/database";
 import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import XIcon from "lucide-react/icons/x";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { PromptDialog } from "../components/PromptDialog.tsx";
 import { statusChip } from "../components/StatusChip.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -130,6 +130,14 @@ export function ItemSheet(props: {
   const record = item === null ? { fields: [] } : itemRecord(item, props.snapshot, props.files);
   const targets = useMemo(() => linkTargets(props.snapshot), [props.snapshot]);
   const { onClose } = props;
+  // A row number may identify a different item after an external edit.
+  const source = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const next = item ? props.files.get(item.path) : undefined;
+    if (item && source.current !== undefined && source.current !== next) onClose();
+    source.current = next;
+    if (!item) setAction(null);
+  }, [item, props.files, onClose]);
   // A link to another vault page navigates; the sheet closes so the page underneath is the one shown.
   useEffect(() => {
     if (item === null) return;
@@ -201,6 +209,9 @@ export function ItemSheet(props: {
                 Ask your agent
               </h3>
               <div className="flex flex-wrap gap-2" data-item-actions="">
+                <Button variant="outline" size="sm" onClick={() => setAction("outcome")}>
+                  Record outcome
+                </Button>
                 {item.status !== undefined && item.open && (
                   <Button variant="outline" size="sm" onClick={() => setAction("done")}>
                     <CircleCheck aria-hidden="true" size={15} />

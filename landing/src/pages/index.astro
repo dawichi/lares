@@ -12,12 +12,13 @@ const demo = `${repo}/tree/main/demo-vault`;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/lares.svg" />
     <title>Lares — A second brain maintained by your AI agent</title>
     <meta name="description" content="Organize personal notes, tasks and spending with Claude Code or Codex. Keep the plain files and explore them in a local, read-only dashboard." />
   </head>
   <body>
     <header class="wrap">
-      <a class="wordmark" href="/">Lares</a>
+      <a class="wordmark" href="/" aria-label="Lares"><img src="/laurel.svg" alt="L" />ares</a>
       <nav aria-label="Main">
         <a href="#example">How it works</a>
         <a href={repo + "/tree/main/docs"}>Docs</a>
@@ -27,7 +28,7 @@ const demo = `${repo}/tree/main/demo-vault`;
     <main>
       <div class="intro">
         <Landscape />
-        <p class="label">Open source <span>✳</span> v0.1 beta</p>
+        <p class="label">Open source <span>✳</span> v0.2.0-beta</p>
         <h1>Your life, in <em>plain text.</em></h1>
         <p>Lares is a second brain maintained by Claude&nbsp;Code or Codex. Tell your agent what to remember, then find it in your files or on a local dashboard.</p>
         <div class="actions">
@@ -37,13 +38,13 @@ const demo = `${repo}/tree/main/demo-vault`;
       </div>
       <section id="example" class="wrap">
         <div class="frame">
-          <h2 class="label">Illustrative example</h2>
+          <h2 class="label">Illustrative example · v0.1 beta</h2>
           <blockquote>“Add ‘Check if the winter wipers streak’ to my car tasks for December 17, 2026.”</blockquote>
           <a class="capture" href="/agenda.png" aria-label="Open the full demo Agenda screenshot">
             <img src="/agenda.png" width="1440" height="900" alt="The wipers task at the top of Later in the December 10 demo Agenda." />
           </a>
         </div>
-        <p class="caption">On December 10, the wipers task appears under <b>Later</b>. The dashboard reads it from <a href={repo + "/blob/main/demo-vault/loops.md"}>loops.md</a>.</p>
+        <p class="caption">On December 10, the wipers task appears under <b>Later</b>. The dashboard reads it from <a href={repo + "/blob/main/demo-vault/loops.md"}>loops.md</a>. <a href="#next">Explore Daily and Knowledge <span aria-hidden="true">↓</span></a></p>
       </section>
       <section class="wrap split">
         <div>
@@ -73,6 +74,51 @@ const demo = `${repo}/tree/main/demo-vault`;
         </div>
         <a class="budget" href="/budget.png"><img src="/budget.png" width="1440" height="900" loading="lazy" alt="Demo household budget for November 2026 with spending and limits by category. Open full image." /></a>
       </section>
+      <section id="next" class="wrap next" aria-labelledby="next-title">
+        <div class="heading">
+          <p class="label">Daily and Knowledge</p>
+          <h2 id="next-title">Decide once. Find it later.</h2>
+          <p>A new session can start from what you settled in an earlier one. Here’s one decision, followed through to what happened.</p>
+        </div>
+        <ol class="trail">
+          <li>
+            <p class="label">A session · 2026-08-12</p>
+            <p class="said">“I’ll wait a week before buying optional hardware over EUR 50.”</p>
+            <p>Your agent files the decision and its reason as <b>D-006</b> in decisions.md.</p>
+          </li>
+          <li>
+            <p class="label">A new session · 2026-12-10</p>
+            <p class="said">“Should I buy a second controller?”</p>
+            <pre>lares context "optional hardware"
+decisions.md:15  D-006</pre>
+            <p>It cites the decision and suggests trying the controller you own with your laptop first.</p>
+          </li>
+          <li>
+            <p class="label">The outcome · 2026-12-17</p>
+            <p class="said">“It works with the laptop. I won’t buy another.”</p>
+            <p>It records the outcome with its date and source, then closes the follow-up.</p>
+          </li>
+        </ol>
+        <p class="note">Illustrative example. It starts from a fictional record in the <a href={demo}>demo vault</a>; the later sessions are invented.</p>
+        <a class="shot" href="/daily.png" aria-label="Open the full demo Daily screenshot">
+          <img src="/daily.png" width="1440" height="900" loading="lazy" alt="The Daily view of the fictional demo vault." />
+        </a>
+        <div class="features">
+          <div>
+            <h3>Daily comes first</h3>
+            <p>The new start page. Past-due dates sit apart from follow-ups ready for review, so a soft reminder doesn’t look like a missed deadline.</p>
+          </div>
+          <div>
+            <h3>Search across records</h3>
+            <p>Press ⌘K or Ctrl K to search notes, decisions, tasks and data locally. Agents run <code>lares context "topic or ID"</code> and get file and line citations.</p>
+          </div>
+          <div>
+            <h3>Close the loop</h3>
+            <p>Choose “Record outcome” and paste the prepared prompt into your agent. The dashboard stays read-only.</p>
+          </div>
+        </div>
+        <p class="note">Claude Code and Codex also get new session guidance: look up relevant records, save outcomes that matter and keep private reasoning out of drafts. Dashboard file reads and default search skip the top-level <code>private/</code> folder, meant for owner-only notes. It doesn’t guarantee they stay undisclosed: they remain plain files, Git history and backups can keep copies, and an agent that reads them sends their contents to its provider.</p>
+      </section>
       <section id="setup">
         <div class="wrap split">
           <div>
@@ -92,7 +138,7 @@ Read setup/SETUP.md and run /setup with me.</code></pre>
       </section>
     </main>
     <footer class="wrap">
-      <span class="wordmark">Lares</span>
+      <span class="wordmark"><img src="/laurel.svg" alt="L" />ares</span>
       <p>In ancient Rome, the Lares guarded the household.<br />This one lives in your home directory.</p>
       <a href={repo + "/blob/main/LICENSE"}>MIT license ↗</a>
     </footer>

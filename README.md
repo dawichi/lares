@@ -1,12 +1,12 @@
-# Lares
+# <img src="landing/public/lares.svg" width="32" height="32" alt="" align="absmiddle"> Lares
 
 **A second brain maintained by your AI agent.**
 
 Tell Claude Code or Codex what you want to remember. Your agent organizes your notes, tasks and records in a folder on your computer. Ask about them later, open the files yourself or see what's coming up in a local, read-only dashboard.
 
-[Getting started](#getting-started) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
+[Getting started](#getting-started) · [Daily and Knowledge](#daily-and-knowledge) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.1 beta** · MIT · macOS supported · Linux and Windows experimental
+**v0.2.0-beta** · MIT · macOS supported · Linux and Windows experimental
 
 ## How it works
 
@@ -59,6 +59,24 @@ Ask your agent to show car costs by month or group interview steps by status. It
 ![Career board in dark mode with active, waiting and closed interview steps](docs/images/area-board-dark.png)
 
 </details>
+
+## Daily and Knowledge
+
+- **Daily** is the new start page. It keeps past-due dates apart from follow-ups that are ready for review.
+- **Knowledge** searches notes, decisions, tasks and data locally. Press Cmd K or Ctrl K.
+- **`lares context "topic or ID"`** gives your agent matching records with file and line citations.
+- **Outcomes** start in the dashboard: "Record outcome" prepares a prompt to paste into your agent. The dashboard stays read-only.
+- **Memory guidance** at session start asks Claude Code and Codex to look up relevant records, save outcomes that matter and keep private reasoning out of drafts.
+
+![The Daily view of the fictional demo vault](docs/images/daily.png)
+
+**Illustrative example** of recall across sessions. It starts from a fictional record in the [demo vault](demo-vault/decisions.md); the later sessions are invented.
+
+1. **2026-08-12.** "I'll wait a week before buying optional hardware over EUR 50." The decision and its reason are filed as `D-006` in `decisions.md`.
+2. **2026-12-10, a new session.** "Should I buy a second controller?" The agent runs `lares context "optional hardware"`, cites `decisions.md:15` and suggests trying the current controller with the laptop first.
+3. **2026-12-17.** "It works with the laptop. I won't buy another." The agent records the outcome with its date and source, then closes the follow-up.
+
+Owner-only notes can go in the top-level `private/` folder. Dashboard file reads and default search skip it. **It doesn't guarantee they stay undisclosed:** they remain plain files in your vault, Git history and backups can keep copies, and an agent that reads them sends their contents to its model provider.
 
 ## Getting started
 

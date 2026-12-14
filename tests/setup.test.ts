@@ -284,13 +284,14 @@ test("setup checks module compatibility with the release before writing anything
   expect(fits.out).not.toContain("supports Lares");
 });
 
-test("the shipped modules accept the 0.1 release series (S9)", async () => {
+test("the shipped modules accept the 0.1 and 0.2 release series (S9)", async () => {
   for (const module of ["media-log", "finance-ledger"]) {
     const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
     const range = parsed.ok ? String(parsed.value["lares"]) : "";
-    for (const version of ["0.1.0-beta", "0.1.0-beta.10", "0.1.0", "0.1.3"])
+    for (const version of ["0.1.0-beta", "0.1.0-beta.10", "0.1.0", "0.1.3", "0.2.0-beta", "0.2.0", "0.2.1"])
       expect(satisfies(version, range)).toBe(true);
-    expect(satisfies("0.2.0", range)).toBe(false);
+    expect(satisfies("0.3.0-beta", range)).toBe(false);
+    expect(satisfies("0.3.0", range)).toBe(false);
   }
 });
 

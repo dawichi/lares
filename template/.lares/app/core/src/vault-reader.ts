@@ -14,6 +14,7 @@ const SKIPPED = [".git/", "node_modules/", "derived/", "sources/"];
 
 /** Files core needs: content Markdown, CSV, schemas, the manifest and module manifests. */
 export function isRelevantFile(path: VaultPath): boolean {
+  if (/^private\//i.test(path)) return false;
   if (SKIPPED.some((prefix) => path.startsWith(prefix)) || path.includes("/node_modules/")) return false;
   if (path.startsWith(".lares/")) {
     return (

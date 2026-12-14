@@ -38,6 +38,7 @@
             ".gitattributes": "*.md diff=hostile\n",
             "areas/home/status.md": "# Home\n",
             "areas/ñandú.md": "ñ\n",
+            "private/entry.md": "Owner only\n",
             "sources/bank/2026.csv": "iban,amount\nXX00 0000,1\n",
             "notes/a.md": "a\n",
             "notes/bin.dat": { "hex": "ff00fe" },
@@ -234,7 +235,7 @@
           { "path": "notes/bin.dat", "status": "added", "added": null, "deleted": null },
           { "path": "notes/latin1.md", "status": "added", "added": 1, "deleted": 0 }
         ],
-        "hidden": 2,
+        "hidden": 3,
         "omitted": 0
       }
     },
@@ -258,7 +259,7 @@
           { "path": "notes/bin.dat", "status": "added", "added": null, "deleted": null },
           { "path": "notes/latin1.md", "status": "added", "added": 1, "deleted": 0 }
         ],
-        "hidden": 6,
+        "hidden": 7,
         "omitted": 0
       }
     },
@@ -441,6 +442,14 @@
       "path": "sources/bank/2026.csv",
       "error": "not-allowed",
       "message": "sources/bank/2026.csv: not in the dashboard allow-list"
+    },
+    {
+      "name": "diff: owner-only files are hidden even in history",
+      "op": "diff",
+      "commit": "{c1}",
+      "path": "private/entry.md",
+      "error": "not-allowed",
+      "message": "private/entry.md: not in the dashboard allow-list"
     },
     {
       "name": "diff: node_modules",

@@ -105,3 +105,20 @@ describe("derive", () => {
     expect(() => derive(snap, { date: "2026-12-07" }, [() => new Map([["../x", ""]])])).toThrow("unsafe");
   });
 });
+
+test("missing and detached registry rows cannot silently clear the agenda", () => {
+  const files = vault();
+  const path = vaultPath("loops.md");
+  const original = files.get(path) ?? "";
+  const codes = () => buildSnapshot(files).issues.map((i) => i.code);
+  files.set(path, original.replace("| L-002", "\n| L-002"));
+  expect(codes()).toContain("registry.orphan-row");
+  files.set(path, original.replace("L-002", "L-001"));
+  expect(codes()).toContain("registry.duplicate-id");
+  files.set(path, original.slice(original.indexOf("| id")));
+  expect(codes()).toContain("registry.missing-core");
+  files.delete(path);
+  expect(codes()).toContain("registry.missing-core");
+  files.set(path, `${original}\n\n~~~md\n| L-005 | Example | done | 2026-01-01 | home |\n~~~`);
+  expect(codes()).not.toContain("registry.orphan-row");
+});

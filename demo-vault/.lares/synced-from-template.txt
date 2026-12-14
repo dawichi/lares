@@ -32,6 +32,8 @@ schemas/registries/loops.schema.json
 schemas/registries/reminders.schema.json
 schemas/types/status.schema.json
 skills/lares-doctor/SKILL.md
+skills/lares-memory/SKILL.md
+skills/lares-memory/workflows.md
 skills/lares-today/SKILL.md
 skills/lares-trackers/SKILL.md
 skills/lares-views/SKILL.md

@@ -4,6 +4,8 @@ Last updated: 2026-12-14. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## Current state
 
+- **In progress, LARES-102** — [Durable memory integration and field tests](memory.md). Local integration checks pass. Live agent handoffs, concurrent writes and Windows testing remain open.
+
 Updated 2026-12-08 for the hand-over to the next agent. Setup and verification: [`../development.md`](../development.md); standing rules: [`../AGENTS.md`](../AGENTS.md) ("Agent safety rules").
 
 - **Done:** M1 (contract core), M2 (hooks, adapters, Git floor), M3 (modules, `upstream.lock` and the shim, `/setup`, backup with Restic), M4 (the dashboard: desktop app, web mode, agenda, core views, declarative views, Changes, customization prompts) and M5 (finance-ledger: imports, reconciliation, shared balances, the budget page). The demo vault is doctor-clean; the full suite, the e2e test and both self-tests pass; CI is green on `main`.

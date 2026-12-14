@@ -136,6 +136,7 @@ export class Vault {
 
   private check(path: readonly string[], shown: string, listing: boolean): void {
     if (path.some((p) => FORBIDDEN.has(p))) throw err.forbidden(shown);
+    if (path[0]?.toLowerCase() === "private") throw err.notAllowed(shown);
     if (this.allowed(path) || (listing && this.allow.some((p) => p.below(path)))) return;
     throw err.notAllowed(shown);
   }

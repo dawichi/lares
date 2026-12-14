@@ -31,6 +31,8 @@ interface Shot {
 }
 
 const SHOTS: readonly Shot[] = [
+  { name: "daily", hash: "#/daily" },
+  { name: "knowledge", hash: "#/knowledge" },
   { name: "agenda-list", hash: "#/agenda/list" },
   { name: "agenda-board", hash: "#/agenda/board" },
   { name: "agenda-calendar", hash: "#/agenda/calendar" },
@@ -107,7 +109,9 @@ const vault = selfTestVault();
 const server = startServer({
   vault: vault.dir,
   allow: ["."],
-  assets: loadAssets(resolve(import.meta.dir, "../template/.lares/app/desktop/ui/dist")),
+  assets: loadAssets(
+    process.env["LARES_UI_DIST"] ?? resolve(import.meta.dir, "../template/.lares/app/desktop/ui/dist"),
+  ),
   settingsDir: join(temp, "settings"),
 });
 const chrome = Bun.spawn(
@@ -117,6 +121,8 @@ const chrome = Bun.spawn(
     "--remote-debugging-port=0",
     `--user-data-dir=${join(temp, "profile")}`,
     "--no-first-run",
+    "--use-mock-keychain",
+    "--disable-background-networking",
     "--no-default-browser-check",
     "--disable-extensions",
     "--hide-scrollbars",
@@ -183,7 +189,12 @@ try {
     await sleep(700);
   };
 
-  await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", {
+    width: Number(process.env["LARES_SHOT_WIDTH"] ?? 1440),
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
   await send("Page.navigate", { url: server.url });
   await settle();
   for (const theme of ["light", "dark"] as const) {

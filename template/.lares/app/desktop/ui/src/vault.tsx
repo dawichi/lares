@@ -1,6 +1,6 @@
-/** Loads the vault once through the Rust reader and shares the snapshot with every view (read-only). */
+/** Refreshes the vault through the Rust reader and shares the snapshot with every view (read-only). */
 import { buildSnapshot, readVaultFiles, type VaultPath, type VaultSnapshot } from "@lares/core";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
 export type VaultState =
@@ -14,6 +14,8 @@ export type VaultState =
       readonly name: string;
       /** Today in the vault's timezone (manifest.yaml `vault.timezone`). */
       readonly today: string;
+      readonly checked: number;
+      readonly stale?: string;
     };
 
 const VaultContext = createContext<{ state: VaultState; reload: () => void }>({
@@ -38,12 +40,28 @@ export function todayIn(timezone: string, now = new Date()): string {
   }
 }
 
-export async function loadVault(): Promise<VaultState> {
+export async function loadVault(previous?: VaultState): Promise<VaultState> {
   try {
     const files = await readVaultFiles(new TauriVaultReader());
+    const now = new Date();
+    if (
+      previous?.kind === "ready" &&
+      previous.files.size === files.size &&
+      [...files].every(([p, t]) => previous.files.get(p) === t)
+    ) {
+      const { timezone } = manifestVault(previous.snapshot);
+      return {
+        kind: "ready",
+        name: previous.name,
+        files: previous.files,
+        snapshot: previous.snapshot,
+        today: todayIn(timezone, now),
+        checked: now.getTime(),
+      };
+    }
     const snapshot = buildSnapshot(files);
     const { name, timezone } = manifestVault(snapshot);
-    return { kind: "ready", snapshot, files, name, today: todayIn(timezone) };
+    return { kind: "ready", snapshot, files, name, today: todayIn(timezone, now), checked: now.getTime() };
   } catch (error) {
     return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
   }
@@ -51,11 +69,36 @@ export async function loadVault(): Promise<VaultState> {
 
 export function VaultProvider({ children }: { readonly children: ReactNode }) {
   const [state, setState] = useState<VaultState>({ kind: "loading" });
+  const last = useRef<VaultState>(state);
+  const busy = useRef(false);
   const reload = useCallback(() => {
-    setState({ kind: "loading" });
-    loadVault().then(setState);
+    if (busy.current) return;
+    busy.current = true;
+    const previous = last.current;
+    void loadVault(previous)
+      .then((next) => {
+        last.current =
+          next.kind === "failed" && previous.kind === "ready" ? { ...previous, stale: next.message } : next;
+        setState(last.current);
+      })
+      .finally(() => {
+        busy.current = false;
+      });
   }, []);
-  useEffect(reload, [reload]);
+  useEffect(() => {
+    reload();
+    const visible = () => {
+      if (!document.hidden) reload();
+    };
+    const timer = window.setInterval(visible, 60000);
+    window.addEventListener("focus", visible);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", visible);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [reload]);
   return <VaultContext.Provider value={{ state, reload }}>{children}</VaultContext.Provider>;
 }
 

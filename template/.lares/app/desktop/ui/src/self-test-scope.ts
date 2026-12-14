@@ -21,6 +21,8 @@ export function selfTestScope(manifest: string | null): SelfTestScope {
 
 /** Pages every vault has, with the h1 each must show: [route, title]. */
 export const ANY_VAULT_VIEWS: readonly (readonly [string, string])[] = [
+  ["#/daily", "Daily"],
+  ["#/knowledge", "Knowledge"],
   ["#/agenda", "Agenda"],
   ["#/agenda/list", "Agenda"],
   ["#/agenda/board", "Agenda"],

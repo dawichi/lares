@@ -186,3 +186,11 @@ For machines where the desktop build is blocked (antivirus, locked-down Windows)
 ## UI quality
 
 The UI follows STYLE-001 to STYLE-010 and A11Y-001 to A11Y-006. The design reference is [`spec/ui.md`](../../spec/ui.md) (STYLE-007). Every async view models loading, empty, success and failure states.
+
+## Daily and Knowledge
+
+Both entry points open Daily. Existing Agenda hashes keep their meaning. See the [UI contract](../../spec/ui.md) and [recall decision](../decisions/0022-durable-recall.md). Capture, Review with agent and Record outcome prepare text for the owner to send. There is no model connection or direct vault mutation.
+
+The provider rechecks visible windows every minute, on focus, when visibility returns and on manual refresh. It reads through the existing port, reuses an unchanged snapshot and recalculates the date in the vault timezone. A failed refresh retains the last readable snapshot with a warning. A changed item file closes its detail sheet to prevent actions against an old line number.
+
+The root private directory is denied by both access layers, even with an explicit prefix. Hide vault replaces the shell, including open sheets, until Show vault is selected. It does not lock the machine or clear history.
