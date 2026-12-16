@@ -201,6 +201,7 @@ test("a symlink anywhere in the selection stops the export", async () => {
 test("selections that are reserved, excluded or outside the vault are refused", async () => {
   const { vault, to } = setup();
   write(vault, "workspaces/app/readme.md", "not vault data\n");
+  write(vault, "WorkSpaces/app/readme.md", "not vault data\n");
   write(vault, "private/me.md", "x\n");
   write(vault, ".lares/state/x.json", "{}\n");
   write(vault, ".git/config", "[core]\n");
