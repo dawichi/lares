@@ -6,7 +6,7 @@ Tell Claude Code or Codex what you want to remember. Your agent organizes your n
 
 [Getting started](#getting-started) · [Daily and Knowledge](#daily-and-knowledge) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.3.0** · MIT · macOS supported · Linux and Windows experimental
+**v0.3.1** · MIT · macOS supported · Linux and Windows experimental
 
 ## Start here, work anywhere
 

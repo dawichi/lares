@@ -312,26 +312,27 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
   const numeric = (f: ValueFormat) => f === "money" || f === "number" || f === "integer" || f === "percent";
   const rowsOf = (rows: readonly ViewRecordRow[]) =>
     rows.map((row) => (
+      // WebKit can stretch a positioned button overlay beyond a table row. Keep the native
+      // button for keyboard access and handle clicks on the remaining row surface here.
       <tr
         key={`${row.path}:${row.line}`}
+        onClick={
+          detail
+            ? (event) => {
+                if (event.target instanceof Element && !event.target.closest("a, button")) setOpen(row);
+              }
+            : undefined
+        }
         data-view-row=""
         className={cn(
-          "transition-quick relative border-b border-border-faint last:border-b-0",
-          detail && "hover:bg-accent/50",
+          "transition-quick border-b border-border-faint last:border-b-0",
+          detail && "cursor-pointer hover:bg-accent/50",
         )}
       >
         {columns.map((c, i) => {
           const value = row.values[c.field];
           const cell = (
-            <ValueView
-              field={c.field}
-              value={value}
-              auto={c}
-              format={format}
-              // Above the row's click target, so a chip opens the link and not the record.
-              chipClass="relative z-10 mx-0"
-              plain={i === 0}
-            />
+            <ValueView field={c.field} value={value} auto={c} format={format} chipClass="mx-0" plain={i === 0} />
           );
           return (
             <td
@@ -356,7 +357,7 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
                   type="button"
                   onClick={() => setOpen(row)}
                   data-open-record=""
-                  className="max-w-full truncate text-left outline-none after:absolute after:inset-0 after:content-[''] focus-visible:underline"
+                  className="max-w-full truncate text-left outline-none focus-visible:underline"
                 >
                   {cell}
                 </button>

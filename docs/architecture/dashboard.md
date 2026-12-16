@@ -129,6 +129,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
   - a prompt dialog (opens from the page header, locks the scroll without a `<style>` element, closes with Escape), a row menu with "Copy reference" and its toast, and Markdown links that open inside the app with no raw path shown;
   - settings saved through `settings_write` and applied at once (the paper backgrounds in light and dark);
   - the bundled IBM Plex fonts loading and in use;
+  - pointer hit tests on table cells, adjacent tabs, agenda rows, board cards and calendar controls. Record tables handle clicks on the row itself, ignoring links and buttons. A native button in the first cell supports keyboard activation. A stretched button on a positioned table row can intercept unrelated clicks in WebKit.
   - the agenda item sheet from the list, the board and the calendar, with the record, the file's Git history and a "Mark as done" prompt citing the reference, closing with Escape;
   - the chart theme on "Games by status" (whole-number ticks, horizontal labels, bars at most 48 px, palette colours, the Plex font) and thumbnails in the palette;
   - no CSP violation and no injected `<style>` element anywhere.

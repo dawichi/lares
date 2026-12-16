@@ -104,6 +104,15 @@ async function settledWidth(el: Element | null | undefined, expected: (width: nu
   return settled?.now ?? width();
 }
 
+/** Ask the layout engine what would receive a pointer click, including any overlapping pseudo-elements. */
+function hitAt(target: Element | null | undefined, fraction = 0.5): HTMLElement | null {
+  if (!target) return null;
+  target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const rect = target.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.left + rect.width * fraction, rect.top + rect.height / 2);
+  return hit instanceof HTMLElement ? hit : (hit?.parentElement ?? null);
+}
+
 /** Radix menus open from the keyboard (they ignore a synthetic click): Enter on the focused trigger. */
 function pressKey(element: Element | null, key: string) {
   if (!(element instanceof HTMLElement)) return;
@@ -601,7 +610,12 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   // The agenda item sheet: opens from a row, shows the record and its Git history, and its actions are prompts.
   {
     await visit(root, "#/agenda/list");
-    root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]")?.click();
+    {
+      const button = root.querySelector("[data-agenda-row] [data-open-item]");
+      const hit = hitAt(button);
+      add("pointer reaches agenda-row", hit && button?.contains(hit) ? null : "intercepted click", "own button");
+      hit?.click();
+    }
     const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
     const fields = sheet?.querySelectorAll("[data-item-fields] dt").length ?? 0;
     const history = await waitFor(
@@ -642,7 +656,12 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     );
     // The same sheet from a board card and from a calendar day.
     await visit(root, "#/agenda/board");
-    root.querySelector<HTMLButtonElement>("[data-board-card] [data-open-item]")?.click();
+    {
+      const button = root.querySelector("[data-board-card] [data-open-item]");
+      const hit = hitAt(button);
+      add("pointer reaches board-card", hit && button?.contains(hit) ? null : "intercepted click", "own button");
+      hit?.click();
+    }
     const fromBoard = await waitFor(() => document.querySelector("[data-item-sheet]"));
     await escapeFrom(fromBoard);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
@@ -789,10 +808,22 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const money = [...root.querySelectorAll("[data-view-row] td")].some((td) =>
       /^€[\d,]+\.\d{2}$/.test(td.textContent ?? ""),
     );
-    root.querySelector<HTMLButtonElement>("[data-view-row] [data-open-record]")?.click();
+    const tab = root.querySelector('[data-area-tab="costs"]');
+    const tabHit = hitAt(tab);
+    add("a table leaves the adjacent tab clickable", tabHit && tab?.contains(tabHit) ? null : "covered tab", "Costs");
+    const tableRows = root.querySelectorAll("[data-view-table] [data-view-row]");
+    // The demo log is newest first. Check the actual CSV references, including a non-button cell.
+    const second = hitAt(tableRows[1]?.querySelector("td"));
+    second?.click();
+    const secondSheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    const correct = secondSheet?.textContent?.includes("areas/car/data/costs.csv:29");
+    await escapeFrom(secondSheet);
+    await waitFor(() => document.querySelector("[data-record-sheet]") === null);
+    add("clicking the second row opens its own record", rows >= 3 && correct ? null : "wrong second record", "C-028");
+    hitAt(tableRows[0]?.querySelector("td:nth-child(2)"))?.click();
     const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
     const fields = sheet?.querySelectorAll("[data-record-fields] dt").length ?? 0;
-    const reference = /areas\/car\/data\/costs\.csv:\d+/.test(sheet?.textContent ?? "");
+    const reference = sheet?.textContent?.includes("areas/car/data/costs.csv:30");
     await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
     add(
@@ -815,7 +846,12 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     await visit(root, "#/areas/career/pipeline");
     const groups = [...root.querySelectorAll("[data-board-group]")].map((g) => g.getAttribute("data-board-group"));
     const cards = root.querySelectorAll("[data-board-item]").length;
-    root.querySelector<HTMLButtonElement>("[data-board-item] [data-open-record]")?.click();
+    {
+      const button = root.querySelector("[data-board-item] [data-open-record]");
+      const hit = hitAt(button);
+      add("pointer reaches board-item", hit && button?.contains(hit) ? null : "intercepted click", "own button");
+      hit?.click();
+    }
     const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
     await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
@@ -908,14 +944,14 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     await visit(root, "#/agenda/calendar");
     const pill = root.querySelector<HTMLButtonElement>("[data-calendar-item]");
     const title = pill?.getAttribute("aria-label") ?? "";
-    pill?.click();
+    hitAt(pill)?.click();
     const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
     const same = sheet?.querySelector("h2")?.textContent ?? "";
     await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     const days = [...root.querySelectorAll<HTMLButtonElement>("[data-calendar-day]")];
     const other = days.find((d) => d.getAttribute("aria-pressed") === "false");
-    other?.click();
+    hitAt(other, 0.02)?.click();
     await pause(100);
     const selected = other?.getAttribute("aria-pressed") === "true";
     const noSheet = document.querySelector("[data-item-sheet]") === null;

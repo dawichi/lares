@@ -197,7 +197,7 @@ export {
 } from "./yaml-file.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */
-export const CORE_VERSION = "0.3.0";
+export const CORE_VERSION = "0.3.1";
 export * from "./area-tabs.ts";
 export { contextEntries, type Entry as ContextEntry, findContext, withheld } from "./context.ts";
 export {
