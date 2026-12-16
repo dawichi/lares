@@ -1,6 +1,8 @@
 # Set up a Lares vault
 
-**For the user's agent.** Follow these steps in order. Ask, don't assume: every choice below belongs to the user. Never put real personal data anywhere except the new vault.
+**For the user's agent.** Follow these steps in order. Every choice below belongs to the user, but setup is quick by default: propose a default for each choice, ask in a few grouped messages, and go deeper on any point only when the user asks. Never put real personal data anywhere except the new vault.
+
+**Tone.** Plain, factual and calm, in the user's language. Say what happens and what it changes, without alarm, reassurance or sales language. The same goes for the code review in step 3.
 
 **Platforms:** macOS is the supported platform; Linux and Windows are experimental. On Linux or Windows, tell the user so before the interview, and let them decide whether to go on.
 
@@ -8,26 +10,56 @@
 
 ## 1. Interview
 
-Ask the user, one topic at a time, and wait for each answer. Ask only what you need to work; everything else is learned later, in ordinary sessions.
+Default to a single proposal plus the backup choice when possible. The three groups below can be combined. Offer a guided walkthrough only if requested. Adapt to what the user has already said:
 
-1. **What the vault is for.** Ask first, because it shapes the rest of the interview:
-   - **personal:** their own life (money, home, health, documents, journals);
-   - **freelance:** their own practice (clients, projects, invoices, admin);
-   - **work:** their own work notes (projects, meetings, people, the tickets they follow);
-   - **mix:** personal and work in one vault.
+- Skip anything they have answered. Never ask twice.
+- Propose a default for every question, so "ok" is a complete answer. Infer what you safely can and state it as a default to confirm: the language they are writing in; the timezone from the system (`readlink /etc/localtime` on macOS and Linux, or Windows' `tzutil /g`, mapped to an IANA name); the agent they are using now.
+- Ask one follow-up only when an answer is ambiguous or changes what happens next.
+- Keep explanations to a line. Give detail (what a backup choice does, what a module is, what each file holds) only when the user asks, and answer just that question.
+- Ask nothing about logos, themes or colours. The look can be changed any time afterwards ([personalization](../docs/operations/personalization.md)).
 
-   A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
-2. **Names.** What to call the vault (`--name`, lowercase words joined by hyphens) and how agents should address the owner (you write that into `about/profile.md` after setup). Suggest `~/brain`, `~/work-notes` or `~/<name>`: a plain folder in the home directory. Not inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those).
-3. **Language.** The language agents write notes in, as a tag: `en`, `es`, `pt-BR`… (`--language`).
-4. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
-5. **Agents.** Which they use: `claude-code`, `codex`, or both.
-6. **Backups.** Explain the four choices and let them pick (`--backup`):
-   - **offsite** (recommended): encrypted Restic backups, with at least one copy off this machine (for example `sftp:` or `rclone:`), and ideally an external disk too;
-   - **local**: encrypted Restic backups to a local or external disk only (`/Volumes/<disk>/<name>`). A fire, theft or a lost bag can take the disk with the machine;
-   - **external**: backups the user already runs and manages outside Lares (Time Machine, a NAS or OS tool, another backup program or service). Lares sets up nothing: no Restic, scheduler, password or terminal. It records the choice, and doctor shows an informational note that Lares can't see those backups, so it doesn't know whether they run or restore. Ask what makes them (a tool or service name, optional), and whether it encrypts them before they leave the machine. `lares backup init` switches to Lares-managed backups at any time;
-   - **none**: no backup. This machine is the only copy. The setup asks the user to type a confirmation in their own terminal; you can't confirm it for them. Doctor keeps a warning about it, and `lares backup init` adds a backup at any time.
+Everything else is learned later, in ordinary sessions.
 
-**Modules are opt-in.** Don't ask about them as a step. Mention the ones that fit the use, once, and install one only if the user asks for it:
+**Message 1: what the vault is for, and who it is for.** Ask first, because it shapes the rest:
+
+- **personal:** their own life (money, home, health, documents, journals);
+- **freelance:** their own practice (clients, projects, invoices, admin);
+- **work:** their own work notes (projects, meetings, people, the tickets they follow);
+- **mix:** personal and work in one vault.
+
+In the same message: how agents should address the owner (written into `about/profile.md` after setup), the language agents write notes in (`--language`, a tag such as `en`, `es`, `pt-BR`), and the timezone (`--timezone`, an IANA name such as `Europe/Madrid`; it decides what "today" means).
+
+A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
+
+**Message 2: where it lives, which agents, and the app's name.**
+
+- **Folder.** Default `~/brain`, a plain folder in the home directory. Accept another safe new path the owner chooses. One example is `~/<name>` (for example `~/work-notes`): offer it when `~/brain` already exists and is not empty, or when the user wants a second vault. Never inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those). Setup only creates new folders.
+- **Internal vault name** (`--name`, lowercase words joined by hyphens). Use a lowercase hyphenated slug of the folder name, falling back to brain (`brain` for `~/brain`) and don't ask. It is an internal identifier: the `lares` command, the `.lares/` folder and the upstream URL are the same for every vault and are not up for choice. Mention the name only if the user asks.
+- **Agents.** Which they use: `claude-code`, `codex`, or both. Default to the one running this setup.
+- **App display name (optional).** The dashboard is called **Lares** by default. Offer a different display name once, in a short clause ("the dashboard is called Lares; say so if you want another name"). Pass it with `--app-name "<name>"` only when the user gives one, and only when the reviewed release accepts it (the preview rejects an unknown flag); with an older release, say it isn't available there and keep Lares. It changes the app label, window, sidebar and installed macOS bundle name. Use 1–48 letters, digits, spaces, hyphens or underscores starting with a letter or digit. The command and upstream stay fixed; it can be changed later in the vault ([personalization](../docs/operations/personalization.md)).
+
+**Message 3: backups.** Name the four choices in a line each, recommend `offsite`, and let them pick (`--backup`). Give the full explanation of a choice only if they ask for it:
+
+- **offsite** (recommended): encrypted Restic backups, with at least one copy off this machine (for example `sftp:` or `rclone:`), and ideally an external disk too;
+- **local**: encrypted Restic backups to a local or external disk only (`/Volumes/<disk>/<name>`). A fire, theft or a lost bag can take the disk with the machine;
+- **external**: backups the user already runs and manages outside Lares (Time Machine, a NAS or OS tool, another backup program or service). Lares sets up nothing: no Restic, scheduler, password or terminal. It records the choice, and doctor shows an informational note that Lares can't see those backups, so it doesn't know whether they run or restore. Ask what makes them (a tool or service name, optional), and whether it encrypts them before they leave the machine. `lares backup init` switches to Lares-managed backups at any time;
+- **none**: no backup. This machine is the only copy. The setup asks the user to type a confirmation in their own terminal; you can't confirm it for them. Doctor keeps a warning about it, and `lares backup init` adds a backup at any time.
+
+Choosing a backup mode here only records the choice. Credentials, schedules and the first backup are separate steps with their own approval (step 7).
+
+### Choices with effects are separate and optional
+
+Nothing below is bundled into the approval to create the vault (step 4). Offer each one on its own, say what it does in a sentence, and let the user decline or postpone it:
+
+| Effect | When it comes up | Needs |
+|---|---|---|
+| The backup password and first backup | step 7, before real data goes in | the user, in their own terminal |
+| The daily backup schedule | step 7 | the user runs one activation command |
+| Codex hook trust | step 6 | the user, inside Codex |
+| Building the desktop app | step 8 | Rust, and the user's approval |
+| Personalization, including analysis of the user's own agent history | after step 8, only if they ask | their explicit request ([personalization](../docs/operations/personalization.md)) |
+
+**Modules are opt-in.** Don't ask about them as a step. Mention the ones that fit the use, once, in the same message as the use, and install one only if the user asks for it:
 
 | Use | Worth offering | Suggested areas (created when the first fact arrives) |
 |---|---|---|
@@ -56,7 +88,7 @@ All of these must pass before anything is installed:
 
 ### Fetch the tag
 
-Ask the user which release to install; offer the newest tag (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any vault, without running anything from it:
+Propose the newest stable release in the plan unless a tag was specified. Check available tags with (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any vault, without running anything from it:
 
 ```sh
 git clone --depth 1 --branch vX.Y.Z "<upstream URL>" "<cache>/lares-vX.Y.Z"
@@ -65,7 +97,7 @@ git -C "<cache>/lares-vX.Y.Z" rev-parse HEAD                     # the release c
 git -C "<cache>/lares-vX.Y.Z" show refs/tags/vX.Y.Z:migrations/vX.Y.Z.md
 ```
 
-Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows. Show the user the tag, `<commit>` and the migration guide. The setup in step 5 installs `<commit>` and nothing else: if the tag is moved after your review, setup refuses it.
+Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.cache/lares` on Linux, `%LOCALAPPDATA%\lares\cache` on Windows. Show the tag and short commit in the plan with a link to the migration guide. Summarize relevant changes and keep full technical details available. The setup in step 5 installs `<commit>` and nothing else: if the tag is moved after your review, setup refuses it.
 
 The modules the user asked for must support this release: each `modules/<name>/module.yaml` has a `lares:` range (for example `">=0.0.0 <0.2.0-0"`). The setup checks it again before writing anything.
 
@@ -73,13 +105,15 @@ The modules the user asked for must support this release: each `modules/<name>/m
 
 Before running anything from the checkout, look over the Lares code it installs: the CLI (`template/.lares/app/cli/src/`), the Git hooks (`template/.lares/hooks/`) and the agent wrappers (`template/.lares/bin/`, `template/.lares/adapters/`). Skim; you don't need to read every line or the dependencies.
 
-Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the vault (the `lares` command in `~/.local/bin`, a cache folder). If something looks off or does more than this guide says, say so and wait for the user.
+Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the vault (the `lares` command in `~/.local/bin`, a cache folder).
+
+Report it plainly and factually: what you read, what each part does, and what you did not read (for example the dependencies). No verdicts, praise or alarm. If something does more than this guide says, state exactly what and where, and wait for the user. If nothing does, say that nothing beyond this guide was found.
 
 ## 4. Plan
 
 Work outside existing vaults. For releases before v0.2.1-beta, use the guide inside the selected tag. Those versions require interactive setup.
 
-After reviewing the release, run `bun install --frozen-lockfile` in its `template/.lares/app` directory. Run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules.
+After reviewing the release, run `bun install --frozen-lockfile` in its `template/.lares/app` directory. Run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules, and `--app-name "<name>"` only for a display name other than Lares.
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
@@ -89,7 +123,7 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
 
 `--backup` takes `offsite`, `local`, `external` or `none`.
 
-The preview leaves the vault untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The vault has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
+The preview leaves the vault untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, app display name (when not Lares), modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The vault has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
 
 Get explicit approval in chat before creating the vault. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
 
@@ -168,5 +202,6 @@ For each target (with `offsite`, at least one off the machine):
 1. Run `lares doctor` from the vault folder (step 7 checked `PATH`). It must report no errors.
 2. Delete the release checkout from the cache.
 3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `external`, real data goes in once the user says their backup is running; Lares can't check, so suggest a test restore of their own and don't repeat the warning every session. With `none`, the user has accepted the risk; don't repeat the warning every session.
-4. Ask how the owner wants to be addressed, and anything else useful for working with them, and write it into `about/profile.md` with its date.
+4. Write how the owner wants to be addressed (asked in step 1) into `about/profile.md` with its date. Add anything else they said that helps agents work with them; ask nothing more.
 5. **The dashboard.** If the user wants the desktop app and has Rust, offer to build it now. On macOS explain that this installs a locally signed app in `~/Applications` linked to this vault. With their approval, run `lares dashboard --build --install-app` in the vault. Allow several minutes. Check the opened dashboard with the user. Later they can use Spotlight, Finder or the Dock. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). For CLI-only desktop launches and other platforms use `lares dashboard --build`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.
+6. **Personalization, once.** Close with one line: the vault can be tailored to how they work (dashboard layout, saved routines, custom skills), by asking their agent to run the `personalize` skill. Mention that it can also look for patterns in their own past agent sessions, but only if they ask for exactly that. Do not start it, and do not read any agent history during setup. Details: [personalization](../docs/operations/personalization.md).

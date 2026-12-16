@@ -380,6 +380,14 @@ describe("post-write and turn-end", () => {
 });
 
 describe("session-start", () => {
+  test("preserves the vault id and reports a separate display label", async () => {
+    const dir = vault();
+    const file = ".lares/manifest.yaml";
+    write(dir, file, `${readFileSync(join(dir, file), "utf8")}dashboard: {app_name: Atelier}\n`);
+    const result = await call(dir, "session-start", {});
+    expect(result.decision === "allow" && result.context).toContain('Lares vault "test"');
+    expect(result.decision === "allow" && result.context).toContain('"Atelier"');
+  });
   test("summarizes the vault", async () => {
     const decision = await call(vault(), "session-start", {});
     expect(decision.decision === "allow" && decision.context).toMatch(

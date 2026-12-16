@@ -87,6 +87,8 @@ export { compareDecimal, type Decimal, formatDecimal, parseDecimal } from "./dec
 export { CORE_DERIVATIONS, cellJson, type Derivation, type DeriveContext, derive } from "./derive.ts";
 export { type AddedLines, parseAddedLines, unquoteGitPath } from "./diff.ts";
 export { type ParsedMarkdown, parseMarkdown } from "./frontmatter.ts";
+/** Version of the core contract implementation. Bumped with repository releases. */
+export { appDisplayName, validAppName } from "./identity.ts";
 export { type DataIssue, ISSUE_CODES, type IssueCode, type IssueSeverity, issue } from "./issues.ts";
 export { type CompiledSchema, type CompileResult, compileJsonSchema, type SchemaViolation } from "./json-schema.ts";
 export {
@@ -195,9 +197,7 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-
-/** Version of the core contract implementation. Bumped with repository releases. */
-export const CORE_VERSION = "0.3.1";
+export const CORE_VERSION = "0.4.0";
 export * from "./area-tabs.ts";
 export { contextEntries, type Entry as ContextEntry, findContext, withheld } from "./context.ts";
 export {

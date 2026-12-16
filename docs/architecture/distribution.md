@@ -88,3 +88,7 @@ Run `lares propose plan --path <path>` for each selected schema, view, skill, su
 The CLI screens paths, selected text, the patch and the issue draft. It applies the secret rules to app code too. Personal-data heuristics check names from `about/`, addresses, emails, phone numbers and account or identity numbers. Findings give a rule and line number. The heuristics can miss personal data, so review every line and use fictional examples.
 
 If the scan stops, rewrite the examples in conversation and place sanitized files in a named folder under `.lares/state/`. Mirror vault-relative paths and optionally include `issue.md` there with the proposed description and verification steps. Use `--draft .lares/state/<name>` to review those replacements. After reviewing the full patch and issue text, repeat the selection with `write --approve <digest>`. The CLI saves `change.patch` and `issue.md` in the ignored local folder `.lares/state/proposals/<digest>/`. Sending the result upstream is a separate step that requires explicit authorization.
+
+## Personalization in v0.4.0
+
+Setup binds the optional app label into the reviewed plan. Owner drafts under `custom/ui/` stay outside the release. `lares ui plan` and `lares ui apply --approve ordinary:<digest>` review and copy only Surface.tsx and surface.css to the personal dashboard source and declare the paths in CUSTOM.md. Normal three-way upgrade and reset rules apply. See [personalization](../operations/personalization.md).

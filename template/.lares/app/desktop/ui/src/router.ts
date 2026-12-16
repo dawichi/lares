@@ -106,16 +106,16 @@ export function href(route: Route): string {
   }
 }
 
-export function useRoute(): Route {
-  const [route, setRoute] = useState(() => parseRoute(window.location.hash));
+export function useRoute(home: Route): Route {
+  const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
     const onChange = () => {
-      setRoute(parseRoute(window.location.hash));
+      setHash(window.location.hash);
       // A new page starts at the top, like any navigation.
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", onChange);
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
-  return route;
+  return hash === "" || hash === "#/" ? home : parseRoute(hash);
 }

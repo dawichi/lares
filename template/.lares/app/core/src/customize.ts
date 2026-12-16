@@ -17,7 +17,7 @@ import { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 import { VIEW_KINDS, VIEWS_ROOT, type ViewPlacement, type ViewRecord } from "./views.ts";
 
 export type PromptTarget =
-  | { readonly kind: "capture" | "daily" }
+  | { readonly kind: "capture" | "daily" | "personalize" | "evolve" }
   | { readonly kind: "new-view"; readonly placement: ViewPlacement }
   | { readonly kind: "edit-view"; readonly view: string }
   | { readonly kind: "agenda-source" }
@@ -412,6 +412,23 @@ function record(
 /** The prompt for one dashboard button. `want` is what the user typed (optional). */
 export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarget, want = ""): CustomizationPrompt {
   switch (target.kind) {
+    case "personalize":
+    case "evolve": {
+      const first = target.kind === "personalize";
+      return {
+        title: first ? "Personalize this space" : "Review my workflow",
+        paths: [],
+        text: [
+          first
+            ? "Use the personalize skill. Help me shape this vault and its dashboard around how I work."
+            : "Use the evolve skill. Look for repeated work in this vault and suggest a small improvement worth trying, or say why no change is needed.",
+          want.trim(),
+          "Start with a proposal. Keep my existing customizations. Leave previous chats alone unless I explicitly ask to include them. Wait for my choice before making changes.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      };
+    }
     case "daily":
       return {
         title: "Review the day",

@@ -166,3 +166,7 @@ Declarative views (LARES-042) follow [`views.md`](views.md).
 ## Note views in v0.3.0
 
 Tables and boards can open the originating Markdown note from the record sheet. List fields render as chips. An array of objects can supply individual safe links through their URL fields. Daily includes active typed tickets and finds finished ones by key. A dated milestone or timed action uses the existing agenda surfaces.
+
+## Personalization in v0.4.0
+
+The optional `dashboard.app_name` labels the window and app. `dashboard.home` is a local route without the hash prefix. Ordered `dashboard.navigation` entries have a label and a route. Missing or unusable navigation falls back to the standard menu. `dashboard.custom_icon` selects the local macOS icon at install. See the [dashboard workflow](../template/.lares/skills/personalize/dashboard.md).

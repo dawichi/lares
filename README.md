@@ -1,64 +1,42 @@
 # <img src="landing/public/lares.svg" width="32" height="32" alt="" align="absmiddle"> Lares
 
-**A second brain maintained by your AI agent.**
+**Start with Lares. End up with your own.**
 
-Tell Claude Code or Codex what you want to remember. Your agent organizes your notes, tasks and records in a folder on your computer. Ask about them later, open the files yourself or see what's coming up in a local, read-only dashboard.
+Lares is a starting point for a system of your own. It gives your AI agent a durable memory in plain files, so a fresh session in Claude Code or Codex picks up where the last one stopped. A dashboard is optional and independent of that memory. You and your agent can reshape both until they fit how you live or work.
 
-[Getting started](#getting-started) · [Daily and Knowledge](#daily-and-knowledge) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
+[Getting started](#getting-started) · [Durable memory](#durable-memory) · [Your own system](#your-own-system) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.3.1** · MIT · macOS supported · Linux and Windows experimental
+**v0.4.0** · MIT · macOS supported · Linux and Windows experimental
 
-## Start here, work anywhere
+## Durable memory
 
-Start a conversation in the vault. Ask what you last agreed, work in the appropriate app or project, then save the outcome and next step. A new chat can resume from those files. A family renovation, client commission or ticket can have a rich Markdown note and appear in a dashboard board without a second copy.
+A new conversation knows nothing. Lares gives it somewhere to look: a folder of Markdown, CSV and YAML that every session reads and updates, whichever agent runs it. The conversation can start in Lares and continue in another tool. What lasts is the outcome, its evidence and the next step.
 
-- Already have a system? Ask your agent to use [adopt](template/.lares/skills/adopt/SKILL.md) after setup. Try one topic before moving over.
-- Keep project files where they are. [Workspaces](docs/operations/workspaces.md) let the same session work in approved folders. Other apps keep their own permissions.
-- [Scan or export](docs/operations/portability.md) a reviewed selection locally. Inspect the text before sharing.
+**Illustrative example.** The record comes from the fictional [demo vault](demo-vault/decisions.md). The sessions, and which agent ran each, are invented.
 
-## How it works
+1. **2026-08-12, Claude Code.** "I'll wait a week before buying optional hardware over EUR 50." The decision and its reason are filed as `D-006` in `decisions.md`.
+2. **2026-12-10, a fresh Codex session.** "Should I buy a second controller?" The agent runs `lares context "optional hardware"`, cites `decisions.md:15` and suggests trying the current controller with the laptop first.
+3. **2026-12-17, any agent.** "It works with the laptop. I won't buy another." The agent records the outcome with its date and source, then closes the follow-up.
 
-**Illustrative example** from the fictional [demo vault](demo-vault/). Imagine asking your agent:
+- **`lares context "topic or ID"`** gives an agent matching records with file and line citations. It opens the files before relying on them.
+- **Memory guidance** at session start asks Claude Code and Codex to look up relevant records, save outcomes that matter with an absolute date and a source, and keep private reasoning out of drafts.
+- **Not tied to one agent.** Instructions and skills are Markdown. Claude Code and Codex get the full set. Other agents get only the Git-hook safety floor.
+- **Other folders and apps.** Keep project files where they are. [Workspaces](docs/operations/workspaces.md) let the same session work in approved folders, and the [adopt](template/.lares/skills/adopt/SKILL.md) skill brings over an existing system one topic at a time. [Scan or export](docs/operations/portability.md) a reviewed selection locally.
 
-> Add “Check if the winter wipers streak” to my car tasks for December 17, 2026.
+## An independent dashboard
 
-On December 10, the task appears at the top of **Later** in the Agenda.
+Agents read and write the files, so the memory works with or without a dashboard. The dashboard is a separate window for you: Daily, Agenda, Knowledge search, boards and charts, drawn from the same files. As shipped, it is read-only and has no network access. Skip it, or have your agent redesign it with you, from one view to the whole navigation. Changes are drafted as files in your vault and reviewed by you before they apply ([personalization](docs/operations/personalization.md)).
+
+These are real screenshots of the default dashboard, using the fictional demo vault.
 
 ![Agenda on December 10, 2026, with the winter wipers task in Later for December 17](docs/images/agenda.png)
 
-The dashboard reads that task from a Markdown table. Here's the matching row in [loops.md](demo-vault/loops.md):
-
-| id | title | status | opened | review | area | source | notes |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| L-014 | Check if the winter wipers streak | open | 2026-10-16 | 2026-12-17 | car | Robin |  |
-
-Later you can ask, “What else do I need to do for the car this month?”
-
-## What you can track
-
-Each folder, or **vault**, belongs to one person. Use it for personal records such as renewals and journal entries, freelance projects and invoices, or your own meeting notes and follow-ups at work. Mix them in one vault or keep them separate.
-
-## A look inside
-
-Your agent works with plain Markdown, CSV and YAML files. You can open them in any editor and review changes in local Git history. Here's part of the [demo vault](demo-vault/):
-
-```text
-~/brain/
-├── areas/
-│   ├── car/
-│   ├── career/
-│   ├── home/
-│   └── journal/
-├── events.csv
-└── loops.md
-```
-
-With the optional household ledger, you can import bank exports and compare spending with your budget.
+![The Daily view of the fictional demo vault](docs/images/daily.png)
 
 ![November spending by category, with limits and six-month averages from the fictional bank](docs/images/budget.png)
 
 <details>
-<summary>Explore custom views and an interview board</summary>
+<summary>More default views: custom views and an interview board</summary>
 
 Ask your agent to show car costs by month or group interview steps by status. It can define charts, tables and boards in files alongside your records.
 
@@ -68,23 +46,24 @@ Ask your agent to show car costs by month or group interview steps by status. It
 
 </details>
 
-## Daily and Knowledge
+## Your own system
 
-- **Daily** is the new start page. It keeps past-due dates apart from follow-ups that are ready for review.
-- **Knowledge** searches notes, decisions, tasks and data locally. Press Cmd K or Ctrl K.
-- **`lares context "topic or ID"`** gives your agent matching records with file and line citations.
-- **Outcomes** start in the dashboard: "Record outcome" prepares a prompt to paste into your agent. The dashboard stays read-only.
-- **Memory guidance** at session start asks Claude Code and Codex to look up relevant records, save outcomes that matter and keep private reasoning out of drafts.
+Lares starts with a plain, general structure. What grows from it is up to you and your agent. The three systems on the [landing page](landing/) are invented to show the range. None of them ships with Lares, and they are mock-ups, not presets.
 
-![The Daily view of the fictional demo vault](docs/images/daily.png)
+| | Personal · "Casa" | Freelance · "Studio" | Work · "Workbench" |
+|---|---|---|---|
+| Home page | Today, with a month strip | Projects by stage | This week's tickets and follow-ups |
+| Navigation | Sidebar of areas | Tabs across the top | Icon rail and a command bar |
+| Folders | `areas/` with `home`, `car`, `money`, `journal` | `clients/`, `pipeline.md`, `invoices.csv` | `projects/`, `meetings/`, `people/`, `tickets.md` |
 
-**Illustrative example** of recall across sessions. It starts from a fictional record in the [demo vault](demo-vault/decisions.md); the later sessions are invented.
+Each folder, or **vault**, belongs to one person. Use one for personal records, a freelance practice or your own work notes, or mix them. Tickets from a work tracker are read with the tracker's own CLI and your own sign-in. No credential goes into the vault.
 
-1. **2026-08-12.** "I'll wait a week before buying optional hardware over EUR 50." The decision and its reason are filed as `D-006` in `decisions.md`.
-2. **2026-12-10, a new session.** "Should I buy a second controller?" The agent runs `lares context "optional hardware"`, cites `decisions.md:15` and suggests trying the current controller with the laptop first.
-3. **2026-12-17.** "It works with the laptop. I won't buy another." The agent records the outcome with its date and source, then closes the follow-up.
+Setup is quick and has defaults. Making the system yours is optional and comes later:
 
-Owner-only notes can go in the top-level `private/` folder. Dashboard file reads and default search skip it. **It doesn't guarantee they stay undisclosed:** they remain plain files in your vault, Git history and backups can keep copies, and an agent that reads them sends their contents to its model provider.
+- **Personalize.** Ask your agent to run the [`personalize`](template/.lares/skills/personalize/SKILL.md) skill to tailor the dashboard, saved routines and custom skills to how you work.
+- **Evolve.** The [`evolve`](template/.lares/skills/evolve/SKILL.md) skill suggests one improvement when your own records show the same friction again: at most one per session, never in the middle of a task, and nothing changes without your yes.
+- **History analysis is opt-in.** Your agent reads past Claude Code or Codex sessions only when you ask it, in that chat, to analyze your own history. It stays inside the sources and period you choose and copies nothing from them into the vault. Nothing scans your history in the background. What it reads goes to its model provider.
+- **The core stays put.** Dates, sources, the registries and the `private/` rules stay as they are, whatever your dashboard looks like.
 
 ## Getting started
 
@@ -108,25 +87,35 @@ Set up Lares from https://github.com/dawichi/lares.
 Read setup/SETUP.md and run /setup with me.
 ```
 
-1. Follow the [guided setup](setup/SETUP.md). Choose a folder, language, timezone, agents, modules and backup plan.
-2. Review the release with your agent. With local, offsite or externally managed backups selected, approve the plan in chat and your agent can install it. Skipping backups requires terminal confirmation.
-3. If you choose local or offsite backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data.
-4. On macOS, run `lares dashboard --build --install-app` from the vault to install Lares in your Applications folder. The first build can take a few minutes. Open it later from Spotlight or the Dock. For other desktops use `lares dashboard --build`, or use `lares serve --build` for the browser.
+Your agent follows the [guided setup](setup/SETUP.md). It proposes a default for every choice and asks a few grouped questions, so "ok" is a full answer:
+
+- **Folder:** `~/brain`, a plain folder in your home directory.
+- **App name:** Lares. A custom name is optional.
+- **Language, timezone and agent:** proposed from your system.
+- **Backups:** your choice of encrypted Restic backups, backups you manage yourself, or none.
+- **Looks:** no questions about logos, themes or colors. You can change them later.
+
+Then review the release with your agent and approve the plan in chat. With local or offsite backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data. Skipping backups requires terminal confirmation. On macOS, `lares dashboard --build --install-app` installs the dashboard in your Applications folder. For other desktops use `lares dashboard --build`, or use `lares serve --build` for the browser.
 
 Start your next agent session in the vault folder.
 
 ## Privacy and ownership
 
 - The vault is a local Git repository with no remote. A hook blocks `git push`. Your files stay readable even if you stop using Lares.
-- The desktop dashboard is read-only and has no network access. The browser version runs locally over loopback.
 - **Your agent sends what it reads to its model provider**, under that provider's terms. Only use information you're comfortable sharing with Anthropic or OpenAI.
-- Optional Restic backups are encrypted before they go to the destinations you choose. Without a backup, losing the drive can mean losing the vault and its history.
+- The desktop dashboard as shipped is read-only and has no network access. The browser version runs locally over loopback with a per-run token, so other local processes can reach it. A dashboard that you or your agent rewrite is trusted code: review the draft before it is applied.
+- Owner-only notes can go in the top-level `private/` folder. Dashboard file reads and default search skip it. **It doesn't guarantee they stay undisclosed:** they remain plain files in your vault, Git history and backups can keep copies, and an agent that reads them sends their contents to its model provider.
+- Optional Restic backups are encrypted before they go to the destinations you choose. Backups you manage yourself are outside what Lares can verify. Without a backup, losing the drive can mean losing the vault and its history.
+
+## Upgrades
+
+Setup records the installed release and its exact commit. `/upgrade` moves the vault to a named, newer release tag, shows what changed and asks before touching hooks, permissions or dependencies. It stops on conflicts. A heavily redesigned dashboard is the likeliest to cause one, your drafts stay local but overlapping edits need your review, and the `reset-app` skill restores chosen app files from your locked release. Codex asks you to review changed hooks again. Read the [migration guides](migrations/README.md) before you upgrade.
 
 ## Under the hood
 
 - **Checks.** Schemas in the vault describe the records. `lares doctor` validates them, and Git hooks block commits that break the rules.
 - **Agents and tools.** Claude Code and Codex use Lares skills and hooks. The Bun CLI includes `today`, `import`, `backup` and `upgrade`. Optional modules include [finance-ledger](modules/finance-ledger/) and [media-log](modules/media-log/).
-- **Updates.** Setup records the installed release and its exact commit. `/upgrade` shows what changed and asks before touching hooks, permissions or dependencies. See the [migration guides](migrations/README.md).
+- **A look inside.** Your agent works with plain Markdown, CSV and YAML files, which you can open in any editor and review in local Git history. The [demo vault](demo-vault/) is a fictional example.
 
 ## Contributing and security
 
@@ -142,6 +131,7 @@ Issues and discussions are welcome; pull requests aren't accepted yet. Report se
 | `template/` | Files copied into a new vault: `.lares/` (framework, including `app/` with core, CLI and dashboard) and `vault/` (starting files) |
 | `modules/` | Module catalog |
 | `migrations/` | Agent-readable upgrade guides, one per release |
+| `landing/` | The static landing page ([build notes](landing/README.md)) |
 | `demo-vault/` | The fictional persona used for development, tests, screenshots and examples |
 
 ```sh

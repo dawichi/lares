@@ -30,7 +30,7 @@ export function securityArea(change: Change): string | null {
     return "Dependencies and toolchains";
   if (
     /^\.lares\/app\/(?:desktop\/(?:vault-access|src-tauri)\/|cli\/src\/serve\/)/.test(path) ||
-    /\/(?:dashboard|dashboard-allow|macos-app)\.ts$/.test(path) ||
+    /\/(?:dashboard|dashboard-allow|macos-app|ui)\.ts$/.test(path) ||
     /(?:^|\/)permissions\//.test(path)
   )
     return "Dashboard access, capabilities and permissions";

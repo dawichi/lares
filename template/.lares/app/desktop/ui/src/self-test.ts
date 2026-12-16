@@ -575,6 +575,22 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   // Settings are saved by the app outside the vault, and applied at once (theme, density).
   {
     await visit(root, "#/settings");
+    const actions = [...root.querySelectorAll<HTMLButtonElement>("[data-customize] button")];
+    const personalize = actions.find((b) => b.textContent === "Personalize");
+    personalize?.click();
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
+    const preview = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
+    await escapeFrom(dialog);
+    await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
+    add(
+      "personalization is a reviewable prompt with optional history",
+      preview.includes("personalize skill") &&
+        preview.includes("explicitly ask") &&
+        actions.some((b) => b.textContent === "Review my workflow")
+        ? null
+        : "missing controls or scope",
+      "personalize and evolve",
+    );
     const choose = (name: string, label: string) =>
       [...root.querySelectorAll<HTMLButtonElement>(`[data-preference="${name}"] button[aria-pressed]`)]
         .find((b) => b.textContent === label)

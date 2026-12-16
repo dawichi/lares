@@ -3,6 +3,7 @@
  * Content sections on top (Agenda, Areas with its areas, Views, Budget); utilities at the bottom
  * (Raw data, Data issues with a count, Changes), then Settings and the collapse button.
  */
+import { appDisplayName } from "@lares/core";
 import BookOpen from "lucide-react/icons/book-open";
 import CalendarDays from "lucide-react/icons/calendar-days";
 import ChartColumn from "lucide-react/icons/chart-column";
@@ -17,6 +18,7 @@ import Settings from "lucide-react/icons/settings";
 import Sun from "lucide-react/icons/sun";
 import TriangleAlert from "lucide-react/icons/triangle-alert";
 import { type ReactNode, useEffect, useState } from "react";
+import { identity } from "../lib/identity.ts";
 import { cn } from "../lib/utils.ts";
 import { type Area, areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
@@ -132,9 +134,11 @@ function VaultName() {
       <img className="size-8 shrink-0" src="./lares.svg" alt="" />
       <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
         <span className="truncate text-sm font-semibold text-foreground">
-          {state.kind === "ready" ? state.name : "Lares"}
+          {state.kind === "ready" ? appDisplayName(state.snapshot.manifest) : "Lares"}
         </span>
-        <span className="truncate text-xs text-muted-foreground">Lares · read only</span>
+        <span className="truncate text-xs text-muted-foreground">
+          {state.kind === "ready" ? state.name : "Vault"} · read only
+        </span>
       </span>
     </div>
   );
@@ -148,6 +152,7 @@ function Navigation(props: { readonly route: Route; readonly hide: () => void })
   const errors = ready?.snapshot.issues.filter((i) => i.severity === "error").length ?? 0;
   const warnings = (ready?.snapshot.issues.length ?? 0) - errors;
   const ledger = ready?.snapshot.modules.has("finance-ledger") === true;
+  const { links } = identity(ready?.snapshot.manifest, ledger);
   const noteArea = route.view === "note" ? /^areas\/([^/]+)\//.exec(route.path)?.[1] : undefined;
 
   return (
@@ -159,47 +164,73 @@ function Navigation(props: { readonly route: Route; readonly hide: () => void })
         <SidebarGroup>
           <SidebarGroupLabel>Vault</SidebarGroupLabel>
           <SidebarMenu>
-            <Item to={{ view: "daily" }} label="Daily" icon={<Sun {...ICON} />} active={route.view === "daily"} />
-            <Item
-              to={{ view: "knowledge" }}
-              label="Knowledge"
-              icon={<BookOpen {...ICON} />}
-              active={route.view === "knowledge"}
-            />
-            <Item
-              to={{ view: "agenda" }}
-              label="Agenda"
-              icon={<CalendarDays {...ICON} />}
-              active={route.view === "agenda"}
-            />
-            <Section
-              to={{ view: "areas" }}
-              label="Areas"
-              icon={<FolderOpen {...ICON} />}
-              active={route.view === "areas" || route.view === "note"}
-              items={areaList.map((a) => ({
-                key: a.name,
-                label: a.title,
-                to: { view: "areas", area: a.name },
-                active: (route.view === "areas" && route.area === a.name) || noteArea === a.name,
-              }))}
-            />
-            {/* One link to the grid of every view: a list of each view grows too long, and every view is also on
+            {links.length > 0 ? (
+              links.map(({ label, to }) => (
+                <Item
+                  key={href(to)}
+                  label={label}
+                  to={to}
+                  active={href(to) === href(route)}
+                  icon={
+                    to.view === "agenda" ? (
+                      <CalendarDays {...ICON} />
+                    ) : to.view === "areas" ? (
+                      <FolderOpen {...ICON} />
+                    ) : to.view === "daily" ? (
+                      <Sun {...ICON} />
+                    ) : to.view === "views" ? (
+                      <ChartColumn {...ICON} />
+                    ) : (
+                      <BookOpen {...ICON} />
+                    )
+                  }
+                />
+              ))
+            ) : (
+              <>
+                <Item to={{ view: "daily" }} label="Daily" icon={<Sun {...ICON} />} active={route.view === "daily"} />
+                <Item
+                  to={{ view: "knowledge" }}
+                  label="Knowledge"
+                  icon={<BookOpen {...ICON} />}
+                  active={route.view === "knowledge"}
+                />
+                <Item
+                  to={{ view: "agenda" }}
+                  label="Agenda"
+                  icon={<CalendarDays {...ICON} />}
+                  active={route.view === "agenda"}
+                />
+                <Section
+                  to={{ view: "areas" }}
+                  label="Areas"
+                  icon={<FolderOpen {...ICON} />}
+                  active={route.view === "areas" || route.view === "note"}
+                  items={areaList.map((a) => ({
+                    key: a.name,
+                    label: a.title,
+                    to: { view: "areas", area: a.name },
+                    active: (route.view === "areas" && route.area === a.name) || noteArea === a.name,
+                  }))}
+                />
+                {/* One link to the grid of every view: a list of each view grows too long, and every view is also on
                 its area's tab (ADR 0020). */}
-            <Item
-              to={{ view: "views" }}
-              label="Views"
-              icon={<ChartColumn {...ICON} />}
-              active={route.view === "views"}
-            />
-            {/* Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed. */}
-            {ledger && (
-              <Item
-                to={{ view: "budget" }}
-                label="Budget"
-                icon={<PiggyBank {...ICON} />}
-                active={route.view === "budget"}
-              />
+                <Item
+                  to={{ view: "views" }}
+                  label="Views"
+                  icon={<ChartColumn {...ICON} />}
+                  active={route.view === "views"}
+                />
+                {/* Built-in module page (ADR 0015 amendment): listed only when finance-ledger is installed. */}
+                {ledger && (
+                  <Item
+                    to={{ view: "budget" }}
+                    label="Budget"
+                    icon={<PiggyBank {...ICON} />}
+                    active={route.view === "budget"}
+                  />
+                )}
+              </>
             )}
           </SidebarMenu>
         </SidebarGroup>
@@ -262,7 +293,9 @@ function MobileBar() {
   return (
     <div className="sticky top-0 z-10 flex h-12 items-center gap-2 border-b bg-background/95 px-3">
       <SidebarTrigger />
-      <span className="truncate text-sm font-semibold">{state.kind === "ready" ? state.name : "Lares"}</span>
+      <span className="truncate text-sm font-semibold">
+        {state.kind === "ready" ? appDisplayName(state.snapshot.manifest) : "Lares"}
+      </span>
     </div>
   );
 }

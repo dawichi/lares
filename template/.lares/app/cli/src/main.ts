@@ -23,10 +23,11 @@ import { scanCommand } from "./scan.ts";
 import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
+import { uiCommand } from "./ui.ts";
 import { workspaceCommand } from "./workspaces.ts";
 
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
-                   --vault <path> --name <name> --timezone <IANA zone>
+                   --vault <path> --name <name> [--app-name <label>] --timezone <IANA zone>
                    [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|external|none]
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
                    [--plan | --list-files | --approve setup:<digest>]
@@ -44,6 +45,7 @@ Commands:
   scan <paths...>                   Check selected local files before import
   export --path <path> --to <dir>    Preview a local copy for review before sharing
   record [--session <id>] <paths...> Register shell edits for this turn's commit
+  ui plan|apply                      Review or apply a personal dashboard from custom/ui/
   workspace list|add|remove          Manage local workspace and output folders
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   context "topic or ID"              Find notes and records with source references
@@ -268,7 +270,7 @@ export async function run(
     if (problem !== null) return { code: 2, out: problem };
     return backup(options.vault, options, defaultBackupDeps(env), cwd);
   }
-  if (["workspace", "record", "scan", "export"].includes(argv[0] ?? "")) {
+  if (["workspace", "record", "scan", "export", "ui"].includes(argv[0] ?? "")) {
     const args = argv.slice(1);
     let vault = env["LARES_VAULT"] ?? cwd;
     const index = args.indexOf("--vault");
@@ -285,6 +287,7 @@ export async function run(
     if (argv[0] === "record")
       return args[0] === "--help" ? { code: 0, out: RECORD_USAGE } : recordCommand(args, vault, { cwd, env });
     if (!existsSync(join(vault, MANIFEST_PATH))) return { code: 2, out: "Run from a Lares vault." };
+    if (argv[0] === "ui") return uiCommand(args, vault);
     return workspaceCommand(args, vault);
   }
   if (argv[0] === "import") {

@@ -153,6 +153,18 @@ export function SettingsPage() {
         }
       />
       <div className="flex flex-col gap-6">
+        <Card className="grid gap-3 p-5">
+          <h2 className="font-semibold">Make this space yours</h2>
+          <p className="text-sm text-muted-foreground">
+            Ask your agent to change the name, start page, menus or the entire layout. Your vault keeps working without
+            this dashboard.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <PromptButton label="Personalize" target={{ kind: "personalize" }} />
+            <PromptButton label="Review my workflow" target={{ kind: "evolve" }} />
+          </div>
+          <p className="text-xs text-muted-foreground">Built on Lares · Nothing is sent when you open a prompt.</p>
+        </Card>
         {GROUPS.map((group) => (
           <section key={group.title} aria-labelledby={`settings-${group.title}`}>
             <h2 id={`settings-${group.title}`} className="mb-2.5 text-sm font-semibold">

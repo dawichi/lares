@@ -4,6 +4,8 @@ Last updated: 2026-12-16. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## Current state
 
+- **v0.4.0** — [Owner personalization](../../migrations/v0.4.0.md). Field-test the quick interview and cross-agent suggestions with the [fictional scenarios](../quality/memory-evaluations.md).
+
 - **v0.3.1** — [Table row selection and pointer regression checks](../../migrations/v0.3.1.md).
 
 - **v0.3.0** — [Workspace boundaries, richer notes and adoption](../../migrations/v0.3.0.md). Field verification remains part of LARES-102. Test fresh-session recall across agent providers, simultaneous topics and a reviewed export on fictional examples before expansion.

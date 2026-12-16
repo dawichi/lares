@@ -9,6 +9,7 @@ use std::process::Command;
 struct Binding {
     vault: PathBuf,
     bun: PathBuf,
+    title: Option<String>,
 }
 
 fn load() -> Option<Args> {
@@ -39,6 +40,7 @@ fn load() -> Option<Args> {
         return None;
     }
     Some(Args {
+        title: binding.title.unwrap_or_else(|| "Lares".into()),
         vault: binding.vault,
         allow,
         self_test: false,

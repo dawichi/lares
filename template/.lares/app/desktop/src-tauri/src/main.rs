@@ -259,6 +259,7 @@ fn self_test_report(
 
 #[derive(Debug, PartialEq)]
 struct Args {
+    title: String,
     vault: PathBuf,
     allow: Vec<String>,
     self_test: bool,
@@ -282,12 +283,14 @@ fn web_self_test_url(url: &str) -> Result<String, String> {
 }
 
 fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
+    let mut title = String::from("Lares");
     let mut vault = None;
     let mut allow = Vec::new();
     let mut self_test = false;
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--title" => title = args.next().ok_or("--title needs a label")?,
             "--vault" => vault = Some(PathBuf::from(args.next().ok_or("--vault needs a path")?)),
             "--allow" => allow.push(args.next().ok_or("--allow needs a vault-relative prefix")?),
             "--self-test" => self_test = true,
@@ -300,6 +303,7 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
         allow.push(".".into());
     }
     Ok(Args {
+        title,
         vault,
         allow,
         self_test,
@@ -330,6 +334,8 @@ fn run_web_self_test(url: &str) -> ExitCode {
         .setup(move |app| {
             WebviewWindowBuilder::new(app, "web-self-test", WebviewUrl::External(url.clone()))
                 .title("Lares web self-test")
+                // A background test window still needs timers while walking the UI.
+                .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
                 // The same size as the dashboard window, so both self-tests see the same layout.
                 .inner_size(1100.0, 760.0)
                 .incognito(true)
@@ -382,16 +388,17 @@ fn main() -> ExitCode {
     if args.self_test {
         self_test_timer();
     }
+    let title = args.title;
     let launch = Launch {
         vault,
         allow: args.allow,
         self_test: args.self_test,
     };
     let result = tauri::Builder::default()
-        .setup(|app| {
+        .setup(move |app| {
             // The one dashboard window: the embedded UI, no persistent web data (incognito).
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Lares")
+                .title(title)
                 .on_navigation(is_app_url)
                 .inner_size(1100.0, 760.0)
                 .incognito(true)
@@ -443,6 +450,7 @@ mod tests {
         assert_eq!(
             parse(&["--vault", "/v"]).unwrap(),
             Args {
+                title: "Lares".into(),
                 vault: "/v".into(),
                 allow: vec![".".into()],
                 self_test: false

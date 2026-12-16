@@ -8,7 +8,7 @@ The desktop app is built from source on macOS 13+, Windows 10 22H2 and 11 (WebVi
 
 ## Native macOS application
 
-`lares dashboard --build --install-app` builds the dashboard and installs a per-user bundle. The main executable is the Tauri binary. Launch Services opens it without a terminal and a reopen event restores the existing window. The first vault uses `~/Applications/Lares.app`. Additional vaults get a stable name and identifier derived from their canonical paths.
+`lares dashboard --build --install-app` builds the dashboard and installs a per-user bundle. The main executable is the Tauri binary. Launch Services opens it without a terminal and a reopen event restores the existing window. The first vault defaults to `~/Applications/Lares.app`. The optional dashboard label names the bundle, window and sidebar. The executable and per-vault identifier stay fixed. A rename checks the previous bundle and signature before replacing it. An owner-selected `custom/ui/App.icns` is used only with `dashboard.custom_icon: true`. Additional vaults get a stable name and identifier derived from their canonical paths.
 
 The CLI stages and ad hoc signs the bundle before replacing an existing signed installation for the same vault. A foreign app, an altered signature or unexpected files stop replacement. The bundle contains the executable, icon, a manifest parser built from the same core code as the CLI, and local paths to Bun and the vault. Keep these paths private. It contains no copy of vault records. At startup the native app runs the bundled parser with an absolute Bun path and no inherited environment. An unreadable manifest or invalid allow-list stops launch. No shell is involved in loading the vault. The dashboard reads from the vault through the existing Rust access checks.
 
@@ -207,3 +207,7 @@ The root private directory is denied by both access layers, even with an explici
 ## Note collections (v0.3.0)
 
 [Typed views](../../spec/views.md#typed-notes) use the existing read path. Core projects frontmatter into rows with a stable note path. The dashboard renders lists and safe links, and opens the originating note. Daily includes active ticket notes. Other note types can have their own boards, project tabs and annotated dates. Workspace paths are denied by both backends. The snapshot reader skips replaceable mirrors.
+
+## Personal dashboard
+
+[Personalization](../operations/personalization.md) separates vault content, agent memory and the owner's interface. An empty route uses the manifest home after loading. Explicit hashes win. The optional top menu maps labels to internal routes only. Settings and diagnostic tools stay available in the stock shell. The personal React surface receives the stock page and can render or replace it. The launch, settings and vault providers remain outside this component. CSS is bundled locally. No new IPC commands, runtime plug-in loader or read permissions are required.

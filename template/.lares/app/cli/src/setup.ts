@@ -42,6 +42,7 @@ import {
   useTemplateVars,
   VAULT_USES,
   type VaultUse,
+  validAppName,
 } from "@lares/core";
 import { confirmTyped } from "./backup-platform.ts";
 import { type ChangePlan, type Confirm, reviewPlan, terminalConfirm } from "./change-plan.ts";
@@ -68,6 +69,7 @@ export interface SetupOptions {
   readonly source: string;
   readonly vault: string;
   readonly name: string;
+  readonly appName?: string;
   readonly timezone: string;
   /** What the vault is for (ADR 0020); shapes the starting files only. Default: personal. */
   readonly use?: VaultUse | undefined;
@@ -245,6 +247,7 @@ export function setupSummary(
   return [
     `Set up a new Lares vault from ${tag} (commit ${commit.slice(0, 12)})`,
     `  Destination   ${vault} (a new folder)`,
+    `  App           ${o.appName ?? "Lares"} (display name only)`,
     `  Vault         ${o.name}, use ${o.use ?? "personal"}, language ${o.language ?? "en"}, timezone ${o.timezone}`,
     `  Agents        ${o.agents.length > 0 ? o.agents.join(", ") : "none"}`,
     `  Modules       ${o.modules.length > 0 ? o.modules.join(", ") : "none"}`,
@@ -276,6 +279,7 @@ export function manifestValue(
     lares: version,
     bun,
     vault: { name: o.name, timezone: o.timezone, use: o.use ?? "personal", language: o.language ?? "en" },
+    ...(o.appName === undefined ? {} : { dashboard: { app_name: o.appName } }),
     modules: modules.map((m) => ({ name: m.name, version: m.version, source: m.source })),
     ...(o.backup === undefined
       ? {}
@@ -322,6 +326,10 @@ async function preflight(o: SetupOptions, vault: string, run: Runner) {
       `This release pins Bun ${pinned}, but Bun ${Bun.version} is running. Install Bun ${pinned} and retry.`,
     );
 
+  if (o.appName !== undefined && !validAppName(o.appName))
+    problems.push(
+      "Invalid app name. Use 1–48 letters, digits, spaces, underscores or hyphens, starting with a letter or digit.",
+    );
   if (!NAME.test(o.name)) problems.push(`Vault name "${o.name}" must be lowercase words joined by hyphens.`);
   // The manifest this setup would write must pass the release's schema, before anything is written.
   else if (release.tag !== "" && todayIn(o.timezone) !== null)
@@ -442,6 +450,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         `Release ${tag} at commit ${commit} (reviewed before this plan)`,
         vault,
         o.name,
+        JSON.stringify({ appName: o.appName }),
         o.timezone,
         `use: ${o.use ?? "personal"}, language: ${o.language ?? "en"}, backup: ${o.backup ?? "decide later"}`,
         date,
@@ -665,7 +674,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
     const match =
-      /^--(source|vault|name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag|approve)(?:=(.*))?$/.exec(
+      /^--(source|vault|name|app-name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag|approve)(?:=(.*))?$/.exec(
         arg,
       );
     if (arg === "--list-files" || arg === "--plan") {
@@ -689,6 +698,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     source: values["source"] as string,
     vault: values["vault"] as string,
     name: values["name"] as string,
+    ...(values["app-name"] === undefined ? {} : { appName: values["app-name"] }),
     timezone: values["timezone"] as string,
     use: values["use"] as VaultUse | undefined,
     language: values["language"],

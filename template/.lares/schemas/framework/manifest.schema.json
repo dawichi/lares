@@ -7,15 +7,27 @@
   "required": ["lares", "bun", "vault", "modules"],
   "additionalProperties": false,
   "properties": {
-    "lares": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
-    "bun": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "lares": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+    },
+    "bun": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
     "vault": {
       "type": "object",
       "required": ["name", "timezone"],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "timezone": { "type": "string", "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$" },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timezone": {
+          "type": "string",
+          "pattern": "^[A-Za-z_]+(/[A-Za-z0-9_+-]+)*$"
+        },
         "use": {
           "description": "What the vault is for (ADR 0020). Written by /setup; it only shaped the starting files.",
           "enum": ["personal", "freelance", "work", "mix"]
@@ -34,9 +46,17 @@
         "required": ["name", "version", "source"],
         "additionalProperties": false,
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-          "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$" },
-          "source": { "enum": ["upstream", "local"] }
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$"
+          },
+          "source": {
+            "enum": ["upstream", "local"]
+          }
         }
       }
     },
@@ -51,7 +71,9 @@
           "items": {
             "type": "string",
             "pattern": "^(\\.|[^/\\\\:]+(/[^/\\\\:]+)*)$",
-            "not": { "enum": ["sources", ".git", "node_modules"] }
+            "not": {
+              "enum": ["sources", ".git", "node_modules"]
+            }
           }
         },
         "preferences": {
@@ -59,13 +81,61 @@
           "description": "Dashboard preferences versioned with the vault (spec/ui.md, Settings). The dashboard only reads them; a choice made in its own Settings wins on that computer.",
           "additionalProperties": false,
           "properties": {
-            "theme": { "enum": ["system", "light", "dark"] },
-            "density": { "enum": ["comfortable", "compact"] },
-            "date_format": { "enum": ["iso", "day-month", "month-day"] },
-            "week_start": { "enum": ["monday", "sunday"] },
-            "agenda_view": { "enum": ["list", "board", "calendar"] },
-            "agenda_range": { "enum": [7, 30, 90] },
-            "source_references": { "enum": ["hidden", "shown"] }
+            "theme": {
+              "enum": ["system", "light", "dark"]
+            },
+            "density": {
+              "enum": ["comfortable", "compact"]
+            },
+            "date_format": {
+              "enum": ["iso", "day-month", "month-day"]
+            },
+            "week_start": {
+              "enum": ["monday", "sunday"]
+            },
+            "agenda_view": {
+              "enum": ["list", "board", "calendar"]
+            },
+            "agenda_range": {
+              "enum": [7, 30, 90]
+            },
+            "source_references": {
+              "enum": ["hidden", "shown"]
+            }
+          }
+        },
+        "custom_icon": { "type": "boolean" },
+        "app_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "pattern": "^[\\p{L}\\p{N}](?:[\\p{L}\\p{M}\\p{N} _-]*[\\p{L}\\p{M}\\p{N}_-])?$"
+        },
+        "home": {
+          "type": "string",
+          "pattern": "^(daily|knowledge|agenda(/(list|board|calendar))?|budget|areas(/[a-z0-9_-]+){0,2}|views(/[a-z0-9_-]+)?|changes|data|issues|settings)$",
+          "maxLength": 160
+        },
+        "navigation": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "required": ["route", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "route": {
+                "type": "string",
+                "pattern": "^(daily|knowledge|agenda(/(list|board|calendar))?|budget|areas(/[a-z0-9_-]+){0,2}|views(/[a-z0-9_-]+)?|changes|data|issues|settings)$",
+                "maxLength": 160
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
           }
         }
       }
@@ -79,7 +149,10 @@
           "description": "offsite: encrypted, at least one copy off this machine. local: encrypted, to a local or external disk only. none: no backup, confirmed by the owner on `confirmed`. external: backups made and managed outside Lares, approved by the owner on `confirmed`; Lares cannot verify them.",
           "enum": ["offsite", "local", "none", "external"]
         },
-        "confirmed": { "type": "string", "format": "date" },
+        "confirmed": {
+          "type": "string",
+          "format": "date"
+        },
         "description": {
           "type": "string",
           "minLength": 1,
@@ -93,8 +166,14 @@
             "required": ["name", "repository"],
             "additionalProperties": false,
             "properties": {
-              "name": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-              "repository": { "type": "string", "minLength": 1 }
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+              },
+              "repository": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }

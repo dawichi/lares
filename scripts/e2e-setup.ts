@@ -288,7 +288,7 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  // --no-tags: release tags in this checkout (a published v0.3.1) never reach the throwaway release.
+  // --no-tags: release tags in this checkout (a published v0.4.0) never reach the throwaway release.
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
@@ -394,13 +394,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.3.1, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.4.0, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.3.1", "v0.3.1"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.3.1.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.4.0", "v0.4.0"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.4.0.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -410,6 +410,8 @@ process.exit(result.code);
     "setup",
     "--vault",
     destination,
+    "--app-name",
+    "Field Notes",
     "--backup",
     "external",
     ...withChoices({ "--source": asIsClone, "--modules": "media-log,finance-ledger" }),
@@ -426,6 +428,7 @@ process.exit(result.code);
   );
   for (const [from, to] of [
     [destination, join(home, "other")],
+    ["Field Notes", "Other Label"],
     ["external", "local"],
     ["external", "none"],
     ["es", "en"],
@@ -442,10 +445,10 @@ process.exit(result.code);
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.3.1 tag with the repository's own migrations/v0.3.1.md",
+    "setup installs the real v0.4.0 tag with the repository's own migrations/v0.4.0.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.3.1.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.3.1"'),
+      readFileSync(join(asIsClone, "migrations/v0.4.0.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.4.0"'),
     asIs.out.slice(-500),
   );
 
@@ -469,6 +472,37 @@ process.exit(result.code);
   check(
     "adoption skill reaches both agents",
     [".agents", ".claude"].every((p) => existsSync(join(destination, p, "skills/adopt/SKILL.md"))),
+  );
+  check(
+    "owner label stays separate from the vault id",
+    readFileSync(join(destination, ".lares/manifest.yaml"), "utf8").includes("Field Notes") &&
+      candidate("--version").trim() === "0.4.0",
+  );
+  check(
+    "personalization skills reach both agents",
+    [".agents", ".claude"].every((p) =>
+      ["personalize", "evolve"].every((name) => existsSync(join(destination, p, "skills", name, "SKILL.md"))),
+    ),
+  );
+  const uiDraft = join(destination, "custom/ui");
+  mkdirSync(uiDraft, { recursive: true });
+  writeFileSync(join(uiDraft, "Surface.tsx"), "export function Surface(){return <main>Field Notes</main>}\n");
+  writeFileSync(join(uiDraft, "surface.css"), "main { color: navy; }\n");
+  const planUi = candidate("ui", "plan");
+  const approvalUi = /Plan digest: ([a-f0-9]{64})/.exec(planUi)?.[1];
+  check(
+    "planning leaves the framework untouched",
+    Boolean(approvalUi) && must(["git", "status", "--porcelain", "--", ".lares/app"], destination).trim() === "",
+  );
+  candidate("ui", "apply", "--approve", `ordinary:${approvalUi}`);
+  must(["bun", "run", "build"], join(destination, ".lares/app/desktop/ui"));
+  must(["git", "add", "--", "custom/ui", ".lares/app/desktop/ui/src/personal", ".lares/app/CUSTOM.md"], destination);
+  must(["git", "commit", "-qm", "Personal dashboard"], destination);
+  check(
+    "a replaced dashboard builds and leaves memory and upstream intact",
+    JSON.parse(candidate("doctor", "--json")).summary.errors === 0 &&
+      candidate("today", "--json").length > 0 &&
+      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.4.0"'),
   );
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {

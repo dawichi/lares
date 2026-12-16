@@ -1,8 +1,12 @@
+import { appDisplayName } from "@lares/core";
+import { useEffect } from "react";
 import { Failed, Loading } from "./components/common.tsx";
 import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { Shell } from "./components/Shell.tsx";
 import { Toaster } from "./components/ui/toast.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
+import { identity } from "./lib/identity.ts";
+import { Surface } from "./personal/Surface.tsx";
 import { useRoute } from "./router.ts";
 import { type LocalSettings, SettingsProvider } from "./settings.tsx";
 import { useVault, VaultProvider } from "./vault.tsx";
@@ -18,8 +22,11 @@ import { SettingsPage } from "./views/Settings.tsx";
 import { ViewsPage } from "./views/Views.tsx";
 
 function Page() {
-  const route = useRoute();
   const { state } = useVault();
+  const snapshot = state.kind === "ready" ? state.snapshot : null;
+  const profile = identity(snapshot?.manifest, snapshot?.modules.has(LEDGER) === true);
+  const route = useRoute(profile.home);
+
   return (
     <Shell route={route}>
       <ErrorBoundary resetKey={window.location.hash} fallback={(message) => <Failed message={message} />}>
@@ -64,13 +71,28 @@ function Page() {
   );
 }
 
+function OwnerDashboard() {
+  const { state } = useVault();
+  const name = appDisplayName(state.kind === "ready" ? state.snapshot.manifest : null);
+  useEffect(() => {
+    document.title = name;
+  }, [name]);
+  return (
+    <ErrorBoundary fallback={() => <Page />}>
+      <Surface>
+        <Page />
+      </Surface>
+    </ErrorBoundary>
+  );
+}
+
 export function App(props: { readonly settings: LocalSettings }) {
   return (
     <Toaster>
       <TooltipProvider delayDuration={300}>
         <VaultProvider>
           <SettingsProvider initial={props.settings}>
-            <Page />
+            <OwnerDashboard />
           </SettingsProvider>
         </VaultProvider>
       </TooltipProvider>

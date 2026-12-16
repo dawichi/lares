@@ -145,3 +145,7 @@ Both adapters pass the host session ID. Each session has a pending list and lock
 | `lares record [--session <key>] <paths...>` | Register reviewed shell edits and deletions for the current turn |
 | `lares scan <paths...>` | Check selected files locally before import |
 | `lares export --path <path> --to <dir> [--approve <digest>]` | Preview or create a [reviewed local copy](../operations/portability.md) |
+
+## Personalization in v0.4.0
+
+Session start identifies the local app label separately from the vault. The command remains `lares`. The UI workflow reviews owner drafts before copying to two fixed presentation paths and recording the customization. Agent write hooks still refuse direct app edits. See [personalization](../operations/personalization.md).

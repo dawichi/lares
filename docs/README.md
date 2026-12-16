@@ -2,6 +2,8 @@
 
 The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented, and the publish gate is prepared (LARES-066; releases unsigned since LARES-067, [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). The [landing page](../landing/README.md) builds locally. Deployment is pending. Each document states its own status.
 
+See [owner personalization](operations/personalization.md) for setup choices, agent workflows and dashboard redesigns.
+
 ## Start here
 
 - [`AGENTS.md`](AGENTS.md): agent instructions and source-of-truth boundaries.

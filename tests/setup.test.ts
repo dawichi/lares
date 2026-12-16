@@ -322,7 +322,7 @@ test("setup checks module compatibility with the release before writing anything
   expect(fits.out).not.toContain("supports Lares");
 });
 
-test("the shipped modules accept the 0.1 through 0.3 release series (S9)", async () => {
+test("the shipped modules accept the 0.1 through 0.4 release series (S9)", async () => {
   for (const module of ["media-log", "finance-ledger"]) {
     const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
     const range = parsed.ok ? String(parsed.value["lares"]) : "";
@@ -330,7 +330,8 @@ test("the shipped modules accept the 0.1 through 0.3 release series (S9)", async
       expect(satisfies(version, range)).toBe(true);
     expect(satisfies("0.3.0-beta", range)).toBe(true);
     expect(satisfies("0.3.0", range)).toBe(true);
-    expect(satisfies("0.4.0-beta", range)).toBe(false);
+    expect(satisfies("0.4.0", range)).toBe(true);
+    expect(satisfies("0.5.0-beta", range)).toBe(false);
   }
 });
 
@@ -401,5 +402,34 @@ test("setup approval is scoped to a single operation and requires the entire dig
     ["--name", "--plan"],
   ]) {
     expect(parseSetupArgs([...args, ...extra])).toHaveProperty("error");
+  }
+});
+
+test("display identity is independent from the vault id; dashboard routes are local", () => {
+  const opts = parseSetupArgs([
+    "--source",
+    "s",
+    "--vault",
+    "v",
+    "--name",
+    "brain",
+    "--timezone",
+    "UTC",
+    "--app-name",
+    "Mi Estudio",
+  ]);
+  expect(opts).toMatchObject({ name: "brain", appName: "Mi Estudio" });
+  for (const name of ["Mi Estudio", "Órbita", "東京", "Studio-2"]) {
+    const value = manifestValue({ ...base, vault: "/v", appName: name }, "0.4.0", "1.4.4", "2026-12-16", []);
+    expect(value).toMatchObject({ vault: { name: "brain" }, dashboard: { app_name: name } });
+    expect(manifestProblems(REPO, value)).toEqual([]);
+    for (const dashboard of [
+      { app_name: "../Other" },
+      { app_name: "A\nB" },
+      { app_name: "" },
+      { home: "https://example.invalid" },
+      { navigation: [{ route: "../areas", label: "x" }] },
+    ])
+      expect(manifestProblems(REPO, { ...value, dashboard }).length).toBeGreaterThan(0);
   }
 });

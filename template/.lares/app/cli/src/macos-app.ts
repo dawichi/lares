@@ -13,7 +13,9 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+import { appDisplayName, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import type { ForegroundRunner } from "./dashboard.ts";
+import { safeLocation } from "./evolution-files.ts";
 
 const FORMAT = "lares-macos-v1";
 const BINDING = "Contents/Resources/vault.json";
@@ -33,24 +35,77 @@ function owner(path: string): string | null {
   }
 }
 
-/** A second vault gets its own stable name and Launch Services identity. */
-export function appLocation(root: string, home = homedir()) {
-  const vault = realpathSync(root);
-  const dir = join(home, "Applications");
-  const primary = join(dir, "Lares.app");
-  const alternate = join(dir, `Lares ${id(vault)}.app`);
-  const first = owner(primary);
-  const path = first === vault ? primary : owner(alternate) === vault || first !== null ? alternate : primary;
-  return { path, managed: owner(path) === vault };
+const DEFAULT_NAME = "Lares";
+
+/**
+ * The name becomes a folder name in ~/Applications and a plist string, so anything that could leave that folder,
+ * hide the bundle or confuse Launch Services falls back to the default. The core already normalizes the manifest
+ * value; this is the last line of defense at the file-system edge.
+ */
+export function bundleName(name: unknown): string {
+  if (typeof name !== "string" || name !== name.trim() || name === "" || name.length > 64) return DEFAULT_NAME;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what is rejected
+  if (name.startsWith(".") || /[/\\:\u0000-\u001f\u007f]/.test(name)) return DEFAULT_NAME;
+  return name;
 }
 
-function plist(vault: string): string {
+/** The name the manifest asks for (`dashboard.app_name`), read fresh. A missing or unreadable manifest means the default. */
+export function manifestAppName(vault: string): string {
+  try {
+    const parsed = parseYamlMapping(readFileSync(join(vault, MANIFEST_PATH), "utf8"));
+    return bundleName(parsed.ok ? appDisplayName(parsed.value) : DEFAULT_NAME);
+  } catch {
+    return DEFAULT_NAME;
+  }
+}
+
+/** The `.app` bundles in a folder that Lares installed for this vault, wherever the name put them. */
+function installedFor(dir: string, vault: string): string[] {
+  try {
+    return readdirSync(dir)
+      .filter((entry) => entry.endsWith(".app") && owner(join(dir, entry)) === vault)
+      .sort()
+      .map((entry) => join(dir, entry));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Where a vault's app goes (`path`) and where its managed copy is now (`installed`, absent on a first install).
+ * They differ only after the manifest's app name changed: a reinstall then moves the managed bundle to the new name.
+ * A bundle that Lares did not install for this vault is never `installed`; a second vault, or a different name that
+ * collides with another vault's app, gets its own stable name and Launch Services identity.
+ */
+export function appLocation(root: string, home = homedir(), name: string = manifestAppName(realpathSync(root))) {
+  const vault = realpathSync(root);
+  const dir = join(home, "Applications");
+  const label = bundleName(name);
+  const primary = join(dir, `${label}.app`);
+  const alternate = join(dir, `${label} ${id(vault)}.app`);
+  const first = owner(primary);
+  const path = first === vault ? primary : owner(alternate) === vault || first !== null ? alternate : primary;
+  const installed = owner(path) === vault ? path : installedFor(dir, vault)[0];
+  return { path, managed: installed !== undefined, ...(installed === undefined ? {} : { installed }) };
+}
+
+const escapeXml = (text: string) =>
+  text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+
+function plist(vault: string, name: string): string {
+  const label = escapeXml(name);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Lares</string>
 <key>CFBundleIdentifier</key><string>dev.lares.dashboard.v${id(vault)}</string>
-<key>CFBundleName</key><string>Lares</string>
+<key>CFBundleName</key><string>${label}</string>
+<key>CFBundleDisplayName</key><string>${label}</string>
 <key>CFBundleIconFile</key><string>Lares.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -79,14 +134,35 @@ function checkContents(path: string) {
   }
 }
 
+/** An explicitly selected, owner-supplied icon stays outside the framework. */
+function installIcon(vault: string, destination: string) {
+  const manifest = join(vault, MANIFEST_PATH);
+  const parsed = exists(manifest) ? parseYamlMapping(readFileSync(manifest, "utf8")) : null;
+  const dashboard = parsed?.ok ? (parsed.value["dashboard"] as Record<string, unknown> | undefined) : undefined;
+  if (dashboard?.["custom_icon"] !== true) {
+    copyFileSync(join(vault, ".lares/app/desktop/src-tauri/icons/Lares.icns"), destination);
+    return;
+  }
+  const path = safeLocation(vault, "custom/ui/App.icns");
+  const file = lstatSync(path, { throwIfNoEntry: false });
+  if (!file?.isFile() || file.size < 16 || file.size > 8 * 1024 * 1024)
+    throw new Error("Provide a regular custom/ui/App.icns file up to 8 MiB or disable dashboard.custom_icon.");
+  const bytes = readFileSync(path);
+  if (bytes.toString("utf8", 0, 4) !== "icns" || bytes.readUInt32BE(4) !== bytes.length)
+    throw new Error("Invalid ICNS header in custom/ui/App.icns.");
+  writeFileSync(destination, bytes);
+}
+
 export async function installMacApp(
   root: string,
   binary: string,
   run: ForegroundRunner,
   home = homedir(),
+  name?: string,
 ): Promise<string> {
   const vault = realpathSync(root);
-  const { path, managed } = appLocation(vault, home);
+  const label = bundleName(name ?? manifestAppName(vault));
+  const { path, installed } = appLocation(vault, home, label);
   const dir = join(home, "Applications");
   mkdirSync(dir, { recursive: true });
   if (!lstatSync(dir).isDirectory()) throw new Error("Expected a regular Applications directory.");
@@ -94,13 +170,15 @@ export async function installMacApp(
     if ((await run(["/usr/bin/codesign", "--verify", "--strict", app], dir)) !== 0)
       throw new Error(`Cannot verify ${app}. Leave it intact and check its signature.`);
   };
-  if (exists(path)) {
-    if (!managed) throw new Error(`Refusing to overwrite ${path}. Move the existing app aside and retry.`);
-    checkContents(path);
-    await verify(path);
+  // Only a bundle that this vault's binding names is ever replaced or renamed, and only after its signature verifies.
+  if (exists(path) && owner(path) !== vault)
+    throw new Error(`Refusing to overwrite ${path}. Move the existing app aside and retry.`);
+  if (installed !== undefined) {
+    checkContents(installed);
+    await verify(installed);
   }
   const stage = mkdtempSync(join(dir, ".lares-install-"));
-  const app = join(stage, "Lares.app");
+  const app = join(stage, "next.app");
   const old = join(stage, "previous.app");
   let keep = false;
   try {
@@ -108,9 +186,9 @@ export async function installMacApp(
     mkdirSync(resources, { recursive: true });
     mkdirSync(join(app, "Contents/MacOS"));
     copyFileSync(binary, join(app, "Contents/MacOS/Lares"));
-    copyFileSync(join(vault, ".lares/app/desktop/src-tauri/icons/Lares.icns"), join(resources, "Lares.icns"));
-    writeFileSync(join(app, "Contents/Info.plist"), plist(vault));
-    writeFileSync(join(app, BINDING), JSON.stringify({ format: FORMAT, vault, bun: process.execPath }), {
+    installIcon(vault, join(resources, "Lares.icns"));
+    writeFileSync(join(app, "Contents/Info.plist"), plist(vault, label));
+    writeFileSync(join(app, BINDING), JSON.stringify({ format: FORMAT, vault, bun: process.execPath, title: label }), {
       mode: 0o600,
     });
     const result = await Bun.build({
@@ -123,21 +201,21 @@ export async function installMacApp(
       throw new Error("Failed to bundle the dashboard manifest reader.");
     await Bun.write(join(resources, "allow.js"), result.outputs[0]);
     if ((await run(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", app], dir)) !== 0)
-      throw new Error("Could not sign Lares.app.");
+      throw new Error(`Could not sign ${label}.app.`);
     await verify(app);
-    if (managed) {
-      if (owner(path) !== vault) throw new Error("App changed during installation.");
-      checkContents(path);
-      renameSync(path, old);
+    if (installed !== undefined) {
+      if (owner(installed) !== vault) throw new Error("App changed during installation.");
+      checkContents(installed);
+      renameSync(installed, old);
     }
     try {
       if (exists(path)) throw new Error(`An app already exists at ${path}.`);
       renameSync(app, path);
     } catch (error) {
-      if (managed) {
+      if (installed !== undefined) {
         keep = true;
-        if (exists(path)) throw new Error(`App location changed. Recover the previous app from ${old}.`);
-        renameSync(old, path);
+        if (exists(installed)) throw new Error(`App location changed. Recover the previous app from ${old}.`);
+        renameSync(old, installed);
         keep = false;
       }
       throw error;

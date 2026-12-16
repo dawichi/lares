@@ -32,12 +32,15 @@ schemas/registries/loops.schema.json
 schemas/registries/reminders.schema.json
 schemas/types/status.schema.json
 skills/adopt/SKILL.md
+skills/evolve/SKILL.md
 skills/lares-doctor/SKILL.md
 skills/lares-memory/SKILL.md
 skills/lares-memory/workflows.md
 skills/lares-today/SKILL.md
 skills/lares-trackers/SKILL.md
 skills/lares-views/SKILL.md
+skills/personalize/SKILL.md
+skills/personalize/dashboard.md
 skills/propose/SKILL.md
 skills/reset-app/SKILL.md
 skills/upgrade/SKILL.md

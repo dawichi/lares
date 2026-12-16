@@ -3,19 +3,24 @@
  *
  * Built from source in the vault (ADR 0002, 0005) with plain tools, no Tauri CLI: `vite build` for the UI,
  * then `cargo build --release --locked`, which embeds the UI (the `custom-protocol` feature is always on).
- * The app gets the vault root and the allow-list from `manifest.yaml` (`dashboard.allow`) at launch.
+ * The app gets the vault root and the allow-list from `manifest.yaml` (`dashboard.allow`) at launch. On macOS the
+ * installed app is named by `dashboard.app_name` (default "Lares"); the executable, icon and identifier stay fixed.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
+import { appDisplayName, MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
 import { type CommandResult, isVault } from "./doctor.ts";
-import { appLocation, installMacApp } from "./macos-app.ts";
+import { appLocation, bundleName, installMacApp } from "./macos-app.ts";
 
 export interface DashboardOptions {
   readonly vault: string;
   readonly build: boolean;
   readonly selfTest: boolean;
   readonly installApp?: boolean;
+  /** The home folder that holds `Applications/`, and the platform. Both are injected by tests. */
+  readonly home?: string;
+  readonly platform?: string;
 }
 
 /** Runs a command in the foreground with inherited output; the exit code, or null when it can't start. */
@@ -61,7 +66,9 @@ export function launchArgs(vault: string, allow: readonly string[], selfTest: bo
 }
 
 export async function dashboard(options: DashboardOptions, run: ForegroundRunner = foreground): Promise<CommandResult> {
-  if (options.installApp && (process.platform !== "darwin" || options.selfTest))
+  const platform = options.platform ?? process.platform;
+  const home = options.home ?? homedir();
+  if (options.installApp && (platform !== "darwin" || options.selfTest))
     return { code: 2, out: "--install-app is for macOS desktop launches only." };
   const vault = resolve(options.vault);
   if (!isVault(vault)) return { code: 2, out: `Not a Lares vault: ${vault} (no .lares/ folder).` };
@@ -88,18 +95,34 @@ export async function dashboard(options: DashboardOptions, run: ForegroundRunner
   }
   const binary = dashboardBinary(vault);
   if (!existsSync(binary)) return { code: 2, out: "The dashboard is not built yet. Run `lares dashboard --build`." };
-  if (process.platform === "darwin" && !options.selfTest) {
+  if (platform === "darwin" && !options.selfTest) {
     try {
-      const current = appLocation(vault);
+      const name = bundleName(appDisplayName(manifest));
+      const current = appLocation(vault, home, name);
       if (options.installApp || current.managed) {
-        const path = options.installApp || options.build ? await installMacApp(vault, binary, run) : current.path;
+        const reinstall = options.installApp || options.build;
+        // Without a reinstall the app keeps the name it was installed under, even if the manifest changed since.
+        const path = reinstall
+          ? await installMacApp(vault, binary, run, home, name)
+          : (current.installed ?? current.path);
         const opened = await run(["/usr/bin/open", path], vault);
-        return opened === 0 ? { code: 0, out: `Opened ${path}` } : { code: 2, out: `Could not open ${path}` };
+        if (opened !== 0) return { code: 2, out: `Could not open ${path}` };
+        const stale = !reinstall && path !== current.path;
+        return {
+          code: 0,
+          out: stale
+            ? `Opened ${path}\nThe manifest names this app "${name}". Run \`lares dashboard --install-app\` to rename it.`
+            : `Opened ${path}`,
+        };
       }
     } catch (error) {
       return { code: 2, out: error instanceof Error ? error.message : "Could not install Lares.app." };
     }
   }
-  const code = await run([binary, ...launchArgs(vault, config.allow, options.selfTest)], vault);
+  const name = appDisplayName(manifest);
+  const code = await run(
+    [binary, ...launchArgs(vault, config.allow, options.selfTest), ...(name === "Lares" ? [] : ["--title", name])],
+    vault,
+  );
   return { code: code ?? 2, out: "" };
 }
