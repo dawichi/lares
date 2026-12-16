@@ -1,8 +1,10 @@
 # Work Queue
 
-Last updated: 2026-12-14. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-16. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
+
+- **v0.3.0** — [Workspace boundaries, richer notes and adoption](../../migrations/v0.3.0.md). Field verification remains part of LARES-102. Test fresh-session recall across agent providers, simultaneous topics and a reviewed export on fictional examples before expansion.
 
 - **v0.2.2-beta** — [Native macOS dashboard installation](../../migrations/v0.2.2-beta.md), relaunch and refresh. Windows Start Menu and Linux desktop entries remain follow-ups.
 

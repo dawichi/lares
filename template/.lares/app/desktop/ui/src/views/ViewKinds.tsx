@@ -13,10 +13,12 @@ import {
   type VaultSnapshot,
   type ViewRecord,
   type ViewRecordRow,
+  type ViewValue,
   viewRecords,
   viewRows,
 } from "@lares/core";
 import Copy from "lucide-react/icons/copy";
+import FileText from "lucide-react/icons/file-text";
 import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import TrendingDown from "lucide-react/icons/trending-down";
 import TrendingUp from "lucide-react/icons/trending-up";
@@ -35,21 +37,39 @@ import { STATUS_DOT, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize } from "../lib/vault-links.ts";
 import { viewSource } from "../lib/vault-model.ts";
+import { href } from "../router.ts";
 import { useDates, useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
 import { History } from "./ItemSheet.tsx";
 
 const Chart = lazy(() => import("../chart.tsx"));
 
-type Value = string | number | boolean | null | undefined;
+type Value = ViewValue | undefined;
 
-/** Each field's type in the view's source: dataset field types, or text for a registry. */
+/** The note type's schema properties (`status: { enum: … }`, `due: { format: date }`) of a typed-notes source. */
+function noteProperties(
+  view: ViewRecord,
+  snapshot: VaultSnapshot,
+): Record<string, { type?: unknown; format?: unknown; enum?: unknown[] }> {
+  if (!("notes" in view.source)) return {};
+  const properties = snapshot.schemas.types.get(view.source.notes.type)?.source["properties"];
+  return properties !== null && typeof properties === "object"
+    ? (properties as Record<string, { type?: unknown; format?: unknown; enum?: unknown[] }>)
+    : {};
+}
+
+/** Each field's type in the view's source: dataset field types, a note type's property types, or text. */
 function fieldTypes(view: ViewRecord, snapshot: VaultSnapshot): ReadonlyMap<string, string> {
   if ("dataset" in view.source) {
     const fields = snapshot.datasets.get(view.source.dataset)?.resource.schema.fields ?? [];
     return new Map(fields.map((f) => [f.name, f.type]));
   }
-  return new Map();
+  return new Map(
+    Object.entries(noteProperties(view, snapshot)).flatMap(([name, p]) => {
+      const type = p.format === "date" ? "date" : typeof p.type === "string" ? p.type : undefined;
+      return type === undefined ? [] : [[name, type] as const];
+    }),
+  );
 }
 
 /** An https value (a ticket's address, a repository) is shown as a link chip (ADR 0020); anything else is text. */
@@ -71,6 +91,7 @@ function useFormat() {
   const dates = useDates();
   return (value: Value, format: ValueFormat, currency = "EUR"): string => {
     if (value === null || value === undefined || value === "") return "—";
+    if (typeof value === "object") return value.length === 0 ? "—" : value.join(", ");
     const n = typeof value === "number" ? value : Number(value);
     switch (format) {
       case "money":
@@ -96,6 +117,46 @@ function useFormat() {
 }
 
 const looksLikeStatus = (field: string) => /^(status|state)$/i.test(field);
+
+/** A value in a table cell, card or sheet: a status badge, a link chip (https only), a list of those, or text. */
+function ValueView(props: {
+  readonly field: string;
+  readonly value: Value;
+  readonly auto: { readonly format: ValueFormat; readonly currency?: string | undefined };
+  readonly format: (value: Value, format: ValueFormat, currency?: string) => string;
+  readonly chipClass: string;
+  /** Show an https value as plain text (the first column of a row that opens a sheet). */
+  readonly plain?: boolean;
+}) {
+  const { field, value, auto, format } = props;
+  const one = (v: string) => {
+    const link = props.plain === true ? null : chipFor(v);
+    return looksLikeStatus(field) && v !== "" ? (
+      <StatusBadge status={v} />
+    ) : link !== null ? (
+      <LinkChip link={link} className={props.chipClass} />
+    ) : (
+      v
+    );
+  };
+  if (typeof value === "object" && value !== null) {
+    if (value.length === 0) return <>—</>;
+    return (
+      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1" data-value-list="">
+        {value.map((v, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a list can repeat a value
+          <span key={i} className={chipFor(v) === null ? "rounded-md bg-accent px-1.5 py-px text-xs" : undefined}>
+            {one(v)}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  if (typeof value === "string" && value !== "") {
+    if (looksLikeStatus(field) || chipFor(value) !== null) return <>{one(value)}</>;
+  }
+  return <>{format(value, auto.format, auto.currency)}</>;
+}
 
 function ChartArea(props: {
   readonly view: ViewRecord;
@@ -145,6 +206,7 @@ export function RecordSheet(props: {
   const { record } = props;
   const types = state.kind === "ready" ? fieldTypes(props.view, state.snapshot) : new Map<string, string>();
   const reference = record === null ? "" : `${record.path}${record.line > 1 ? `:${record.line}` : ""}`;
+  const isNote = "notes" in props.view.source;
   return (
     <Sheet open={record !== null} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent
@@ -166,32 +228,34 @@ export function RecordSheet(props: {
               </Button>
             </div>
             <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm" data-record-fields="">
-              {Object.entries(record.values).map(([field, value]) => {
-                const auto = autoFormat(field, types.get(field));
-                const link = chipFor(value);
-                return (
-                  <div key={field} className="contents">
-                    <dt className="text-muted-foreground">{humanize(field)}</dt>
-                    <dd className="min-w-0 break-words">
-                      {looksLikeStatus(field) && typeof value === "string" && value !== "" ? (
-                        <StatusBadge status={value} />
-                      ) : link !== null ? (
-                        <LinkChip link={link} className="mx-0" />
-                      ) : (
-                        <span className={cn(auto.format !== "text" && "tabular")}>
-                          {format(value, auto.format, auto.currency)}
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                );
-              })}
+              {Object.entries(record.values)
+                // A note's path is its reference, below.
+                .filter(([field]) => !(isNote && field === "path"))
+                .map(([field, value]) => {
+                  const auto = autoFormat(field, types.get(field));
+                  return (
+                    <div key={field} className="contents">
+                      <dt className="text-muted-foreground">{humanize(field)}</dt>
+                      <dd className={cn("min-w-0 break-words", auto.format !== "text" && "tabular")}>
+                        <ValueView field={field} value={value} auto={auto} format={format} chipClass="mx-0" />
+                      </dd>
+                    </div>
+                  );
+                })}
               <div className="contents">
                 <dt className="text-muted-foreground">Reference</dt>
                 <dd className="font-mono text-[0.8125rem] break-all">{reference}</dd>
               </div>
             </dl>
             <div className="flex flex-wrap gap-2">
+              {isNote && (
+                <Button variant="outline" size="sm" asChild>
+                  <a href={href({ view: "note", path: record.path })} data-open-note="">
+                    <FileText aria-hidden="true" size={15} />
+                    Open note
+                  </a>
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={() => setAsking(true)}>
                 <MessageCircleQuestion aria-hidden="true" size={15} />
                 Tell me more
@@ -244,6 +308,7 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
   });
   const titleField = columns.find((c) => c.format === "text")?.field ?? columns[0]?.field ?? "";
   const detail = spec.detail !== false && props.compact !== true;
+  const isNote = "notes" in props.view.source;
   const numeric = (f: ValueFormat) => f === "money" || f === "number" || f === "integer" || f === "percent";
   const rowsOf = (rows: readonly ViewRecordRow[]) =>
     rows.map((row) => (
@@ -257,16 +322,17 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
       >
         {columns.map((c, i) => {
           const value = row.values[c.field];
-          const link = i === 0 ? null : chipFor(value);
-          const cell =
-            looksLikeStatus(c.field) && typeof value === "string" && value !== "" ? (
-              <StatusBadge status={value} />
-            ) : link !== null ? (
-              // Above the row's click target, so the chip opens the link and not the record.
-              <LinkChip link={link} className="relative z-10 mx-0" />
-            ) : (
-              format(value, c.format, c.currency)
-            );
+          const cell = (
+            <ValueView
+              field={c.field}
+              value={value}
+              auto={c}
+              format={format}
+              // Above the row's click target, so a chip opens the link and not the record.
+              chipClass="relative z-10 mx-0"
+              plain={i === 0}
+            />
+          );
           return (
             <td
               key={c.field}
@@ -277,7 +343,15 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
                 c.format === "date" && "tabular whitespace-nowrap",
               )}
             >
-              {i === 0 && detail ? (
+              {i === 0 && !detail && isNote && typeof row.values["path"] === "string" ? (
+                <a
+                  href={href({ view: "note", path: row.path })}
+                  data-open-note=""
+                  className="max-w-full truncate hover:text-primary hover:underline"
+                >
+                  {cell}
+                </a>
+              ) : i === 0 && detail ? (
                 <button
                   type="button"
                   onClick={() => setOpen(row)}
@@ -430,6 +504,7 @@ function enumOrder(view: ViewRecord, snapshot: VaultSnapshot, field: string): st
     const f = snapshot.datasets.get(view.source.dataset)?.resource.schema.fields.find((x) => x.name === field);
     return (f?.constraints?.enum ?? []).map(String);
   }
+  if ("notes" in view.source) return (noteProperties(view, snapshot)[field]?.enum ?? []).map(String);
   const schema = snapshot.schemas.registries.get(view.source.registry)?.source["properties"] as
     | Record<string, { enum?: unknown[] }>
     | undefined;
@@ -509,21 +584,29 @@ function BoardKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
                         </button>
                         {spec.subtitle !== undefined && (
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {format(
-                              row.values[spec.subtitle],
-                              autoFormat(spec.subtitle, types.get(spec.subtitle)).format,
-                            )}
+                            <ValueView
+                              field={spec.subtitle}
+                              value={row.values[spec.subtitle]}
+                              auto={autoFormat(spec.subtitle, types.get(spec.subtitle))}
+                              format={format}
+                              chipClass="relative z-10 mx-0"
+                            />
                           </p>
                         )}
                         {(spec.fields ?? []).length > 0 && (
                           <p className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[0.6875rem] text-muted-foreground">
                             {(spec.fields ?? []).map((f) => {
                               const auto = autoFormat(f, types.get(f));
-                              const link = chipFor(row.values[f]);
-                              return link !== null ? (
-                                <LinkChip key={f} link={link} className="relative z-10 mx-0" />
-                              ) : (
-                                <span key={f}>{format(row.values[f], auto.format, auto.currency)}</span>
+                              return (
+                                <span key={f}>
+                                  <ValueView
+                                    field={f}
+                                    value={row.values[f]}
+                                    auto={auto}
+                                    format={format}
+                                    chipClass="relative z-10 mx-0"
+                                  />
+                                </span>
                               );
                             })}
                           </p>

@@ -37,7 +37,7 @@ Out of scope:
 3. **Raw sources are immutable; distilled files are the current truth.** Each distilled fact records an absolute date and where it came from.
 4. **Dates are absolute** (ISO 8601), never relative.
 5. **No dependence on one agent tool.** Instructions live in `AGENTS.md` (with a `CLAUDE.md` link) and skills are Markdown files. Nothing important lives only in an agent's private memory.
-6. **Nothing leaves the machine unencrypted.** The vault has no Git remote, and backups leave only as Restic ciphertext.
+6. **Nothing leaves the machine unencrypted.** The vault has no Git remote, and Lares-managed backups leave only as Restic ciphertext. Owner-managed backups and reviewed local exports follow [ADR 0023](../decisions/0023-workspaces-and-portability.md).
 7. **Structured facts follow a contract.** Contract violations are surfaced as data issues and never suppressed.
 8. **Users own the structure.** Content, layout and app code are expected to diverge per vault.
 
@@ -63,3 +63,5 @@ Out of scope:
 ## Fresh sessions
 
 An owner can start a new conversation for each topic. An agent should recover the current agreement, its evidence, unresolved questions and the next step from files, even when a different agent handled the preceding conversation. Capture relevant outcomes during authorized work. Preserve the reason for a change without disclosing owner-only reasoning to other audiences. See the [integration and field tests](../work/memory.md).
+
+A conversation can start in Lares and continue in another tool. The enduring record is the outcome, evidence and next step. A household may use only notes. A designer can leave artwork in a studio folder and track agreements in a client note. A programmer can work across repositories while preserving a single project history in the vault. Each uses the same optional [workspace and memory workflow](../operations/workspaces.md).

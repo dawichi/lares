@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   addBackupTarget,
+  BACKUP_CODES,
+  BACKUP_DESCRIPTION_MAX,
+  backupDescriptionProblem,
   backupFindings,
   bindTargetStatus,
   compareRestore,
@@ -224,6 +227,8 @@ describe("exclusions", () => {
       "--exclude",
       "/home/robin/brain/derived",
       "--exclude",
+      "/home/robin/brain/workspaces",
+      "--exclude",
       "/home/robin/brain/.lares/state",
       "--exclude",
       "/home/robin/brain/.lares/app/desktop/target",
@@ -420,5 +425,127 @@ describe("the backup choice (ADR 0020)", () => {
     expect(remoteFirst.ok && parse(remoteFirst.text)).toMatchObject({ mode: "offsite" });
     const legacy = addBackupTarget(manifest, { name: "usb", repository: "/b" });
     expect(legacy.ok && parse(legacy.text)).not.toHaveProperty("mode");
+  });
+});
+
+describe("externally managed backups (v0.3.0)", () => {
+  const manifest = "# kept\nlares: 0.0.0\nvault:\n  name: v\n";
+  const parse = (text: string) => {
+    const parsed = parseYamlMapping(text);
+    return parseBackupConfig(parsed.ok ? parsed.value : null);
+  };
+  const external = {
+    ok: true as const,
+    targets: [],
+    mode: "external" as const,
+    confirmed: "2026-12-16",
+    description: "Time Machine to a NAS",
+  };
+
+  test("parses with its date and an optional description; rejects the combinations that make no sense", () => {
+    expect(parseBackupConfig({ backup: { mode: "external", confirmed: "2026-12-16" } })).toEqual({
+      ok: true,
+      targets: [],
+      mode: "external",
+      confirmed: "2026-12-16",
+    });
+    expect(
+      parseBackupConfig({
+        backup: { mode: "external", confirmed: "2026-12-16", description: "Time Machine to a NAS" },
+      }),
+    ).toEqual(external);
+    // The date is required; a description and a date belong to their modes only; no targets next to it.
+    expect(parseBackupConfig({ backup: { mode: "external" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "external", confirmed: "yesterday" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "none", confirmed: "2026-12-16", description: "x" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "local", description: "x" } }).ok).toBe(false);
+    expect(parseBackupConfig({ backup: { mode: "external", confirmed: "2026-12-16", description: 3 } }).ok).toBe(false);
+    const withTarget = parseBackupConfig({
+      backup: { mode: "external", confirmed: "2026-12-16", targets: [{ name: "usb", repository: "/b" }] },
+    });
+    expect(withTarget.ok).toBe(false);
+    expect(!withTarget.ok && withTarget.message).toContain("backup.mode is external, but targets are listed");
+  });
+
+  test("a description is one short plain line, never a secret", () => {
+    expect(backupDescriptionProblem("Time Machine to a NAS")).toBeNull();
+    expect(backupDescriptionProblem("Backblaze B2 through Arq, nightly")).toBeNull();
+    expect(backupDescriptionProblem("")).toContain("empty");
+    expect(backupDescriptionProblem("  padded ")).toContain("spaces");
+    expect(backupDescriptionProblem("two\nlines")).toContain("single line");
+    expect(backupDescriptionProblem("x".repeat(BACKUP_DESCRIPTION_MAX + 1))).toContain("longer than");
+    expect(backupDescriptionProblem("x".repeat(BACKUP_DESCRIPTION_MAX))).toBeNull();
+    expect(backupDescriptionProblem("rclone to https://robin:hunter2@host/path")).toContain("password");
+    expect(backupDescriptionProblem("password: hunter2")).toContain("password");
+  });
+
+  test("doctor's only finding is one informational message that says Lares can't verify the backups, and stays", () => {
+    const found = backupFindings(external, null, NOW);
+    expect(codes(found)).toEqual(["info:backup.external"]);
+    const message = found[0]?.message ?? "";
+    expect(message).toContain("managed outside Lares (Time Machine to a NAS)");
+    expect(message).toContain("confirmed on 2026-12-16");
+    expect(message).toContain("can't see them");
+    expect(message).toContain("whether a restore works");
+    expect(message).toContain("lares backup init");
+    // It claims nothing: no "verified", "recent" or "healthy".
+    expect(message).not.toMatch(/\b(is|are) (verified|recent|healthy|fine)\b/);
+    expect(codes(backupFindings(external, EMPTY_STATUS, NOW + 400 * DAY))).toEqual(["info:backup.external"]);
+    // Without a description it reads the same, minus the parentheses.
+    const { description: _description, ...bare } = external;
+    expect(backupFindings(bare, null, NOW)[0]?.message).toContain("managed outside Lares, as confirmed");
+    expect(Object.keys(BACKUP_CODES)).toContain("backup.external");
+    // A stale or missing status file is irrelevant to an external record.
+    expect(codes(backupFindings(external, { version: 1, targets: { gone: {} } }, NOW))).toEqual([
+      "info:backup.external",
+    ]);
+  });
+
+  test("recording it keeps comments and replaces a previous choice's date; a changed description keeps the date", () => {
+    const set = setBackupMode(manifest, "external", "2026-12-16", "Time Machine to a NAS");
+    expect(set.ok && set.text.startsWith("# kept\n")).toBe(true);
+    expect(set.ok && parse(set.text)).toEqual(external);
+    // From "none": same `confirmed` key, new date.
+    const none = setBackupMode(manifest, "none", "2026-12-10");
+    const fromNone = none.ok ? setBackupMode(none.text, "external", "2026-12-16") : none;
+    expect(fromNone.ok && parse(fromNone.text)).toEqual({
+      ok: true,
+      targets: [],
+      mode: "external",
+      confirmed: "2026-12-16",
+    });
+    // Without a description the existing one stays; with one it changes.
+    const kept = set.ok ? setBackupMode(set.text, "external", "2026-12-16") : set;
+    expect(kept.ok && parse(kept.text)).toMatchObject({ description: "Time Machine to a NAS" });
+    const changed = set.ok ? setBackupMode(set.text, "external", "2026-12-16", "Arq to B2") : set;
+    expect(changed.ok && parse(changed.text)).toMatchObject({ description: "Arq to B2", confirmed: "2026-12-16" });
+  });
+
+  test("refuses without a date, with a bad description, while targets exist, or a description for another mode", () => {
+    expect(setBackupMode(manifest, "external").ok).toBe(false);
+    expect(setBackupMode(manifest, "external", "soon").ok).toBe(false);
+    const bad = setBackupMode(manifest, "external", "2026-12-16", "token: abc\nsecond line");
+    expect(bad.ok).toBe(false);
+    expect(setBackupMode(manifest, "local", undefined, "x").ok).toBe(false);
+    const withTarget = addBackupTarget(manifest, { name: "usb", repository: "/b" });
+    const refused = withTarget.ok ? setBackupMode(withTarget.text, "external", "2026-12-16") : withTarget;
+    expect(refused.ok).toBe(false);
+    expect(!refused.ok && refused.message).toContain("Remove them from manifest.yaml first");
+  });
+
+  test("switching away removes the external record: to none, to another mode, and with a first Lares target", () => {
+    const set = setBackupMode(manifest, "external", "2026-12-16", "Time Machine to a NAS");
+    if (!set.ok) throw new Error(set.message);
+    const none = setBackupMode(set.text, "none", "2026-12-17");
+    expect(none.ok && parse(none.text)).toEqual({ ok: true, targets: [], mode: "none", confirmed: "2026-12-17" });
+    expect(none.ok && none.text).not.toContain("description");
+    const offsite = setBackupMode(set.text, "offsite");
+    expect(offsite.ok && parse(offsite.text)).toEqual({ ok: true, targets: [], mode: "offsite" });
+    const local = addBackupTarget(set.text, { name: "usb", repository: "/Volumes/B/v" });
+    expect(local.ok && parse(local.text)).toMatchObject({ mode: "local", targets: [{ name: "usb" }] });
+    expect(local.ok && local.text).not.toMatch(/confirmed|description/);
+    const remote = addBackupTarget(set.text, { name: "cloud", repository: "sftp:h:/v" });
+    expect(remote.ok && parse(remote.text)).toMatchObject({ mode: "offsite" });
+    expect(remote.ok && remote.text).not.toMatch(/confirmed|description/);
   });
 });

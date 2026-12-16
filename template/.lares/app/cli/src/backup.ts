@@ -8,6 +8,7 @@
  *   status                              the status file and doctor's backup findings (no network, no password)
  *   schedule [--at HH:MM]               write the daily scheduler definition and print how to activate it
  *   none                                record "no backup" after a typed confirmation (ADR 0020)
+ *   external [--description <text>]     record backups managed outside Lares, once the owner approved in chat
  *
  * The password never appears in argv, an environment variable, a log or a file inside the vault: Restic gets
  * it from the credential store through RESTIC_PASSWORD_COMMAND, or on stdin during `init`. Every Restic run
@@ -31,6 +32,7 @@ import {
   type BackupConfigResult,
   type BackupStatus,
   type BackupTarget,
+  backupDescriptionProblem,
   backupFindings,
   bindTargetStatus,
   CHECK_SUBSET,
@@ -102,6 +104,7 @@ export interface BackupArgs {
   readonly notify?: boolean;
   readonly at?: string;
   readonly json?: boolean;
+  readonly description?: string;
 }
 
 export const BACKUP_USAGE = `Usage: lares backup <command> [options]
@@ -121,7 +124,13 @@ export const BACKUP_USAGE = `Usage: lares backup <command> [options]
                                       command that activates it
   none                                Record that this vault has no backup, after you type a confirmation in
                                       your terminal. Doctor then warns that this machine is the only copy.
-                                      \`lares backup init\` switches back at any time`;
+                                      \`lares backup init\` switches back at any time
+  external [--description <text>]     Record that backups are made and managed outside Lares (another tool, the
+                                      OS or a service), after the owner approved it in chat: no terminal needed.
+                                      Lares can't see those backups, so doctor says it can't verify them. The
+                                      description is one short line naming the tool or service; never a password
+                                      or an address with a sign-in. Run it again to change the description.
+                                      \`lares backup init\` switches to Lares-managed backups at any time`;
 
 const MIN_PASSWORD = 12;
 const LONG_MS = 4 * 60 * 60_000;
@@ -262,6 +271,14 @@ async function requireRestic(deps: BackupDeps): Promise<string | CommandResult> 
   return deps.restic;
 }
 
+/** Why there is nothing to back up: no target, or a choice that has none. */
+function noTargets(vault: Vault, add: string): string {
+  if (vault.mode === "external")
+    return `Backups of ${vault.name} are managed outside Lares (backup.mode external), so there is nothing for Lares to run. To let Lares make them instead, add a target with ${add}.`;
+  if (vault.mode === "none") return `${vault.name} records no backup (backup.mode none). To add one, use ${add}.`;
+  return `No backup target is configured. Add one with ${add}.`;
+}
+
 /** A local repository path made absolute; remote backends are kept as written. */
 export function normalizeRepository(repository: string, cwd: string): string {
   if (REMOTE_BACKEND.test(repository)) return repository;
@@ -382,6 +399,11 @@ export async function backupInit(
       `${created ? "Created" : reconnect ? "Reconnected" : "Connected"} the "${name}" backup target: ${repository}`,
       `The password is in the ${deps.store.label} (account ${account}). Keep it in your password manager and on paper too:`,
       "without it this backup can't be restored.",
+      ...(vault.mode === "external" && !reconnect
+        ? [
+            "This replaces the record that backups are managed outside Lares: Lares now makes and verifies this backup. Any other backup you keep is yours to manage.",
+          ]
+        : []),
       "",
       `Next: \`lares backup run ${name}\` (backs up and verifies a test restore), then \`lares backup schedule\`.`,
     ].join("\n"),
@@ -572,10 +594,7 @@ async function runTargets(vaultArg: string, args: BackupArgs, deps: BackupDeps, 
   const vault = loadVault(vaultArg);
   if (typeof vault === "string") return { code: 2, out: vault };
   if (vault.targets.length === 0) {
-    return {
-      code: 2,
-      out: "No backup target is configured. Add one with `lares backup init <name> --repository <repo>`.",
-    };
+    return { code: 2, out: noTargets(vault, "`lares backup init <name> --repository <repo>`") };
   }
   const targets = args.target === undefined ? vault.targets : vault.targets.filter((t) => t.name === args.target);
   if (targets.length === 0) return { code: 2, out: `No backup target named "${args.target}".` };
@@ -611,11 +630,22 @@ export function backupStatus(vaultArg: string, args: BackupArgs, deps: Pick<Back
   if (args.json === true) {
     return { code, out: JSON.stringify({ targets: vault.targets, status, findings }, null, 2) };
   }
+  if (vault.config.ok && vault.config.mode === "external") {
+    const by = vault.config.description === undefined ? "" : `, ${vault.config.description}`;
+    return {
+      code,
+      out: [
+        `mode: external (managed outside Lares${by}; confirmed ${vault.config.confirmed})`,
+        "Lares can't see these backups and has not verified them.",
+        ...findings.map((f) => `${f.severity.padEnd(7)}  ${f.code}  ${f.message}`),
+      ].join("\n"),
+    };
+  }
   const lines = vault.targets.map((t) => {
     const s = targetStatus(status, t);
     return `${t.name}  ${t.repository}\n  last backup: ${s?.lastSuccess ?? "never"}   last verified restore: ${s?.lastVerified ?? "never"}`;
   });
-  for (const f of findings) lines.push(`${f.severity === "error" ? "error  " : "warning"}  ${f.code}  ${f.message}`);
+  for (const f of findings) lines.push(`${f.severity.padEnd(7)}  ${f.code}  ${f.message}`);
   if (vault.mode !== undefined) lines.unshift(`mode: ${vault.mode}`);
   return { code, out: lines.length > 0 ? lines.join("\n") : "No backup target is configured." };
 }
@@ -640,6 +670,49 @@ export async function backupNone(vaultArg: string, deps: BackupDeps): Promise<Co
   return {
     code: 0,
     out: `Recorded: no backup (confirmed ${date}). \`lares doctor\` will warn that this machine is the only copy.`,
+  };
+}
+
+/**
+ * `lares backup external`: records that backups are made and managed outside Lares. The owner approves it in
+ * chat and the agent runs this, so no terminal is needed (unlike `none`: an external backup is still a backup).
+ * Lares can't see those backups: nothing here checks that they exist, and doctor keeps saying so.
+ */
+export async function backupExternal(
+  vaultArg: string,
+  args: BackupArgs,
+  deps: Pick<BackupDeps, "now">,
+): Promise<CommandResult> {
+  const vault = loadVault(vaultArg);
+  if (typeof vault === "string") return { code: 2, out: vault };
+  if (args.description !== undefined) {
+    const problem = backupDescriptionProblem(args.description);
+    if (problem !== null) return { code: 2, out: `The description ${problem}. Nothing was changed.` };
+  }
+  const external = vault.config.ok && vault.config.mode === "external" ? vault.config : null;
+  if (external !== null && (args.description === undefined || args.description === external.description))
+    return {
+      code: 0,
+      out: `This vault already records backups managed outside Lares (confirmed ${external.confirmed}). Pass --description <text> to change what it says.`,
+    };
+  if (vault.targets.length > 0) {
+    return {
+      code: 2,
+      out: `Lares-managed backup targets are configured (${vault.targets.map((t) => t.name).join(", ")}), so this vault can't also record external backups. Remove them from ${MANIFEST_PATH} first if you mean to stop using Lares backups. Nothing was changed.`,
+    };
+  }
+  // Re-confirming keeps the original date; a change of description is the same approval, stated again.
+  const date = external?.confirmed ?? new Date(deps.now()).toISOString().slice(0, 10);
+  const planned = setBackupMode(vault.manifestText, "external", date, args.description);
+  if (!planned.ok) return { code: 2, out: planned.message };
+  writeFileSync(join(vault.root, MANIFEST_PATH), planned.text);
+  return {
+    code: 0,
+    out: [
+      `Recorded: backups of ${vault.name} are managed outside Lares (confirmed ${date}).`,
+      "Lares can't see them: it doesn't run them, check them or know whether they work, and `lares doctor` keeps a `backup.external` note saying so.",
+      "Test a restore yourself now and then. `lares backup init <name> --repository <repo>` switches to Lares-managed backups at any time.",
+    ].join("\n"),
   };
 }
 
@@ -678,7 +751,7 @@ export async function backupSchedule(vaultArg: string, args: BackupArgs, deps: B
   const at = parseTimeOfDay(args.at ?? "13:00");
   if (at === null) return { code: 2, out: "--at needs a time as HH:MM (24-hour)." };
   if (vault.targets.length === 0) {
-    return { code: 2, out: "Add a backup target first: `lares backup init <name> --repository <repo>`." };
+    return { code: 2, out: noTargets(vault, "`lares backup init <name> --repository <repo>`") };
   }
   const bin = await requireRestic(deps);
   if (typeof bin !== "string") return bin;
@@ -732,6 +805,8 @@ export async function backup(
       return backupSchedule(vaultArg, args, deps);
     case "none":
       return backupNone(vaultArg, deps);
+    case "external":
+      return backupExternal(vaultArg, args, deps);
     default:
       return { code: 2, out: BACKUP_USAGE };
   }

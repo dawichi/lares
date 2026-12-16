@@ -1,5 +1,5 @@
 /** What several pages and the sidebar derive from the snapshot: areas, tables and link targets. */
-import type { NoteRecord, VaultPath, VaultSnapshot, ViewRecord } from "@lares/core";
+import { type NoteRecord, type VaultPath, type VaultSnapshot, type ViewRecord, viewSourceName } from "@lares/core";
 import { humanize, type LinkTargets, leadingTitle } from "./vault-links.ts";
 
 const STATUS = /^areas\/([^/]+)\/status\.md$/;
@@ -109,4 +109,4 @@ export function linkTargets(snapshot: VaultSnapshot): LinkTargets {
   };
 }
 
-export const viewSource = (view: ViewRecord) => ("dataset" in view.source ? view.source.dataset : view.source.registry);
+export const viewSource = (view: ViewRecord) => viewSourceName(view.source);

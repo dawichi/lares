@@ -24,6 +24,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/home/user/vault/notes/a.md",
@@ -52,6 +53,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/home/user/vault/notes/a.md",
@@ -80,6 +82,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/home/user/vault/notes/b.md",
@@ -108,6 +111,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "command": "ls notes",
         "cwd": "/home/user/vault"
       }
@@ -133,6 +137,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "paths": ["/home/user/vault/notes/a.md"]
       }
     },
@@ -157,6 +162,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "paths": ["/home/user/vault/notes/b.md"]
       }
     },
@@ -177,6 +183,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "continued": false
       }
     },
@@ -197,6 +204,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "continued": true
       }
     },
@@ -214,7 +222,8 @@
         "source": "startup"
       },
       "expect": {
-        "agent": "codex"
+        "agent": "codex",
+        "session": "<session_id>"
       }
     },
     {
@@ -237,6 +246,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/home/user/vault/a.md",
@@ -277,6 +287,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/home/user/vault/a.md",
@@ -305,6 +316,7 @@
       },
       "expect": {
         "agent": "codex",
+        "session": "<session_id>",
         "writes": [
           {
             "path": "/etc/hosts",

@@ -19,7 +19,9 @@ export function securityArea(change: Change): string | null {
   const { path, before, after } = change;
   if (
     /^(?:\.lares\/(?:hooks|adapters|bin)|\.claude|\.codex|\.agents)\//.test(path) ||
-    /\/(?:git-floor|hook|bash-policy|turn-state|git-index-reader|secrets)\.ts$/.test(path) ||
+    /\/(?:git-floor|hook|bash-policy|turn-state|turn-update|record|workspaces|export|scan|git-index-reader|secrets)\.ts$/.test(
+      path,
+    ) ||
     /^\.lares\/app\/(?:cli\/src\/(?:main|doctor|safety|process)\.ts|core\/src\/(?:index\.ts|safety\/))/.test(path) ||
     path.startsWith(".lares/app/cli/src/adapters/")
   )

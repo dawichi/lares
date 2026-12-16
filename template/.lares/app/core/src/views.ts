@@ -1,13 +1,14 @@
 /**
  * Declarative dashboard views (LARES-042, LARES-064): `.lares/views/<name>.view.yaml`, one view over one
- * dataset or registry: a Vega-Lite chart, a table, stat tiles or a board (ADR 0019). Specified in spec/views.md; validated against `.lares/schemas/framework/view.schema.json`.
+ * dataset, registry or typed-note collection: a Vega-Lite chart, a table, stat tiles or a board (ADR 0019). Specified in spec/views.md; validated against `.lares/schemas/framework/view.schema.json`.
  * Charts never load data or navigate: `url`, `href`, `loader`, `data` and `datasets` are refused anywhere in
  * the chart, and Lares supplies the rows.
  */
 import { type DataIssue, issue } from "./issues.ts";
 import type { SchemaSet } from "./schemas.ts";
-import type { DatasetRecord, RegistryRecord } from "./snapshot.ts";
+import type { DatasetRecord, NoteRecord, RegistryRecord } from "./snapshot.ts";
 import type { VaultPath } from "./vault-path.ts";
+import { noteFieldNames, noteFolder, noteRecords, scalarRow } from "./view-notes.ts";
 import { parseYamlMapping } from "./yaml-file.ts";
 
 export const VIEWS_ROOT = ".lares/views/";
@@ -16,7 +17,30 @@ const VIEW_FILE = /^\.lares\/views\/([a-z0-9]+(?:-[a-z0-9]+)*)\.view\.yaml$/;
 export const FORBIDDEN_CHART_KEYS = ["url", "href", "loader", "data", "datasets"] as const;
 
 export type ViewPlacement = "page" | { readonly area: string; readonly tab?: string };
-export type ViewSource = { readonly dataset: string } | { readonly registry: string };
+/** The notes of one type, optionally under a folder (`path`, relative to the vault). */
+export interface NotesSource {
+  readonly type: string;
+  readonly path?: string;
+}
+export type ViewSource = { readonly dataset: string } | { readonly registry: string } | { readonly notes: NotesSource };
+
+/** What views read: the snapshot's datasets, registries and typed notes. */
+export interface ViewSources {
+  readonly datasets: ReadonlyMap<string, DatasetRecord>;
+  readonly registries: readonly RegistryRecord[];
+  readonly notes: readonly NoteRecord[];
+}
+
+/** A cell of a table or board: a scalar, or a list of text (a typed note's list field). */
+export type ViewValue = string | number | boolean | null | readonly string[];
+export type ViewRow = Record<string, ViewValue>;
+
+/** The source's short name for display: the dataset or registry name, or `notes: <type>` (with its folder). */
+export function viewSourceName(source: ViewSource): string {
+  if ("dataset" in source) return source.dataset;
+  if ("registry" in source) return source.registry;
+  return `notes: ${source.notes.type}${source.notes.path !== undefined ? ` in ${source.notes.path}` : ""}`;
+}
 export type ViewKind = "chart" | "table" | "stat" | "board";
 export const VIEW_KINDS: readonly ViewKind[] = ["chart", "table", "stat", "board"];
 
@@ -143,7 +167,7 @@ function forbiddenKeys(value: unknown, pointer = ""): string[] {
 export function readViews(
   files: ReadonlyMap<VaultPath, string>,
   schemas: SchemaSet,
-  sources: { readonly datasets: ReadonlyMap<string, DatasetRecord>; readonly registries: readonly RegistryRecord[] },
+  sources: ViewSources,
   issues: DataIssue[],
 ): ViewRecord[] {
   const views: ViewRecord[] = [];
@@ -172,20 +196,42 @@ export function readViews(
     const view = parsed.value as unknown as Omit<ViewRecord, "name" | "path" | "kind">;
     const kind = VIEW_KINDS.find((k) => view[k] !== undefined) ?? "chart";
     const source = view.source;
+    const folder = "notes" in source ? noteFolder(source.notes.path) : "";
+    if (folder === null) {
+      issues.push(
+        issue("view.invalid", path, "/source/notes/path: must be a folder inside the vault, such as areas/work/"),
+      );
+      continue;
+    }
     const exists =
       "dataset" in source
         ? sources.datasets.has(source.dataset)
-        : sources.registries.some((r) => r.schema === source.registry);
+        : "registry" in source
+          ? sources.registries.some((r) => r.schema === source.registry)
+          : schemas.types.has(source.notes.type);
     if (!exists) {
-      const what = "dataset" in source ? `dataset "${source.dataset}"` : `registry "${source.registry}"`;
+      const what =
+        "dataset" in source
+          ? `dataset "${source.dataset}"`
+          : "registry" in source
+            ? `registry "${source.registry}"`
+            : `note type "${source.notes.type}"`;
       issues.push(issue("view.unknown-source", path, `The view's source ${what} does not exist in this vault`));
       continue;
     }
     // Table, stat and board views name fields; each must exist in the source.
-    const known =
-      "dataset" in source
-        ? (sources.datasets.get(source.dataset)?.resource.schema.fields.map((f) => f.name) ?? [])
-        : (sources.registries.find((r) => r.schema === source.registry)?.headers ?? []);
+    let known: readonly string[] | null;
+    if ("dataset" in source) {
+      known = sources.datasets.get(source.dataset)?.resource.schema.fields.map((f) => f.name) ?? [];
+    } else if ("registry" in source) {
+      known = sources.registries.find((r) => r.schema === source.registry)?.headers ?? [];
+    } else {
+      // A note type has no fixed columns: its schema's properties, the title and path, and what its notes have.
+      const rows = noteRecords(sources.notes, source.notes);
+      const properties = schemas.types.get(source.notes.type)?.source["properties"];
+      const declared = properties !== null && typeof properties === "object" ? Object.keys(properties) : [];
+      known = noteFieldNames(rows, declared);
+    }
     const unknown = viewFields(view).filter((f) => !known.includes(f));
     if (unknown.length > 0) {
       issues.push(
@@ -208,11 +254,9 @@ export type ChartRow = Record<string, string | number | boolean | null>;
  * The source's valid rows as chart data. Numbers become JavaScript numbers for display only; the exact
  * decimals stay in the data views and in `derived/`. Absent values are null. Invalid rows are left out.
  */
-export function viewRows(
-  view: ViewRecord,
-  sources: { readonly datasets: ReadonlyMap<string, DatasetRecord>; readonly registries: readonly RegistryRecord[] },
-): ChartRow[] {
+export function viewRows(view: ViewRecord, sources: ViewSources): ChartRow[] {
   const source = view.source;
+  if ("notes" in source) return noteRecords(sources.notes, source.notes).map((r) => scalarRow(r.values));
   if ("dataset" in source) {
     const dataset = sources.datasets.get(source.dataset);
     if (dataset === undefined || dataset.rows === null) return [];
@@ -246,16 +290,15 @@ export function viewRows(
 export interface ViewRecordRow {
   readonly path: VaultPath;
   readonly line: number;
-  readonly values: ChartRow;
+  readonly values: ViewRow;
 }
 
 /** The source's valid rows with their file and line (same values as `viewRows`). */
-export function viewRecords(
-  view: ViewRecord,
-  sources: { readonly datasets: ReadonlyMap<string, DatasetRecord>; readonly registries: readonly RegistryRecord[] },
-): ViewRecordRow[] {
-  const values = viewRows(view, sources);
+export function viewRecords(view: ViewRecord, sources: ViewSources): ViewRecordRow[] {
   const source = view.source;
+  // A typed note keeps its lists; its record is the note itself (line 1).
+  if ("notes" in source) return noteRecords(sources.notes, source.notes);
+  const values = viewRows(view, sources);
   if ("dataset" in source) {
     const dataset = sources.datasets.get(source.dataset);
     return (dataset?.rows ?? []).map((row, i) => ({

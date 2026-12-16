@@ -150,6 +150,8 @@ function vault(extra: Record<string, string> = {}): Map<VaultPath, string> {
         when: { type: "string", format: "date-time", "lares:agenda": { label: "title" } },
       },
     }),
+    "areas/home/hidden.md":
+      "---\ntype: appointment\nprivate: true\ntitle: Hidden visit\nwhen: 2026-12-18T10:15:00+05:00\n---\n",
     "areas/home/vet.md": "---\ntype: appointment\ntitle: Vet visit\nwhen: 2026-12-18T10:15:00+05:00\n---\n",
     ".lares/schemas/registries/tasks.schema.json": JSON.stringify({
       type: "object",

@@ -74,9 +74,9 @@ function formatHuman(
 ): string {
   const all = [...safety, ...backup, ...issues];
   const errors = all.filter((i) => i.severity === "error").length;
-  const warnings = all.length - errors;
+  const warnings = all.filter((i) => i.severity === "warning").length;
   const lines: string[] = [];
-  const label = (severity: "error" | "warning") => (severity === "error" ? "error  " : "warning");
+  const label = (severity: "error" | "warning" | "info") => severity.padEnd(7);
   if (safety.length > 0) {
     lines.push("", "Safety");
     for (const f of safety) {
@@ -152,7 +152,7 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
         vault: root,
         ...(options.staged === true ? { staged: true } : {}),
         ok: code === 0,
-        summary: { files: fileCount, errors, warnings: all.length - errors, elapsedMs },
+        summary: { files: fileCount, errors, warnings: all.filter((i) => i.severity === "warning").length, elapsedMs },
         safety,
         backup,
         issues,

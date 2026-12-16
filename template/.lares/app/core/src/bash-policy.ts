@@ -12,6 +12,7 @@ export interface BashContext {
   readonly vault: string;
   /** Absolute working directory of the command, forward slashes. */
   readonly cwd: string;
+  readonly workspaceRepo?: (cwd: string) => boolean;
 }
 
 type Token = { readonly kind: "word"; readonly value: string } | { readonly kind: "op"; readonly value: string };
@@ -330,7 +331,20 @@ function checkCommand(command: SimpleCommand, ctx: BashContext, depth: number): 
 
 /** Decides whether a shell command may run in the vault. The first denied part wins. */
 export function analyzeBash(command: string, ctx: BashContext, depth = 0): BashDecision {
-  for (const simple of splitCommands(tokenize(command))) {
+  const commands = splitCommands(tokenize(command));
+  // An exception is limited to one plain command with an unambiguous checkout.
+  // Never infer repository identity across shell state, substitutions or Git overrides.
+  if (depth === 0 && ctx.workspaceRepo && commands.length === 1 && !/[\n`$;&|<>*?{}()~\\]/.test(command)) {
+    const words = commands[0]?.words ?? [];
+    if (words[0] === "git") {
+      const explicit = words[1] === "-C";
+      const op = words[explicit ? 3 : 1];
+      const path = explicit ? words[2] : ".";
+      if (path && (op === "push" || op === "remote") && !words.includes("--no-verify") && ctx.workspaceRepo(path))
+        return { decision: "allow" };
+    }
+  }
+  for (const simple of commands) {
     const decision = checkCommand(simple, ctx, depth);
     if (decision.decision === "deny") return decision;
   }

@@ -1,6 +1,6 @@
 # Dashboard Views
 
-**Status:** Implemented in LARES-042 (charts) and LARES-064 (tables, stat tiles, boards and area tabs, [ADR 0019](../docs/decisions/0019-declarative-view-kinds-and-area-tabs.md)). Format schema: [`template/.lares/schemas/framework/view.schema.json`](../template/.lares/schemas/framework/view.schema.json). Rendering follows [`ui.md`](ui.md). Agents follow the `lares-views` skill (`.lares/skills/lares-views/SKILL.md`), whose format and chart guide come from core (`core/src/view-guide.ts`) and are included in every view prompt.
+**Status:** Implemented in LARES-042 (charts), LARES-064 (tables, stat tiles, boards and area tabs, [ADR 0019](../docs/decisions/0019-declarative-view-kinds-and-area-tabs.md)) and v0.3.0 (typed notes as a source). Format schema: [`template/.lares/schemas/framework/view.schema.json`](../template/.lares/schemas/framework/view.schema.json). Rendering follows [`ui.md`](ui.md). Agents follow the `lares-views` skill (`.lares/skills/lares-views/SKILL.md`), whose format and chart guide come from core (`core/src/view-guide.ts`) and are included in every view prompt.
 
 A view is a file, not code. "Show games by status" is `.lares/views/games-by-status.view.yaml`:
 
@@ -9,7 +9,7 @@ title: Games by status
 description: Count of games in the media log, by status.   # optional
 placement: page                # its own page under Views; or  placement: { area: media-log, tab: Backlog }
 source:
-  dataset: media-log.games     # or  registry: loops
+  dataset: media-log.games     # or  registry: loops,  or  notes: { type: ticket }
 chart:                         # a Vega-Lite spec without data
   mark: bar
   encoding:
@@ -64,6 +64,30 @@ board:
 
 **Filters** (tables, tiles, boards) are lists of conditions, all of which must hold: `{ field, equals }`, `{ field, not }`, `{ field, in: [...] }`, `{ field, gte }`, `{ field, lte }`, `{ field, empty: true | false }`. Dates compare as text (`YYYY-MM-DD`), numbers as numbers.
 
+## Typed notes
+
+A view's source may be the typed notes of one type, for work that lives as notes rather than as rows (tickets, clients, projects):
+
+```yaml
+title: Active tickets
+placement: { area: work, tab: Tickets }
+source:
+  notes: { type: ticket, path: areas/work/ }   # path is optional: a folder of the vault
+board:
+  group: status
+  title: title
+  fields: [labels, link]
+```
+
+- **Rows.** Each note of that type under `path` (all of the vault without it) is one row: its frontmatter fields, plus `title` (the frontmatter `title`, else the file name in words) and `path`. Only frontmatter is read, never a note's body. Rows are in path order.
+- **Privacy.** The rules are the ones context and search follow, from the same code: notes in `private/`, `restricted/` or `local-only/` folders, and notes whose frontmatter marks them `private`, `audience` (other than `shareable`) or `processing` (other than `standard`), are never rows, so they are not counted, grouped or searched.
+- **Values.** Text, numbers and booleans as written (long text is cut at 2,000 characters). A list field stays a list (at most 50 items; a list of objects keeps the `url` of each, a list inside a list is dropped). An object with a `url` is shown as that address, only when it passes the link rule ([ADR 0020](../docs/decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md)): `https`, a public host name, no credentials. Any other object, or an address that fails the rule, is left out (`null`). Field names are letters, digits, `_` and `-`; others are ignored.
+- **Lists in views.** A table cell or card shows each item as a chip (a link chip for an https address, a status badge for a `status` field). `equals`, `not` and `in` filters match when any item matches, `empty` is true for an empty list, and `group` puts the row under each of its items (a card in several columns of a board, a row in several groups of a table). Stat tiles and charts see a list as its items joined with `, `.
+- **Links.** A row's sheet has an Open note link and the note's history. A table with `detail: false` makes its first column a link to the note.
+- **Fields.** `view.unknown-field` accepts `title`, `path` and `type`, the properties of the note type's schema (`.lares/schemas/types/<type>.schema.json`) and any frontmatter key of the rows the view reads. Dates and enums from the schema format and order values the same way as a dataset's.
+- **Daily.** Notes of a type with `ticket` in its name that have a `status` are also listed in the Daily page's Tickets section and found by its lookup, like tracker rows, under the same privacy rules.
+- **Chart.** A chart over notes reads the same scalar rows (lists joined).
+
 ## Area tabs
 
 `placement: { area: car, tab: Costs }` puts a view on the car area page's Costs tab; without `tab` it is on Overview. The tabs are Overview (the status note and its untabbed views), one tab per label the area's views name, and Data when the area folder holds datasets or registries (each one as a Raw data table). An area's `status.md` may declare the order and labels:
@@ -83,15 +107,15 @@ A declared tab with no views stays, with an empty state; Overview and Data keep 
 ## Rules
 
 - **The file name** (`<name>.view.yaml`, lowercase-with-dashes) is the view's name. Views are vault-owned files; agents add them like schemas.
-- **The source** is one dataset or registry of the vault. Its valid rows are the view's data:
+- **The source** is one dataset or registry of the vault, or the typed notes of one type ([Typed notes](#typed-notes)). Its valid rows are the view's data:
   - dataset numbers become JavaScript numbers (display only; exact decimals stay in the data views and `derived/`);
   - absent values are `null`;
   - invalid rows are left out (they are in Data issues).
 - **The chart** is Vega-Lite. These keys are refused at any depth: `url`, `href`, `loader`, `data` and `datasets`. Lares supplies the data, and a chart never loads anything or links anywhere. Colours are palette tokens (`primary`, `chart-1` to `chart-6`), never hex; the dashboard's theme does the rest ([`ui.md`](ui.md), Charts).
 - **Tables, stats and boards** are closed schemas (no other keys) with no expressions; their rows are computed by core (`core/src/view-kinds.ts`).
 - **Doctor issues:**
-  - `view.invalid`: not YAML, breaks the schema (including no kind, or two), or uses a refused key;
-  - `view.unknown-source`: the dataset or registry doesn't exist;
+  - `view.invalid`: not YAML, breaks the schema (including no kind, or two; a notes `path` that is absolute, has `..`, `.` or empty segments, or a backslash), or uses a refused key;
+  - `view.unknown-source`: the dataset or registry doesn't exist, or no note schema `.lares/schemas/types/<type>.schema.json` exists for the notes' type;
   - `view.unknown-field`: a table, stat or board names a field its source doesn't have.
 
   An invalid view is left out of the dashboard.

@@ -1,6 +1,6 @@
 # Backup and Recovery
 
-**Status:** Policy decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)); the backup choice decided in [0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md) and implemented in LARES-065. Mechanics implemented in LARES-032 (`lares backup`, `core/src/backup.ts`, `core/src/backup-schedule.ts`). The real OS credential stores, scheduler activation and notifications are verified by the maintainer on each OS at the publish gate (LARES-080); tests use fakes and check those parts as text.
+**Status:** External mode implemented in v0.3.0 (below). Policy decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)); the backup choice decided in [0020](../decisions/0020-work-and-freelance-vaults-backup-choice-and-links.md) and implemented in LARES-065. Mechanics implemented in LARES-032 (`lares backup`, `core/src/backup.ts`, `core/src/backup-schedule.ts`). The real OS credential stores, scheduler activation and notifications are verified by the maintainer on each OS at the publish gate (LARES-080); tests use fakes and check those parts as text.
 
 ## The choice
 
@@ -10,6 +10,7 @@ Backups are the owner's choice, made during `/setup` (`--backup`) and recorded i
 |---|---|---|
 | `offsite` | Encrypted Restic backups, at least one copy off this machine (`sftp:`, `rclone:`, `s3:`… or a synced folder of ciphertext), ideally plus an external disk | The recommendation. Real data goes in only after a verified backup |
 | `local` | Encrypted Restic backups to a local or external disk only | Real data goes in only after a verified backup. A fire, a theft or a lost bag can take the disk with the machine |
+| `external` | Backups made and managed outside Lares (Time Machine, an OS or NAS tool, a cloud-sync service, another backup program) | Approved by the owner in chat and recorded with its date. Lares can't see these backups, so it never reports them as verified |
 | `none` | No backup: this machine is the only copy | Needs an explicit typed confirmation, recorded with its date |
 
 ```yaml
@@ -18,18 +19,32 @@ backup:
   confirmed: 2026-12-10
 ```
 
+```yaml
+backup:
+  mode: external
+  confirmed: 2026-12-16
+  description: Time Machine to a NAS   # optional
+```
+
 - **Recording `none`:** `lares backup none` (or `lares setup --backup none`) explains the risk and asks the owner to type `this machine is the only copy` **in their own terminal**. Without a terminal (a pipe, a script, an agent's shell) it is never confirmed and nothing changes. It is refused while targets are configured: remove them from `manifest.yaml` first.
+- **Recording `external`:** `lares backup external [--description <text>]`, run by the agent after the owner approved it in chat (`lares setup --backup external` does the same at setup, approved with the plan's digest). No terminal, Restic, password or scheduler is involved, and Lares starts nothing. It is not a risk acknowledgement like `none`: the owner says another tool makes the backups, so there is nothing to type. The description is optional: one plain line of at most 120 characters that names the tool or service. It is committed, so never a password, a token or an address with a sign-in (the command refuses those). Running it again with the same text changes nothing; with a new `--description` it changes the text and keeps the original date. It is refused while Lares-managed targets are listed: remove them from `manifest.yaml` first.
+- **Doctor with `external`:** one informational note, `backup.external`, that stays for as long as the record stands and never blocks a commit. It says the backups are managed outside Lares, quotes the description and the date, and says Lares can't see them: it doesn't know whether they run, how recent they are or whether a restore works. Lares doesn't read, run or check anything outside the vault, so it makes no claim beyond what the owner said. Test a restore yourself now and then.
 - **Doctor with `none`:** the `backup.*` errors are replaced by one warning, `backup.none`, that stays for as long as the choice stands. It never blocks a commit.
-- **Switching back:** `lares backup init` at any time. The first target ends the `none` record: the mode becomes `local`, or `offsite` for a remote repository. Adding a remote target to a `local` vault makes it `offsite`.
+- **Switching:** on an existing vault, any direction, at any time:
+  - to Lares-managed backups from `none` or `external`: `lares backup init` (the first target ends the record: the mode becomes `local`, or `offsite` for a remote repository; adding a remote target to a `local` vault makes it `offsite`);
+  - to `external` from `none`, or from a vault with no choice or no targets: `lares backup external`;
+  - to `external` from Lares-managed targets: remove the targets from `manifest.yaml` yourself, then `lares backup external`. Lares never deletes a repository, a password or a schedule it created; unneeded ones stay yours to remove;
+  - to `none` from `external`: `lares backup none`, with the typed phrase in your own terminal, as always. It drops the external description.
 - **No mode** (a vault from before the choice existed, or a setup without `--backup`): everything works as before; no target is a `backup.unconfigured` warning.
 - The mode is the owner's stated intent. Doctor doesn't try to tell whether a local path is in fact off the machine.
 
 ## Policy
 
+- With `external`, Lares makes no backups at all. It records the owner's statement and shows the note above, nothing more. Its own rules (Restic, a verified restore, the exclusions below) don't apply to a backup it doesn't make: whether that tool encrypts, excludes `.lares/state/` or keeps `.git/` is for the owner to check.
 - With `offsite` or `local`, backups use **Restic** to every configured target (any number, for example a local disk and one or more cloud storages reached through a synced folder or rclone). This includes the local copy: no unencrypted copy exists anywhere.
 - The vault itself is never inside a synced folder. A Restic repository may be, because it holds only ciphertext. A repository inside the vault is refused.
 - Each target's password lives in a **password manager and on paper**, never in the same account that hosts that backup. The OS credential store keeps a third copy for unattended runs.
-- Excluded from backups: `derived/` and `.lares/state/` at the vault root, and every `node_modules/`. Included: everything else, including `.git/`. Build output (`dist/`, `target/`) joins the list with the desktop app (M4).
+- Excluded from backups: `workspaces/`, `derived/` and `.lares/state/` at the vault root, and every `node_modules/`. Included: everything else, including `.git/`. Build output (`dist/`, `target/`) joins the list with the desktop app (M4).
 - **A backup counts only once a test restore has matched the vault.**
 
 ## Commands
@@ -43,6 +58,7 @@ backup:
 | `lares backup status [--json]` | The last backup and last verified restore of each target, plus doctor's backup findings. No network, no password |
 | `lares backup schedule [--at HH:MM]` | Writes the daily scheduler definition (default 13:00) and prints the command that activates it. Lares never runs that command itself |
 | `lares backup none` | Records the "no backup" choice after the owner types the confirmation phrase in their own terminal ([The choice](#the-choice)) |
+| `lares backup external [--description <text>]` | Records backups managed outside Lares, once the owner approved it in chat ([The choice](#the-choice)). `run`, `check` and `schedule` then say there is nothing for Lares to run; `status` repeats that Lares has not verified them |
 
 Targets live in `manifest.yaml`:
 
@@ -117,7 +133,8 @@ Agents can't write the status file: `lares hook pre-write` denies it, as it does
 |---|---|---|
 | `backup.unconfigured` | warning | No target in `manifest.yaml`, and no `none` choice recorded |
 | `backup.none` | warning (stays) | The owner chose no backup (`backup.mode: none`); replaces every other backup finding |
-| `backup.config-invalid` | error | The `backup:` section is invalid (an unknown mode, `none` without its date or with targets) |
+| `backup.external` | info | The owner records backups managed outside Lares (`backup.mode: external`); replaces every other backup finding. Lares can't verify them |
+| `backup.config-invalid` | error | The `backup:` section is invalid (an unknown mode, `none` or `external` without its date or with targets, a description on another mode or one that isn't a plain line) |
 | `backup.status-invalid` | error | The status file can't be read |
 | `backup.missing` | error | A target has no successful backup on this machine |
 | `backup.stale` | warning after 3 days, error after 14 | Age of the last successful backup |
@@ -171,10 +188,12 @@ The `lares` command on `PATH` is a launcher that `/setup` writes, outside the va
 | Repository corruption | Monthly `check` and test restore | Restore from another target; re-initialize the target |
 | Lost password | Can't open the repository | That target is unrecoverable. This is why paper copies and several targets exist |
 | Scheduler not running | `backup.stale` | Run `lares backup schedule` and activate it again |
+| External backup stops running, fails or can't be restored | Not detected: `backup.external` only repeats that Lares can't see it | Check the tool yourself, and test a restore now and then. `lares backup init` switches to backups Lares verifies |
 
 ## Verification
 
 - **`bun run test`:**
+  - the external mode: parsing, the description rules, the doctor message, switching in each direction and the commands' refusals, in `core/test/backup.test.ts`, `cli/test/backup.test.ts` and `tests/setup.test.ts`; none of them runs Restic or touches a credential store or scheduler for it;
   - unit tests with a fake Restic, a fake credential store and a fake notifier, which check that the password never reaches argv or any environment value;
   - the scheduler definitions and the credential-store and notification commands, as text.
 - **`bun run e2e:setup` (CI, Linux):**

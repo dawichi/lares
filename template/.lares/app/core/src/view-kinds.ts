@@ -2,24 +2,44 @@
  * Table, stat and board views (LARES-064, ADR 0019): the rows a view shows, computed from the source's valid rows.
  * Pure and deterministic (today is passed in). The dashboard formats the values; nothing here reads the vault.
  */
-import type { BoardSpec, ChartRow, FilterCondition, StatSpec, StatTile, TableSpec, ViewRecordRow } from "./views.ts";
+import type {
+  BoardSpec,
+  FilterCondition,
+  StatSpec,
+  StatTile,
+  TableSpec,
+  ViewRecordRow,
+  ViewRow,
+  ViewValue,
+} from "./views.ts";
 
-type Value = ChartRow[string];
+type Value = ViewValue;
 
-const isEmpty = (v: Value | undefined) => v === null || v === undefined || v === "";
+const isEmpty = (v: Value | undefined) =>
+  v === null || v === undefined || v === "" || (typeof v === "object" && v.length === 0);
+
+/** A list as one text value (for ordering and totals); other values as they are. */
+const flat = (v: Value | undefined): string | number | boolean | null | undefined =>
+  typeof v === "object" && v !== null ? v.join(", ") : v;
+
+/** The values a row is grouped under: each item of a list, else the value as text; "" when empty. */
+const groupKeys = (v: Value | undefined): string[] =>
+  isEmpty(v) ? [""] : typeof v === "object" && v !== null ? [...new Set(v)] : [String(v)];
 
 /** Orders two cell values: numbers by value, text (and ISO dates) by text; empty values last. */
 export function compareValues(a: Value | undefined, b: Value | undefined): number {
   if (isEmpty(a) || isEmpty(b)) return isEmpty(a) === isEmpty(b) ? 0 : isEmpty(a) ? 1 : -1;
   if (typeof a === "number" && typeof b === "number") return a - b;
-  const x = String(a);
-  const y = String(b);
+  const x = String(flat(a));
+  const y = String(flat(b));
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-const same = (a: Value | undefined, b: unknown) => !isEmpty(a) && String(a) === String(b);
+/** Equal to `b`; for a list, when any item is. */
+const same = (a: Value | undefined, b: unknown): boolean =>
+  !isEmpty(a) && (typeof a === "object" && a !== null ? a.some((x) => x === String(b)) : String(a) === String(b));
 
-export function matches(row: ChartRow, filter: readonly FilterCondition[] | undefined): boolean {
+export function matches(row: ViewRow, filter: readonly FilterCondition[] | undefined): boolean {
   return (filter ?? []).every((c) => {
     const v = row[c.field];
     if (c.empty !== undefined && isEmpty(v) !== c.empty) return false;
@@ -50,14 +70,14 @@ export function tableModel(spec: TableSpec, records: readonly ViewRecordRow[]): 
       const empty = isEmpty(a.values[s.field]) || isEmpty(b.values[s.field]);
       if (order !== 0) return s.order === "desc" && !empty ? -order : order;
     }
-    return a.line - b.line;
+    return a.line - b.line || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   });
   const rows = spec.limit !== undefined ? sorted.slice(0, spec.limit) : sorted;
   if (spec.group === undefined) return { rows, matching: kept.length, groups: null };
   const groups = new Map<string, ViewRecordRow[]>();
+  // A row with a list in the group field is under each of its items.
   for (const row of rows) {
-    const key = isEmpty(row.values[spec.group]) ? "" : String(row.values[spec.group]);
-    groups.set(key, [...(groups.get(key) ?? []), row]);
+    for (const key of groupKeys(row.values[spec.group])) groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return { rows, matching: kept.length, groups: [...groups].map(([key, list]) => ({ key, rows: list })) };
 }
@@ -83,7 +103,7 @@ function previousKey(key: string, unit: "month" | "year"): string {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
 }
 
-function aggregate(tile: StatTile, rows: readonly ChartRow[], orderField: string | undefined): number | string | null {
+function aggregate(tile: StatTile, rows: readonly ViewRow[], orderField: string | undefined): number | string | null {
   if (tile.aggregate === "count")
     return tile.field === undefined ? rows.length : rows.filter((r) => !isEmpty(r[tile.field ?? ""])).length;
   const field = tile.field;
@@ -97,7 +117,7 @@ function aggregate(tile: StatTile, rows: readonly ChartRow[], orderField: string
             isEmpty(a[by]) || isEmpty(b[by]) ? compareValues(a[by], b[by]) : -compareValues(a[by], b[by]),
           );
     const found = ordered.find((r) => !isEmpty(r[field]));
-    return found === undefined ? null : (found[field] as number | string);
+    return found === undefined ? null : (flat(found[field]) as number | string);
   }
   const numbers = rows.map((r) => r[field]).filter((v): v is number => typeof v === "number");
   if (numbers.length === 0) return tile.aggregate === "sum" ? 0 : null;
@@ -114,7 +134,7 @@ function aggregate(tile: StatTile, rows: readonly ChartRow[], orderField: string
 }
 
 /** The tiles' values. With a period, a tile counts the period holding `today` unless it says `period: all`. */
-export function statModel(spec: StatSpec, rows: readonly ChartRow[], today: string): StatValue[] {
+export function statModel(spec: StatSpec, rows: readonly ViewRow[], today: string): StatValue[] {
   const period = spec.period;
   return spec.tiles.map((tile) => {
     const kept = rows.filter((r) => matches(r, tile.filter));
@@ -164,9 +184,9 @@ export function boardModel(
           return sort.order === "desc" ? -o : o;
         });
   const byValue = new Map<string, ViewRecordRow[]>();
+  // A card with a list in the group field is in each of its items' columns.
   for (const row of sorted) {
-    const key = isEmpty(row.values[spec.group]) ? "" : String(row.values[spec.group]);
-    byValue.set(key, [...(byValue.get(key) ?? []), row]);
+    for (const key of groupKeys(row.values[spec.group])) byValue.set(key, [...(byValue.get(key) ?? []), row]);
   }
   const listed = spec.columns ?? (order.length > 0 ? order : []);
   const rest = [...byValue.keys()].filter((k) => !listed.includes(k)).sort();

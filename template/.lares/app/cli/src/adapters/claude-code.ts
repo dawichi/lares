@@ -20,6 +20,12 @@ type Payload = Record<string, unknown>;
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
+/** The agent's session id, which keys the per-session commit tracking (docs: "Hook protocol"). */
+function sessionOf(payload: Payload): { readonly session?: string } {
+  const id = str(payload["session_id"]);
+  return id !== undefined && id.trim() !== "" ? { session: id } : {};
+}
+
 function toolInput(payload: Payload): Payload {
   const input = payload["tool_input"];
   return typeof input === "object" && input !== null ? (input as Payload) : {};
@@ -46,21 +52,21 @@ export function fromClaudeCode(event: string, payload: Payload): HookInput | { r
       const write = fileWrite(payload);
       // Fail closed: a file tool whose target path can't be read is not let through unchecked.
       if (write === null) return { deny: "Lares could not read the target path of this file write, so it is blocked." };
-      return { agent: "claude-code", writes: [write] };
+      return { agent: "claude-code", ...sessionOf(payload), writes: [write] };
     }
     case "pre-bash": {
       const command = str(toolInput(payload)["command"]) ?? "";
       const cwd = str(payload["cwd"]);
-      return { agent: "claude-code", command, ...(cwd !== undefined ? { cwd } : {}) };
+      return { agent: "claude-code", ...sessionOf(payload), command, ...(cwd !== undefined ? { cwd } : {}) };
     }
     case "post-write": {
       const write = fileWrite(payload);
-      return { agent: "claude-code", paths: write === null ? [] : [write.path] };
+      return { agent: "claude-code", ...sessionOf(payload), paths: write === null ? [] : [write.path] };
     }
     case "turn-end":
-      return { agent: "claude-code", continued: payload["stop_hook_active"] === true };
+      return { agent: "claude-code", ...sessionOf(payload), continued: payload["stop_hook_active"] === true };
     default:
-      return { agent: "claude-code" };
+      return { agent: "claude-code", ...sessionOf(payload) };
   }
 }
 

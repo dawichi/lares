@@ -19,6 +19,7 @@ import * as hookModule from "../template/.lares/app/cli/src/hook.ts";
 import { hook } from "../template/.lares/app/cli/src/hook.ts";
 import { IMPORT_CHECKS, importCommand, writeAtomic } from "../template/.lares/app/cli/src/import.ts";
 import { readTurnState } from "../template/.lares/app/cli/src/turn-state.ts";
+import { updateTurnState } from "../template/.lares/app/cli/src/turn-update.ts";
 import { GIT_ENV, git } from "../template/.lares/app/cli/test/git-vault.ts";
 import { DEMO_VAULT, REPO } from "./helpers.ts";
 
@@ -225,6 +226,42 @@ describe("lares import", () => {
       .trim();
     expect(body).toBe(`lares: update ${LEDGER}\n\nLares-Agent: claude-code\nLares-Import: demo-bank ${sha}`);
     expect(readTurnState(dir).imports).toEqual([]);
+  }, 30_000);
+
+  test("with several agent sessions active, an import needs --session and writes nothing without it", async () => {
+    const dir = vault();
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "demo");
+    await updateTurnState(dir, "sess-a", (s) => s);
+    await updateTurnState(dir, "sess-b", (s) => s);
+    const before = readFileSync(join(dir, LEDGER), "utf8");
+    const refused = await imp(dir, { write: true, env: {} });
+    expect(refused.code).toBe(2);
+    expect(refused.out).toContain("Pass --session");
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(before);
+
+    const done = await imp(dir, { write: true, session: "sess-b", env: {} });
+    expect(done.code).toBe(0);
+    const sha = /sha256 ([0-9a-f]{64})/.exec(done.out)?.[1];
+    expect(readTurnState(dir, "sess-b").imports).toEqual([{ mapping: "demo-bank", sha256: sha as string }]);
+    expect(readTurnState(dir, "sess-b").paths).toEqual([LEDGER]);
+    expect(readTurnState(dir, "sess-a").paths).toEqual([]);
+    // The other session's turn-end does not commit the import; its owner's does, with the trailer.
+    await hook("turn-end", JSON.stringify({ agent: "codex", session: "sess-a" }), { vault: dir });
+    expect(git(dir, "log", "--format=%s").trim()).toBe("demo");
+    await hook("turn-end", JSON.stringify({ agent: "codex", session: "sess-b" }), { vault: dir });
+    expect(git(dir, "log", "-1", "--format=%B")).toContain(`Lares-Import: demo-bank ${sha}`);
+    expect(readTurnState(dir, "sess-b").imports).toEqual([]);
+  }, 30_000);
+
+  test("an import by itself attributes to the vault's only active session, or LARES_SESSION", async () => {
+    const dir = vault();
+    await updateTurnState(dir, "sess-a", (s) => s);
+    const only = await imp(dir, { write: true, env: {} });
+    expect(only.code).toBe(0);
+    expect(readTurnState(dir, "sess-a").paths).toEqual([LEDGER]);
+    expect(readTurnState(dir).paths).toEqual([]);
   }, 30_000);
 
   test("six imports run at the same time keep all six statements' rows (one lock per vault)", async () => {

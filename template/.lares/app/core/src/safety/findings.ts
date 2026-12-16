@@ -3,6 +3,7 @@
  * Rules: docs/security/platform-checks.md (Q-013). Codes are stable; never rename or reuse one.
  */
 export const SAFETY_CODES = {
+  "safety.workspace": "Invalid workspace configuration",
   "safety.git-unavailable": "git cannot be run",
   "safety.not-git-root": "The vault is not the root of its own Git work tree",
   "safety.git-remote": "The vault repository has a remote (it must never have one)",

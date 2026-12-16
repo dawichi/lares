@@ -26,6 +26,7 @@ import {
 } from "@lares/core";
 import { integrityFindings } from "./lock.ts";
 import type { Runner } from "./process.ts";
+import { workspaceProblems } from "./workspaces.ts";
 
 export const HOOKS_PATH = ".lares/hooks";
 export const REQUIRED_HOOKS = ["pre-commit", "pre-push"] as const;
@@ -91,6 +92,7 @@ async function gitFindings(ctx: SafetyContext): Promise<SafetyFinding[]> {
   }
 
   const findings: SafetyFinding[] = [];
+  for (const problem of workspaceProblems(ctx.vault)) findings.push(safetyFinding("safety.workspace", problem));
   const remotes = await git(ctx, ["config", "--local", "--get-regexp", "^remote\\."]);
   if (remotes !== null && remotes.code === 0 && remotes.stdout.trim() !== "") {
     const names = [

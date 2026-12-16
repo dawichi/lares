@@ -147,3 +147,10 @@ Optional frontmatter keys and registry or dataset columns have reserved meanings
 Notes can declare `aliases: [Harbor, Port]` in frontmatter to associate alternative names with the title. A first table with `Name` and `Aliases` columns can also declare name groups. These hints expand keyword matches without changing any record or establishing identity.
 
 These filters do not redact prose, subsequent tables, Agenda, raw data views or exports. Put owner-only content under the vault's root `private/` directory, which the dashboard excludes from file access and Git patches. Filesystem readers, agents, Git history and backups can still retain or expose the content.
+
+## v0.3.0 optional fields and reserved folders
+
+- A reminder can carry a local `time` in 24-hour HH:MM form. A blank time is undated within its day. The action retains its status. No notification is scheduled.
+- Area status accepts `goal`, `milestone_title` and `milestone_date`. A date requires a nonempty title. These are top-level fields so the existing `lares:agenda` rule applies. A legacy nested object is not automatically scheduled.
+- Root `workspaces/` is outside the vault's content, history, dashboard and managed backups. Use this exact lowercase spelling. Root `mirrors/` contains versioned, replaceable reference files outside discovery and contract validation. Neither root may be a view source.
+- A [typed-note view](views.md#typed-notes) may use frontmatter fields directly. The data remains in the note.

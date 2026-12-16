@@ -12,7 +12,7 @@ A view is a YAML file in `.lares/views/`; the dashboard draws it from the vault'
 View format (one YAML file per view in the views folder, .lares/views/; the file name, lowercase words with dashes, is the view's name):
 - title, and an optional description;
 - placement: page (its own page under Views), or placement: { area: <area name>, tab: <tab label> } (on that area's page; without tab, on its Overview tab). An area's status.md may list its tabs in order in its frontmatter (tabs: [Overview, Costs, Log]);
-- source: { dataset: <name> } or { registry: <name> }, one of the sources listed above. Its valid rows are the view's data;
+- source: { dataset: <name> } or { registry: <name> }, one of the sources listed above, or { notes: { type: <note type>, path?: <folder, such as areas/work/> } }: the typed notes of one type (optionally under a folder), one row per note with its frontmatter fields plus `title` and `path`. Its valid rows are the view's data;
 - exactly one of:
   - chart: a Vega-Lite spec without data. Never use the keys url, href, loader, data or datasets anywhere in it: Lares supplies the rows, and a chart can't load or link to anything;
   - table: { columns: [{ field, label?, format? (text | number | integer | money | date | percent), currency? }], filter?, sort? [{ field, order: asc | desc }], group?, limit? }. Rows open a detail sheet;
@@ -26,6 +26,7 @@ View format (one YAML file per view in the views folder, .lares/views/; the file
 - One or a few numbers that matter (a total, a count, this month against last month): a `stat` view, not a chart.
 - Rows to read, search or check one by one (a backlog, a log, a list of purchases): a `table` view.
 - Items moving through stages (a job pipeline, a reading list by status): a `board` view grouped by the status field.
+- Records that live as typed notes (tickets, clients, projects): a `notes` source over the note type, not a copy of them in a dataset. A table or board of notes gives each row an Open note link; a list field (labels, tags) shows as chips and a board groups a card under each of its items.
 - A comparison between categories (spend by kind, games by status): a bar chart, horizontal when the labels are long.
 - A change over time (spend by month): a bar chart by month, or a line for many periods; time always on the x axis.
 - A share of a whole with two or three parts: a stacked bar. Avoid pie charts and anything 3D.

@@ -6,7 +6,8 @@
  *   marked `lares:import`; the input must be inside `sources/`. There is no other write path;
  * - after the exact checks `lares hook` runs (`writeProblems`, `contractErrors`), not copies;
  * - atomically (temporary file, then rename), with the whole read-to-record step under a per-vault lock;
- * - recording the path and the import for the turn-end commit, which gets a `Lares-Import:` trailer.
+ * - recording the path and the import for the turn-end commit of the agent session that ran it (`--session`,
+ *   `LARES_SESSION`, or the vault's only active session), which gets a `Lares-Import:` trailer.
  */
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -26,12 +27,14 @@ import {
 import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { contractErrors, writeProblems } from "./hook.ts";
-import { readTurnState, recordWrites, writeTurnState } from "./turn-state.ts";
+import { recordWrites, resolveSession } from "./turn-state.ts";
+import { type Clock, updateTurnState } from "./turn-update.ts";
 import { VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
-export const IMPORT_USAGE = `Usage: lares import <mapping> <file in sources/> [--write] [--json] [--vault <path>]
+export const IMPORT_USAGE = `Usage: lares import <mapping> <file in sources/> [--write] [--session <id>] [--json] [--vault <path>]
 Previews the rows a mapping produces from a bank export: new rows, duplicates skipped, rows that failed.
---write appends the new rows to the mapping's dataset, only when no row failed.
+--write appends the new rows to the mapping's dataset, only when no row failed. With several agent sessions
+active in the vault, --session <id> says which session's turn-end commit records the import.
 Mappings: areas/<module>/mappings/<name>.mapping.yaml (yours) and .lares/modules/<module>/importers/ (upstream).`;
 
 /** The checks `lares import` runs before writing; the same functions as the pre-write and post-write hooks. */
@@ -43,6 +46,11 @@ export interface ImportArgs {
   readonly file: string;
   readonly write: boolean;
   readonly json: boolean;
+  /** The agent session whose turn-end commit includes this import (default: `LARES_SESSION`, then the only active one). */
+  readonly session?: string;
+  /** Where `LARES_SESSION` is read from (default: the process environment). */
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly now?: Clock;
 }
 
 /** File operations for the atomic write; injectable so a test can interrupt it. */
@@ -216,6 +224,11 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
   }
 
   // Write: the current file plus the new rows, checked like any agent write, then swapped in atomically.
+  const now = args.now ?? Date.now;
+  // The session is settled before anything is written: with several active sessions nothing is written, because
+  // the rows would be committed by whichever session ends its turn first.
+  const chosen = resolveSession(vault, args.session, args.env ?? process.env, now());
+  if ("error" in chosen) return fail(2, `${report}\n\nNothing was written: ${chosen.error}`);
   const csvPath = join(vault, target.path);
   const current = readFileSync(csvPath, "utf8");
   const parsed = parseCsv(current);
@@ -230,11 +243,15 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
     return fail(1, `${report}\n\nNot written, the result would break the contract:\n${listed.join("\n")}`);
   }
   writeAtomic(csvPath, next, ops);
-  const state = readTurnState(vault);
-  writeTurnState(vault, {
-    ...recordWrites(vault, state, [target.path]),
-    imports: [...(state.imports ?? []), { mapping: mapping.name, sha256 }],
-  });
+  await updateTurnState(
+    vault,
+    chosen.session,
+    (state) => ({
+      ...recordWrites(vault, state, [target.path]),
+      imports: [...(state.imports ?? []), { mapping: mapping.name, sha256 }],
+    }),
+    now,
+  );
   return {
     code: 0,
     out: args.json
@@ -246,6 +263,7 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
 /** `lares import <mapping> <file> [--write] [--json] [--vault v]`. */
 export function parseImportArgs(argv: readonly string[], cwd: string): ImportArgs | { error: string } {
   let vault = cwd;
+  let session: string | undefined;
   let write = false;
   let json = false;
   const positional: string[] = [];
@@ -263,5 +281,5 @@ export function parseImportArgs(argv: readonly string[], cwd: string): ImportArg
   const [mapping, file, ...rest] = positional;
   if (mapping === undefined || file === undefined) return { error: "import needs a mapping and a file" };
   if (rest.length > 0) return { error: `Unexpected argument: ${rest[0]}` };
-  return { vault, mapping, file, write, json };
+  return { vault, mapping, file, write, json, ...(session !== undefined ? { session } : {}) };
 }

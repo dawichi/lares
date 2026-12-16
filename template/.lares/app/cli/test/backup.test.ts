@@ -485,6 +485,158 @@ describe("lares backup none (ADR 0020)", () => {
   });
 });
 
+describe("lares backup external (v0.3.0)", () => {
+  const codes = async (vault: string) =>
+    JSON.parse((await doctor({ vault, json: true, only: "backup" })).out).backup.map(
+      (f: { code: string; severity: string }) => `${f.severity}:${f.code}`,
+    );
+  const manifestOf = (vault: string) => readFileSync(join(vault, MANIFEST_PATH), "utf8");
+
+  test("records the choice without a terminal, restic or a password; doctor says it can't verify", async () => {
+    const t = setup({ password: null });
+    const result = await t.cmd("external", { description: "Time Machine to a NAS" });
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("managed outside Lares (confirmed 2026-12-07)");
+    expect(result.out).toContain("Lares can't see them");
+    // No typed phrase was asked, nothing ran, nothing was stored.
+    expect(t.typed).toEqual([]);
+    expect(t.restic.calls).toEqual([]);
+    expect(t.store.saved.size).toBe(0);
+    const manifest = manifestOf(t.vault);
+    expect(manifest).toContain("mode: external");
+    expect(manifest).toContain("confirmed: 2026-12-07");
+    expect(manifest).toContain("description: Time Machine to a NAS");
+    expect(existsSync(join(t.vault, BACKUP_STATUS_PATH))).toBe(false);
+
+    expect(await codes(t.vault)).toEqual(["info:backup.external"]);
+    const doctorOut = JSON.parse((await doctor({ vault: t.vault, json: true, only: "backup" })).out);
+    expect(doctorOut.ok).toBe(true);
+    expect(doctorOut.backup[0].message).toContain("Time Machine to a NAS");
+    expect(doctorOut.backup[0].message).toContain("can't see them");
+
+    const status = await t.cmd("status");
+    expect(status.code).toBe(0);
+    expect(status.out).toContain("mode: external");
+    expect(status.out).toContain("has not verified them");
+    expect(status.out).not.toMatch(/last backup/);
+  });
+
+  test("works without a description; running it again changes nothing, or only the description", async () => {
+    const t = setup();
+    expect((await t.cmd("external")).code).toBe(0);
+    expect(manifestOf(t.vault)).not.toContain("description");
+    const first = manifestOf(t.vault);
+    t.advance(3 * DAY);
+    const again = await t.cmd("external");
+    expect(again.code).toBe(0);
+    expect(again.out).toContain("already records");
+    expect(manifestOf(t.vault)).toBe(first);
+    // A new description keeps the original confirmation date.
+    const changed = await t.cmd("external", { description: "Arq to Backblaze B2" });
+    expect(changed.code).toBe(0);
+    const manifest = manifestOf(t.vault);
+    expect(manifest).toContain("confirmed: 2026-12-07");
+    expect(manifest).toContain("description: Arq to Backblaze B2");
+  });
+
+  test("refuses a description that isn't one plain line, or that holds a secret", async () => {
+    const t = setup();
+    const before = manifestOf(t.vault);
+    for (const description of ["", "two\nlines", "x".repeat(200), "rclone to https://robin:hunter2@host/b"]) {
+      const result = await t.cmd("external", { description });
+      expect(result.code).toBe(2);
+      expect(result.out).toContain("Nothing was changed");
+    }
+    expect(manifestOf(t.vault)).toBe(before);
+  });
+
+  test("refuses while Lares-managed targets are configured, and says how to leave them", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const before = manifestOf(t.vault);
+    const result = await t.cmd("external");
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("usb");
+    expect(result.out).toContain("Remove them from .lares/manifest.yaml first");
+    expect(manifestOf(t.vault)).toBe(before);
+  });
+
+  test("run, check and schedule explain that there is nothing for Lares to run", async () => {
+    const t = setup();
+    await t.cmd("external", { description: "Time Machine" });
+    t.restic.calls.length = 0;
+    for (const sub of ["run", "check", "schedule"]) {
+      const result = await t.cmd(sub);
+      expect(result.code).toBe(2);
+      expect(result.out).toContain("managed outside Lares");
+      expect(result.out).toContain("lares backup init");
+    }
+    expect(t.restic.calls).toEqual([]);
+    expect(existsSync(join(t.deps.home, ".config/systemd"))).toBe(false);
+  });
+
+  test("switching: from none (typed) and back to none (typed again), and from Lares-managed to external", async () => {
+    const t = setup({ typed: NO_BACKUP_PHRASE });
+    await t.cmd("none");
+    expect(manifestOf(t.vault)).toContain("mode: none");
+    // none -> external needs no terminal and replaces the record.
+    expect((await t.cmd("external", { description: "Time Machine" })).code).toBe(0);
+    expect(manifestOf(t.vault)).toContain("mode: external");
+    expect(manifestOf(t.vault)).not.toContain("mode: none");
+    // external -> none is the risky direction: the phrase is asked again, and the description goes.
+    expect(t.typed.length).toBe(1);
+    expect((await t.cmd("none")).code).toBe(0);
+    expect(t.typed.length).toBe(2);
+    expect(manifestOf(t.vault)).toContain("mode: none");
+    expect(manifestOf(t.vault)).not.toContain("description");
+    expect(await codes(t.vault)).toEqual(["warning:backup.none"]);
+
+    // A vault that has Lares-managed targets can move to external after the owner removes them.
+    const u = setup();
+    await u.cmd("init", { target: "usb", repository: u.repo });
+    writeFileSync(join(u.vault, MANIFEST_PATH), manifestOf(u.vault).replace(/backup:[\s\S]*$/, ""));
+    expect((await u.cmd("external")).code).toBe(0);
+    expect(await codes(u.vault)).toEqual(["info:backup.external"]);
+  });
+
+  test("`backup none` for an external vault is refused without the typed phrase and changes nothing", async () => {
+    const t = setup();
+    await t.cmd("external", { description: "Time Machine" });
+    const before = manifestOf(t.vault);
+    const result = await t.cmd("none");
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("Nothing was changed");
+    expect(manifestOf(t.vault)).toBe(before);
+  });
+
+  test("the first Lares target ends the external record: Lares makes and verifies the backup itself", async () => {
+    const t = setup();
+    await t.cmd("external", { description: "Time Machine" });
+    const init = await t.cmd("init", { target: "usb", repository: t.repo });
+    expect(init.code).toBe(0);
+    expect(init.out).toContain("replaces the record that backups are managed outside Lares");
+    const manifest = manifestOf(t.vault);
+    expect(manifest).toContain("mode: local");
+    expect(manifest).not.toMatch(/confirmed|description/);
+    // Back to the usual checks: no backup yet is an error, not the external warning.
+    expect(await codes(t.vault)).toEqual(["error:backup.missing"]);
+    const run = await t.cmd("run");
+    expect(run.code).toBe(0);
+    expect(run.out).toContain("test restore matches the vault");
+  });
+
+  test("a hand-edited manifest with an external record and targets is an invalid config", async () => {
+    const t = setup();
+    await t.cmd("external");
+    await t.cmd("init", { target: "usb", repository: t.repo }); // ends the record: now local
+    writeFileSync(
+      join(t.vault, MANIFEST_PATH),
+      `${manifestOf(t.vault).replace("mode: local", "mode: external\n  confirmed: 2026-12-07")}`,
+    );
+    expect(await codes(t.vault)).toEqual(["error:backup.config-invalid"]);
+  });
+});
+
 describe("lares backup schedule", () => {
   test("writes the definition under the home folder and prints the activation command without running it", async () => {
     const t = setup();

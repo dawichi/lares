@@ -288,7 +288,7 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  // --no-tags: release tags in this checkout (a published v0.2.2-beta) never reach the throwaway release.
+  // --no-tags: release tags in this checkout (a published v0.3.0) never reach the throwaway release.
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
@@ -394,13 +394,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.2.2-beta, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.3.0, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.2.2-beta", "v0.2.2-beta"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.2.2-beta.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.3.0", "v0.3.0"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.3.0.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -411,7 +411,7 @@ process.exit(result.code);
     "--vault",
     destination,
     "--backup",
-    "offsite",
+    "external",
     ...withChoices({ "--source": asIsClone, "--modules": "media-log,finance-ledger" }),
   ];
   const preview = sh([...assisted, "--plan"], root);
@@ -426,8 +426,8 @@ process.exit(result.code);
   );
   for (const [from, to] of [
     [destination, join(home, "other")],
-    ["offsite", "local"],
-    ["offsite", "none"],
+    ["external", "local"],
+    ["external", "none"],
     ["es", "en"],
   ] as const) {
     const changed = sh([...assisted.map((a) => (a === from ? to : a)), "--approve", `setup:${approval}`], root);
@@ -436,19 +436,40 @@ process.exit(result.code);
       changed.code === 2 &&
         !existsSync(destination) &&
         !existsSync(join(home, "other")) &&
-        changed.out.includes(from === "offsite" && to === "none" ? "requires a local" : "plan changed"),
+        changed.out.includes(from === "external" && to === "none" ? "requires a local" : "plan changed"),
       changed.out,
     );
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.2.2-beta tag with the repository's own migrations/v0.2.2-beta.md",
+    "setup installs the real v0.3.0 tag with the repository's own migrations/v0.3.0.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.2.2-beta.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.2.2-beta"'),
+      readFileSync(join(asIsClone, "migrations/v0.3.0.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.3.0"'),
     asIs.out.slice(-500),
   );
 
+  const candidate = (...args: string[]) => must([join(destination, ".lares/bin/lares"), ...args], destination);
+  const externalReport = JSON.parse(candidate("doctor", "--only", "backup", "--json"));
+  check(
+    "owner-managed backup requires no Restic and adds no warnings",
+    externalReport.summary.warnings === 0 && externalReport.backup[0]?.code === "backup.external",
+  );
+  const studio = join(destination, "workspaces/studio");
+  mkdirSync(studio, { recursive: true });
+  writeFileSync(join(studio, "project.md"), "---\ntype: unsupported\n---\nOutside the vault.");
+  candidate("workspace", "add", "workspaces/studio");
+  check(
+    "registered work stays outside the vault",
+    candidate("workspace", "list").includes("studio") &&
+      !candidate("context", "unsupported").includes("project.md") &&
+      must(["git", "status", "--porcelain"], destination).trim() === "",
+  );
+  candidate("doctor");
+  check(
+    "adoption skill reaches both agents",
+    [".agents", ".claude"].every((p) => existsSync(join(destination, p, "skills/adopt/SKILL.md"))),
+  );
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {
     summary: { errors: number };

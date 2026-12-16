@@ -38,12 +38,13 @@ const HEADING = /^ {0,3}#{1,6}(\s|$)/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const TITLE_LIMIT = 160;
 
-const visiblePath = (path: VaultPath): boolean => isContentFile(path) && !HIDDEN_PATH.test(path);
+/** Whether context, search and typed-note views may read this path (no private, restricted or local-only folders). */
+export const visiblePath = (path: VaultPath): boolean => isContentFile(path) && !HIDDEN_PATH.test(path);
 
 const PUBLIC_PRIVATE_VALUES: readonly unknown[] = [false, "false", "no", "", null, undefined];
 
 /** Frontmatter keys and row columns that keep a record out of search. Unknown values count as restricted. */
-function withheld(record: Iterable<readonly [string, unknown]>): boolean {
+export function withheld(record: Iterable<readonly [string, unknown]>): boolean {
   for (const [name, raw] of record) {
     const value = typeof raw === "string" ? raw.trim().toLowerCase() : raw;
     const key = name.trim().toLowerCase();

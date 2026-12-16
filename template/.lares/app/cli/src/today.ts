@@ -109,7 +109,7 @@ function itemLine(item: TodayItem): string {
         : item.days === 0
           ? "today"
           : `in ${item.days} day${item.days === 1 ? "" : "s"}`;
-  return `  ${item.date}${item.time ? ` ${item.time}` : ""}  ${item.id.padEnd(6)} ${item.title}  [${item.area}, ${when}]  ${item.path}:${item.line}`;
+  return `  ${item.date}${item.time ? ` ${item.time}` : ""}  ${item.id.padEnd(6)} ${item.title}  [${[item.area, when].filter(Boolean).join(", ")}]  ${item.path}:${item.line}`;
 }
 
 function formatToday(report: TodayReport, changes: readonly RecentChange[], note?: string): string {

@@ -2,6 +2,8 @@
   "$comment": "Shared conformance suite for the dashboard read API (LARES-045). The same cases run against the Rust crate (desktop/vault-access), the TS module (cli/src/serve/vault-access.ts) and the lares serve HTTP API. A case passes only if the result, error kind and message are identical. Paths in `tree` are relative to a fresh temp folder; symlink targets are relative to the link. Cases marked unix need symlinks.",
   "limit": 100,
   "tree": [
+    { "path": "vault/workspaces/repo/data.md", "text": "Other project" },
+    { "path": "vault/alias-work.md", "symlink": "workspaces/repo/data.md" },
     { "path": "vault/private/entry.md", "text": "Owner only" },
     { "path": "vault/alias-private.md", "symlink": "private/entry.md" },
     {
@@ -160,6 +162,23 @@
     }
   ],
   "cases": [
+    {
+      "name": "workspace is outside the dashboard",
+      "allow": [".", "workspaces"],
+      "op": "read",
+      "path": "workspaces/repo/data.md",
+      "error": "not-allowed",
+      "message": "workspaces/repo/data.md: not in the dashboard allow-list"
+    },
+    {
+      "name": "workspace alias is outside the dashboard",
+      "unix": true,
+      "allow": ["."],
+      "op": "read",
+      "path": "alias-work.md",
+      "error": "not-allowed",
+      "message": "alias-work.md: not in the dashboard allow-list"
+    },
     {
       "name": "owner notes stay hidden even with a specific prefix",
       "allow": [".", "private"],

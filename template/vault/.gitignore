@@ -1,5 +1,6 @@
 # Lares vault (written by /setup)
 derived/
+/workspaces/
 .lares/state/
 node_modules/
 .lares/app/desktop/target/

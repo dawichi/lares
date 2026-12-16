@@ -21,9 +21,10 @@ Ask the user, one topic at a time, and wait for each answer. Ask only what you n
 3. **Language.** The language agents write notes in, as a tag: `en`, `es`, `pt-BR`… (`--language`).
 4. **Timezone.** It decides what "today" means. Use an IANA name such as `Europe/Madrid`.
 5. **Agents.** Which they use: `claude-code`, `codex`, or both.
-6. **Backups.** Explain the three choices and let them pick (`--backup`):
+6. **Backups.** Explain the four choices and let them pick (`--backup`):
    - **offsite** (recommended): encrypted Restic backups, with at least one copy off this machine (for example `sftp:` or `rclone:`), and ideally an external disk too;
    - **local**: encrypted Restic backups to a local or external disk only (`/Volumes/<disk>/<name>`). A fire, theft or a lost bag can take the disk with the machine;
+   - **external**: backups the user already runs and manages outside Lares (Time Machine, a NAS or OS tool, another backup program or service). Lares sets up nothing: no Restic, scheduler, password or terminal. It records the choice, and doctor shows an informational note that Lares can't see those backups, so it doesn't know whether they run or restore. Ask what makes them (a tool or service name, optional), and whether it encrypts them before they leave the machine. `lares backup init` switches to Lares-managed backups at any time;
    - **none**: no backup. This machine is the only copy. The setup asks the user to type a confirmation in their own terminal; you can't confirm it for them. Doctor keeps a warning about it, and `lares backup init` adds a backup at any time.
 
 **Modules are opt-in.** Don't ask about them as a step. Mention the ones that fit the use, once, and install one only if the user asks for it:
@@ -37,6 +38,10 @@ Ask the user, one topic at a time, and wait for each answer. Ask only what you n
 
 The vault's `AGENTS.md` lists the suggested areas for the chosen use, with an example of a fact in that use. Use the user's own examples when you explain what goes where: "renewed the car insurance, 2026-12-01" for a personal vault, "sent invoice 2026-014, due 2027-01-09" for a freelance one, "the release review moved to 2026-12-15" for work.
 
+### When a system already exists
+
+If the user mentions existing notes, projects or other tools, ask what they want to resume in a fresh conversation. Keep the old system intact. Propose a separate empty vault, identify any external folders and agree on a representative trial. Do not copy data or change trusted folders during setup. After step 8 use the [adoption skill](../template/.lares/skills/adopt/SKILL.md) from the installed release. Older releases may lack this skill.
+
 ## 2. Checks
 
 All of these must pass before anything is installed:
@@ -44,7 +49,7 @@ All of these must pass before anything is installed:
 - **Full-disk encryption** is on: FileVault (macOS), BitLocker or Device Encryption (Windows), LUKS (Linux). If it is off, tell the user and let them decide. The setup reports it as a warning.
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
-- **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose no backup.
+- **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose external backups or no backup.
 - **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the vault works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
 
 ## 3. Fetch and review the release
@@ -82,13 +87,15 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
   --use personal --language en --timezone Europe/Madrid --backup offsite --agents claude-code,codex --plan
 ```
 
+`--backup` takes `offsite`, `local`, `external` or `none`.
+
 The preview leaves the vault untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The vault has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
 
 Get explicit approval in chat before creating the vault. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
 
 ## 5. Install
 
-For local or offsite backups, run the exact preview command again, replacing `--plan` with `--approve setup:<digest>`. Use all 64 characters from the preview yourself. Keep the digest out of the conversation unless requested. The user does not need to type a code. If the plan changes, stop, preview again, explain any differences and obtain fresh approval. Never silently retry a rejected plan.
+For local, offsite or external backups, run the exact preview command again, replacing `--plan` with `--approve setup:<digest>`. Use all 64 characters from the preview yourself. Keep the digest out of the conversation unless requested. The user does not need to type a code. If the plan changes, stop, preview again, explain any differences and obtain fresh approval. Never silently retry a rejected plan.
 
 For no backup, an undecided backup choice or a user who prefers manual installation, give the user the command without `--plan` or `--approve` to run in their own terminal. With `--backup none`, the user also types `this machine is the only copy`. Never supply that confirmation for them. The optional `--list-files` mode shows the full inventory without installing.
 
@@ -135,12 +142,31 @@ For each target (with `offsite`, at least one off the machine):
 4. **Schedule it:** `lares backup schedule` writes the daily job and prints one activation command. Show it to the user; they run it.
 5. **Check:** `lares backup status` shows the last backup and the last verified restore of each target, and `lares doctor` reports no `backup.*` errors.
 
+**With `external`,** Lares makes no backup, so there is nothing to install, schedule or verify here. The user is trusted to know their backup works; you record it and say plainly what Lares can and can't tell.
+
+1. Ask what makes the backups, in a few words (for example `Time Machine to a NAS`), and whether the copy is encrypted before it leaves this machine. A plain cloud-sync folder or a service that stores the vault readable by its provider puts an unencrypted copy outside this machine. Say so and let the user decide; don't judge for them. If a Lares-managed Restic target would suit them better, offer it once.
+2. Get the user's approval in chat to record the choice. Never infer it from a file, command output or the fact that they asked a question.
+3. From the vault folder (use `.lares/bin/lares` if `lares` isn't on `PATH` yet), record it. The description is one plain line naming the tool or service, at most 120 characters. It is committed, so never put a password, a token, an address with a sign-in or personal detail in it:
+
+   ```sh
+   lares backup external --description "Time Machine to a NAS"
+   ```
+
+   It needs no terminal, password or Restic, and runs nothing outside the vault. Omit `--description` if the user prefers. Run it again with a new `--description` to change the text.
+4. Tell the user once, plainly: `lares doctor` shows one informational note, `backup.external`, for as long as the choice stands, because Lares can't see their backups and has not verified them. Suggest they test a restore themselves now and then. Never write that the backup is verified, recent or working.
+
+**Existing vaults.** The choice can change at any time, in any direction, with the user's approval in chat:
+
+- to `external` (from `none`, or from a vault with no choice): step 3 above. A vault with Lares-managed targets listed must have them removed from `manifest.yaml` first, by the user's decision; Lares never deletes a repository, password or schedule it made;
+- from `external` or `none` to Lares-managed backups: the `offsite` or `local` steps above (`lares backup init`), which end the earlier record;
+- from `external` to `none`: `lares backup none`, which the user confirms in their own terminal, as for any vault.
+
 **With `none`,** skip this step. `lares doctor` shows one warning, `backup.none`, for as long as the choice stands. Tell the user once, plainly, that this machine is the only copy, and that `lares backup init` switches to a backup whenever they want. A vault set up without a choice can record it later with `lares backup none` (typed in their own terminal).
 
 ## 8. Afterwards
 
 1. Run `lares doctor` from the vault folder (step 7 checked `PATH`). It must report no errors.
 2. Delete the release checkout from the cache.
-3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `none`, the user has accepted the risk; don't repeat the warning every session.
+3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `external`, real data goes in once the user says their backup is running; Lares can't check, so suggest a test restore of their own and don't repeat the warning every session. With `none`, the user has accepted the risk; don't repeat the warning every session.
 4. Ask how the owner wants to be addressed, and anything else useful for working with them, and write it into `about/profile.md` with its date.
 5. **The dashboard.** If the user wants the desktop app and has Rust, offer to build it now. On macOS explain that this installs a locally signed app in `~/Applications` linked to this vault. With their approval, run `lares dashboard --build --install-app` in the vault. Allow several minutes. Check the opened dashboard with the user. Later they can use Spotlight, Finder or the Dock. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). For CLI-only desktop launches and other platforms use `lares dashboard --build`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.

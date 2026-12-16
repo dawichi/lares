@@ -6,7 +6,15 @@ Tell Claude Code or Codex what you want to remember. Your agent organizes your n
 
 [Getting started](#getting-started) · [Daily and Knowledge](#daily-and-knowledge) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.2.2-beta** · MIT · macOS supported · Linux and Windows experimental
+**v0.3.0** · MIT · macOS supported · Linux and Windows experimental
+
+## Start here, work anywhere
+
+Start a conversation in the vault. Ask what you last agreed, work in the appropriate app or project, then save the outcome and next step. A new chat can resume from those files. A family renovation, client commission or ticket can have a rich Markdown note and appear in a dashboard board without a second copy.
+
+- Already have a system? Ask your agent to use [adopt](template/.lares/skills/adopt/SKILL.md) after setup. Try one topic before moving over.
+- Keep project files where they are. [Workspaces](docs/operations/workspaces.md) let the same session work in approved folders. Other apps keep their own permissions.
+- [Scan or export](docs/operations/portability.md) a reviewed selection locally. Inspect the text before sharing.
 
 ## How it works
 
@@ -87,7 +95,7 @@ Lares installs from source. Expect rough edges and format changes before v1. **W
 - **macOS 13 or later** with FileVault on. Linux (Ubuntu 22.04+, Debian 12+, Fedora 40+) and Windows 10 22H2 / 11 are experimental.
 - **Claude Code or Codex.** Other agents get only the Git-hook safety floor, not the Lares skills.
 - **[Bun](https://bun.sh)** at the version pinned in [package.json](package.json), and **Git** 2.32 or newer with your name and email configured.
-- **[Restic](https://restic.net)** 0.20.0 or later, unless you choose to run without a backup.
+- **[Restic](https://restic.net)** 0.20.0 or later, for Lares-managed backups only.
 - **Rust** at the version in [rust-toolchain.toml](template/.lares/app/desktop/rust-toolchain.toml), to build the desktop dashboard from source. Without it, `lares serve` shows the same read-only dashboard in your browser over loopback, with a per-run token ([web-mode security](docs/architecture/dashboard.md#web-mode-lares-serve-opt-in)).
 - A vault folder **outside cloud-synced folders** (iCloud Drive, Desktop and Documents with iCloud, Dropbox, OneDrive, Google Drive). Setup refuses them.
 
@@ -101,8 +109,8 @@ Read setup/SETUP.md and run /setup with me.
 ```
 
 1. Follow the [guided setup](setup/SETUP.md). Choose a folder, language, timezone, agents, modules and backup plan.
-2. Review the release with your agent. With local or offsite backups selected, approve the plan in chat and your agent can install it. Skipping backups requires terminal confirmation.
-3. If you choose backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data.
+2. Review the release with your agent. With local, offsite or externally managed backups selected, approve the plan in chat and your agent can install it. Skipping backups requires terminal confirmation.
+3. If you choose local or offsite backups, create the Restic password yourself and keep it somewhere safe, away from the agent. Run `lares backup run` to make a backup and test a restore before adding real data.
 4. On macOS, run `lares dashboard --build --install-app` from the vault to install Lares in your Applications folder. The first build can take a few minutes. Open it later from Spotlight or the Dock. For other desktops use `lares dashboard --build`, or use `lares serve --build` for the browser.
 
 Start your next agent session in the vault folder.

@@ -13,22 +13,26 @@ import { contextCommand } from "./context.ts";
 import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { EVOLUTION_USAGE, evolve, parseEvolution } from "./evolution.ts";
+import { exportCommand } from "./export.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
 import { IMPORT_USAGE, importCommand, parseImportArgs } from "./import.ts";
 import { PROPOSE_USAGE, parseProposal, propose } from "./propose.ts";
+import { RECORD_USAGE, recordCommand } from "./record.ts";
+import { scanCommand } from "./scan.ts";
 import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
+import { workspaceCommand } from "./workspaces.ts";
 
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
                    --vault <path> --name <name> --timezone <IANA zone>
-                   [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|none]
+                   [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|external|none]
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
                    [--plan | --list-files | --approve setup:<digest>]
 Run from a checkout of a release tag (see setup/SETUP.md). Creates a new vault; never touches an existing one.
 Preview with --plan or inspect every file with --list-files. Both leave the vault untouched.
-With local or offsite backup selected, an agent can pass the full plan digest after the owner agrees in chat.
+With local, external or offsite backup selected, an agent can pass the full plan digest after the owner agrees in chat.
 Without --approve, setup asks for confirmation in the owner's terminal.`;
 
 const USAGE = `Usage: lares <command> [options]
@@ -37,6 +41,10 @@ Commands:
   doctor [--only contract|safety|backup] [--staged]
                                      Check the vault contract, safety and backup freshness (exit 1 on
                                      errors); --staged checks the Git index (contract and safety only)
+  scan <paths...>                   Check selected local files before import
+  export --path <path> --to <dir>    Preview a local copy for review before sharing
+  record [--session <id>] <paths...> Register shell edits for this turn's commit
+  workspace list|add|remove          Manage local workspace and output folders
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   context "topic or ID"              Find notes and records with source references
   today [--date d] [--days n]        Overdue, due and upcoming loops and reminders, recent agent changes
@@ -45,8 +53,8 @@ Commands:
   serve [--build]                    Web mode (fallback): the dashboard on 127.0.0.1 with a per-run token
   import <mapping> <file> [--write]  Preview, then append, the rows a bank-export mapping produces
                                      (lares import --help)
-  backup init|run|check|status|schedule|none
-                                     Encrypted backups with Restic, or a confirmed "no backup" (lares backup --help)
+  backup init|run|check|status|schedule|none|external
+                                     Restic, owner-managed backups or a confirmed "no backup" (lares backup --help)
   setup --source … --vault … …       Create a new vault from a release checkout (see setup/SETUP.md)
   upgrade plan|apply                 Merge a newer, reviewed release tag into the vault (lares upgrade --help)
   propose plan|write                 Review and save a local structural proposal (lares propose --help)
@@ -166,10 +174,11 @@ export function parseBackupArgs(
     if (arg === "--help") return { ...parsed, sub: "--help" };
     if (arg === "--notify") parsed.notify = true;
     else if (arg === "--json") parsed.json = true;
-    else if (arg === "--repository" || arg === "--at" || arg === "--vault") {
+    else if (arg === "--description" || arg === "--repository" || arg === "--at" || arg === "--vault") {
       const v = value();
       if (v === null) return { error: `${arg} needs a value` };
-      if (arg === "--repository") parsed.repository = v;
+      if (arg === "--description") parsed.description = v;
+      else if (arg === "--repository") parsed.repository = v;
       else if (arg === "--at") parsed.at = v;
       else parsed.vault = v;
     } else if (arg === "--password" || arg.startsWith("--password=")) {
@@ -258,6 +267,25 @@ export async function run(
     const problem = shimBunCheck(options.vault, env, Bun.version);
     if (problem !== null) return { code: 2, out: problem };
     return backup(options.vault, options, defaultBackupDeps(env), cwd);
+  }
+  if (["workspace", "record", "scan", "export"].includes(argv[0] ?? "")) {
+    const args = argv.slice(1);
+    let vault = env["LARES_VAULT"] ?? cwd;
+    const index = args.indexOf("--vault");
+    if (index >= 0 && (!args.includes("--") || index < args.indexOf("--"))) {
+      const path = args[index + 1];
+      if (!path || path.startsWith("--")) return { code: 2, out: "--vault needs a path" };
+      vault = resolve(cwd, path);
+      args.splice(index, 2);
+    }
+    const problem = shimBunCheck(vault, env, Bun.version);
+    if (problem !== null) return { code: 2, out: problem };
+    if (argv[0] === "scan") return scanCommand(args, vault, cwd);
+    if (argv[0] === "export") return exportCommand(args, vault, cwd);
+    if (argv[0] === "record")
+      return args[0] === "--help" ? { code: 0, out: RECORD_USAGE } : recordCommand(args, vault, { cwd, env });
+    if (!existsSync(join(vault, MANIFEST_PATH))) return { code: 2, out: "Run from a Lares vault." };
+    return workspaceCommand(args, vault);
   }
   if (argv[0] === "import") {
     if (argv[1] === "--help") return { code: 0, out: IMPORT_USAGE };

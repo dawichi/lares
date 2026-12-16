@@ -29,6 +29,7 @@ export const CHECK_SUBSET = "5%";
 /** Vault-relative paths never backed up. `anchored` paths are at the vault root; others match any folder. */
 export const BACKUP_EXCLUDES = [
   { path: "derived", anchored: true },
+  { path: "workspaces", anchored: true },
   { path: ".lares/state", anchored: true },
   // Desktop build output: rebuilt from source after a restore.
   ...BUILD_OUTPUT_DIRS.map((path) => ({ path, anchored: true })),
@@ -49,21 +50,44 @@ export interface BackupTarget {
  * - `offsite`: encrypted Restic backups, at least one of them off this machine (the recommended choice);
  * - `local`: encrypted Restic backups to a local or external disk only;
  * - `none`: no backup, confirmed by typing a phrase (`lares backup none`); `backup.confirmed` holds the date.
+ * - `external`: backups made and managed outside Lares (another tool, the OS, a service), approved by the owner
+ *   in chat (`lares backup external`). `backup.confirmed` holds the date; `backup.description` optionally says
+ *   what does the backing up. Lares can't see these backups, so it never claims they exist or work.
  * A vault from before the choice existed has no mode and behaves as before.
  */
-export const BACKUP_MODES = ["offsite", "local", "none"] as const;
+export const BACKUP_MODES = ["offsite", "local", "none", "external"] as const;
 export type BackupMode = (typeof BACKUP_MODES)[number];
 
 /** What the owner types to confirm that this machine holds the only copy of the vault. */
 export const NO_BACKUP_PHRASE = "this machine is the only copy";
+
+/** The longest `backup.description` of an external backup. */
+export const BACKUP_DESCRIPTION_MAX = 120;
+
+/**
+ * Why a description of an external backup can't be stored, or null. It lives in manifest.yaml, which is committed:
+ * one short plain line that names the tool or service, never an address with a credential in it.
+ */
+export function backupDescriptionProblem(description: string): string | null {
+  if (description.trim() === "") return "is empty";
+  if (description !== description.trim()) return "has spaces at its start or end";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+  if (/[\u0000-\u001f\u007f]/.test(description)) return "must be a single line of plain text";
+  if (description.length > BACKUP_DESCRIPTION_MAX) return `is longer than ${BACKUP_DESCRIPTION_MAX} characters`;
+  if (/[a-z][a-z0-9+.-]*:\/\/[^\s/?#]*@/i.test(description) || /\bpassword\s*[:=]/i.test(description))
+    return "looks like it holds a password, token or an address with a sign-in: name the tool or service only";
+  return null;
+}
 
 export type BackupConfigResult =
   | {
       readonly ok: true;
       readonly targets: readonly BackupTarget[];
       readonly mode?: BackupMode;
-      /** With `mode: none`: the date the owner confirmed it (YYYY-MM-DD). */
+      /** With `mode: none` or `external`: the date the owner confirmed it (YYYY-MM-DD). */
       readonly confirmed?: string;
+      /** With `mode: external`: what makes the backups (optional, free text). */
+      readonly description?: string;
     }
   | { readonly ok: false; readonly message: string };
 
@@ -109,19 +133,27 @@ export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | 
   if (typeof section !== "object" || Array.isArray(section)) return { ok: false, message: "backup must be a mapping" };
   const mode = (section as Record<string, unknown>)["mode"];
   const confirmed = (section as Record<string, unknown>)["confirmed"];
+  const description = (section as Record<string, unknown>)["description"];
   if (mode !== undefined && !(BACKUP_MODES as readonly unknown[]).includes(mode))
     return { ok: false, message: `backup.mode must be one of ${BACKUP_MODES.join(", ")}` };
-  if (mode === "none" && (typeof confirmed !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
+  const dated = mode === "none" || mode === "external";
+  if (dated && (typeof confirmed !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
     return {
       ok: false,
-      message:
-        "backup.mode none needs the date it was confirmed (backup.confirmed); record it with `lares backup none`",
+      message: `backup.mode ${mode} needs the date it was confirmed (backup.confirmed); record it with \`lares backup ${mode}\``,
     };
-  if (mode !== "none" && confirmed !== undefined)
-    return { ok: false, message: "backup.confirmed belongs only to backup.mode none" };
+  if (!dated && confirmed !== undefined)
+    return { ok: false, message: "backup.confirmed belongs only to backup.mode none or external" };
+  if (mode !== "external" && description !== undefined)
+    return { ok: false, message: "backup.description belongs only to backup.mode external" };
+  if (description !== undefined) {
+    const problem = typeof description === "string" ? backupDescriptionProblem(description) : "must be text";
+    if (problem !== null) return { ok: false, message: `backup.description ${problem}` };
+  }
   const choice = {
     ...(mode === undefined ? {} : { mode: mode as BackupMode }),
-    ...(mode === "none" ? { confirmed: confirmed as string } : {}),
+    ...(dated ? { confirmed: confirmed as string } : {}),
+    ...(typeof description === "string" ? { description } : {}),
   };
   const raw = (section as Record<string, unknown>)["targets"];
   if (raw === undefined) return { ok: true, targets: [], ...choice };
@@ -145,8 +177,8 @@ export function parseBackupConfig(manifest: Readonly<Record<string, unknown>> | 
       };
     targets.push({ name, repository });
   }
-  if (mode === "none" && targets.length > 0)
-    return { ok: false, message: "backup.mode is none, but targets are listed: remove one or the other" };
+  if (dated && targets.length > 0)
+    return { ok: false, message: `backup.mode is ${mode}, but targets are listed: remove one or the other` };
   return { ok: true, targets, ...choice };
 }
 
@@ -172,8 +204,10 @@ export function addBackupTarget(
   if (!isMap(backup)) return { ok: false, message: "backup must be a mapping" };
   // A first target ends a recorded "no backup" choice; an off-machine target upgrades a local-only one.
   const remote = isRemoteRepository(target.repository);
-  if (current.mode === "none") {
+  // The first Restic target also ends an "external" record: Lares now makes (and verifies) the backups itself.
+  if (current.mode === "none" || current.mode === "external") {
     backup.delete("confirmed");
+    backup.delete("description");
     backup.set("mode", remote ? "offsite" : "local");
   } else if (current.mode === "local" && remote) backup.set("mode", "offsite");
   if (!isSeq(backup.get("targets", true))) backup.set("targets", doc.createNode([]));
@@ -183,30 +217,43 @@ export function addBackupTarget(
   return { ok: true, text: doc.toString({ lineWidth: 0 }) };
 }
 
-/** Sets `backup.mode` in manifest.yaml's text (keeping comments), with the confirmation date for `none`. */
+/**
+ * Sets `backup.mode` in manifest.yaml's text (keeping comments), with the confirmation date for `none` and
+ * `external` and, for `external`, an optional description. Switching to any other mode removes both.
+ * Without `description`, an external record keeps the description it has.
+ */
 export function setBackupMode(
   manifestText: string,
   mode: BackupMode,
   confirmed?: string,
+  description?: string,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string } {
   const doc = parseDocument(normalizeText(manifestText), { schema: "core", uniqueKeys: true });
   if (doc.errors.length > 0 || !isMap(doc.contents)) return { ok: false, message: "manifest.yaml can't be read" };
   const current = parseBackupConfig(doc.toJS() as Record<string, unknown>);
   if (!current.ok) return current;
-  if (mode === "none" && current.targets.length > 0)
+  const dated = mode === "none" || mode === "external";
+  if (dated && current.targets.length > 0)
     return {
       ok: false,
       message: `Backup targets are configured (${current.targets.map((t) => t.name).join(", ")}). Remove them from manifest.yaml first.`,
     };
-  if (mode === "none" && (confirmed === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
-    return { ok: false, message: "A confirmation date is needed for mode none" };
+  if (dated && (confirmed === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(confirmed)))
+    return { ok: false, message: `A confirmation date is needed for mode ${mode}` };
+  if (description !== undefined) {
+    if (mode !== "external") return { ok: false, message: "A description belongs only to mode external" };
+    const problem = backupDescriptionProblem(description);
+    if (problem !== null) return { ok: false, message: `The description ${problem}` };
+  }
   const root = doc.contents as YAMLMap;
   if (!isMap(root.get("backup", true))) root.set("backup", doc.createNode({}));
   const backup = root.get("backup", true);
   if (!isMap(backup)) return { ok: false, message: "backup must be a mapping" };
   backup.set("mode", mode);
-  if (mode === "none") backup.set("confirmed", confirmed);
+  if (dated) backup.set("confirmed", confirmed);
   else backup.delete("confirmed");
+  if (mode !== "external") backup.delete("description");
+  else if (description !== undefined) backup.set("description", description);
   return { ok: true, text: doc.toString({ lineWidth: 0 }) };
 }
 
@@ -333,13 +380,14 @@ export const BACKUP_CODES = {
   "backup.unverified": "A target has no test restore that matched the vault (error), or none recently (warning)",
   "backup.failing": "The last backup, maintenance or verification of a target failed (warning)",
   "backup.none": "The owner chose no backup: this machine is the only copy (a warning that stays)",
+  "backup.external": "Backups are managed outside Lares, so Lares can't verify them",
 } as const;
 
 export type BackupCode = keyof typeof BACKUP_CODES;
 
 export interface BackupFinding {
   readonly code: BackupCode;
-  readonly severity: "error" | "warning";
+  readonly severity: "error" | "warning" | "info";
   readonly message: string;
   /** The target the finding is about. */
   readonly target?: string;
@@ -360,6 +408,16 @@ export function backupFindings(
         code: "backup.none",
         severity: "warning",
         message: `No backups, by choice (confirmed ${config.confirmed}): this machine is the only copy of the vault. A lost or broken disk loses everything. Add a backup any time with \`lares backup init\`.`,
+      },
+    ];
+  }
+  if (config.mode === "external") {
+    const by = config.description === undefined ? "" : ` (${config.description})`;
+    return [
+      {
+        code: "backup.external",
+        severity: "info",
+        message: `Backups are managed outside Lares${by}, as confirmed on ${config.confirmed}. Lares can't see them: it doesn't know whether they run, how recent they are or whether a restore works. Test a restore yourself now and then. \`lares backup init\` switches to Lares-managed backups.`,
       },
     ];
   }

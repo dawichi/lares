@@ -28,7 +28,7 @@ const demo = `${repo}/tree/main/demo-vault`;
     <main>
       <div class="intro">
         <Landscape />
-        <p class="label">Open source <span>✳</span> v0.2.2-beta</p>
+        <p class="label">Open source <span>✳</span> v0.3.0</p>
         <h1>Your life, in <em>plain text.</em></h1>
         <p>Lares is a second brain maintained by Claude&nbsp;Code or Codex. Tell your agent what to remember, then find it in your files or on a local dashboard.</p>
         <div class="actions">
@@ -51,7 +51,7 @@ const demo = `${repo}/tree/main/demo-vault`;
           <p class="label">Inside the vault</p>
           <h2>It’s a folder.</h2>
           <p>Your agent files tasks, notes and dates in Markdown, CSV and YAML. Open them in any editor, check changes in Git or ask what’s coming up.</p>
-          <p>Each vault belongs to one person. Even if you stop using Lares, the files are yours.</p>
+          <p>Start in Lares and keep working in your usual tools. Leave your photos, design files or code in their own folders. Save what you decided and where to pick up next.</p>
         </div>
         <div class="files">
           <pre aria-label="Example vault folders and files">~/brain/
@@ -68,7 +68,7 @@ const demo = `${repo}/tree/main/demo-vault`;
         <div>
           <p class="label">Custom views</p>
           <h2>What did I spend?</h2>
-          <p>Ask your agent to chart monthly car costs or group interviews by status. It writes the view alongside your records.</p>
+          <p>Turn project notes into a board, group clients by stage or chart monthly car costs. Open a card to get back to the original note.</p>
           <p>The optional household ledger lets you import a bank export and see how spending compares with your budget.</p>
           <a href={demo + "/areas"}>Browse the fictional records ↗</a>
         </div>
@@ -132,7 +132,7 @@ Read setup/SETUP.md and run /setup with me.</code></pre>
             <h3>Where your data goes</h3>
             <p><strong>Your agent sends what it reads to its model provider</strong> (Anthropic or OpenAI). Your usual provider terms and fees apply.</p>
             <p>The vault uses local Git with no remote. A hook blocks pushes. The read-only desktop dashboard has no network access. The browser version uses loopback.</p>
-            <p>Optional backups are encrypted before they leave your computer.</p>
+            <p>Lares-managed backups use encryption. You can also keep your own backup system. Lares cannot verify those copies.</p>
           </div>
         </div>
       </section>

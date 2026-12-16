@@ -17,6 +17,12 @@ type Payload = Record<string, unknown>;
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
+/** The agent's session id, which keys the per-session commit tracking (docs: "Hook protocol"). */
+function sessionOf(payload: Payload): { readonly session?: string } {
+  const id = str(payload["session_id"]);
+  return id !== undefined && id.trim() !== "" ? { session: id } : {};
+}
+
 function command(payload: Payload): string | undefined {
   const input = payload["tool_input"];
   if (typeof input !== "object" || input === null) return undefined;
@@ -84,20 +90,29 @@ export function fromCodex(event: string, payload: Payload): HookInput | { readon
     case "pre-write": {
       const files = toolName === "apply_patch" ? parseApplyPatch(command(payload) ?? "") : null;
       if (files === null) return { deny: UNREADABLE_PATCH };
-      return { agent: "codex", writes: files.map((f) => ({ path: absolute(payload, f.path), content: f.added })) };
+      return {
+        agent: "codex",
+        ...sessionOf(payload),
+        writes: files.map((f) => ({ path: absolute(payload, f.path), content: f.added })),
+      };
     }
     case "pre-bash": {
       const cwd = str(payload["cwd"]);
-      return { agent: "codex", command: command(payload) ?? "", ...(cwd !== undefined ? { cwd } : {}) };
+      return {
+        agent: "codex",
+        ...sessionOf(payload),
+        command: command(payload) ?? "",
+        ...(cwd !== undefined ? { cwd } : {}),
+      };
     }
     case "post-write": {
       const files = toolName === "apply_patch" ? parseApplyPatch(command(payload) ?? "") : null;
-      return { agent: "codex", paths: (files ?? []).map((f) => absolute(payload, f.path)) };
+      return { agent: "codex", ...sessionOf(payload), paths: (files ?? []).map((f) => absolute(payload, f.path)) };
     }
     case "turn-end":
-      return { agent: "codex", continued: payload["stop_hook_active"] === true };
+      return { agent: "codex", ...sessionOf(payload), continued: payload["stop_hook_active"] === true };
     default:
-      return { agent: "codex" };
+      return { agent: "codex", ...sessionOf(payload) };
   }
 }
 

@@ -29,6 +29,7 @@ export {
   addBackupTarget,
   BACKEND_AUTH_HINT,
   BACKUP_CODES,
+  BACKUP_DESCRIPTION_MAX,
   BACKUP_EXCLUDES,
   BACKUP_MODES,
   BACKUP_STATUS_PATH,
@@ -39,6 +40,7 @@ export {
   type BackupMode,
   type BackupStatus,
   type BackupTarget,
+  backupDescriptionProblem,
   backupFindings,
   bindTargetStatus,
   CHECK_SUBSET,
@@ -195,9 +197,9 @@ export {
 } from "./yaml-file.ts";
 
 /** Version of the core contract implementation. Bumped with repository releases. */
-export const CORE_VERSION = "0.0.0";
+export const CORE_VERSION = "0.3.0";
 export * from "./area-tabs.ts";
-export { contextEntries, type Entry as ContextEntry, findContext } from "./context.ts";
+export { contextEntries, type Entry as ContextEntry, findContext, withheld } from "./context.ts";
 export {
   type CustomizationPrompt,
   customizationPrompt,
@@ -214,3 +216,5 @@ export * from "./preferences.ts";
 export * from "./vault-use.ts";
 export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 export * from "./view-kinds.ts";
+export { noteFieldValue, noteFolder, viewableNote } from "./view-notes.ts";
+export { type NotesSource, type ViewRow, type ViewSources, type ViewValue, viewSourceName } from "./views.ts";

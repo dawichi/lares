@@ -253,6 +253,41 @@ test("the manifest is written with the YAML library: a vault named 123 stays a s
   expect(manifestProblems(REPO, { ...value, lares: "one" })[0]).toContain("/lares");
 });
 
+test("--backup external is recorded with its date, passes the schema and may be approved in chat (v0.3.0)", () => {
+  const value = manifestValue({ ...base, vault: "/v", backup: "external" }, "0.3.0", "1.4.4", "2026-12-16", []);
+  expect(value["backup"]).toEqual({ mode: "external", confirmed: "2026-12-16" });
+  expect(manifestProblems(REPO, value)).toEqual([]);
+  // The schema also accepts the description that `lares backup external --description` adds later.
+  const described = { ...value, backup: { ...(value["backup"] as object), description: "Time Machine to a NAS" } };
+  expect(manifestProblems(REPO, described)).toEqual([]);
+  expect(manifestProblems(REPO, { ...value, backup: { mode: "external", description: "x".repeat(121) } })).not.toEqual(
+    [],
+  );
+  expect(
+    parseSetupArgs(["--source", "s", "--vault", "v", "--name", "n", "--timezone", "UTC", "--backup", "external"]),
+  ).toMatchObject({
+    backup: "external",
+  });
+});
+
+test("the setup summary for external backups is honest and offers the chat approval; none still needs a terminal", () => {
+  const plan = reviewPlan("Set up vault from v0.3.0", ["context"], [], []);
+  const summary = (backup: "external" | "none" | "local") =>
+    setupSummary(
+      { ...base, vault: "/home/robin/brain", binDir: "/b", backup },
+      "/home/robin/brain",
+      "v0.3.0",
+      "a".repeat(40),
+      plan,
+    );
+  const external = summary("external");
+  expect(external).toContain("external: backups you run outside Lares");
+  expect(external).toContain("Lares can't verify them and doctor says so");
+  expect(external).toContain("approve this plan in chat with your agent");
+  expect(summary("local")).toContain("approve this plan in chat with your agent");
+  expect(summary("none")).toContain("Run setup in your own terminal");
+});
+
 /** A tiny release checkout: enough for setup's preflight, which runs before anything is written. */
 function fakeRelease(range: string, tagged = true): string {
   const source = temp();
@@ -287,14 +322,15 @@ test("setup checks module compatibility with the release before writing anything
   expect(fits.out).not.toContain("supports Lares");
 });
 
-test("the shipped modules accept the 0.1 and 0.2 release series (S9)", async () => {
+test("the shipped modules accept the 0.1 through 0.3 release series (S9)", async () => {
   for (const module of ["media-log", "finance-ledger"]) {
     const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
     const range = parsed.ok ? String(parsed.value["lares"]) : "";
     for (const version of ["0.1.0-beta", "0.1.0-beta.10", "0.1.0", "0.1.3", "0.2.0-beta", "0.2.0", "0.2.1"])
       expect(satisfies(version, range)).toBe(true);
-    expect(satisfies("0.3.0-beta", range)).toBe(false);
-    expect(satisfies("0.3.0", range)).toBe(false);
+    expect(satisfies("0.3.0-beta", range)).toBe(true);
+    expect(satisfies("0.3.0", range)).toBe(true);
+    expect(satisfies("0.4.0-beta", range)).toBe(false);
   }
 });
 

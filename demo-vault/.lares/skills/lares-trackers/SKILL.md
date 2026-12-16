@@ -27,7 +27,7 @@ One vault-owned dataset per tracker or project, for example `areas/tickets/data/
 | `url` | string | The ticket's `https://` address. The dashboard shows it as a chip with the key and opens the system browser |
 | `checked` | date | The day you last confirmed this row against the tracker |
 
-Add a field only if the owner asks for it (for example `due`, a date, to put due dates on the agenda with an `x-lares-agenda` annotation, or `priority`).
+Add a field only if the owner asks for it (for example `due`, a date, to put due dates on the agenda with a `lares:agenda` annotation, or `priority`).
 
 ## Syncing
 
@@ -58,3 +58,23 @@ board:
 ```
 
 A `table` view with the columns `id`, `title`, `status`, `url` and `checked`, sorted by `checked`, suits a long list. The `url` column shows as a link chip. In notes, write ticket links as Markdown links (`[the login bug](https://…/browse/ABC-123)`); the dashboard shows each as a chip with its key.
+
+## When the owner works on a ticket
+
+Use a typed note as the working record. The small CSV above is for following tickets. Avoid maintaining the same state twice. Put the owner's reasoning, next action, waiting party, evidence references, delivery links and dated outcomes in the note. Link to tracker discussions and keep their original wording outside. On closure, reconcile follow-ups and preserve decisions before archiving.
+
+For example, define a vault-owned `ticket` schema with string fields for the ID, title, status and next action, plus arrays for repositories and reviews. Give status an enum for board order. A note can start like this:
+
+```yaml
+---
+type: ticket
+id: ART-42
+title: Revise print proof
+status: in-review
+next: Check the updated sample
+reviews:
+  - {url: "https://example.org/review/42"}
+---
+```
+
+With the `lares-views` skill, use `source: {notes: {type: ticket}}` and `board: {group: status, title: title, fields: [id, next, reviews]}`. The same pattern works for commissions and personal projects with their own type. Only ticket types appear in Daily's ticket list.

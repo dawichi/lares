@@ -22,6 +22,8 @@ export class GitIndexReader implements VaultReader {
     const entries: { path: VaultPath; sha: string }[] = [];
     for (const record of listed.stdout.split("\0")) {
       const match = /^(\d{6}) ([0-9a-f]+) (\d)\t(.+)$/s.exec(record);
+      if (match && /^workspaces(?:\/|$)/i.test(match[4] ?? ""))
+        throw new Error("workspaces/ must never be tracked by the vault.");
       if (match === null || match[3] !== "0" || match[1] === "160000") continue; // skip conflicts and submodules
       const path = vaultPath(match[4] as string);
       if (isRelevantFile(path)) entries.push({ path, sha: match[2] as string });

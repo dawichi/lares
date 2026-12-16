@@ -10,6 +10,12 @@ The design and AI-agent handoff package for the Lares upstream repository. **Sta
 - [`work/TODO.md`](work/TODO.md): the work queue, including the first implementation slice.
 - [`questions.md`](questions.md): open questions with owners and next actions.
 
+## Existing systems
+
+- [Workspace permissions and session behavior](operations/workspaces.md)
+- [Adopting a collection](../template/.lares/skills/adopt/SKILL.md)
+- [Scanning and reviewed exports](operations/portability.md)
+
 ## Documentation map
 
 How to read the labels: **Decided** means it is in an accepted ADR. **Proposed** means it is a design recommendation awaiting confirmation or implementation. **Open** means it is in `questions.md`.

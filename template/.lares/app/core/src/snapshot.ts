@@ -25,7 +25,11 @@ const MANIFEST_SCHEMA = "manifest";
 const SKIPPED_PREFIXES = [".git/", ".lares/", "node_modules/", "derived/", "sources/"];
 
 export function isContentFile(path: VaultPath): boolean {
-  return !SKIPPED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !path.includes("/node_modules/");
+  return (
+    !/^(workspaces|mirrors|private)\//i.test(path) &&
+    !SKIPPED_PREFIXES.some((prefix) => path.startsWith(prefix)) &&
+    !path.includes("/node_modules/")
+  );
 }
 
 export interface NoteRecord {
@@ -472,6 +476,6 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   issues.push(...ledgerIssues(datasets));
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
-  const views = readViews(files, schemas, { datasets, registries }, issues);
+  const views = readViews(files, schemas, { datasets, registries, notes }, issues);
   return { files: paths, manifest, schemas, modules, notes, registries, datasets, views, issues };
 }

@@ -78,7 +78,9 @@ function sources(snapshot: VaultSnapshot): string[] {
   for (const [name, s] of [...snapshot.schemas.registries].sort(([a], [b]) => (a < b ? -1 : 1))) {
     lines.push(`- registry ${name}: ${jsonFields(s).join(", ")}`);
   }
-  return lines.length > 0 ? lines : ["- (none yet: the vault has no dataset or registry)"];
+  for (const [name, s] of [...snapshot.schemas.types].sort(([a], [b]) => (a < b ? -1 : 1)))
+    lines.push(`- notes { type: ${name} }: title, path, ${jsonFields(s).join(", ")}`);
+  return lines.length > 0 ? lines : ["- (none yet: the vault has no dataset, registry or note type)"];
 }
 
 function viewYaml(

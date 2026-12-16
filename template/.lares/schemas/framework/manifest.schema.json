@@ -72,14 +72,20 @@
     },
     "backup": {
       "type": "object",
-      "description": "Restic backup targets (LARES-032) and the owner's backup choice (ADR 0020). Written by `lares backup init` and `lares backup none`; passwords live in the OS credential store, never here.",
+      "description": "Restic backup targets (LARES-032) and the owner's backup choice (ADR 0020). Written by `lares backup init`, `lares backup none` and `lares backup external`; passwords live in the OS credential store, never here.",
       "additionalProperties": false,
       "properties": {
         "mode": {
-          "description": "offsite: encrypted, at least one copy off this machine. local: encrypted, to a local or external disk only. none: no backup, confirmed by the owner on `confirmed`.",
-          "enum": ["offsite", "local", "none"]
+          "description": "offsite: encrypted, at least one copy off this machine. local: encrypted, to a local or external disk only. none: no backup, confirmed by the owner on `confirmed`. external: backups made and managed outside Lares, approved by the owner on `confirmed`; Lares cannot verify them.",
+          "enum": ["offsite", "local", "none", "external"]
         },
         "confirmed": { "type": "string", "format": "date" },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "With mode external: what makes the backups (a tool or service name). One plain line; never a password, token or address with a sign-in."
+        },
         "targets": {
           "type": "array",
           "items": {

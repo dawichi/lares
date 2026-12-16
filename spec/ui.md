@@ -162,3 +162,7 @@ Lucide, **each icon imported on its own** (`import CalendarDays from "lucide-rea
     A choice applies at once and is **saved by the app on this computer, outside the vault** (the app's config folder; see [`dashboard.md`](../docs/architecture/dashboard.md), "Settings"). The file accepts only a closed list of keys and values: these settings and the sidebar's state. Each row's menu has **"Save to the vault…"**, and the header has **"Save all to the vault"**: a prompt dialog asking the user's agent to set `dashboard.preferences` in `.lares/manifest.yaml` ([contract](contract.md)), for people who want their preferences versioned. The dashboard only reads that file: a vault value is the default ("Vault default: Dark"), a local choice wins on that computer ("Set on this computer"), and "Use the vault default" or "Reset to default" clears the local choice. Values the dashboard doesn't know are listed, not applied.
 
 Declarative views (LARES-042) follow [`views.md`](views.md).
+
+## Note views in v0.3.0
+
+Tables and boards can open the originating Markdown note from the record sheet. List fields render as chips. An array of objects can supply individual safe links through their URL fields. Daily includes active typed tickets and finds finished ones by key. A dated milestone or timed action uses the existing agenda surfaces.

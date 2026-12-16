@@ -202,3 +202,7 @@ Both entry points open Daily. Existing Agenda hashes keep their meaning. See the
 The provider rechecks visible windows every minute, on focus, when visibility returns and on manual refresh. It reads through the existing port, reuses an unchanged snapshot and recalculates the date in the vault timezone. A failed refresh retains the last readable snapshot with a warning. A changed item file closes its detail sheet to prevent actions against an old line number.
 
 The root private directory is denied by both access layers, even with an explicit prefix. Hide vault replaces the shell, including open sheets, until Show vault is selected. It does not lock the machine or clear history.
+
+## Note collections (v0.3.0)
+
+[Typed views](../../spec/views.md#typed-notes) use the existing read path. Core projects frontmatter into rows with a stable note path. The dashboard renders lists and safe links, and opens the originating note. Daily includes active ticket notes. Other note types can have their own boards, project tabs and annotated dates. Workspace paths are denied by both backends. The snapshot reader skips replaceable mirrors.

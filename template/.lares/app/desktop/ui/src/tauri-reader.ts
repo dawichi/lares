@@ -4,7 +4,8 @@ import { type Entry, invoke } from "./ipc.ts";
 
 /** Folders core never needs: not walked, so large trees (framework code, build output) cost nothing. */
 function worthWalking(dir: string): boolean {
-  if (dir === "derived" || dir === "sources" || dir.startsWith("sources/")) return false;
+  if (/^(mirrors|workspaces)$/i.test(dir) || dir === "derived" || dir === "sources" || dir.startsWith("sources/"))
+    return false;
   if (dir === ".lares") return true;
   if (dir.startsWith(".lares/")) {
     return dir.startsWith(".lares/schemas") || dir.startsWith(".lares/modules") || dir.startsWith(".lares/views");

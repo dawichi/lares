@@ -132,3 +132,39 @@ test("a ticket marked private is neither listed nor counted", () => {
   const [set] = ticketSets(snapshot, contextEntries(snapshot, files));
   expect(set?.tickets.map((t) => t.id)).toEqual(["A-1"]);
 });
+
+describe("tickets kept as typed notes", () => {
+  const note = (front: string) => `---\n${front}\n---\n# Heading\nBody.\n`;
+  const files = new Map([
+    [vaultPath(".lares/schemas/types/ticket.schema.json"), JSON.stringify({ type: "object", required: ["type"] })],
+    [vaultPath(".lares/schemas/types/client.schema.json"), JSON.stringify({ type: "object", required: ["type"] })],
+    [
+      vaultPath("areas/work/eng-2.md"),
+      note(
+        "type: ticket\nid: ENG-2\ntitle: Raise contrast\nstatus: in-progress\nupdated: 2026-12-08\nurl: https://example.atlassian.net/browse/ENG-2",
+      ),
+    ],
+    [vaultPath("areas/work/eng-1.md"), note("type: ticket\nid: ENG-1\ntitle: Old export\nstatus: done")],
+    [vaultPath("areas/work/eng-3.md"), note("type: ticket\nid: ENG-3\ntitle: Hidden\nstatus: open\nprivate: true")],
+    [vaultPath("areas/work/private/eng-4.md"), note("type: ticket\nid: ENG-4\ntitle: Hidden too\nstatus: open")],
+    [vaultPath("areas/work/eng-5.md"), note("type: ticket\nid: ENG-5\ntitle: No status")],
+    [vaultPath("clients/acme.md"), note("type: client\ntitle: Acme\nstatus: active")],
+  ]);
+  const snapshot = buildSnapshot(files);
+  const sets = ticketSets(snapshot, contextEntries(snapshot, files));
+
+  test("a ticket-type note with a status is listed, and private notes and other types are not", () => {
+    expect(sets.map((s) => [s.kind, s.name, s.label])).toEqual([["notes", "ticket", "Ticket notes"]]);
+    expect(sets[0]?.tickets.map((t) => [t.id, t.current, t.path, t.url, t.checked])).toEqual([
+      ["ENG-2", true, "areas/work/eng-2.md", "https://example.atlassian.net/browse/ENG-2", "2026-12-08"],
+      ["ENG-1", false, "areas/work/eng-1.md", "", ""],
+    ]);
+  });
+
+  test("the lookup finds them like tracker rows", () => {
+    const [set] = sets;
+    if (set === undefined) throw new Error("no ticket set");
+    expect(lookupTickets(set, "").map((t) => t.id)).toEqual(["ENG-2"]);
+    expect(lookupTickets(set, "export").map((t) => t.id)).toEqual(["ENG-1"]);
+  });
+});

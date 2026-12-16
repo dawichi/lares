@@ -19,6 +19,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "writes": [
           {
             "path": "/home/robin/vault/notes/a.md",
@@ -47,6 +48,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "writes": [
           {
             "path": "/home/robin/vault/loops.md",
@@ -82,6 +84,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "writes": [
           {
             "path": "/home/robin/vault/a.md",
@@ -108,6 +111,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "writes": [
           {
             "path": "/home/robin/vault/n.ipynb",
@@ -136,6 +140,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "command": "git push",
         "cwd": "/home/robin/vault"
       }
@@ -158,6 +163,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "command": "git remote add origin x",
         "cwd": "/home/robin/vault"
       }
@@ -184,6 +190,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "paths": ["/home/robin/vault/notes/a.md"]
       }
     },
@@ -201,6 +208,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "continued": false
       }
     },
@@ -217,6 +225,7 @@
       },
       "expect": {
         "agent": "claude-code",
+        "session": "abc123",
         "continued": true
       }
     },
@@ -232,7 +241,8 @@
         "source": "startup"
       },
       "expect": {
-        "agent": "claude-code"
+        "agent": "claude-code",
+        "session": "abc123"
       }
     }
   ],

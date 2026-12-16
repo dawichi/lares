@@ -151,7 +151,7 @@ function TicketCard(props: { readonly set: TicketSet; readonly query: string }) 
   const found = lookupTickets(set, query);
   const current = set.tickets.filter((t) => t.current);
   const checked = [...new Set((query.trim() ? found : current).map((t) => t.checked).filter(Boolean))].sort();
-  const table = href({ view: "data", kind: "dataset", name: set.name });
+  const table = set.kind === "dataset" ? href({ view: "data", kind: "dataset", name: set.name }) : null;
   const short = (date: string) => dates.date(date, { weekday: false, year: false });
 
   const row = (ticket: Ticket) => {
@@ -160,7 +160,11 @@ function TicketCard(props: { readonly set: TicketSet; readonly query: string }) 
       <li key={ticket.line} className={ROW}>
         <a
           className="block text-sm leading-snug font-medium break-words hover:text-primary hover:underline"
-          href={href({ view: "data", kind: "dataset", name: set.name, line: ticket.line })}
+          href={
+            ticket.path !== undefined
+              ? href({ view: "note", path: ticket.path })
+              : href({ view: "data", kind: "dataset", name: set.name, line: ticket.line })
+          }
         >
           {ticket.title}
         </a>
@@ -186,10 +190,12 @@ function TicketCard(props: { readonly set: TicketSet; readonly query: string }) 
             {checked[0] !== undefined && ` · ${checked.length > 1 ? "oldest check" : "checked"} ${short(checked[0])}`}
           </p>
         </div>
-        <a className={LINK} href={table}>
-          Full table<span className="sr-only">: {set.label}</span>
-          <ArrowUpRight aria-hidden="true" size={14} />
-        </a>
+        {table !== null && (
+          <a className={LINK} href={table}>
+            Full table<span className="sr-only">: {set.label}</span>
+            <ArrowUpRight aria-hidden="true" size={14} />
+          </a>
+        )}
       </div>
       {set.unreadable ? (
         <p className={EMPTY}>This ticket list couldn't be read. See Data issues.</p>
@@ -307,7 +313,7 @@ export function Daily({ state }: { readonly state: Extract<VaultState, { kind: "
                       `${tickets.reduce((n, set) => n + lookupTickets(set, ticketQuery).length, 0)} matching tickets`}
                   </p>
                   {tickets.map((set) => (
-                    <TicketCard key={set.name} set={set} query={ticketQuery} />
+                    <TicketCard key={`${set.kind}:${set.name}`} set={set} query={ticketQuery} />
                   ))}
                 </div>
               </Section>

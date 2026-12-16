@@ -4,6 +4,7 @@
   "title": "Area status",
   "description": "Frontmatter of areas/<area>/status.md: the current state of one area of life.",
   "type": "object",
+  "dependentRequired": { "milestone_date": ["milestone_title"] },
   "required": ["type", "area", "updated", "summary"],
   "properties": {
     "type": {
@@ -25,6 +26,9 @@
       "type": "string",
       "format": "date"
     },
+    "goal": { "type": "string" },
+    "milestone_title": { "type": "string", "minLength": 1 },
+    "milestone_date": { "type": "string", "format": "date", "lares:agenda": { "label": "milestone_title" } },
     "tabs": {
       "description": "The order and labels of the area page's tabs (LARES-064). Overview and Data are built in; a view joins a tab with placement.tab.",
       "type": "array",

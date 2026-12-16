@@ -117,3 +117,7 @@ A module is a domain package. **Implemented (LARES-030):** the package layout, `
 | `loops.md` | `id`, `title`, `status` (`open`/`waiting`/`done`/`dropped`), `opened`, `review`, `area`, `source` |
 | `reminders.md` | `id`, `date`, `title`, `status`, `area`, `source` |
 | `decisions.md` | `id`, `date`, `decision`, `why`, `area`, `source` |
+
+## v0.3.0 folder boundaries
+
+A vault may be an entry point for independent tools. [Workspaces](../operations/workspaces.md) are excluded trees or existing external folders. Replaceable references in `mirrors/` are versioned but omitted from discovery. Original evidence remains under `sources/`. A scoped writing language can be recorded in an area's AGENTS.md. See the [adoption guide](../../template/.lares/skills/adopt/SKILL.md) before importing.

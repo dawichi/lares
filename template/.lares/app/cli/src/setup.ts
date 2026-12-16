@@ -236,10 +236,12 @@ export function setupSummary(
   const modules = count((p) => p.startsWith("modules/"));
   const backup =
     o.backup === undefined
-      ? "decide later (`lares backup init` or `lares backup none`)"
+      ? "decide later (`lares backup init`, `lares backup external` or `lares backup none`)"
       : o.backup === "none"
         ? "none: you type a confirmation next; this machine will be the only copy"
-        : `${o.backup}: after setup, you add a target with \`lares backup init\``;
+        : o.backup === "external"
+          ? "external: backups you run outside Lares (another tool, the OS or a service); Lares can't verify them and doctor says so"
+          : `${o.backup}: after setup, you add a target with \`lares backup init\``;
   return [
     `Set up a new Lares vault from ${tag} (commit ${commit.slice(0, 12)})`,
     `  Destination   ${vault} (a new folder)`,
@@ -256,7 +258,7 @@ export function setupSummary(
     "  Git           a new repository with no remote; nothing is pushed",
     "",
     `Plan digest: ${plan.digest}`,
-    o.backup === "local" || o.backup === "offsite"
+    o.backup === "local" || o.backup === "offsite" || o.backup === "external"
       ? "Confirm in your own terminal or approve this plan in chat with your agent."
       : "Run setup in your own terminal for this backup choice.",
   ].join("\n");
@@ -277,7 +279,9 @@ export function manifestValue(
     modules: modules.map((m) => ({ name: m.name, version: m.version, source: m.source })),
     ...(o.backup === undefined
       ? {}
-      : { backup: { mode: o.backup, ...(o.backup === "none" ? { confirmed: date } : {}) } }),
+      : {
+          backup: { mode: o.backup, ...(o.backup === "none" || o.backup === "external" ? { confirmed: date } : {}) },
+        }),
   };
 }
 
@@ -460,8 +464,10 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
     const short = setupSummary({ ...o, binDir }, vault, tag, commit, plan);
     if (o.planOnly) return { code: 0, out: `${short}\nPreview only. Nothing was written.` };
     if (o.approve !== undefined) {
-      if (o.backup !== "local" && o.backup !== "offsite")
-        throw new Error("Agent-assisted setup requires a local or offsite backup choice. Use your terminal otherwise.");
+      if (o.backup !== "local" && o.backup !== "offsite" && o.backup !== "external")
+        throw new Error(
+          "Agent-assisted setup requires a local, offsite or external backup choice. Use your terminal otherwise.",
+        );
       if (o.approve !== `setup:${plan.digest}`)
         throw new Error(
           "Setup plan changed or approval is invalid. Review a new --plan before retrying. Nothing was written.",
@@ -645,7 +651,9 @@ async function installSetup(
       : []),
     o.backup === "none"
       ? "Backups: none, by your choice. This machine is the only copy; `lares backup init` adds one at any time."
-      : `Next: configure ${o.backup === "local" ? "a local or external disk backup" : "encrypted backups"} (Restic) before storing real data.`,
+      : o.backup === "external"
+        ? "Backups: managed outside Lares, by your choice. Lares can't verify them and doctor says so. Set them up and test a restore before storing real data; `lares backup external --description <text>` records what makes them, and `lares backup init` switches to Lares-managed backups."
+        : `Next: configure ${o.backup === "local" ? "a local or external disk backup" : "encrypted backups"} (Restic) before storing real data.`,
     `Suggested areas for ${useProfile(use).label.toLowerCase()} use are listed in AGENTS.md; create each when its first fact arrives.`,
   ];
   return { code: 0, out: [...log, ...next].join("\n") };

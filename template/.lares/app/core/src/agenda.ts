@@ -6,6 +6,7 @@
  */
 import type { AgendaSource, Recurrence } from "./agenda-annotation.ts";
 import { RECURRENCES } from "./agenda-annotation.ts";
+import { visiblePath, withheld } from "./context.ts";
 import { isValidDate, isValidDateTime } from "./dates.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
 import type { VaultPath } from "./vault-path.ts";
@@ -205,6 +206,7 @@ export function agendaRecords(snapshot: VaultSnapshot): AgendaItem[] {
     }
   }
   for (const note of snapshot.notes) {
+    if (!visiblePath(note.path) || withheld(Object.entries(note.frontmatter))) continue;
     const specs = snapshot.schemas.agenda.types.get(note.type);
     if (specs === undefined || invalid.has(note.path)) continue;
     const values = (field: string) => {

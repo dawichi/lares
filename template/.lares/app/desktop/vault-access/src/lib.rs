@@ -234,10 +234,9 @@ impl Vault {
             return Err(AccessError::Forbidden(shown.to_string()));
         }
         // Owner-only notes stay outside renderer access, including Git diffs.
-        if path
-            .first()
-            .is_some_and(|p| p.eq_ignore_ascii_case("private"))
-        {
+        if path.first().is_some_and(|p| {
+            p.eq_ignore_ascii_case("private") || p.eq_ignore_ascii_case("workspaces")
+        }) {
             return Err(AccessError::NotAllowed(shown.to_string()));
         }
         if self.allowed(path) || (listing && self.allow.iter().any(|p| p.below(path))) {

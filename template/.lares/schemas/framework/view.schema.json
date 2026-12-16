@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "lares:framework/view",
   "title": "Dashboard view",
-  "description": ".lares/views/<name>.view.yaml (LARES-042, LARES-064): one view over one dataset or registry: a chart (a Vega-Lite spec without data), a table, stat tiles or a board. Lares supplies the rows. Rendered under the strict CSP with Vega's expression interpreter (no eval).",
+  "description": ".lares/views/<name>.view.yaml (LARES-042, LARES-064): one view over one dataset, registry or collection of typed notes: a chart (a Vega-Lite spec without data), a table, stat tiles or a board. Lares supplies the rows. Rendered under the strict CSP with Vega's expression interpreter (no eval).",
   "type": "object",
   "required": ["title", "placement", "source"],
   "additionalProperties": false,
@@ -60,6 +60,33 @@
             "registry": {
               "type": "string",
               "minLength": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["notes"],
+          "additionalProperties": false,
+          "properties": {
+            "notes": {
+              "description": "The typed notes of one type (a note's frontmatter fields are the row's fields, with title and path), optionally only under a folder of the vault. Notes in private, restricted or local-only folders, or marked private, are never rows.",
+              "type": "object",
+              "required": ["type"],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                  "maxLength": 64
+                },
+                "path": {
+                  "description": "A folder relative to the vault, such as areas/work/ (no leading slash, no .. and no backslash).",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^[^/\\\\][^\\\\]*$"
+                }
+              }
             }
           }
         }
