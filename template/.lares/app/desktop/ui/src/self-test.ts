@@ -683,12 +683,17 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     await visit(root, "#/agenda/calendar");
     // Today can be empty. Choose a populated day before testing the selected day's list.
-    root
+    const populatedDay = root
       .querySelector("[data-calendar-item]")
       ?.closest("td")
-      ?.querySelector<HTMLButtonElement>("[data-calendar-day]")
-      ?.click();
-    const dayItem = await waitFor(() => root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]"));
+      ?.querySelector<HTMLButtonElement>("[data-calendar-day]");
+    populatedDay?.click();
+    // When today has rows too, wait for React to replace them before taking a button reference.
+    const dayItem = await waitFor(() =>
+      populatedDay?.getAttribute("aria-pressed") === "true"
+        ? root.querySelector<HTMLButtonElement>("[data-agenda-row] [data-open-item]")
+        : null,
+    );
     dayItem?.click();
     const fromCalendar = await waitFor(() => document.querySelector("[data-item-sheet]"));
     await escapeFrom(fromCalendar);
