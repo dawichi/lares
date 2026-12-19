@@ -178,7 +178,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 
 - **Code:** `cli/src/serve/` (`vault-access.ts` and `vault-git.ts`, ports of the Rust crate; `server.ts`; `command.ts`). The UI's `ipc.ts` uses the local API unless the page's origin is the desktop app's (`tauri:`).
 - **Conformance suites:** `fixtures/conformance/vault-access.json` and `vault-git.json` run unchanged against the Rust crate (`cargo test`), the TS modules and the HTTP API (`bun run test`). Results, error kinds and messages must be identical.
-- **Hardening tests:** loopback-only binding, token, `Host`, `Origin`, GET only (except `PUT /api/settings`, the settings file outside the vault, with the same checks as the desktop app), and the headers on every response.
+- **Hardening tests:** loopback-only binding, token, `Host`, `Origin`, GET only in normal mode (except `PUT /api/settings`, the settings file outside the vault, with the same checks as the desktop app), and the headers on every response.
 - **Token:** it arrives once in the URL fragment (`#token=…`, never sent to the server), moves to `sessionStorage`, and is sent as `X-Lares-Token`.
 - **Without a token:** the UI bundle is public; the API is not.
 - **Startup:** `lares serve` prints why the desktop app is the safer default before printing the address.
@@ -188,7 +188,7 @@ For machines where the desktop build is blocked (antivirus, locked-down Windows)
 - Binds `127.0.0.1` only, on a random port. The bind address is not configurable.
 - A random 256-bit per-run token is required on every request (shown in the URL once, then kept in `sessionStorage` and sent as a header; no cookies).
 - A `Host` header check (`127.0.0.1:<port>` / `localhost:<port>` only) blocks DNS rebinding. `Origin` is checked on every request.
-- Read-only vault API mirroring the Rust commands, with **the same allow-list semantics**. The one write, `PUT /api/settings`, needs the token like every API call and writes only the dashboard's settings file outside the vault. A shared conformance test suite runs against both the Rust and the TS implementations.
+- Read-only vault API mirroring the Rust commands, with **the same allow-list semantics**. The self-test harness alone accepts `PUT /api/self-test-report` with the same authentication and origin checks. It validates the bounded JSON report in memory and never persists it. The one disk write, `PUT /api/settings`, needs the token like every API call and writes only the dashboard's settings file outside the vault. A shared conformance test suite runs against both the Rust and the TS implementations.
 - Everything is bundled, with no CDN. Strict CSP and security headers (`X-Content-Type-Options`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`).
 - It runs in the foreground and stops when the terminal closes. There is no daemon mode.
 - The onboarding explains why the desktop app is the safer default (any local process can reach localhost, and the browser and its extensions see vault data).

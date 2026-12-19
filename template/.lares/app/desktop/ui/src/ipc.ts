@@ -79,7 +79,8 @@ export function invoke<T>(command: string, args?: Record<string, unknown>): Prom
     case "settings_write":
       return web<T>("settings", {}, String(args?.["settings"] ?? "{}"));
     case "self_test_report":
-      return web<T>("self-test-report", { checks: JSON.stringify(args?.["checks"] ?? []) });
+      // A PUT body, not the query string: the full walkthrough's report is far over a request line's limit.
+      return web<T>("self-test-report", {}, JSON.stringify(args?.["checks"] ?? []));
     default:
       return Promise.reject(new Error(`${command} is not available in web mode`));
   }

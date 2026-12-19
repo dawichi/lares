@@ -8,6 +8,9 @@
  *   desktop app's closed allow-list of keys and values (./settings.ts), and only with
  *   `Content-Type: application/json` (a cross-site form can't send that without a CORS preflight, which is refused). The read API mirrors the desktop commands through the same rules
  *   (./vault-access.ts, and ./vault-git.ts for the Changes view); nothing in the vault is ever written;
+ * - self-test only (`selfTest: true`, scripts/selftest-web.ts): the UI's checks arrive as `PUT /api/self-test-report`
+ *   (`application/json`, same token, Host and Origin rules), checked and kept in memory. In normal mode that route
+ *   is not a PUT target at all (405 like every other method);
  * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -84,6 +87,66 @@ export interface SelfTestCheck {
   readonly detail: string;
 }
 
+/**
+ * Limits of the self-test report (`PUT /api/self-test-report`, self-test mode only). The walkthrough reports a
+ * hundred-odd checks; these bounds are far above that and exist only to refuse a runaway or hostile body.
+ */
+export const REPORT_LIMITS = {
+  bodyBytes: 4 * 1024 * 1024,
+  checks: 5_000,
+  name: 1_000,
+  detail: 64 * 1024,
+} as const;
+
+/** Checks the report body (a JSON array of `{ name, ok, detail }`); returns clean copies, or why it is refused. */
+export function checkReport(text: string): { ok: true; checks: SelfTestCheck[] } | { ok: false; message: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, message: "The report is not valid JSON" };
+  }
+  if (!Array.isArray(value)) return { ok: false, message: "The report must be a JSON array of checks" };
+  if (value.length === 0) return { ok: false, message: "The report has no checks" };
+  if (value.length > REPORT_LIMITS.checks) {
+    return { ok: false, message: `The report has more than ${REPORT_LIMITS.checks} checks` };
+  }
+  const checks: SelfTestCheck[] = [];
+  for (const [index, item] of value.entries()) {
+    const at = `Check ${index}`;
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return { ok: false, message: `${at} is not an object` };
+    }
+    const keys = Object.keys(item).sort().join(",");
+    if (keys !== "detail,name,ok") return { ok: false, message: `${at} must have exactly name, ok and detail` };
+    const { name, ok, detail } = item as Record<string, unknown>;
+    if (typeof name !== "string" || name === "" || name.length > REPORT_LIMITS.name) {
+      return { ok: false, message: `${at} needs a name of 1 to ${REPORT_LIMITS.name} characters` };
+    }
+    if (typeof ok !== "boolean") return { ok: false, message: `${at} needs a boolean ok` };
+    if (typeof detail !== "string" || detail.length > REPORT_LIMITS.detail) {
+      return { ok: false, message: `${at} needs a detail of at most ${REPORT_LIMITS.detail} characters` };
+    }
+    checks.push({ name, ok, detail });
+  }
+  return { ok: true, checks };
+}
+
+/** The request body as text, or null when it is longer than `max` bytes (never buffers more than `max`). */
+async function boundedText(request: Request, max: number): Promise<string | null> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && Number(declared) > max) return null;
+  if (request.body === null) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of request.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.byteLength;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 export interface RunningServer {
   readonly url: string;
   readonly port: number;
@@ -127,7 +190,10 @@ export function startServer(options: ServeOptions): RunningServer {
     if (request.headers.get("sec-fetch-site") === "cross-site") return refuse(403, "Cross-site request");
     const url = new URL(request.url);
     const settingsWrite = request.method === "PUT" && url.pathname === "/api/settings";
-    if (request.method !== "GET" && !settingsWrite) {
+    // Self-test mode only: the UI's report is a PUT body, because 100+ checks don't fit a request line.
+    const reportWrite =
+      options.selfTest === true && request.method === "PUT" && url.pathname === "/api/self-test-report";
+    if (request.method !== "GET" && !settingsWrite && !reportWrite) {
       return new Response(null, { status: 405, headers: { ...SECURITY_HEADERS, Allow: "GET" } });
     }
 
@@ -152,9 +218,15 @@ export function startServer(options: ServeOptions): RunningServer {
             return json(200, { mode: options.selfTest === true ? "self-test" : "normal", allow: options.allow });
           case "/api/self-test-report": {
             if (options.selfTest !== true) return refuse(404, "Unknown API");
-            const checks = JSON.parse(url.searchParams.get("checks") ?? "[]") as SelfTestCheck[];
-            deliver(checks);
-            return json(200, { received: checks.length });
+            if (!reportWrite) return refuse(405, "The self-test report is sent with PUT");
+            const type = (request.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+            if (type !== "application/json") return refuse(415, "The report must be sent as application/json");
+            const body = await boundedText(request, REPORT_LIMITS.bodyBytes);
+            if (body === null) return refuse(413, "The report is too large");
+            const checked = checkReport(body);
+            if (!checked.ok) return refuse(400, checked.message);
+            deliver(checked.checks);
+            return json(200, { received: checked.checks.length });
           }
           case "/api/list":
             return json(200, vault.list(path));
