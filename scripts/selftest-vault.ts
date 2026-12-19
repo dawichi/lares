@@ -19,14 +19,46 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { fillTemplate, isInstalledOrBuilt, useTemplateVars } from "../template/.lares/app/core/src/index.ts";
 
+/**
+ * Replaces `from` by `to` exactly once in a file of the temporary copy, and fails loudly when the demo vault no
+ * longer holds `from`, so the fixture below can never silently stop applying.
+ */
+function edit(dir: string, file: string, from: string, to: string): void {
+  const path = join(dir, file);
+  const text = readFileSync(path, "utf8");
+  if (text.split(from).length !== 2) throw new Error(`${file}: expected exactly one "${from.trim()}"`);
+  writeFileSync(
+    path,
+    text.replace(from, () => to),
+  );
+}
+
+/**
+ * The v0.4.7 personalization the self-test checks on the temporary copy only (never the demo vault or a fresh
+ * one): areas listed Career then Car (the demo's default order is alphabetical), Career with an icon and a colour,
+ * Car without either, and the Car Costs tab listing the month chart first (its default order is by file name, so
+ * "by kind" would come first).
+ */
+function personalize(dir: string): void {
+  appendFileSync(join(dir, ".lares/manifest.yaml"), "dashboard:\n  area_order: [career, car]\n");
+  const careerTabs = "tabs: [Overview, Pipeline, Timeline, Companies]\n";
+  edit(dir, "areas/career/status.md", careerTabs, `${careerTabs}icon: briefcase\ncolor: blue\n`);
+  const carTabs = "tabs: [Overview, Costs, Table]\n";
+  edit(dir, "areas/car/status.md", carTabs, `${carTabs}view_order:\n  Costs: [car-costs-by-month]\n`);
+}
+
 const DEMO = realpathSync(fileURLToPath(new URL("../demo-vault", import.meta.url)));
 const REPO = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
 
-export function selfTestVault(): { dir: string; cleanup: () => void } {
+export function selfTestVault({ personalized = true }: { personalized?: boolean } = {}): {
+  dir: string;
+  cleanup: () => void;
+} {
   const dir = join(realpathSync(mkdtempSync(join(tmpdir(), "lares-selftest-vault-"))), "vault");
   const cleanup = () => rmSync(join(dir, ".."), { recursive: true, force: true });
   try {
     cpSync(DEMO, dir, { recursive: true });
+    if (personalized) personalize(dir);
     const git = (date: string, ...args: string[]) => {
       const result = Bun.spawnSync(["git", ...args], {
         cwd: dir,

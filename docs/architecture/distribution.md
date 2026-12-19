@@ -103,6 +103,8 @@ An upgrade plan lists locally modified `.lares/app/` files that a release also c
 
 **Upgrading from v0.4.5 to v0.4.6 is security-sensitive** because it changes `cli/src/ui.ts`, `cli/src/main.ts` and `cli/src/upgrade.ts` (the upgrade planner) and `core/src/index.ts` (exports and the core version), all of which are reviewed as code: use `lares upgrade apply --tag v0.4.6 --terminal`. See [the guide](../../migrations/v0.4.6.md).
 
+**Upgrading from v0.4.6 to v0.4.7 requires terminal confirmation.** The installed planner flags `core/src/index.ts`, which updates the version and exports area ordering helpers. Review the complete plan, including changes to the dashboard and any local overlaps, then use `lares upgrade apply --tag v0.4.7 --terminal`. See [the guide](../../migrations/v0.4.7.md).
+
 ## Local first, upstream optional
 
 The installed agent solves a need in the vault first and never edits `.lares/app/` directly. It may offer once afterwards to prepare an upstream issue or patch (`/propose`, above). `lares propose plan --path <path> ...` only previews: it screens the selection and prints the patch and issue text. After the owner has read all of it and confirmed, `lares propose write --path <path> ... --approve <digest>` saves them under `.lares/state/proposals/`. That saves files and sends nothing. Sending is a separate action that needs the owner's explicit authorization.

@@ -105,7 +105,7 @@ const SHOTS: readonly Shot[] = [
 const out = resolve(OUT);
 mkdirSync(out, { recursive: true });
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "lares-shots-")));
-const vault = selfTestVault();
+const vault = selfTestVault({ personalized: false });
 const server = startServer({
   vault: vault.dir,
   allow: ["."],

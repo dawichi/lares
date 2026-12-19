@@ -9,6 +9,7 @@
  */
 import { stringify } from "yaml";
 import type { AgendaItem } from "./agenda.ts";
+import { OVERVIEW, readViewOrder, tabSlug } from "./area-tabs.ts";
 import type { CompiledSchema } from "./json-schema.ts";
 import { type PartialPreferences, PREFERENCE_KEYS, PREFERENCES, VAULT_PREFERENCES_PATH } from "./preferences.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
@@ -142,13 +143,29 @@ function block(yaml: string): string[] {
   return ["```yaml", yaml, "```"];
 }
 
+/**
+ * The key under which the area's status.md already lists the views of the placement's tab in `view_order`, if it
+ * does (tab labels match as the tab routes do: `Costs` and `costs` are one tab). An absent list stays absent.
+ */
+function existingViewOrder(
+  snapshot: VaultSnapshot,
+  placement: ViewPlacement,
+): { readonly path: string; readonly key: string } | undefined {
+  if (placement === "page") return undefined;
+  const path = `areas/${placement.area}/status.md`;
+  const slug = tabSlug(placement.tab ?? OVERVIEW);
+  const entry = readViewOrder(snapshot.notes.find((n) => n.path === path)?.frontmatter).find((e) => e.slug === slug);
+  return entry === undefined ? undefined : { path, key: entry.key };
+}
+
 function newView(snapshot: VaultSnapshot, placement: ViewPlacement, want: string): CustomizationPrompt {
+  const order = existingViewOrder(snapshot, placement);
   const where =
     placement === "page"
       ? "as its own page under Views"
       : `on the ${placement.area} area page${placement.tab !== undefined ? `, on its ${placement.tab} tab` : ""}`;
   const ex = example(snapshot, placement);
-  const paths = [VIEWS_ROOT, ...(ex.path !== null ? [ex.path] : [])];
+  const paths = [VIEWS_ROOT, ...(ex.path !== null ? [ex.path] : []), ...(order !== undefined ? [order.path] : [])];
   return {
     title:
       placement === "page"
@@ -160,7 +177,11 @@ function newView(snapshot: VaultSnapshot, placement: ViewPlacement, want: string
       "",
       ...request(want),
       "",
-      `Create one new file in \`${VIEWS_ROOT}\` named <short-name>.view.yaml, with placement: ${placement === "page" ? "page" : `{ area: ${placement.area}${placement.tab !== undefined ? `, tab: ${placement.tab}` : ""} }`}. Change nothing else.`,
+      `Create one new file in \`${VIEWS_ROOT}\` named <short-name>.view.yaml, with placement: ${placement === "page" ? "page" : `{ area: ${placement.area}${placement.tab !== undefined ? `, tab: ${placement.tab}` : ""} }`}. ${
+        order === undefined
+          ? "Change nothing else."
+          : `The one other change: \`${order.path}\` already lists this tab's order under \`view_order.${order.key}\`, so add the new view's name (the file name without .view.yaml) at the end of that list. Keep every other name, list and key of that file exactly as it is, and rename no file. Change nothing else.`
+      }`,
       noWorkaround("a view file"),
       "Then run `lares doctor` and fix any issue it reports in the new file.",
       "",

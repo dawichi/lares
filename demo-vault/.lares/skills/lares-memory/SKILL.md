@@ -25,7 +25,7 @@ Give each an absolute date and a source, and keep certainty visible: confirmed, 
 | A dated action with a deadline | `reminders.md` |
 | Appointment, birthday, trip | `events.csv` |
 | A choice and its reason | `decisions.md` |
-| Where an area stands now | `areas/<area>/status.md` (`summary`, `updated`) |
+| Where an area stands now | `areas/<area>/status.md` (`summary`, `updated`). A new area also gets an `icon` and optionally a `color` (names in `.lares/skills/personalize/dashboard.md`); leave an existing area's alone unless asked |
 | Stable facts about the owner and their people | `about/` |
 | Lasting, synthesized learning | `knowledge/` |
 | Not clear yet where | `knowledge/inbox/YYYY-MM-DD-short-slug.md`, one capture per file |

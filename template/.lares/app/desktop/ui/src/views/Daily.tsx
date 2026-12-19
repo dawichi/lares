@@ -5,6 +5,7 @@
 import { type AgendaItem, agenda, contextEntries, externalLink } from "@lares/core";
 import ArrowUpRight from "lucide-react/icons/arrow-up-right";
 import { type ReactNode, useId, useMemo, useState } from "react";
+import { AreaIcon } from "../components/AreaIcon.tsx";
 import { PageHeader } from "../components/common.tsx";
 import { LinkChip } from "../components/LinkChip.tsx";
 import { PromptButton } from "../components/PromptDialog.tsx";
@@ -365,7 +366,10 @@ export function Daily({ state }: { readonly state: Extract<VaultState, { kind: "
                     className={`flex justify-between gap-3 hover:bg-accent focus-visible:bg-accent ${ROW}`}
                     href={href({ view: "areas", area: a.name })}
                   >
-                    <span className="min-w-0 break-words">{a.title}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <AreaIcon icon={a.icon} color={a.color} size={14} />
+                      <span className="min-w-0 break-words">{a.title}</span>
+                    </span>
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {a.updated && dates.date(a.updated, { year: false })}
                     </span>

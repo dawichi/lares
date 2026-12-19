@@ -54,6 +54,7 @@ Rules enforced in Rust (not in the UI). **Implemented (LARES-040)** in the std-o
 **Implemented** in `desktop/vault-access/src/git.rs` (std only), ported to TS for web mode (`cli/src/serve/vault-git.ts`), with a shared conformance suite (`fixtures/conformance/vault-git.json`):
 
 - **No shell, no inherited environment.** `git` runs with only `PATH` kept. `GIT_DIR` is the vault's own `.git` folder, which must be a real folder (not a symlink or a `gitdir:` file), so a repository around the vault is never read. System and global Git config are off (`GIT_CONFIG_NOSYSTEM`, `GIT_CONFIG_GLOBAL` = the null device).
+  - **Windows (v0.4.7).** The canonical vault root is a verbatim `\\?\` path, which Git rejects as `GIT_DIR`. After the same real-folder check, `run_git` sets `GIT_DIR=.git` there, relative to the vault root it already runs in, so the same folder is selected and there is still no parent lookup. Other systems keep the absolute path. Windows stays experimental; this is a history compatibility fix, not a support claim. A test on a vault path with spaces inside an outer repository covers it (`vault-access/src/tests.rs`).
 - **Nothing in the repository can run a program.** Plumbing commands (`diff-tree`, `cat-file`, `merge-base`) plus `log` with `--no-show-signature`, `--no-ext-diff`, `--no-textconv`, `core.fsmonitor=false` and no pager. The conformance suite appends a hostile `.git/config` (external diff, a textconv driver, `log.showSignature` with a fake `gpg.program` and a signed commit, fsmonitor, pager) and proves nothing ran. `--no-textconv` and `--no-ext-diff` repeat what plumbing already does by default.
 - **Stable output.** Literal pathspecs, no replace objects, UTF-8 log output whatever `i18n.logOutputEncoding` says, full blob ids and fixed `a/` and `b/` prefixes in patches.
 - **Commits:** a full lowercase hex id (40 or 64 characters) of a commit in `HEAD`'s history; refs, options and abbreviations are refused. A merge is compared with its first parent.
@@ -223,6 +224,34 @@ List, Board and Calendar share an in-page Show closed checkbox. It starts off. D
 The theme sets Vega-Lite's text colour to the dashboard foreground in both full views and thumbnails. Before compilation it resolves palette tokens, including `foreground` and `muted`, in `mark.color` and `encoding.color.value` at the root and in nested layers. Data fields and label strings are left intact.
 
 A chart view may set top-level `size: normal | wide` (the schema requires `chart` with it). On an area tab a `wide` chart spans both columns on large screens; the default `normal` keeps two per row, so existing views are unchanged. Standalone pages ignore it.
+
+## Chart tooltips (v0.4.7)
+
+Vega's default tooltip handler writes a native `title` attribute, which can't follow the theme. Charts now pass their own handler (`desktop/ui/src/lib/chart-tooltip.ts`) to the Vega `View`; thumbnails pass a no-op handler, so they show no tooltip and no native `title`. Vega calls the handler on `pointermove` and `mouseout`, and once with nulls from `view.finalize()`.
+
+- **Text only.** Content is set with `textContent`, never as markup. A scalar is one line; an object (what Vega-Lite compiles `encoding.tooltip` to) is a title/value list. Dates, arrays and nested objects are shown as short text. Titles are cut after 40 characters and values after 120, at most 12 rows are listed and the rest summarised as "… N more", and rows are dropped further when the window is too short.
+- **Placement.** `position: fixed` through CSSOM properties, which `style-src 'self'` allows, beside the pointer and clamped to the viewport. `pointer-events: none` keeps the pointer on the chart, so the tooltip never flickers. The element uses the foreground and background tokens, so it follows the light and dark theme (`[data-chart-tooltip]` in `styles.css`).
+- **Dismissal.** Escape hides it until the pointer leaves the mark. Scroll and window blur hide it. The listeners exist only while it is visible. Re-rendering a chart or leaving the page finalizes the view and destroys the handler, so no element or listener is left.
+- **No new capability.** No dependency, no network, no write path, no IPC. A chart's data still reaches the page only through the existing validated spec and `lares_rows`.
+
+The pure parts (content and placement) and the handler against a stand-in document are covered by `desktop/ui/test/chart-tooltip.test.ts`. A dashboard shows tooltips only after a rebuild.
+
+### Expand links and contextual back (v0.4.7)
+
+- **Expand link.** The header of every `AreaView` (each view on an area tab, whatever its kind) has an icon link beside the "⋯" menu, labelled "Open <title> on its own" with a tooltip. It is a plain hash link to the view's own page (`#/views/<name>`), so it needs no new route, state or capability. The menu keeps "Open on its own". A view's own page and thumbnails have no expand link. The change is in `views/Areas.tsx`.
+- **Contextual back.** `PageHeader`'s back arrow (`components/common.tsx`) on app routes (`router.ts`) returns to the page the visitor came from inside the app: for an expanded view, the exact area tab. Opened by a direct link or after a reload, it goes to the parent page, as before.
+- **Checks.** The dashboard self-test on the demo vault follows the expand link from Car › Costs and checks the link target, the view's page and that Back returns to `#/areas/car/costs`. Both changes need a rebuild.
+
+Escape returns to the area tab only after an explicit expansion. Editing controls, menus, tooltips and dialogs get the first chance to handle it. Desktop mouse buttons 3 and 4 use verified history entries when the webview delivers those events. Browsers retain native navigation.
+
+### Area order and grouped Views (v0.4.7)
+
+`.lares/manifest.yaml` may hold `dashboard.area_order`, an optional list of area folder slugs ([views](../../spec/views.md#area-order-v047)). The dashboard only reads it, like `dashboard.preferences`; an agent changes it by merging into the existing `dashboard` mapping and preserving every sibling key. This optional schema addition requires no edits to existing manifests.
+
+- **Order.** Listed areas come first, followed by unlisted areas alphabetically by title. Doctor warns about repeated names and missing status files. The first occurrence wins. The sidebar, Areas page and Views groups use `areas()` in `lib/vault-model.ts`, which calls `orderAreas` in core. Daily's recent list stays by date.
+- **Views grouping.** Standalone views first, then one group per area with at least one view, in the same order, each with a heading linking to the area. Within a group, views follow the area's tabs, including an explicitly positioned Overview. Every view lands in exactly one group, so every view is reachable.
+- **View order.** `view_order` in an area's `status.md` ([views](../../spec/views.md#view-order-v047)) maps a tab label to view names. `areaTabs()` in `core/src/area-tabs.ts` puts the listed views first, then the rest by file name; unknown, misplaced and repeated names are ignored and `viewOrderIssues` reports them as doctor warnings. The area page, the tab strip counts and the Views groups all read `AreaTab.views`, so they share one order (`desktop/ui/test/view-groups.test.ts`). On Overview, `views/Areas.tsx` shows one ordered grid after the status text when `areaViewOrder()` lists at least one view of that tab; otherwise the stat tiles stay above the text and the other views follow it, as before. `view_order` is hidden from the status note's field list. The customization prompt for a new view names `status.md` and asks for the new name to be appended only when a list for that tab exists (`core/src/customize.ts`).
+- **Area identity.** The optional `icon` and `color` fields of an area’s `status.md` select a static Lucide icon and a theme-aware tint. The sidebar, area cards and headers, grouped Views and recent areas share `AreaIcon`. Without a recognized icon, only the original label appears.
 
 ## Reviewed interface source (v0.4.6)
 

@@ -4,6 +4,8 @@
  * - web (`lares serve`): the same commands over the local read API, with the per-run token. The token
  *   arrives once in the URL fragment (`#token=…`), moves to sessionStorage, and leaves the address bar.
  */
+import { isDesktopOrigin } from "./lib/origin.ts";
+
 interface TauriGlobal {
   readonly core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> };
 }
@@ -16,14 +18,7 @@ declare global {
 
 const TOKEN_KEY = "lares-token";
 
-/**
- * Desktop or web, decided by the page's origin: the desktop app's UI is served by Tauri's custom protocol, and
- * a browser can never load a page from it. `window.__TAURI__` alone is not proof: Tauri may inject it into any
- * page it shows (the web self-test window shows `lares serve`), where its commands are denied anyway.
- */
-export const DESKTOP =
-  window.location.protocol === "tauri:" ||
-  (window.location.protocol === "http:" && window.location.host === "tauri.localhost");
+export const DESKTOP = isDesktopOrigin(window.location);
 const TOKEN_HEADER = "X-Lares-Token";
 
 /** Web mode: take the token from the fragment (first load) or sessionStorage (reloads). */

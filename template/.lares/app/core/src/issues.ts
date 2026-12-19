@@ -56,6 +56,18 @@ export const ISSUE_CODES = {
   "ledger.holder-shares": "finance-ledger: the holder shares of an account don't add up to 1",
   "ledger.shared-self": "finance-ledger: a shared-balance row has the same person as creditor and debtor",
   "ledger.limit-currency": "finance-ledger: a category has a monthly_limit but no currency",
+  "framework.area-order-unknown":
+    "`dashboard.area_order` names an area that does not exist (warning: the name is skipped)",
+  "framework.area-order-duplicate":
+    "`dashboard.area_order` lists an area more than once (warning: the first place wins)",
+  "framework.view-order-unknown-tab":
+    "`view_order` in an area's status.md names a tab the area page does not have (warning: its list is skipped)",
+  "framework.view-order-unknown-view":
+    "`view_order` in an area's status.md names a view that does not exist (warning: the name is skipped)",
+  "framework.view-order-misplaced-view":
+    "`view_order` in an area's status.md names a view placed on another tab, area or page (warning: the name is skipped)",
+  "framework.view-order-duplicate":
+    "`view_order` in an area's status.md lists a tab or a view more than once (warning: the first place wins)",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 

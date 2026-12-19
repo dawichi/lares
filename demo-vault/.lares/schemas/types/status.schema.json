@@ -27,6 +27,60 @@
       "format": "date"
     },
     "goal": { "type": "string" },
+    "icon": {
+      "description": "Optional icon of the area: a Lucide icon name from the supported list in .lares/skills/personalize/dashboard.md. An unknown value is a doctor warning, and the dashboard falls back to the default icon.",
+      "enum": [
+        "briefcase",
+        "wallet",
+        "piggy-bank",
+        "house",
+        "car",
+        "gamepad-2",
+        "book-open",
+        "notebook-pen",
+        "folder-kanban",
+        "heart-pulse",
+        "dumbbell",
+        "graduation-cap",
+        "plane",
+        "users",
+        "baby",
+        "paw-print",
+        "utensils",
+        "music",
+        "camera",
+        "code",
+        "landmark",
+        "shopping-cart",
+        "sprout",
+        "palette",
+        "bike",
+        "laptop",
+        "monitor",
+        "globe",
+        "map-pin",
+        "calendar",
+        "clock",
+        "file-text",
+        "receipt",
+        "folder",
+        "star",
+        "target",
+        "trophy",
+        "mountain",
+        "coffee",
+        "gift",
+        "wrench",
+        "lightbulb",
+        "building-2",
+        "languages",
+        "trees"
+      ]
+    },
+    "color": {
+      "description": "Optional accent color of the area. An unknown value is a doctor warning, and the dashboard falls back to the default accent.",
+      "enum": ["blue", "amber", "green", "rose", "violet", "teal"]
+    },
     "milestone_title": { "type": "string", "minLength": 1 },
     "milestone_date": { "type": "string", "format": "date", "lares:agenda": { "label": "milestone_title" } },
     "tabs": {
@@ -38,6 +92,18 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 40
+      }
+    },
+    "view_order": {
+      "description": "The order of the views inside the area page's tabs (v0.4.7): each key is a tab label (Overview included, any letter case), each value the view names, exactly as the file names without .view.yaml, in the order to show them. Listed views come first; the others follow in file-name order. It never moves, hides or adds a view; a name that matches no view on that tab is skipped with a warning in lares doctor.",
+      "type": "object",
+      "propertyNames": { "minLength": 1, "maxLength": 40 },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
       }
     }
   }

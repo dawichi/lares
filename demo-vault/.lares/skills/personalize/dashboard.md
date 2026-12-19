@@ -17,9 +17,20 @@ dashboard:
     - { label: Search, route: knowledge }
 ```
 
+- Area order: to reorder areas, add `area_order: [car, work]` (area folder slugs) to the same `dashboard` mapping, merging and keeping every sibling setting. Listed areas come first in that order, the rest alphabetical by title; a slug with no area folder is skipped with a warning. It orders the sidebar's Areas list, the Areas page and the Views groups (standalone views first, then each area that has views, with a heading linking to it). Daily's recent list stays by date. Run `lares doctor` afterwards.
+- In an area's `status.md`, use `tabs` to order tabs and `view_order` to order views within a tab. For example, `view_order: { Costs: [cost-by-year, cost-by-month] }` puts those two first without changing any file names or links. Keep other tab lists intact. See `lares-views` for details.
 - The local name defaults to Lares. Use 1–48 letters, digits, spaces, underscores or hyphens, starting with a letter or digit, no trailing spaces. Treat the name as a label. Keep `lares`, `.lares/`, the vault identifier, skill names, executable and upstream repository in `.lares/upstream.lock` intact. Use that repository for releases and issue searches. Never send or publish anything without permission.
 - Home defaults to `daily`. Explicit links take priority. Navigation replaces the top sidebar group in order, leaving data tools and settings available. Use real local routes without the leading hash and slash. Other examples include `agenda/list`, `agenda/board`, `areas`, `areas/projects/overview` (use a real tab slug), `views` and `budget` with finance-ledger. Validate with `lares doctor`, then open the links. Remove the options for stock defaults.
 - Quit and reopen to try a new home. After a rename, refresh a managed macOS bundle with `lares dashboard --install-app`. Never replace an unrelated app. Only if the owner asks for an icon, put their trusted ICNS file at `custom/ui/App.icns` (8 MiB maximum), set `dashboard.custom_icon: true`, then reinstall. The web and sidebar graphics can be restyled with the UI below.
+
+## Area icon and color
+
+An area's `status.md` may set an optional `icon` and `color`; the dashboard shows them beside the area's name (sidebar, Areas page, area page).
+
+- `icon` is one of these names: `briefcase`, `wallet`, `piggy-bank`, `house`, `car`, `gamepad-2`, `book-open`, `notebook-pen`, `folder-kanban`, `heart-pulse`, `dumbbell`, `graduation-cap`, `plane`, `users`, `baby`, `paw-print`, `utensils`, `music`, `camera`, `code`, `landmark`, `shopping-cart`, `sprout`, `palette`, `bike`, `laptop`, `monitor`, `globe`, `map-pin`, `calendar`, `clock`, `file-text`, `receipt`, `folder`, `star`, `target`, `trophy`, `mountain`, `coffee`, `gift`, `wrench`, `lightbulb`, `building-2`, `languages`, `trees`.
+- `color` is one of `blue`, `amber`, `green`, `rose`, `violet`, `teal`.
+- When you create a **new** area, choose the icon that best fits its meaning and, if it helps tell it apart, a `color`, without asking the owner. Never set or change them on an existing area unless the owner asks. An area with no `icon` stays valid and shows just its title. To clear an icon or color, remove the key instead of leaving an empty YAML value.
+- Use only names from the list. Never put raw SVG, a URL, an emoji or a file path in these fields. An unknown value is a `lares doctor` warning (not an error) and the dashboard falls back to the default; correct it to a listed name. Merge the two keys into the existing frontmatter and keep every other key.
 
 ## Custom source
 

@@ -269,3 +269,71 @@ fn listings_are_sorted_with_kinds_and_sizes() {
     assert_eq!(paths(&root), vec![".lares", "areas"]);
     assert!(root.iter().all(|e| e.kind == EntryKind::Directory));
 }
+
+/// Real Git on a vault whose path has spaces, inside an outer repository: the vault's own `.git` is
+/// read through the checked folder, and a vault without one never falls back to the repository around it.
+#[test]
+fn git_history_uses_the_vaults_own_git_folder_only() {
+    use std::process::Command;
+    let t = temp();
+    let git = |dir: &Path, args: &[&str]| {
+        let mut command = Command::new("git");
+        command.env_clear();
+        for key in ["PATH", "SystemRoot", "SYSTEMROOT"] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        let out = command
+            .current_dir(dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    // An outer repository with a commit, around a vault whose path contains spaces.
+    git(&t.0, &["init", "-q"]);
+    write(&t.0.join("outer.md"), "outer\n");
+    git(&t.0, &["add", "-A"]);
+    git(&t.0, &["commit", "-q", "-m", "outer commit"]);
+    let v = t.0.join("my vault with spaces");
+    write(&v.join(".lares/manifest.yaml"), "lares: 0.0.0\n");
+    write(&v.join("areas/home/status.md"), "# Home\n");
+    let vault = Vault::open(&v, &allow(&["."])).unwrap();
+    // No `.git` of its own: no history, and the outer repository is not read.
+    let none = vault.git_log(0, 10).unwrap();
+    assert!(!none.repository && none.commits.is_empty());
+    // With its own repository: only its commits show.
+    git(&v, &["init", "-q"]);
+    git(&v, &["add", "-A"]);
+    git(&v, &["commit", "-q", "-m", "vault commit"]);
+    let log = vault.git_log(0, 10).unwrap();
+    assert!(log.repository);
+    assert_eq!(log.commits.len(), 1);
+    assert_eq!(log.commits[0].subject, "vault commit");
+    let detail = vault.git_commit(&log.commits[0].oid).unwrap();
+    assert_eq!(detail.commit.subject, "vault commit");
+    assert!(
+        detail
+            .files
+            .iter()
+            .any(|f| f.path == "areas/home/status.md")
+    );
+}

@@ -6,12 +6,14 @@
  * - The page validates the result as plain JSON shaped like a Vega spec (vega-spec.ts), then attaches rows.
  * - Vega runs in the page with its expression interpreter (`ast: true`): no eval, no 'unsafe-eval'. Its loader
  *   refuses every request; the renderer is SVG.
+ * - Tooltips use a custom handler (lib/chart-tooltip.ts): text nodes only, no native `title`, none on thumbnails.
  */
 import type { ChartRow } from "@lares/core";
 import { useEffect, useRef, useState } from "react";
 import { parse, View } from "vega";
 import { expressionInterpreter } from "vega-interpreter";
 import { type ChartTokens, themedSpec } from "./lib/chart-theme.ts";
+import { createChartTooltip, noTooltip } from "./lib/chart-tooltip.ts";
 import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
 
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
@@ -122,6 +124,8 @@ export default function Chart(props: {
     let view: View | null = null;
     let cancelled = false;
     const thumbnail = props.thumbnail === true;
+    // Thumbnails show no tooltip, not even Vega's native `title`; a view's chart shows one themed element.
+    const tooltip = thumbnail ? null : createChartTooltip();
     const spec = {
       ...themedSpec(props.chart, props.rows, {
         tokens: tokens(),
@@ -140,6 +144,7 @@ export default function Chart(props: {
           renderer: "svg",
           container: element,
           hover: !thumbnail,
+          tooltip: tooltip?.handler ?? noTooltip,
         });
         return view.runAsync();
       })
@@ -149,6 +154,7 @@ export default function Chart(props: {
     return () => {
       cancelled = true;
       view?.finalize();
+      tooltip?.destroy();
     };
   }, [props.chart, props.rows, props.thumbnail]);
   if (error !== null) {

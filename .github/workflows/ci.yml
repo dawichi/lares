@@ -273,6 +273,11 @@ jobs:
           rustup toolchain install "$channel" --profile minimal
           rustc --version
 
+      - name: Check Git history isolation on Windows
+        if: ${{ !cancelled() }}
+        working-directory: template/.lares/app/desktop
+        run: cargo test --locked -p lares-vault-access --lib git_history_uses_the_vaults_own_git_folder_only
+
       - name: Build the UI bundle
         if: ${{ !cancelled() }}
         working-directory: template/.lares/app/desktop/ui

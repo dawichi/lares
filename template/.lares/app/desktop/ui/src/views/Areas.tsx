@@ -7,6 +7,7 @@
 import {
   type AreaTab,
   areaTabs,
+  areaViewOrder,
   parseMarkdown,
   type VaultPath,
   type VaultSnapshot,
@@ -18,8 +19,10 @@ import Ellipsis from "lucide-react/icons/ellipsis";
 import FileText from "lucide-react/icons/file-text";
 import FolderOpen from "lucide-react/icons/folder-open";
 import History from "lucide-react/icons/history";
+import Maximize2 from "lucide-react/icons/maximize-2";
 import Sparkles from "lucide-react/icons/sparkles";
 import { useMemo, useState } from "react";
+import { AreaIcon } from "../components/AreaIcon.tsx";
 import { Empty, PageHeader, SectionTitle, SourceRef, useShowReferences } from "../components/common.tsx";
 import { PromptButton, PromptDialog } from "../components/PromptDialog.tsx";
 import { Badge } from "../components/ui/badge.tsx";
@@ -43,10 +46,12 @@ import {
 } from "../components/ui/dropdown-menu.tsx";
 import { NativeSelect } from "../components/ui/input.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { relative } from "../dates.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize, leadingTitle, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { type Area, areas, linkTargets, noteBody, tables, viewSpansRow } from "../lib/vault-model.ts";
+import { areaTabRoute } from "../lib/view-groups.ts";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
@@ -54,7 +59,7 @@ import { useVault } from "../vault.tsx";
 import { TableView } from "./Data.tsx";
 import { ViewChart } from "./ViewKinds.tsx";
 
-const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs"]);
+const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs", "view_order", "icon", "color"]);
 
 const show = (value: unknown) =>
   typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : JSON.stringify(value);
@@ -106,25 +111,41 @@ function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
         snapshot={props.snapshot}
         heading
         menu={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={`More for ${props.view.title}`}>
-                <Ellipsis aria-hidden="true" size={16} />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setOpen(true)}>
-                <Sparkles aria-hidden="true" />
-                Customize this view
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={href({ view: "views", name: props.view.name })}>
-                  <ChartColumn aria-hidden="true" />
-                  Open on its own
-                </a>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" asChild>
+                  <a
+                    href={href({ view: "views", name: props.view.name })}
+                    aria-label={`Open ${props.view.title} on its own`}
+                    data-expand-view={props.view.name}
+                  >
+                    <Maximize2 aria-hidden="true" size={16} />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Open on its own</TooltipContent>
+            </Tooltip>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label={`More for ${props.view.title}`}>
+                  <Ellipsis aria-hidden="true" size={16} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setOpen(true)}>
+                  <Sparkles aria-hidden="true" />
+                  Customize this view
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a href={href({ view: "views", name: props.view.name })} data-expand-view={props.view.name}>
+                    <ChartColumn aria-hidden="true" />
+                    Open on its own
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         }
       />
       <PromptDialog target={{ kind: "edit-view", view: props.view.name }} open={open} onOpenChange={setOpen} />
@@ -180,7 +201,7 @@ function AreaTabs(props: { readonly area: string; readonly tabs: readonly AreaTa
           return (
             <li key={t.slug}>
               <a
-                href={href({ view: "areas", area: props.area, ...(t.kind === "overview" ? {} : { tab: t.slug }) })}
+                href={href(areaTabRoute(props.area, props.tabs, t))}
                 aria-current={active ? "page" : undefined}
                 data-area-tab={t.slug}
                 className={cn(
@@ -203,6 +224,16 @@ function AreaTabs(props: { readonly area: string; readonly tabs: readonly AreaTa
   );
 }
 
+/**
+ * True when the area's `view_order` lists views of this tab: the owner chose an order, so the tab shows its views
+ * as one ordered grid (core already sorted `tab.views`). Without a list, or with only names that aren't on the
+ * tab, the stock layout stays.
+ */
+function hasViewOrder(snapshot: VaultSnapshot, area: string, tab: AreaTab): boolean {
+  const names = new Set(tab.views.map((v) => v.name));
+  return (areaViewOrder(snapshot, area).get(tab.slug) ?? []).some((name) => names.has(name));
+}
+
 function AreaDetail(props: {
   readonly area: Area;
   readonly snapshot: VaultSnapshot;
@@ -219,11 +250,17 @@ function AreaDetail(props: {
   const tabs = areaTabs(snapshot, area.name);
   const current = tabs.find((t) => t.slug === props.tab) ?? tabs[0];
   const tabLabel = current?.kind === "views" ? current.label : undefined;
+  const ordered = current !== undefined && current.kind === "overview" && hasViewOrder(snapshot, area.name, current);
   return (
     <>
       <PageHeader
         back={{ href: href({ view: "areas" }), label: "Back to Areas" }}
-        title={area.title}
+        title={
+          <>
+            <AreaIcon icon={area.icon} color={area.color} size={24} className="mr-2.5 inline-block align-[-0.12em]" />
+            {area.title}
+          </>
+        }
         {...(area.updated !== undefined
           ? {
               description: `Updated ${dates.date(area.updated, { weekday: false })} · ${relative(props.today, area.updated)}`,
@@ -258,9 +295,10 @@ function AreaDetail(props: {
             </dl>
           )}
           <div className="flex flex-col gap-8">
-            {(current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
-              <AreaView key={v.name} view={v} snapshot={snapshot} />
-            ))}
+            {!ordered &&
+              (current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
+                <AreaView key={v.name} view={v} snapshot={snapshot} />
+              ))}
             {body.trim() === "" ? (
               <Empty icon={<FileText />}>This status note has no text yet.</Empty>
             ) : (
@@ -268,10 +306,14 @@ function AreaDetail(props: {
                 <Markdown text={body} links={links} />
               </article>
             )}
-            {(current?.views.filter((v) => v.kind !== "stat").length ?? 0) > 0 && (
-              <section aria-labelledby="area-views">
+            {(ordered ? (current?.views.length ?? 0) : (current?.views.filter((v) => v.kind !== "stat").length ?? 0)) >
+              0 && (
+              <section aria-labelledby="area-views" data-area-views-ordered={ordered ? "" : undefined}>
                 <SectionTitle id="area-views">Views</SectionTitle>
-                <ViewGrid views={current?.views.filter((v) => v.kind !== "stat") ?? []} snapshot={snapshot} />
+                <ViewGrid
+                  views={ordered ? (current?.views ?? []) : (current?.views.filter((v) => v.kind !== "stat") ?? [])}
+                  snapshot={snapshot}
+                />
               </section>
             )}
           </div>
@@ -341,7 +383,10 @@ export function AreasPage(props: {
                 <Card className="transition-quick flex h-full flex-col group-hover:border-primary/40 group-hover:shadow-sm">
                   <CardContent className="flex flex-1 flex-col gap-2 pt-4">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="font-semibold group-hover:text-primary">{area.title}</h2>
+                      <h2 className="flex min-w-0 items-center gap-2 font-semibold group-hover:text-primary">
+                        <AreaIcon icon={area.icon} color={area.color} size={18} />
+                        <span className="min-w-0">{area.title}</span>
+                      </h2>
                       {area.views.length > 0 && (
                         <Badge tone="neutral" className="font-normal">
                           <ChartColumn aria-hidden="true" />

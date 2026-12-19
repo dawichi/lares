@@ -6,7 +6,9 @@
  *   3. the capability ACL holds: only the vault commands are allowed, every core plugin command is denied.
  * The results go back to Rust, which prints them and exits 0 (all passed) or 1.
  */
-import { buildSnapshot, readVaultFiles } from "@lares/core";
+import { buildSnapshot, type ChartRow, readVaultFiles } from "@lares/core";
+import { type ComponentType, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { DESKTOP, invoke } from "./ipc.ts";
 import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
@@ -129,6 +131,167 @@ async function visit(root: HTMLElement, hash: string, ready?: (root: HTMLElement
 async function escapeFrom(element: Element | null | undefined) {
   if (element !== null && element !== undefined) await waitFor(() => element.contains(document.activeElement));
   pressKey(document.activeElement, "Escape");
+}
+
+/** Fictional chart rows; the first name is markup-looking text that must reach the tooltip as plain text. */
+const TOOLTIP_MARKUP = '<b>Bold</b> <img src=x onerror="window.__laresTooltipRan=1">';
+const TOOLTIP_ROWS: ChartRow[] = [
+  { item: TOOLTIP_MARKUP, amount: 731 },
+  { item: "Plain row", amount: 412 },
+];
+/** A bar chart whose tooltip encoding has its own field titles, so only a tooltip can show them. */
+const TOOLTIP_CHART = {
+  mark: "bar",
+  encoding: {
+    x: { field: "item", type: "nominal" },
+    y: { field: "amount", type: "quantitative" },
+    tooltip: [
+      { field: "item", type: "nominal", title: "Item name" },
+      { field: "amount", type: "quantitative", title: "Spent amount" },
+    ],
+  },
+};
+
+type ChartProps = { chart: Record<string, unknown>; rows: readonly ChartRow[]; thumbnail?: boolean };
+
+/** The chart tooltip a person can see: attached, shown, not faded out and not marked hidden. */
+function visibleChartTooltip(): HTMLElement | null {
+  for (const el of document.querySelectorAll<HTMLElement>('[role="tooltip"][data-chart-tooltip]')) {
+    const style = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    const shown =
+      !el.hidden &&
+      el.getAttribute("aria-hidden") !== "true" &&
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) > 0 &&
+      box.width > 0 &&
+      box.height > 0;
+    if (shown) return el;
+  }
+  return null;
+}
+
+/** Mounts the real production Chart in its own React root (so no app page or data is involved). */
+function mountChart(Chart: ComponentType<ChartProps>, thumbnail: boolean) {
+  const host = document.createElement("div");
+  host.style.setProperty("position", "fixed");
+  host.style.setProperty("left", "8px");
+  host.style.setProperty("top", "8px");
+  host.style.setProperty("width", "640px");
+  document.body.append(host);
+  const reactRoot = createRoot(host);
+  reactRoot.render(
+    createElement(Chart, { chart: TOOLTIP_CHART, rows: TOOLTIP_ROWS, ...(thumbnail ? { thumbnail: true } : {}) }),
+  );
+  return {
+    host,
+    /** The drawn bar of the row whose name is `item`, once Vega has drawn it. */
+    bar: (item: string) =>
+      waitFor(
+        () =>
+          [...host.querySelectorAll<SVGElement>(".mark-rect path")].find(
+            (p) => (p as unknown as { __data__?: { datum?: { item?: unknown } } }).__data__?.datum?.item === item,
+          ) ?? null,
+      ),
+    unmount: () => {
+      reactRoot.unmount();
+      host.remove();
+    },
+  };
+}
+
+/** A pointer event at the centre of an SVG mark, as the browser dispatches it for a real pointer. */
+function pointerAt(mark: Element, type: "pointermove" | "mouseout") {
+  const box = mark.getBoundingClientRect();
+  const init = { bubbles: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  mark.dispatchEvent(
+    type === "mouseout"
+      ? new MouseEvent(type, init)
+      : new PointerEvent(type, { ...init, pointerId: 1, pointerType: "mouse", isPrimary: true }),
+  );
+}
+
+/**
+ * The chart tooltip (the real Chart component under the real CSP): hovering a mark shows a
+ * [role=tooltip][data-chart-tooltip] with the tooltip encoding's field titles and values, markup-looking text
+ * stays text, mouseout hides it, and a thumbnail never shows one. Mounts its own charts and removes them.
+ */
+async function checkChartTooltip(Chart: ComponentType<ChartProps>): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = (name: string, problem: string | null, detail: string) =>
+    checks.push({ name, ok: problem === null, detail: problem ?? detail });
+  const view = mountChart(Chart, false);
+  let shown: HTMLElement | null = null;
+  try {
+    const mark = await view.bar(TOOLTIP_MARKUP);
+    if (mark === null) {
+      const why = view.host.querySelector('[role="alert"]')?.textContent ?? "no bar drawn for the row";
+      for (const name of [
+        "shows field titles and values",
+        "shows markup-looking text as plain text",
+        "hides on mouseout",
+      ])
+        add(`a chart tooltip ${name}`, why, "");
+    } else {
+      pointerAt(mark, "pointermove");
+      shown = await waitFor(visibleChartTooltip);
+      const text = shown?.textContent ?? "";
+      const missing = ["Item name", "Spent amount", TOOLTIP_MARKUP, "731"].filter((part) => !text.includes(part));
+      const other = ["Plain row", "412"].filter((part) => text.includes(part));
+      add(
+        "a chart tooltip shows field titles and values",
+        shown === null
+          ? "no visible [role=tooltip][data-chart-tooltip] after pointermove on a mark"
+          : missing.length > 0
+            ? `missing ${JSON.stringify(missing)} in ${JSON.stringify(text)}`
+            : other.length > 0
+              ? `also shows the other row's ${JSON.stringify(other)}`
+              : null,
+        `${JSON.stringify(text)}`,
+      );
+      const injected = shown?.querySelector("img, b, script, svg, iframe, a, [onerror]") ?? null;
+      const ran = (window as unknown as Record<string, unknown>)["__laresTooltipRan"] !== undefined;
+      add(
+        "a chart tooltip shows markup-looking text as plain text",
+        shown === null
+          ? "no tooltip shown"
+          : injected !== null
+            ? `rendered a <${injected.nodeName.toLowerCase()}> element`
+            : ran
+              ? "an injected handler ran"
+              : null,
+        "the markup stayed text, with no element created and no script run",
+      );
+      pointerAt(mark, "mouseout");
+      const hidden = shown === null ? null : await waitFor(() => visibleChartTooltip() === null);
+      add(
+        "a chart tooltip hides on mouseout",
+        shown === null ? "no tooltip was shown to hide" : hidden === null ? "still visible after mouseout" : null,
+        "hidden after mouseout",
+      );
+    }
+  } finally {
+    view.unmount();
+  }
+  // A thumbnail (a small preview inside a view card) has no hover interaction: its marks never show a tooltip.
+  const thumbnail = mountChart(Chart, true);
+  try {
+    const mark = await thumbnail.bar(TOOLTIP_MARKUP);
+    if (mark !== null) {
+      pointerAt(mark, "pointermove");
+      await pause(300);
+    }
+    const leaked = visibleChartTooltip();
+    add(
+      "a chart thumbnail never shows a tooltip",
+      mark === null ? "no thumbnail bar drawn" : leaked !== null ? `shows ${JSON.stringify(leaked.textContent)}` : null,
+      "no tooltip after pointermove on a thumbnail mark",
+    );
+  } finally {
+    thumbnail.unmount();
+  }
+  return checks;
 }
 
 /** Mounts the real app and visits every view (spec/ui.md, Views), its dialogs, menus, tooltips and toasts. */
@@ -821,6 +984,248 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     );
   }
 
+  // The expand link on an area view: a real link to the view's own page, whose back arrow returns to the exact tab.
+  {
+    await visit(root, "#/areas/car/costs");
+    const expand = root.querySelector<HTMLAnchorElement>('a[data-expand-view="car-costs-by-month"]');
+    const expandHref = expand?.getAttribute("href");
+    const expandLabel = expand?.getAttribute("aria-label");
+    expand?.click();
+    const header = await waitFor(
+      () =>
+        window.location.hash === "#/views/car-costs-by-month" &&
+        root.querySelector("main header h1")?.textContent === "Car costs by month" &&
+        root.querySelector<HTMLAnchorElement>('main header a[aria-label^="Back to"]'),
+    );
+    const backHref = header?.getAttribute("href");
+    const backLabel = header?.getAttribute("aria-label");
+    header?.click();
+    const returned = await waitFor(
+      () =>
+        window.location.hash === "#/areas/car/costs" &&
+        root.querySelector('a[data-expand-view="car-costs-by-month"]') &&
+        window.location.hash,
+    );
+    add(
+      "an area view's expand link opens it on its own, and Back returns to the exact area tab",
+      expand === null
+        ? "no expand link"
+        : expandHref !== "#/views/car-costs-by-month" || expandLabel !== "Open Car costs by month on its own"
+          ? `expand link ${expandHref} (${expandLabel})`
+          : header === null
+            ? "no back link on the view page"
+            : backHref !== "#/areas/car/costs" || backLabel !== "Back to Car · Costs"
+              ? `back link ${backHref} (${backLabel})`
+              : returned !== "#/areas/car/costs"
+                ? `Back went to ${window.location.hash}`
+                : null,
+      `${expandHref} → ${backLabel}`,
+    );
+  }
+
+  // Escape from a view opened through an area tab's expand link returns to that exact tab (and only then).
+  {
+    await visit(root, "#/areas/car/costs");
+    root.querySelector<HTMLAnchorElement>('a[data-expand-view="car-costs-by-month"]')?.click();
+    const opened = await waitFor(
+      () =>
+        window.location.hash === "#/views/car-costs-by-month" &&
+        root.querySelector("main header h1")?.textContent === "Car costs by month",
+    );
+    pressKey(document.body, "Escape");
+    const returned = await waitFor(
+      () =>
+        window.location.hash === "#/areas/car/costs" &&
+        root.querySelector('a[data-expand-view="car-costs-by-month"]') !== null,
+    );
+    add(
+      "Escape from an expanded area view returns to the area tab it was opened from",
+      opened === null
+        ? `the expand link opened ${window.location.hash}`
+        : returned === null
+          ? `Escape left the view on ${window.location.hash}`
+          : null,
+      "#/areas/car/costs",
+    );
+  }
+
+  // Personalized areas (v0.4.7). scripts/selftest-vault.ts lists the areas Career then Car (area_order), gives
+  // Career the briefcase icon in blue and Car neither, and lists "by month" first on Car's Costs tab (view_order),
+  // where the file-name order would put "by kind" first. Every place that lists areas or views uses that priority.
+  {
+    const hrefOf = (a: Element) => a.getAttribute("href") ?? "";
+    const iconOf = (scope: ParentNode | null | undefined) => {
+      const icon = scope?.querySelector("[data-area-icon]");
+      return icon === null || icon === undefined
+        ? "none"
+        : `${icon.getAttribute("data-area-icon")}/${icon.getAttribute("data-area-color") ?? "no colour"}`;
+    };
+    // The icons' colours in light and in dark, next to what the chart palette's first colour is in each. The theme is
+    // set on the document (as Settings does) and put back afterwards; computed styles are read at once, so no timer.
+    const tints = (find: () => (Element | null | undefined)[]) => {
+      const html = document.documentElement;
+      const before = html.dataset["theme"];
+      const result = { light: [] as string[], dark: [] as string[], palette: { light: "", dark: "" } };
+      try {
+        for (const theme of ["light", "dark"] as const) {
+          html.dataset["theme"] = theme;
+          const probe = document.createElement("span");
+          probe.style.color = "var(--chart-1)";
+          document.body.append(probe);
+          result.palette[theme] = getComputedStyle(probe).color;
+          probe.remove();
+          result[theme] = find().map((el) =>
+            el === null || el === undefined ? "missing" : getComputedStyle(el).color,
+          );
+        }
+      } finally {
+        if (before === undefined) delete html.dataset["theme"];
+        else html.dataset["theme"] = before;
+      }
+      return result;
+    };
+
+    await visit(root, "#/areas");
+    const cards = [...root.querySelectorAll<HTMLElement>("[data-area-cards] > li")].map((li) => ({
+      href: hrefOf(li.querySelector("a") ?? li),
+      title: li.querySelector("h2")?.textContent?.trim() ?? "",
+      icon: iconOf(li),
+    }));
+    const sidebar = root.querySelector<HTMLElement>('nav[aria-label="Main"]');
+    const toggle = sidebar?.querySelector<HTMLButtonElement>('[data-section="Areas"] button[aria-expanded]');
+    if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+    const sidebarLinks = await waitFor(() => {
+      const found = [...(sidebar?.querySelectorAll('[data-section="Areas"] ul a[href^="#/areas/"]') ?? [])];
+      return found.length > 0 ? found : null;
+    });
+    const sidebarHrefs = (sidebarLinks ?? []).map(hrefOf);
+    const cardHrefs = cards.map((c) => c.href);
+    const rest = cards.slice(2).map((c) => c.title);
+    const alphabetical = [...rest].sort((a, b) => a.localeCompare(b));
+    add(
+      "area cards list the areas from dashboard.area_order first, then the others by title",
+      cardHrefs[0] !== "#/areas/career" || cardHrefs[1] !== "#/areas/car"
+        ? `first cards ${cardHrefs.slice(0, 3).join(", ")}`
+        : new Set(cardHrefs).size !== cardHrefs.length || cards.length < 3
+          ? `${cards.length} cards, ${new Set(cardHrefs).size} different`
+          : rest.join("|") !== alphabetical.join("|")
+            ? `the others are ${rest.join("|")}`
+            : null,
+      cards
+        .slice(0, 3)
+        .map((c) => c.title)
+        .join(" · "),
+    );
+    add(
+      "the sidebar lists the areas in the same order as the area cards",
+      sidebarLinks === null
+        ? "no area links in the sidebar"
+        : sidebarHrefs.join("|") !== cardHrefs.join("|")
+          ? `sidebar ${sidebarHrefs.join("|")}, cards ${cardHrefs.join("|")}`
+          : null,
+      `${sidebarHrefs.length} areas`,
+    );
+    const sidebarIcon = (area: string) =>
+      iconOf(sidebar?.querySelector(`[data-section="Areas"] a[href="#/areas/${area}"]`));
+    const cardIcon = (area: string) => cards.find((c) => c.href === `#/areas/${area}`)?.icon ?? "no card";
+    const careerIcon = () => [
+      sidebar?.querySelector('[data-section="Areas"] a[href="#/areas/career"] [data-area-icon]'),
+      root.querySelector('[data-area-cards] a[href="#/areas/career"] [data-area-icon]'),
+    ];
+    const listTint = tints(careerIcon);
+
+    // The career and car pages: the header carries the icon (Career) or nothing (Car); no raw field rows.
+    await visit(root, "#/areas/career");
+    const careerHeader = root.querySelector("main header h1");
+    // Read now: React reuses this h1 for the next area page, so the element would show Car's title by then.
+    const careerHeaderIcon = iconOf(careerHeader);
+    const careerFields = [...root.querySelectorAll("[data-area-fields] dt")].map((dt) => dt.textContent ?? "");
+    const headerTint = tints(() => [
+      sidebar?.querySelector('[data-section="Areas"] a[href="#/areas/career"] [data-area-icon]'),
+      careerHeader?.querySelector("[data-area-icon]"),
+    ]);
+    await visit(root, "#/areas/car");
+    const carHeader = root.querySelector("main header h1");
+    const carFields = [...root.querySelectorAll("[data-area-fields] dt")].map((dt) => dt.textContent ?? "");
+    const rawField = [...careerFields, ...carFields].find((f) => /^(icon|colou?r|view order)$/i.test(f.trim()));
+    add(
+      "an area's icon and colour show in the sidebar, the area card and the area header, and an unadorned area has none",
+      sidebarIcon("career") !== "briefcase/blue"
+        ? `sidebar Career: ${sidebarIcon("career")}`
+        : cardIcon("career") !== "briefcase/blue"
+          ? `card Career: ${cardIcon("career")}`
+          : careerHeaderIcon !== "briefcase/blue"
+            ? `header Career: ${careerHeaderIcon}`
+            : sidebarIcon("car") !== "none" || cardIcon("car") !== "none" || iconOf(carHeader) !== "none"
+              ? `Car shows an icon: sidebar ${sidebarIcon("car")}, card ${cardIcon("car")}, header ${iconOf(carHeader)}`
+              : rawField !== undefined
+                ? `the area page lists "${rawField}" as a field`
+                : null,
+      "Career briefcase/blue in three places; Car none",
+    );
+
+    // The tint follows the theme: the chart palette's first colour, which differs between light and dark.
+    const tintProblem = (name: string, found: ReturnType<typeof tints>) =>
+      found.palette.light === found.palette.dark
+        ? `the palette's first colour is ${found.palette.light} in both themes`
+        : found.light.some((c) => c !== found.palette.light)
+          ? `${name} light: ${found.light.join(", ")}, expected ${found.palette.light}`
+          : found.dark.some((c) => c !== found.palette.dark)
+            ? `${name} dark: ${found.dark.join(", ")}, expected ${found.palette.dark}`
+            : null;
+    add(
+      "an area's colour tints its icon from the chart palette in the sidebar, the card and the header, in light and dark",
+      tintProblem("sidebar and card", listTint) ?? tintProblem("sidebar and header", headerTint),
+      `${listTint.palette.light} (light), ${listTint.palette.dark} (dark)`,
+    );
+
+    // The Views page: groups follow the same area order, and each group lists its views as its area's tabs do.
+    await visit(root, "#/views");
+    const groups = [...root.querySelectorAll<HTMLElement>("[data-view-group-section]")].map((section) => ({
+      key: section.dataset["viewGroupSection"] ?? "",
+      title: section.querySelector("h2")?.textContent?.trim() ?? "",
+      views: [...section.querySelectorAll<HTMLElement>("[data-view-card]")].map((c) => c.dataset["viewCard"] ?? ""),
+    }));
+    const areaGroups = groups.filter((g) => g.key.startsWith("area:"));
+    const groupNames = areaGroups.map((g) => g.key.slice("area:".length));
+    const cardNames = cardHrefs.map((h) => h.slice("#/areas/".length)).filter((n) => groupNames.includes(n));
+    const car = areaGroups.find((g) => g.key === "area:car");
+    add(
+      "Views groups follow the area order: own page first, then Career, Car and the other areas as the cards list them",
+      groups[0]?.key !== "page"
+        ? `first group ${groups[0]?.key}`
+        : groupNames[0] !== "career" || groupNames[1] !== "car"
+          ? `area groups ${groupNames.join(", ")}`
+          : groupNames.join("|") !== cardNames.join("|")
+            ? `groups ${groupNames.join("|")}, cards ${cardNames.join("|")}`
+            : areaGroups[0]?.title !== "Career" || car?.title !== "Car"
+              ? `headings ${areaGroups[0]?.title}, ${car?.title}`
+              : null,
+      areaGroups
+        .slice(0, 3)
+        .map((g) => g.title)
+        .join(" · "),
+    );
+
+    // Car's tabs: Overview first, Costs with "by month" before "by kind" (view_order), Table last, on both pages.
+    await visit(root, "#/areas/car/costs");
+    const costLinks = () => [...root.querySelectorAll('[data-area-tab-views="costs"] a[data-expand-view]')];
+    await waitFor(() => costLinks().length >= 2);
+    const costs = costLinks().map((a) => a.getAttribute("data-expand-view") ?? "");
+    const expectedCosts = ["car-costs-by-month", "car-costs-by-kind"];
+    add(
+      "view_order puts the listed view first on an area's tab, and the Views page lists the same order",
+      costs.join("|") !== expectedCosts.join("|")
+        ? `Costs tab ${costs.join("|")}`
+        : car === undefined
+          ? "no Car group on the Views page"
+          : car.views.join("|") !== ["car-overview", ...expectedCosts, "car-cost-log"].join("|")
+            ? `Views page Car group ${car.views.join("|")}`
+            : null,
+      `${costs.join(" → ")}`,
+    );
+  }
+
   // A table view: formatted, sorted rows; a row opens its record sheet.
   {
     await visit(root, "#/areas/car/table");
@@ -1093,9 +1498,14 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     detail: chartChunkLoaded() ? "loaded" : "never loaded",
   });
   // The Vega-Lite compile worker can't make any request and has no access to the token's storage.
-  const { probeCompiler, probeSeries } = await import("./chart.tsx");
+  const { default: Chart, probeCompiler, probeSeries } = await import("./chart.tsx");
   const series = await probeSeries().catch((e: unknown) => String(e));
   add("a grouped chart draws both lines", series === 2 ? null : String(series), "2 SVG lines");
+  checks.push(
+    ...(await checkChartTooltip(Chart as ComponentType<ChartProps>).catch((e: unknown) => [
+      { name: "a chart tooltip check ran", ok: false, detail: e instanceof Error ? e.message : String(e) },
+    ])),
+  );
   const reach = await probeCompiler().catch((e: unknown) => ({ error: String(e) }) as Record<string, string>);
   const allowed = Object.entries(reach).filter(([k, v]) => k !== "sessionStorage" && !v.startsWith("refused"));
   checks.push({

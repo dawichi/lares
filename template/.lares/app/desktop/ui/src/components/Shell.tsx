@@ -24,6 +24,7 @@ import { type Area, areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
+import { AreaIcon } from "./AreaIcon.tsx";
 import { Button } from "./ui/button.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "./ui/collapsible.tsx";
 import {
@@ -79,6 +80,8 @@ function Section(props: {
     readonly label: string;
     readonly to: Route;
     readonly active: boolean;
+    readonly icon?: unknown;
+    readonly color?: unknown;
   }[];
 }) {
   const inside = props.items.some((i) => i.active);
@@ -114,6 +117,7 @@ function Section(props: {
                       isActive={item.active}
                       aria-current={item.active ? "page" : undefined}
                     >
+                      <AreaIcon icon={item.icon} color={item.color} size={14} />
                       <span>{item.label}</span>
                     </SidebarMenuSubButton>
                   </li>
@@ -211,6 +215,8 @@ function Navigation(props: { readonly route: Route; readonly hide: () => void })
                     label: a.title,
                     to: { view: "areas", area: a.name },
                     active: (route.view === "areas" && route.area === a.name) || noteArea === a.name,
+                    icon: a.icon,
+                    color: a.color,
                   }))}
                 />
                 {/* One link to the grid of every view: a list of each view grows too long, and every view is also on

@@ -104,6 +104,15 @@
             }
           }
         },
+        "area_order": {
+          "type": "array",
+          "description": "Area folder names (areas/<name>), listed first in this order wherever the dashboard lists areas. Areas not listed follow alphabetically by title. A name that matches no area is a doctor warning, not an error.",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/\\\\:]+$"
+          }
+        },
         "custom_icon": { "type": "boolean" },
         "app_name": {
           "type": "string",

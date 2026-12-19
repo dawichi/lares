@@ -4,6 +4,8 @@ Last updated: 2026-12-19. Milestones are in [`../delivery-plan.md`](../delivery-
 
 ## Current state
 
+- **v0.4.7** — [Chart tooltips, navigation and area order](../../migrations/v0.4.7.md). Area views open directly and support contextual Back. Views follow the configured area, tab and view order. Area icons and accents are optional. Upgrading from v0.4.6 requires terminal confirmation because the core entry point changes.
+
 - **v0.4.6** — [Chart text and size, reviewed local interface edits](../../migrations/v0.4.6.md) (LARES-108). Agents can draft, review and apply local presentation edits. Upgrade plans flag overlapping changes. Upgrading from v0.4.5 is security-sensitive (`ui.ts`, `main.ts`) and needs `--terminal`.
 
 - **v0.4.5** — [Grouped charts, open Agenda, reviewed history maintenance and approval guidance](../../migrations/v0.4.5.md) (LARES-103–106). Sensitive approvals remain manual.

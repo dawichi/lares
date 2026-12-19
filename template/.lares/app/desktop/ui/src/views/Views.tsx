@@ -6,21 +6,30 @@
 import { type VaultPath, type VaultSnapshot, type ViewRecord, viewRows } from "@lares/core";
 import ChartColumn from "lucide-react/icons/chart-column";
 import FolderOpen from "lucide-react/icons/folder-open";
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
+import { AreaIcon } from "../components/AreaIcon.tsx";
 import { Empty, PageHeader } from "../components/common.tsx";
 import { PromptButton } from "../components/PromptDialog.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Card } from "../components/ui/card.tsx";
-import { areas, viewSource } from "../lib/vault-model.ts";
+import { type Area, areas, viewSource } from "../lib/vault-model.ts";
+import { groupViews, type ViewGroup, viewHome } from "../lib/view-groups.ts";
 import { href } from "../router.ts";
 import { ViewChart, ViewThumb, viewKindLabel } from "./ViewKinds.tsx";
 
-function ViewCard(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot; readonly area?: string }) {
+function ViewCard(props: {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly group: string;
+  /** The tab label, shown when the group's views sit on several tabs; absent when the heading already says it all. */
+  readonly tab?: string | undefined;
+}) {
   const { view } = props;
   const rows = useMemo(() => viewRows(view, props.snapshot), [view, props.snapshot]);
   return (
     <li
       data-view-card={view.name}
+      data-view-group={props.group}
       data-view-kind={view.kind}
       data-single-colour={
         (view.chart?.["encoding"] as { color?: { value?: unknown } } | undefined)?.color?.value !== undefined
@@ -37,21 +46,15 @@ function ViewCard(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
             <ViewThumb view={view} snapshot={props.snapshot} />
           </div>
           <div className="flex flex-1 flex-col gap-1 p-4">
-            <h2 className="leading-snug font-semibold group-hover:text-primary">{view.title}</h2>
+            <h3 className="leading-snug font-semibold group-hover:text-primary">{view.title}</h3>
             <p className="text-xs text-muted-foreground">
               {viewKindLabel(view)} · {viewSource(view)} · {rows.length} {rows.length === 1 ? "row" : "rows"}
             </p>
             <div className="mt-auto pt-2">
-              {typeof view.placement === "object" ? (
+              {props.tab !== undefined && (
                 <Badge tone="neutral" className="font-normal">
                   <FolderOpen aria-hidden="true" />
-                  On {props.area ?? view.placement.area}
-                  {view.placement.tab !== undefined ? ` · ${view.placement.tab}` : ""}
-                </Badge>
-              ) : (
-                <Badge tone="primary" className="font-normal">
-                  <ChartColumn aria-hidden="true" />
-                  Own page
+                  {props.tab}
                 </Badge>
               )}
             </div>
@@ -62,13 +65,49 @@ function ViewCard(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
   );
 }
 
+function ViewGroupSection(props: {
+  readonly group: ViewGroup;
+  readonly snapshot: VaultSnapshot;
+  readonly areas: readonly Area[];
+}) {
+  const { group } = props;
+  const area = group.area === undefined ? undefined : props.areas.find((a) => a.name === group.area);
+  const id = useId();
+  return (
+    <section aria-labelledby={id} data-view-group-section={group.key}>
+      <h2 id={id} className="mb-3 text-lg font-semibold">
+        {group.area !== undefined ? (
+          <a className="hover:text-primary hover:underline" href={href({ view: "areas", area: group.area })}>
+            <AreaIcon icon={area?.icon} color={area?.color} size={18} className="mr-2 inline-block align-[-0.15em]" />
+            {group.title}
+          </a>
+        ) : (
+          group.title
+        )}
+      </h2>
+      <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {group.views.map((entry) => (
+          <ViewCard
+            key={entry.view.name}
+            view={entry.view}
+            snapshot={props.snapshot}
+            group={group.key}
+            tab={group.showTabs ? entry.tab?.label : undefined}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function ViewsPage(props: {
   readonly snapshot: VaultSnapshot;
   readonly files: ReadonlyMap<VaultPath, string>;
   readonly name?: string | undefined;
 }) {
   const { views } = props.snapshot;
-  const areaTitles = new Map(areas(props.snapshot, props.files).map((a) => [a.name, a.title]));
+  const areaList = areas(props.snapshot, props.files);
+  const areaTitles = new Map(areaList.map((a) => [a.name, a.title]));
   if (props.name !== undefined) {
     const view = views.find((v) => v.name === props.name);
     if (view === undefined) {
@@ -81,7 +120,8 @@ export function ViewsPage(props: {
         </>
       );
     }
-    const area = typeof view.placement === "object" ? view.placement.area : undefined;
+    const placed = typeof view.placement === "object" ? view.placement.area : undefined;
+    const home = viewHome(props.snapshot, areaList, view);
     return (
       <>
         <PageHeader
@@ -89,12 +129,16 @@ export function ViewsPage(props: {
           title={view.title}
           {...(view.description !== undefined ? { lead: view.description } : {})}
           meta={
-            area !== undefined ? (
+            placed !== undefined ? (
               <p className="mt-2 text-xs text-muted-foreground">
                 Shown on the{" "}
-                <a className="font-medium text-primary hover:underline" href={href({ view: "areas", area })}>
-                  {areaTitles.get(area) ?? area}
-                </a>{" "}
+                {home !== undefined ? (
+                  <a className="font-medium text-primary hover:underline" href={href(home.route)}>
+                    {home.title}
+                  </a>
+                ) : (
+                  <span className="font-medium">{areaTitles.get(placed) ?? placed}</span>
+                )}{" "}
                 area page.
               </p>
             ) : undefined
@@ -123,18 +167,11 @@ export function ViewsPage(props: {
           Vega-Lite chart. Use New view to get a prompt for your agent.
         </Empty>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {views.map((v) => (
-            <ViewCard
-              key={v.name}
-              view={v}
-              snapshot={props.snapshot}
-              {...(typeof v.placement === "object"
-                ? { area: areaTitles.get(v.placement.area) ?? v.placement.area }
-                : {})}
-            />
+        <div className="flex flex-col gap-8">
+          {groupViews(props.snapshot, areaList).map((group) => (
+            <ViewGroupSection key={group.key} group={group} snapshot={props.snapshot} areas={areaList} />
           ))}
-        </ul>
+        </div>
       )}
     </>
   );

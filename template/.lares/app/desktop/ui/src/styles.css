@@ -224,6 +224,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A chart's tooltip (lib/chart-tooltip.ts): placed by script, never takes the pointer, same look as the app's tooltips. */
+[data-chart-tooltip] {
+  position: fixed;
+  width: max-content;
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  z-index: 60;
+  max-width: min(22rem, calc(100vw - 1rem));
+  pointer-events: none;
+  border-radius: var(--radius-md);
+  background: var(--foreground);
+  color: var(--background);
+  box-shadow: var(--elev-2);
+  padding: 0.375rem 0.625rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+[data-chart-tooltip] dl {
+  display: grid;
+  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  gap: 0.125rem 0.75rem;
+  margin: 0;
+}
+[data-chart-tooltip] dt {
+  opacity: 0.7;
+}
+[data-chart-tooltip] dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Motion (spec/ui.md): at most 150 ms, and none when the system asks for reduced motion. */
 @keyframes lares-fade-in {
   from {
@@ -272,4 +305,24 @@
   .sidebar-width {
     transition: width 150ms ease-out;
   }
+}
+
+/* An area's icon (components/AreaIcon.tsx): tinted with the chart palette in both themes; no colour keeps the text colour. */
+[data-area-icon][data-area-color="blue"] {
+  color: var(--chart-1);
+}
+[data-area-icon][data-area-color="amber"] {
+  color: var(--chart-2);
+}
+[data-area-icon][data-area-color="green"] {
+  color: var(--chart-3);
+}
+[data-area-icon][data-area-color="rose"] {
+  color: var(--chart-4);
+}
+[data-area-icon][data-area-color="violet"] {
+  color: var(--chart-5);
+}
+[data-area-icon][data-area-color="teal"] {
+  color: var(--chart-6);
 }

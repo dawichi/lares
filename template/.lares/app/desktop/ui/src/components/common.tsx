@@ -2,6 +2,7 @@
 import ArrowLeft from "lucide-react/icons/arrow-left";
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
+import { useBack } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 
 /**
@@ -14,6 +15,7 @@ export function PageHeader(props: {
   readonly description?: ReactNode;
   /** A prose lead under the title (an area's summary). */
   readonly lead?: ReactNode;
+  /** The page's fixed parent. Back goes to the page the visit came from when that is known, and here otherwise. */
   readonly back?: { readonly href: string; readonly label: string };
   readonly actions?: ReactNode;
   readonly above?: ReactNode;
@@ -25,16 +27,7 @@ export function PageHeader(props: {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         {/* On wide windows the back arrow sits in the left gutter, so the title lines up with the content. */}
         <div className="relative flex min-w-0 items-start gap-2">
-          {props.back !== undefined && (
-            <a
-              href={props.back.href}
-              aria-label={props.back.label}
-              title={props.back.label}
-              className="transition-quick -ml-2 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground lg:absolute lg:top-0 lg:-left-10 lg:ml-0"
-            >
-              <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
-            </a>
-          )}
+          {props.back !== undefined && <BackLink fallback={props.back} />}
           <div className="min-w-0">
             <h1 className="text-[1.625rem] leading-tight font-semibold text-balance">{props.title}</h1>
             {props.description !== undefined && (
@@ -53,6 +46,27 @@ export function PageHeader(props: {
         )}
       </div>
     </header>
+  );
+}
+
+/**
+ * The back arrow: the address and name of the page this visit came from when the history verifies it, and the
+ * page's fixed parent otherwise. The address is always the real target, so a modified click or a copied link
+ * works; only a plain click goes back in the history (keeping scroll position and focus).
+ */
+function BackLink(props: { readonly fallback: { readonly href: string; readonly label: string } }) {
+  const back = useBack(props.fallback);
+  return (
+    <a
+      href={back.href}
+      aria-label={back.label}
+      title={back.label}
+      data-page-back=""
+      {...(back.onClick !== undefined ? { onClick: back.onClick } : {})}
+      className="transition-quick -ml-2 mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground lg:absolute lg:top-0 lg:-left-10 lg:ml-0"
+    >
+      <ArrowLeft aria-hidden="true" size={18} strokeWidth={1.75} />
+    </a>
   );
 }
 

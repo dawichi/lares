@@ -197,7 +197,9 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-export const CORE_VERSION = "0.4.6";
+export const CORE_VERSION = "0.4.7";
+export { AREA_ICONS } from "./area-identity.ts";
+export * from "./area-order.ts";
 export * from "./area-tabs.ts";
 export { contextEntries, type Entry as ContextEntry, findContext, withheld } from "./context.ts";
 export {

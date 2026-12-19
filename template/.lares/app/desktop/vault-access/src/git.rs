@@ -206,7 +206,18 @@ impl Vault {
 
     /// Runs `git <args>` in the vault with the fixed hardening; stdout is read up to `cap` bytes.
     fn run_git(&self, args: &[&str], cap: u64) -> Result<Run, AccessError> {
-        let git_dir = self.git_dir()?;
+        // Checked first: a real `.git` folder in the vault root, never a symlink or a file.
+        let checked = self.git_dir()?;
+        // Windows: the canonical root is a verbatim `\\?\` path, which Git rejects as `GIT_DIR`. Git runs in
+        // the vault root (`current_dir` below), so the relative name selects the same checked folder, and
+        // there is still no parent lookup. Other platforms keep the absolute path.
+        #[cfg(windows)]
+        let git_dir = {
+            let _ = checked;
+            PathBuf::from(".git")
+        };
+        #[cfg(not(windows))]
+        let git_dir = checked;
         let sub = args.first().copied().unwrap_or("");
         let mut command = Command::new("git");
         command.env_clear();

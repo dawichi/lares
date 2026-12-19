@@ -5,11 +5,14 @@
  */
 
 import { RESERVED_SCHEMA_NAMES } from "./agenda-annotation.ts";
+import { stockAreaEnum } from "./area-identity.ts";
+import { areaOrderIssues } from "./area-order.ts";
+import { viewOrderIssues } from "./area-tabs.ts";
 import { readCsvTable } from "./csv.ts";
 import { ledgerIssues } from "./finance-ledger.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
-import type { CompiledSchema } from "./json-schema.ts";
+import type { CompiledSchema, SchemaViolation } from "./json-schema.ts";
 import { checkInstalledModules, loadModules, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
 import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
@@ -135,6 +138,31 @@ interface MarkdownResult {
   issues: DataIssue[];
 }
 
+const AREA_STATUS_PATH = /^areas\/[^/]+\/status\.md$/;
+
+/**
+ * An unknown `icon` or `color` on an area's status note is cosmetic: the dashboard falls back to
+ * its default, so the violation is a warning. Any other violation, and any other note, stays an error.
+ */
+function isAreaIdentityMiss(
+  path: VaultPath,
+  type: string,
+  frontmatter: Readonly<Record<string, unknown>>,
+  violation: SchemaViolation,
+  schema: CompiledSchema,
+): boolean {
+  const { field } = violation;
+  return (
+    type === "status" &&
+    AREA_STATUS_PATH.test(path) &&
+    violation.keyword === "enum" &&
+    field !== undefined &&
+    stockAreaEnum(schema.source, field) &&
+    violation.pointer === `/${field}` &&
+    typeof frontmatter[field] === "string"
+  );
+}
+
 function readMarkdown(path: VaultPath, text: string, schemas: SchemaSet): MarkdownResult {
   const parsed = parseMarkdown(path, text);
   if (parsed.issues.length > 0 || parsed.frontmatter === null) return { issues: [...parsed.issues] };
@@ -183,12 +211,23 @@ function readMarkdown(path: VaultPath, text: string, schemas: SchemaSet): Markdo
     return { issues: [issue("note.unknown-type", path, `No schema for note type "${String(type)}"`, { line: 2 })] };
   }
   const schema = schemas.types.get(type) as CompiledSchema;
-  const issues = schema.validate(parsed.frontmatter).map((v) =>
-    issue("note.schema-violation", path, v.field !== undefined ? `${v.field}: ${v.message}` : v.message, {
-      field: v.field,
-    }),
-  );
-  return { note: { path, type, frontmatter: parsed.frontmatter, bodyStartLine: parsed.bodyStartLine }, issues };
+  const { frontmatter } = parsed;
+  const issues = schema.validate(frontmatter).map((v) => {
+    const cosmetic = isAreaIdentityMiss(path, type, frontmatter, v, schema);
+    const message = cosmetic
+      ? v.field === "icon"
+        ? "Unknown area icon. The dashboard shows the title without an icon."
+        : "Unknown area color. The dashboard uses the default text color."
+      : v.message;
+    return issue(
+      "note.schema-violation",
+      path,
+      v.field !== undefined ? `${v.field}: ${message}` : message,
+      { field: v.field },
+      cosmetic ? "warning" : "error",
+    );
+  });
+  return { note: { path, type, frontmatter, bodyStartLine: parsed.bodyStartLine }, issues };
 }
 
 function keyOf(values: ReadonlyMap<string, CellValue>, fields: readonly string[]): string | null {
@@ -423,6 +462,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   const modules = loadModules(files, schemas, issues);
   checkInstalledModules(manifest, MANIFEST_PATH, modules, schemas, issues);
   checkModuleDependencies(schemas, modules, issues);
+  issues.push(...areaOrderIssues(manifest, files.keys()));
   const notes: NoteRecord[] = [];
   const registries: RegistryRecord[] = [];
   const paths = sortedPaths(files);
@@ -477,5 +517,18 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
 
   issues.sort((a, b) => (a.path === b.path ? (a.line ?? 0) - (b.line ?? 0) : a.path < b.path ? -1 : 1));
   const views = readViews(files, schemas, { datasets, registries, notes }, issues);
-  return { files: paths, manifest, schemas, modules, notes, registries, datasets, views, issues };
+  const snapshot: VaultSnapshot = {
+    files: paths,
+    manifest,
+    schemas,
+    modules,
+    notes,
+    registries,
+    datasets,
+    views,
+    issues,
+  };
+  // The views are read now: `view_order` can be checked against them (it shares the issues array).
+  issues.push(...viewOrderIssues(snapshot));
+  return snapshot;
 }

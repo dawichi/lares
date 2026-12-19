@@ -105,6 +105,41 @@ tabs: [Overview, Costs, Table]
 
 A declared tab with no views stays, with an empty state; Overview and Data keep their usual places unless declared. Each tab is a route, `#/areas/car/costs`.
 
+## Area order (v0.4.7)
+
+`.lares/manifest.yaml` may hold `dashboard.area_order`, an optional list of area folder slugs (the folder names under `areas/`, not titles):
+
+```yaml
+dashboard:
+  area_order: [car, work, media-log]
+```
+
+- Listed areas come first, in the listed order; unlisted areas follow, alphabetical by title. A slug with no area folder is skipped with a warning in `lares doctor` and the dashboard. Without the key the order is unchanged: alphabetical by title. No migration is required.
+- The order applies to the sidebar's Areas list, the Areas page and the groups on the Views page. Daily's recent list stays ordered by date.
+- On the **Views** page, views are grouped: first the standalone views (`placement: page`), then one group per area that has at least one view, in the same order, each with a heading that links to the area. An empty area has no group. Within a group, tabs are respected (Overview, or the position declared in `status.md` `tabs:`, including an explicit Overview, comes where the area page shows it). Every view appears in exactly one group, so every view stays reachable.
+- The owner changes it by asking their agent, which merges `area_order` into the existing `dashboard` mapping and preserves the allow-list, preferences, navigation and every other key. The dashboard only reads it.
+
+### View order (v0.4.7)
+
+An area's `status.md` may list the views of a tab in the order the owner wants, with `view_order`: a mapping from a tab label to a list of view names (the file name without `.view.yaml`):
+
+```yaml
+---
+type: status
+area: car
+tabs: [Overview, Costs]
+view_order:
+  Costs: [cost-by-year, cost-by-month]
+---
+```
+
+- The key is a tab label and matches like the tab routes do (`Costs` and `costs` are one tab), Overview included. A view is on the tab named by its `placement`.
+- Listed views come first, in the listed order. Views not listed follow, alphabetical by file name (the default order). Without `view_order`, nothing changes.
+- A name that matches no view, a view placed on another tab or area, a repeat, and a tab the area doesn't have are ignored and reported as warnings by `lares doctor` (`framework.view-order-*`). The list never hides a view.
+- The same order applies on the area page and in the area's group on the **Views** page. On Overview, an explicit list puts every view (stat tiles, charts, tables and boards) in one ordered grid after the status text; without a list, the stat tiles stay above the text and the other views follow it.
+- The dashboard hides `view_order` from the status note's fields. It only reads it. The owner changes the order by asking their agent. When a view is added to a tab that already has a list, the agent appends its name to that list; it doesn't rename files, reset other lists or create a list nobody asked for.
+- The tabs themselves are ordered by `tabs:`; `tabs:` and `view_order` are independent.
+
 ## Rules
 
 - **The file name** (`<name>.view.yaml`, lowercase-with-dashes) is the view's name. Views are vault-owned files; agents add them like schemas.
@@ -112,7 +147,7 @@ A declared tab with no views stays, with an empty state; Overview and Data keep 
   - dataset numbers become JavaScript numbers (display only; exact decimals stay in the data views and `derived/`);
   - absent values are `null`;
   - invalid rows are left out (they are in Data issues).
-- **The chart** is Vega-Lite. These keys are refused at any depth: `url`, `href`, `loader`, `data` and `datasets`. Lares supplies the data, and a chart never loads anything or links anywhere. For a long series on an area tab, set top-level `size: wide` alongside `chart` to span the row. The default `normal` keeps two charts per row on large screens. Standalone pages ignore this setting. Text marks default to the foreground colour. Both `mark.color` and `encoding.color.value` accept tokens inside nested layers, concatenations, facets and repeats. Colours are palette tokens (`foreground`, `muted`, `primary`, `chart-1` to `chart-6`), never hex; the dashboard's theme does the rest ([`ui.md`](ui.md), Charts).
+- **The chart** is Vega-Lite. These keys are refused at any depth: `url`, `href`, `loader`, `data` and `datasets`. Lares supplies the data, and a chart never loads anything or links anywhere. For a long series on an area tab, set top-level `size: wide` alongside `chart` to span the row. The default `normal` keeps two charts per row on large screens. Standalone pages ignore this setting. Text marks default to the foreground colour. Both `mark.color` and `encoding.color.value` accept tokens inside nested layers, concatenations, facets and repeats. Colours are palette tokens (`foreground`, `muted`, `primary`, `chart-1` to `chart-6`), never hex; the dashboard's theme does the rest ([`ui.md`](ui.md), Charts). **Tooltips are opt-in** and use Vega-Lite's own forms: `encoding.tooltip` (one field definition or a list, each with an optional `title`, `aggregate`, `timeUnit` and `format`) or `mark.tooltip: true`. The dashboard shows them as described in [`ui.md`](ui.md) (Charts); a spec with none shows nothing on hover.
 - **Tables, stats and boards** are closed schemas (no other keys) with no expressions; their rows are computed by core (`core/src/view-kinds.ts`).
 - **Doctor issues:**
   - `view.invalid`: not YAML, breaks the schema (including no kind, or two; a notes `path` that is absolute, has `..`, `.` or empty segments, or a backslash), or uses a refused key;

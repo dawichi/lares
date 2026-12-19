@@ -48,6 +48,6 @@ Read an area's `AGENTS.md` only when a task touches that area.
 |---|---|
 {{areas}}
 
-Suggested areas for this vault (create one only when its first fact arrives, with a `status.md`):
+Suggested areas for this vault (create one only when its first fact arrives, with a `status.md` that also sets an `icon` and optionally a `color` chosen from the supported names in `.lares/skills/personalize/dashboard.md`, without asking the owner; never change an existing area's icon or color unless asked):
 
 {{suggested-areas}}

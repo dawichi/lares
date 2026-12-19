@@ -6,8 +6,9 @@ import { Shell } from "./components/Shell.tsx";
 import { Toaster } from "./components/ui/toast.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { identity } from "./lib/identity.ts";
+import { routeLabel } from "./lib/route-label.ts";
 import { Surface } from "./personal/Surface.tsx";
-import { useRoute } from "./router.ts";
+import { setRouteNamer, useRoute } from "./router.ts";
 import { type LocalSettings, SettingsProvider } from "./settings.tsx";
 import { useVault, VaultProvider } from "./vault.tsx";
 import { AgendaPage } from "./views/Agenda.tsx";
@@ -26,6 +27,9 @@ function Page() {
   const snapshot = state.kind === "ready" ? state.snapshot : null;
   const profile = identity(snapshot?.manifest, snapshot?.modules.has(LEDGER) === true);
   const route = useRoute(profile.home);
+  // Back names the page it returns to (area and tab, note, view), read from the vault as it is now.
+  const names = { snapshot, files: state.kind === "ready" ? state.files : new Map(), links: profile.links };
+  setRouteNamer((to) => routeLabel(to, names));
 
   return (
     <Shell route={route}>
