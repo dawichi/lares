@@ -31,6 +31,7 @@ export function securityArea(change: Change): string | null {
   if (
     /^\.lares\/app\/(?:desktop\/(?:vault-access|src-tauri)\/|cli\/src\/serve\/)/.test(path) ||
     /\/(?:dashboard|dashboard-allow|macos-app|ui)\.ts$/.test(path) ||
+    path.endsWith("/desktop/ui/public/harden.js") ||
     /(?:^|\/)permissions\//.test(path)
   )
     return "Dashboard access, capabilities and permissions";
@@ -129,7 +130,7 @@ export function reviewPlan(
     `Plan digest: ${digest}`,
     sensitive
       ? "Security-relevant changes. Apply in your own terminal and confirm the digest there."
-      : `Ordinary changes. Apply with --approve ordinary:${digest}.`,
+      : `Ordinary changes. After approval in chat, the agent can apply with --approve ordinary:${digest}.`,
   ].join("\n");
   return { digest, summary, sensitive, changes };
 }

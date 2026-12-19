@@ -92,3 +92,7 @@ If the scan stops, rewrite the examples in conversation and place sanitized file
 ## Personalization in v0.4.0
 
 Setup binds the optional app label into the reviewed plan. Owner drafts under `custom/ui/` stay outside the release. `lares ui plan` and `lares ui apply --approve ordinary:<digest>` review and copy only Surface.tsx and surface.css to the personal dashboard source and declare the paths in CUSTOM.md. Normal three-way upgrade and reset rules apply. See [personalization](../operations/personalization.md).
+
+## Review prompts (v0.4.5)
+
+For supported backup choices setup shows the agent the exact approval argument. Ordinary upgrades use one explicit approval after review. Security-sensitive upgrades keep terminal confirmation, including changes to the dashboard hardening script. A changed plan requires a fresh review.

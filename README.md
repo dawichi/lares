@@ -6,7 +6,7 @@ Lares is a starting point for a system of your own. It gives your AI agent a dur
 
 [Getting started](#getting-started) · [Durable memory](#durable-memory) · [Your own system](#your-own-system) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.4.0** · MIT · macOS supported · Linux and Windows experimental
+**v0.4.5** · MIT · macOS supported · Linux and Windows experimental
 
 ## Durable memory
 

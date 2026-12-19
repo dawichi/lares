@@ -154,3 +154,7 @@ These filters do not redact prose, subsequent tables, Agenda, raw data views or 
 - Area status accepts `goal`, `milestone_title` and `milestone_date`. A date requires a nonempty title. These are top-level fields so the existing `lares:agenda` rule applies. A legacy nested object is not automatically scheduled.
 - Root `workspaces/` is outside the vault's content, history, dashboard and managed backups. Use this exact lowercase spelling. Root `mirrors/` contains versioned, replaceable reference files outside discovery and contract validation. Neither root may be a view source.
 - A [typed-note view](views.md#typed-notes) may use frontmatter fields directly. The data remains in the note.
+
+## Optional closure history (v0.4.5)
+
+The core loops and reminders registries accept an optional `closed` date (YYYY-MM-DD). Blank means unknown. Clear it on reopening. Only done or dropped loops and done or dismissed reminders with an explicit closure date at least 90 calendar days ago qualify for reviewed archival. Yearly siblings `loops.year-YYYY.md` and `reminders.year-YYYY.md` use the same schema and columns and retain full rows. They share the original ID namespace. Search includes history. Routine work starts with the original files. See [maintenance and recovery](../migrations/v0.4.5.md).

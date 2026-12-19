@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Agenda, AgendaItem } from "@lares/core";
-import { boardColumns, monthGrid, sourceKind } from "../src/lib/agenda-model.ts";
+import { boardColumns, monthGrid, sourceKind, visibleItems } from "../src/lib/agenda-model.ts";
 
 const item = (over: Partial<AgendaItem> & { key: string; date: string }): AgendaItem => ({
   source: { kind: "registry", name: "loops", field: "review" },
@@ -58,4 +58,17 @@ describe("month grid", () => {
     expect(monthGrid("2026-02", "monday").length).toBe(5);
     expect(monthGrid("2026-08", "monday").length).toBe(6);
   });
+});
+
+test("closed items are opt-in across views, keeping one board card per recurring series", () => {
+  const date = "2026-12-08";
+  const closed = ["done", "dismissed", "dropped"].map((status) => item({ date, key: status, status, open: false }));
+  const weekly = [date, "2026-12-15"].map((day) => item({ date: day, key: `event@${day}`, recurrence: "weekly" }));
+  expect(visibleItems(closed, false)).toEqual([]);
+  const items = [...weekly, ...closed];
+  expect(visibleItems(items, false)).toEqual(weekly);
+  expect(visibleItems(items, true)).toEqual(items);
+  const board = (show: boolean) => boardColumns({ items, overdue: [] }, date, show).columns.flatMap((c) => c.items);
+  expect(board(false)).toEqual([weekly[0]]);
+  expect(board(true)).toEqual([weekly[0], ...closed]);
 });

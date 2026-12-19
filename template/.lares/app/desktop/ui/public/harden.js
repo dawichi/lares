@@ -21,7 +21,7 @@
  *   software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
  *   CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing
  *   permissions and limitations under the License.
- * Changed by The Lares Authors: rewritten as one standalone classic script; only the "severe" list is kept,
+ * Changed by The Lares Authors: rewritten as one standalone classic script; the "severe" list plus Array.prototype.forEach and values for Vega Facet and Impute is
  * expressed as plain arrays; the freeze, the checks and the reporting are Lares' own. SES has no NOTICE file.
  * See THIRD-PARTY-NOTICES.md (the app root).
  */
@@ -44,7 +44,7 @@
     [Function.prototype, ["toString", "constructor", "bind"], "Function.prototype"],
     [Error.prototype, ["name", "constructor", "message", "toString"], "Error.prototype"],
     [IteratorPrototype, ["toString", "constructor", Symbol.toStringTag, Symbol.iterator], "%IteratorPrototype%"],
-    [Array.prototype, ["toString", "push", "concat", Symbol.iterator], "Array.prototype"],
+    [Array.prototype, ["toString", "push", "concat", "forEach", "values", Symbol.iterator], "Array.prototype"],
     [TypeError.prototype, ["constructor", "message", "name"], "TypeError.prototype"],
     [SyntaxError.prototype, ["message", "name"], "SyntaxError.prototype"],
     [RangeError.prototype, ["message", "name"], "RangeError.prototype"],

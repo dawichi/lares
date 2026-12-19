@@ -262,7 +262,7 @@ export function setupSummary(
     "",
     `Plan digest: ${plan.digest}`,
     o.backup === "local" || o.backup === "offsite" || o.backup === "external"
-      ? "Confirm in your own terminal or approve this plan in chat with your agent."
+      ? `You can approve this plan in chat with your agent or use your own terminal.\nAgent after approval: --approve setup:${plan.digest}`
       : "Run setup in your own terminal for this backup choice.",
   ].join("\n");
 }

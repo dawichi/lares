@@ -7,6 +7,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { CORE_VERSION, MANIFEST_PATH, parseYamlMapping } from "@lares/core";
 import { agentHook } from "./adapters/index.ts";
+import { archiveCommand } from "./archive.ts";
 import { BACKUP_USAGE, type BackupArgs, backup } from "./backup.ts";
 import { defaultBackupDeps } from "./backup-platform.ts";
 import { contextCommand } from "./context.ts";
@@ -43,6 +44,7 @@ Commands:
                                      Check the vault contract, safety and backup freshness (exit 1 on
                                      errors); --staged checks the Git index (contract and safety only)
   scan <paths...>                   Check selected local files before import
+  archive plan|apply                 Review and move confirmed closures at least 90 days old
   export --path <path> --to <dir>    Preview a local copy for review before sharing
   record [--session <id>] <paths...> Register shell edits for this turn's commit
   ui plan|apply                      Review or apply a personal dashboard from custom/ui/
@@ -270,7 +272,7 @@ export async function run(
     if (problem !== null) return { code: 2, out: problem };
     return backup(options.vault, options, defaultBackupDeps(env), cwd);
   }
-  if (["workspace", "record", "scan", "export", "ui"].includes(argv[0] ?? "")) {
+  if (["workspace", "record", "scan", "export", "ui", "archive"].includes(argv[0] ?? "")) {
     const args = argv.slice(1);
     let vault = env["LARES_VAULT"] ?? cwd;
     const index = args.indexOf("--vault");
@@ -287,6 +289,7 @@ export async function run(
     if (argv[0] === "record")
       return args[0] === "--help" ? { code: 0, out: RECORD_USAGE } : recordCommand(args, vault, { cwd, env });
     if (!existsSync(join(vault, MANIFEST_PATH))) return { code: 2, out: "Run from a Lares vault." };
+    if (argv[0] === "archive") return archiveCommand(args, vault);
     if (argv[0] === "ui") return uiCommand(args, vault);
     return workspaceCommand(args, vault);
   }

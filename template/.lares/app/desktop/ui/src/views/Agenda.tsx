@@ -38,7 +38,15 @@ import {
 } from "../components/ui/dropdown-menu.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
 import { addDays, addMonths, daysFrom, relative, WEEKDAY_NAMES, weekdayIndex } from "../dates.ts";
-import { boardColumns, byDate, monthGrid, type SourceKind, sourceKind, sourceLabel } from "../lib/agenda-model.ts";
+import {
+  boardColumns,
+  byDate,
+  monthGrid,
+  type SourceKind,
+  sourceKind,
+  sourceLabel,
+  visibleItems,
+} from "../lib/agenda-model.ts";
 import { STATUS_BORDER, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { type AgendaMode, href } from "../router.ts";
@@ -197,11 +205,16 @@ function DayHeading(props: { readonly date: string; readonly today: string; read
   );
 }
 
-function ListView(props: { readonly snapshot: VaultSnapshot; readonly today: string; readonly range: Range }) {
+function ListView(props: {
+  readonly snapshot: VaultSnapshot;
+  readonly today: string;
+  readonly range: Range;
+  readonly showClosed: boolean;
+}) {
   const { snapshot, today } = props;
   const dates = useDates();
   const result = agenda(snapshot, { today, from: today, to: addDays(today, Number(props.range) - 1) });
-  const days = byDate(result.items);
+  const days = byDate(visibleItems(result.items, props.showClosed));
   if (result.overdue.length === 0 && days.size === 0) {
     return (
       <Empty icon={<CalendarDays />} title={`Nothing dated in the next ${props.range} days`}>
@@ -282,7 +295,7 @@ function BoardCard(props: { readonly item: AgendaItem; readonly today: string; r
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <SourceTag item={item} />
         {timeChip(item, today, props.late)}
-        {item.status !== undefined && !props.late && item.date !== today && statusChip(item)}
+        {item.status !== undefined && !props.late && (!item.open || item.date !== today) && statusChip(item)}
       </div>
       {references && (
         <p className="mt-1.5 truncate font-mono text-xs text-muted-foreground">{reference(item.path, item.line)}</p>
@@ -292,10 +305,15 @@ function BoardCard(props: { readonly item: AgendaItem; readonly today: string; r
   );
 }
 
-function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: string; readonly range: Range }) {
+function BoardView(props: {
+  readonly snapshot: VaultSnapshot;
+  readonly today: string;
+  readonly range: Range;
+  readonly showClosed: boolean;
+}) {
   const { today } = props;
   const result = agenda(props.snapshot, { today, from: today, to: addDays(today, Number(props.range) - 1) });
-  const { columns, done } = boardColumns(result, today);
+  const { columns, done } = boardColumns(result, today, props.showClosed);
   return (
     <>
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -328,14 +346,19 @@ function BoardView(props: { readonly snapshot: VaultSnapshot; readonly today: st
         ))}
       </ul>
       <p className="mt-4 text-xs text-muted-foreground">
-        Open items in the next {props.range} days; a recurring item shows its next date only.
-        {done > 0 && ` ${done} done ${done === 1 ? "item is" : "items are"} not shown.`}
+        {props.showClosed ? "Items" : "Open items"} in the next {props.range} days; a recurring item shows its next date
+        only.
+        {done > 0 && ` ${done} closed ${done === 1 ? "item is" : "items are"} not shown.`}
       </p>
     </>
   );
 }
 
-function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today: string }) {
+function CalendarView(props: {
+  readonly showClosed: boolean;
+  readonly snapshot: VaultSnapshot;
+  readonly today: string;
+}) {
   const { today } = props;
   const dates = useDates();
   const { preferences } = useSettings();
@@ -346,7 +369,7 @@ function CalendarView(props: { readonly snapshot: VaultSnapshot; readonly today:
   const weeks = monthGrid(month, weekStart);
   const from = weeks[0]?.[0] ?? `${month}-01`;
   const to = weeks.at(-1)?.at(-1) ?? `${month}-28`;
-  const days = byDate(agenda(props.snapshot, { today, from, to }).items);
+  const days = byDate(visibleItems(agenda(props.snapshot, { today, from, to }).items, props.showClosed));
   const names = (weeks[0] ?? []).map((d) => WEEKDAY_NAMES[weekdayIndex(d)] ?? "");
   const selectedItems = days.get(selected) ?? [];
   const go = (m: string) => {
@@ -505,6 +528,7 @@ export function AgendaPage(props: {
   const dates = useDates();
   const mode = props.mode ?? preferences.agenda_view;
   const [range, setRange] = useState<Range | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
   const shownRange = range ?? preferences.agenda_range;
   return (
     <OpenItem.Provider value={setSelected}>
@@ -539,13 +563,21 @@ export function AgendaPage(props: {
             ]}
           />
         )}
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={showClosed}
+            onChange={(event) => setShowClosed(event.currentTarget.checked)}
+          />
+          Show closed
+        </label>
       </Toolbar>
       {mode === "list" ? (
-        <ListView snapshot={props.snapshot} today={props.today} range={shownRange} />
+        <ListView showClosed={showClosed} snapshot={props.snapshot} today={props.today} range={shownRange} />
       ) : mode === "board" ? (
-        <BoardView snapshot={props.snapshot} today={props.today} range={shownRange} />
+        <BoardView showClosed={showClosed} snapshot={props.snapshot} today={props.today} range={shownRange} />
       ) : (
-        <CalendarView snapshot={props.snapshot} today={props.today} />
+        <CalendarView showClosed={showClosed} snapshot={props.snapshot} today={props.today} />
       )}
       <ItemSheet
         item={selected}

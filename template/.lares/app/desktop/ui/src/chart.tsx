@@ -66,6 +66,34 @@ export async function compileInWorker(spec: Record<string, unknown>): Promise<un
   return answer["vega"];
 }
 
+/** Exercise both the worker and the page-realm Facet operator under the dashboard CSP. */
+export async function probeSeries(): Promise<number> {
+  const compiled = await compileInWorker({
+    data: { name: DATA_NAME },
+    mark: "line",
+    encoding: {
+      x: { field: "x", type: "quantitative" },
+      y: { field: "y", type: "quantitative" },
+      color: { field: "team", type: "nominal" },
+    },
+  });
+  const rows = ["a", "b"].flatMap((team, i) => [1, 2].map((x) => ({ team, x, y: x + i })));
+  const container = document.createElement("div");
+  const runtime = parse(vegaWithRows(compiled, rows) as never, undefined, { ast: true });
+  const view = new View(runtime, {
+    expr: expressionInterpreter,
+    loader: noLoading as never,
+    renderer: "svg",
+    container,
+  });
+  try {
+    await view.runAsync();
+    return container.querySelectorAll(".mark-line.role-mark path[d]").length;
+  } finally {
+    view.finalize();
+  }
+}
+
 /** The design tokens the chart theme needs (spec/ui.md), read from the page, so charts follow the theme. */
 function tokens(): ChartTokens {
   const css = getComputedStyle(document.documentElement);

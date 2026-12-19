@@ -37,14 +37,18 @@ export interface BoardColumn {
 
 /**
  * The board: open items in time columns. Overdue (open and late), Today, This week (the next six days) and Later
- * (the rest of the range). A recurring item shows only its next occurrence. Done items are counted, not shown.
+ * (the rest of the range). A recurring item shows only its next occurrence. Closed items are counted when hidden.
  */
-export function boardColumns(result: Agenda, today: string): { columns: BoardColumn[]; done: number } {
+export function boardColumns(
+  result: Agenda,
+  today: string,
+  showClosed = false,
+): { columns: BoardColumn[]; done: number } {
   const seen = new Set<string>();
   const buckets: Record<ColumnId, AgendaItem[]> = { overdue: [...result.overdue], today: [], week: [], later: [] };
   let done = 0;
   for (const item of result.items) {
-    if (!item.open) {
+    if (!item.open && !showClosed) {
       done++;
       continue;
     }
@@ -90,4 +94,8 @@ export function byDate(items: readonly AgendaItem[]): Map<string, AgendaItem[]> 
   const days = new Map<string, AgendaItem[]>();
   for (const item of items) days.set(item.date, [...(days.get(item.date) ?? []), item]);
   return days;
+}
+
+export function visibleItems(items: readonly AgendaItem[], showClosed: boolean): readonly AgendaItem[] {
+  return showClosed ? items : items.filter((item) => item.open);
 }

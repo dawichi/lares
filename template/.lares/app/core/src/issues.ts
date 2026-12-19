@@ -12,6 +12,7 @@ export const ISSUE_CODES = {
   "registry.unknown-schema": "`schema:` names no registry schema",
   "registry.missing-core": "A core registry is missing or has lost its type or schema",
   "registry.orphan-row": "A record appears after the registry table ended",
+  "registry.archive-ready": "Closed records are ready to archive",
   "registry.duplicate-id": "A registry ID is already in use",
   "registry.no-table": "A registry file has no table",
   "registry.duplicate-column": "Two registry columns have the same header name",

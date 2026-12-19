@@ -149,3 +149,7 @@ Both adapters pass the host session ID. Each session has a pending list and lock
 ## Personalization in v0.4.0
 
 Session start identifies the local app label separately from the vault. The command remains `lares`. The UI workflow reviews owner drafts before copying to two fixed presentation paths and recording the customization. Agent write hooks still refuse direct app edits. See [personalization](../operations/personalization.md).
+
+## Archive maintenance (v0.4.5)
+
+The working-tree doctor suggests maintenance for confirmed closures after 90 calendar days in the vault timezone. Staged checks omit the time-based hint. `lares archive plan` checks the original and proposed snapshots, including row equality and ID uniqueness. The ordinary approval digest binds vault, date, IDs and file images. Apply uses an archive lock, checks images again before replacement, writes annual copies before shortening sources and rolls back unchanged writes on error. Separate files cannot be replaced atomically together. After a crash check doctor for duplicates. See the [migration guide](../../migrations/v0.4.5.md).

@@ -9,6 +9,7 @@ import {
   backupFindings,
   buildSnapshot,
   type DataIssue,
+  issue,
   MANIFEST_PATH,
   parseBackupConfig,
   parseYamlMapping,
@@ -16,12 +17,14 @@ import {
   type SafetyFinding,
   type VaultPath,
 } from "@lares/core";
+import { eligibleRows } from "./archive.ts";
 import { readStatus } from "./backup.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { GitIndexReader } from "./git-index-reader.ts";
 import { reservedNameIssues } from "./lock.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext, type SafetyContext } from "./safety.ts";
+import { resolveDate } from "./today.ts";
 
 export interface CommandResult {
   readonly code: number;
@@ -126,6 +129,25 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
     }
     const snapshot = buildSnapshot(files);
     issues = [...snapshot.issues, ...(reservedNameIssues(root, files.keys()) ?? [])];
+    if (!options.staged && !issues.some((i) => i.severity === "error")) {
+      const day = resolveDate(snapshot, { now: () => new Date((options.wallClock ?? Date.now)()) });
+      if ("date" in day && !day.note) {
+        for (const registry of snapshot.registries) {
+          const count = eligibleRows(registry, day.date).length;
+          if (count)
+            issues = [
+              ...issues,
+              issue(
+                "registry.archive-ready",
+                registry.path,
+                `Closed for at least 90 days: ${count}. Preview with lares archive plan.`,
+                {},
+                "warning",
+              ),
+            ];
+        }
+      }
+    }
     fileCount = files.size;
     manifest = snapshot.manifest;
   } else {

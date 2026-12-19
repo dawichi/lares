@@ -129,7 +129,7 @@ Get explicit approval in chat before creating the vault. If the user already app
 
 ## 5. Install
 
-For local, offsite or external backups, run the exact preview command again, replacing `--plan` with `--approve setup:<digest>`. Use all 64 characters from the preview yourself. Keep the digest out of the conversation unless requested. The user does not need to type a code. If the plan changes, stop, preview again, explain any differences and obtain fresh approval. Never silently retry a rejected plan.
+For local, offsite or external backups, run the exact preview command again, replacing `--plan` with `--approve setup:<digest>`. Use the exact approval argument printed by the preview when available. Supply all 64 characters yourself. Keep the digest out of the conversation unless requested. The user does not need to type a code. If the plan changes, stop, preview again, explain any differences and obtain fresh approval. Never silently retry a rejected plan.
 
 For no backup, an undecided backup choice or a user who prefers manual installation, give the user the command without `--plan` or `--approve` to run in their own terminal. With `--backup none`, the user also types `this machine is the only copy`. Never supply that confirmation for them. The optional `--list-files` mode shows the full inventory without installing.
 

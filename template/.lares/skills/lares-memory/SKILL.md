@@ -59,3 +59,9 @@ If the owner asked you not to save or change anything, write nothing, including 
 ## Specific situations
 
 For meeting prep, debriefs, handoffs, freelance and personal matters, recurring follow-ups or work from another repository, read `.lares/skills/lares-memory/workflows.md`.
+
+## Keep history searchable
+
+For loops and reminders, record the confirmed closure date in `closed` (YYYY-MM-DD). Add this optional column and its separator if absent, preserving custom columns. Leave unknown dates blank. Never infer closure from a due date, review date or last edit. Clear it on reopening. Record the outcome and source. Before assigning an ID, check the active table and all sibling annual registries (`loops.year-YYYY.md`, `reminders.year-YYYY.md`). Use IDs for references. To reopen an archived item, move its complete row back under the same ID, reconciling columns and removing the archived copy in the same commit.
+
+Start daily recall with active files. Use `lares context` for historical evidence. When doctor suggests archiving, follow the lares-doctor skill.

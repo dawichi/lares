@@ -13,3 +13,7 @@ description: Check this Lares vault and fix what is wrong. Use after changing no
    - `safety.source-modified` means a committed source changed: restore it from Git history.
 4. Warnings (full-disk encryption unknown or off, declared customizations) are reported to the user once, not fixed silently.
 5. Run `doctor` again until it reports no errors.
+
+## Optional maintenance
+
+`registry.archive-ready` is a suggestion. On a read-only request only report it. Otherwise offer to preview `lares archive plan` once. It lists confirmed closures at least 90 days old by ID and destination. Leave decisions and unknown closure dates alone. Start from a clean, recoverable vault. Show the summary and wait for owner approval in chat. Then run `lares archive apply --approve ordinary:<digest>` with that exact full digest. If it changes, preview again. Verify the diff, doctor and a context lookup by ID. Commit all affected registry files together through the usual hooks. Never schedule this. After an interruption check both copies for duplicates and preserve every outcome before retrying.

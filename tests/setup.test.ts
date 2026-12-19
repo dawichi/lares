@@ -330,7 +330,7 @@ test("the shipped modules accept the 0.1 through 0.4 release series (S9)", async
       expect(satisfies(version, range)).toBe(true);
     expect(satisfies("0.3.0-beta", range)).toBe(true);
     expect(satisfies("0.3.0", range)).toBe(true);
-    expect(satisfies("0.4.0", range)).toBe(true);
+    expect(satisfies("0.4.5", range)).toBe(true);
     expect(satisfies("0.5.0-beta", range)).toBe(false);
   }
 });
@@ -380,7 +380,7 @@ test("the setup confirmation fits one screen and names the external effects (N1)
     "Credentials",
     "Scheduled",
     "/home/robin/.local/bin",
-    plan.digest,
+    `--approve setup:${plan.digest}`,
     "your own terminal",
   ])
     expect(short).toContain(part);

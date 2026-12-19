@@ -1,8 +1,10 @@
 # Work Queue
 
-Last updated: 2026-12-16. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-19. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
+
+- **v0.4.5** — [Grouped charts, open Agenda, reviewed history maintenance and approval guidance](../../migrations/v0.4.5.md) (LARES-103–106). Sensitive approvals remain manual.
 
 - **v0.4.0** — [Owner personalization](../../migrations/v0.4.0.md). Field-test the quick interview and cross-agent suggestions with the [fictional scenarios](../quality/memory-evaluations.md).
 
@@ -310,6 +312,7 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
+| LARES-107 | P3 | Evaluate release signing separately, including signer verification, rotation and recovery. | Independent of v0.4.5 | Maintainer decision |
 | LARES-070 | P3 | Deploy the verified static landing page to Vercel | M7 | LARES-041 |
 | LARES-071 | P2 | Review the [rehearsal gaps](../product/rehearsal-gaps.md) and decide which UX changes to pursue (the dashboard part is done in LARES-062) | Rehearsal follow-up | Maintainer review |
 | LARES-080 | P1 | Publish gate ([status and maintainer-only steps](../delivery-plan.md#publish-gate-status)). Left, all maintainer-only: two-factor authentication on the GitHub account; the iCloud Desktop & Documents "on" state; the stranger `/setup` rehearsal, passes A and B, with Claude Code and Codex ([checklist](../operations/stranger-rehearsal.md)), including the agent's pre-install review; switching to public, after which the macOS and Linux CI jobs start (LARES-090) and must pass; branch protection with required checks (CI-004); private vulnerability reporting; the annotated `v0.1.0-beta` tag. macOS checks by the maintainer, folded into the rehearsal: backup (Keychain, `launchd` activation and a scheduled run, failure notification), "Copy prompt" and "Copy reference" pressed by hand, a link chip opening the browser (`open`). The web-mode self-test in real browsers (Chrome, Firefox, Safari). Done in LARES-066: Q-010, Q-015, the README, the license check, the demo-vault checks, the CI jobs. Done in LARES-067: signing dropped (ADR 0021), commit authorship accepted as public, the Linux person-only checks moved to LARES-082 | Gate | all |

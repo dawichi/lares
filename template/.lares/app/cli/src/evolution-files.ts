@@ -46,7 +46,7 @@ export function readImage(root: string, path: string, allowLink = false): FileIm
   }
 }
 
-export function putImage(root: string, path: string, file: FileImage | null): void {
+export function putImage(root: string, path: string, file: FileImage | null, ownerOnly = false): void {
   const target = safeLocation(root, path);
   if (file === null) {
     try {
@@ -61,8 +61,8 @@ export function putImage(root: string, path: string, file: FileImage | null): vo
   try {
     if (file.symlink !== undefined) symlinkSync(file.symlink, temp, "dir");
     else {
-      writeFileSync(temp, file.bytes, { flag: "wx" });
-      if (process.platform !== "win32") chmodSync(temp, file.executable ? 0o755 : 0o644);
+      writeFileSync(temp, file.bytes, { flag: "wx", mode: ownerOnly ? 0o600 : 0o666 });
+      if (process.platform !== "win32") chmodSync(temp, ownerOnly ? 0o600 : file.executable ? 0o755 : 0o644);
     }
     renameSync(temp, target);
   } catch (error) {

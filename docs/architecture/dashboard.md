@@ -211,3 +211,9 @@ The root private directory is denied by both access layers, even with an explici
 ## Personal dashboard
 
 [Personalization](../operations/personalization.md) separates vault content, agent memory and the owner's interface. An empty route uses the manifest home after loading. Explicit hashes win. The optional top menu maps labels to internal routes only. Settings and diagnostic tools stay available in the stock shell. The personal React surface receives the stock page and can render or replace it. The launch, settings and vault providers remain outside this component. CSS is bundled locally. No new IPC commands, runtime plug-in loader or read permissions are required.
+
+## Grouped charts and Agenda (v0.4.5)
+
+The frozen page realm extends SES severe override handling for Array.prototype.forEach (Vega Facet) and values (Impute). Only derived objects can define their own values. Both shared properties remain protected. The desktop and web walkthroughs count SVG lines after worker compilation. The isolated renderer test also covers areas, bars, facets and layers.
+
+List, Board and Calendar share an in-page Show closed checkbox. It starts off. Date windows and board recurrence grouping are unchanged.

@@ -5,5 +5,5 @@ schema: loops
 
 # Loops
 
-| id | title | status | opened | review | area | source |
-|---|---|---|---|---|---|---|
+| id | title | status | opened | review | area | source | closed |
+|---|---|---|---|---|---|---|---|

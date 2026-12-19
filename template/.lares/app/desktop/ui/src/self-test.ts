@@ -1093,7 +1093,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     detail: chartChunkLoaded() ? "loaded" : "never loaded",
   });
   // The Vega-Lite compile worker can't make any request and has no access to the token's storage.
-  const { probeCompiler } = await import("./chart.tsx");
+  const { probeCompiler, probeSeries } = await import("./chart.tsx");
+  const series = await probeSeries().catch((e: unknown) => String(e));
+  add("a grouped chart draws both lines", series === 2 ? null : String(series), "2 SVG lines");
   const reach = await probeCompiler().catch((e: unknown) => ({ error: String(e) }) as Record<string, string>);
   const allowed = Object.entries(reach).filter(([k, v]) => k !== "sessionStorage" && !v.startsWith("refused"));
   checks.push({

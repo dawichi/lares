@@ -288,7 +288,7 @@ try {
   writeFileSync(env["GIT_CONFIG_GLOBAL"] as string, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
 
   // A throwaway release: clone, overlay the working tree (so uncommitted work is tested), cut a local tag.
-  // --no-tags: release tags in this checkout (a published v0.4.0) never reach the throwaway release.
+  // --no-tags: release tags in this checkout (a published v0.4.5) never reach the throwaway release.
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", REPO, clone], root);
   must(["git", "remote", "remove", "origin"], clone);
   const files = must(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], REPO)
@@ -394,13 +394,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.4.0, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.4.5, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.4.0", "v0.4.0"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.4.0.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.4.5", "v0.4.5"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.4.5.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -445,10 +445,10 @@ process.exit(result.code);
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.4.0 tag with the repository's own migrations/v0.4.0.md",
+    "setup installs the real v0.4.5 tag with the repository's own migrations/v0.4.5.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.4.0.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.4.0"'),
+      readFileSync(join(asIsClone, "migrations/v0.4.5.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.4.5"'),
     asIs.out.slice(-500),
   );
 
@@ -476,7 +476,7 @@ process.exit(result.code);
   check(
     "owner label stays separate from the vault id",
     readFileSync(join(destination, ".lares/manifest.yaml"), "utf8").includes("Field Notes") &&
-      candidate("--version").trim() === "0.4.0",
+      candidate("--version").trim() === "0.4.5",
   );
   check(
     "personalization skills reach both agents",
@@ -502,7 +502,7 @@ process.exit(result.code);
     "a replaced dashboard builds and leaves memory and upstream intact",
     JSON.parse(candidate("doctor", "--json")).summary.errors === 0 &&
       candidate("today", "--json").length > 0 &&
-      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.4.0"'),
+      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.4.5"'),
   );
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {
