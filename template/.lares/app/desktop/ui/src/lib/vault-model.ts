@@ -110,3 +110,8 @@ export function linkTargets(snapshot: VaultSnapshot): LinkTargets {
 }
 
 export const viewSource = (view: ViewRecord) => viewSourceName(view.source);
+
+/** Only normal charts share a row on a wide area page. */
+export function viewSpansRow(view: Pick<ViewRecord, "kind" | "size">): boolean {
+  return view.kind !== "chart" || view.size === "wide";
+}

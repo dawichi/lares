@@ -6,7 +6,7 @@ Lares is a starting point for a system of your own. It gives your AI agent a dur
 
 [Getting started](#getting-started) · [Durable memory](#durable-memory) · [Your own system](#your-own-system) · [Demo vault](demo-vault/) · [Documentation](docs/README.md)
 
-**v0.4.5** · MIT · macOS supported · Linux and Windows experimental
+**v0.4.6** · MIT · macOS supported · Linux and Windows experimental
 
 ## Durable memory
 
@@ -25,7 +25,7 @@ A new conversation knows nothing. Lares gives it somewhere to look: a folder of 
 
 ## An independent dashboard
 
-Agents read and write the files, so the memory works with or without a dashboard. The dashboard is a separate window for you: Daily, Agenda, Knowledge search, boards and charts, drawn from the same files. As shipped, it is read-only and has no network access. Skip it, or have your agent redesign it with you, from one view to the whole navigation. Changes are drafted as files in your vault and reviewed by you before they apply ([personalization](docs/operations/personalization.md)).
+Agents read and write the files, so the memory works with or without a dashboard. The dashboard is a separate window for you: Daily, Agenda, Knowledge search, boards and charts, drawn from the same files. As shipped, it is read-only and has no network access. Skip it, or have your agent redesign it with you, from one chart or view to the whole navigation. Changes are drafted as files in your vault and reviewed by you before they apply ([personalization](docs/operations/personalization.md)).
 
 These are real screenshots of the default dashboard, using the fictional demo vault.
 

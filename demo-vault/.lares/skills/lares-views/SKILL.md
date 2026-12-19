@@ -12,6 +12,7 @@ A view is a YAML file in `.lares/views/`; the dashboard draws it from the vault'
 View format (one YAML file per view in the views folder, .lares/views/; the file name, lowercase words with dashes, is the view's name):
 - title, and an optional description;
 - placement: page (its own page under Views), or placement: { area: <area name>, tab: <tab label> } (on that area's page; without tab, on its Overview tab). An area's status.md may list its tabs in order in its frontmatter (tabs: [Overview, Costs, Log]);
+- size: normal (default) or wide, optional for charts only. Wide spans an area row on large screens.
 - source: { dataset: <name> } or { registry: <name> }, one of the sources listed above, or { notes: { type: <note type>, path?: <folder, such as areas/work/> } }: the typed notes of one type (optionally under a folder), one row per note with its frontmatter fields plus `title` and `path`. Its valid rows are the view's data;
 - exactly one of:
   - chart: a Vega-Lite spec without data. Never use the keys url, href, loader, data or datasets anywhere in it: Lares supplies the rows, and a chart can't load or link to anything;
@@ -33,7 +34,7 @@ View format (one YAML file per view in the views folder, .lares/views/; the file
 
 ## Making a chart read well
 
-- The dashboard themes every chart: fonts, colours, gridlines, number formats and bar widths. Never write hex codes or colour names. A bar chart with a category axis gets one palette colour per category; to show a single colour on purpose, use a palette token: `encoding: { color: { value: primary } }` (tokens: `primary`, `chart-1` to `chart-6`). Use `color: { field: … }` only to encode a field.
+- The dashboard themes every chart: fonts, colours, gridlines, number formats and bar widths. Never write hex codes or colour names. A bar chart with a category axis gets one palette colour per category; to show a single colour on purpose, use a palette token: `encoding: { color: { value: primary } }` (tokens: `foreground`, `muted`, `primary`, `chart-1` to `chart-6`). For a long series on an area tab, set top-level `size: wide` alongside `chart` to span the row. The default `normal` keeps two charts per row on large screens. Standalone pages ignore this setting. Text marks default to foreground. Tokens work in `mark.color` and `encoding.color.value` inside layers too. Use `color: { field: … }` only to encode a field.
 - Sort categories by value (`sort: "-x"` or `"-y"`) unless their order means something (months, stages, ratings).
 - Put the unit in the value axis title: `title: Spent (EUR)`, `title: Games`. Leave the category axis without a title when the labels say what they are (no `kind`, `status` or `name` titles).
 - Keep a chart under about 8 categories. Group the rest as `Other` (with a `calculate` and `aggregate` transform) or show the top ones (`window` with `rank`, then `filter`).

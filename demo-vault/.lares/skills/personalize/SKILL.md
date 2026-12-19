@@ -29,9 +29,11 @@ Read `about/profile.md`, `lares today --json` and the existing views in `.lares/
 | Recurring structure for a kind of thing | Typed notes or a registry field | A schema in `.lares/schemas/` (see `.lares/skills/lares-memory/workflows.md`, "Choose a shape") |
 | A routine the owner repeats ("do my Friday review") | Custom skill | `.lares/skills/local-<name>/SKILL.md`, see section 4 |
 | A rule for one area | Area instructions | That area's `AGENTS.md`; the owner approves the wording |
-| A different layout, navigation or look the declarative views cannot express | Custom interface | Section 5 |
+| A different layout, navigation or look the declarative views cannot express | Custom interface | Section 5 (reviewed UI drafts, trusted code) |
 
 Use the first layer that works. Run `.lares/bin/lares doctor` after each change and fix what it reports.
+
+**Solve locally first.** A gap in Lares is fixed in this vault, with the layers above. Never edit `.lares/app/` directly and don't wait for a Lares release. Only after the local fix works may you offer, once, to prepare an optional upstream issue or patch (the `propose` skill). `lares propose plan --path <path> ...` only previews: it screens the selection and shows the patch and issue text. Show the owner the full patch and issue. Only after they confirm, `lares propose write --path <path> ... --approve <digest>` saves them locally under `.lares/state/proposals/`. Nothing is sent. Sending, posting or opening an issue needs a separate request and approval from the owner in this session. If they decline, drop it.
 
 ## 3. Optional: patterns in the owner's own agent history
 
@@ -68,7 +70,9 @@ To change or remove a custom skill, edit or delete its folder and its two links,
 
 ## 5. Reimagining the interface
 
-Follow [dashboard.md](dashboard.md) for renaming, choosing a start page, arranging menus, applying a personal icon or redesigning the whole interface. The owner and agent choose the design. Keep the memory independent and preserve the original Lares command and upstream.
+Follow [dashboard.md](dashboard.md) for renaming, choosing a start page, arranging menus, applying a personal icon or redesigning the interface. The owner and agent choose the design. Keep the memory independent and preserve the original Lares command and upstream.
+
+Interface source is **trusted UI code**: it runs with the dashboard's privileges and the owner approves it after reviewing the diff. `lares ui plan` runs heuristic text checks (import specifiers, counts of network, storage and dynamic-code patterns) that catch honest mistakes. They are not a sandbox and obfuscated code can slip past them, so the review is the control; the dashboard's own CSP, frozen realm and read-only vault port are the real limits. That is not a right to change anything in `.lares/app/`. The core, hooks, adapters, vault access, hardening, permissions and tests stay protected, and you say which level a change touches before asking for approval.
 
 ## Reconcile before finishing
 

@@ -60,7 +60,7 @@ export function currencyOf(channel: { field?: unknown; title?: unknown } | undef
 
 /** A palette token (`primary`, `chart-1` … `chart-6`) as its colour in the current theme; anything else unchanged. */
 export function resolveToken(value: unknown, tokens: ChartTokens): unknown {
-  if (value === "primary") return tokens.primary;
+  if (value === "primary" || value === "foreground" || value === "muted") return tokens[value];
   const n = typeof value === "string" ? /^chart-([1-6])$/.exec(value)?.[1] : undefined;
   return n === undefined ? value : (tokens.categorical[Number(n) - 1] ?? value);
 }
@@ -129,6 +129,7 @@ function config(o: ThemeOptions): Json {
     legend: { labelColor: t.muted, titleColor: t.foreground, labelFont: t.font, titleFont: t.font },
     title: { color: t.foreground, font: t.font, fontWeight: 600 },
     mark: { color: t.primary },
+    text: { color: t.foreground },
     bar: { cornerRadiusEnd: 3, color: t.primary },
     line: { strokeWidth: 2 },
     point: { filled: true, size: 48 },
@@ -142,6 +143,28 @@ function config(o: ThemeOptions): Json {
     legend: { disable: true },
     scale: { bandPaddingInner: 0.35, bandPaddingOuter: 0.15 },
   };
+}
+
+/** Resolve only colour constants. Field names and text values may themselves be token names. */
+function themeColours(spec: Json, tokens: ChartTokens): Json {
+  const result = { ...spec };
+  const mark = spec["mark"];
+  if (isObject(mark) && mark["color"] !== undefined)
+    result["mark"] = { ...mark, color: resolveToken(mark["color"], tokens) };
+  const encoding = spec["encoding"];
+  if (isObject(encoding)) {
+    const color = encoding["color"];
+    if (isObject(color) && "value" in color)
+      result["encoding"] = { ...encoding, color: { ...color, value: resolveToken(color["value"], tokens) } };
+  }
+  for (const key of ["layer", "concat", "hconcat", "vconcat"]) {
+    const children = spec[key];
+    if (Array.isArray(children))
+      result[key] = children.map((child) => (isObject(child) ? themeColours(child, tokens) : child));
+  }
+  const child = spec["spec"];
+  if (isObject(child) && ("facet" in spec || "repeat" in spec)) result["spec"] = themeColours(child, tokens);
+  return result;
 }
 
 /** The view's Vega-Lite spec with the theme, sizes and axis rules applied (data is attached later). */
@@ -219,12 +242,6 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
     if (bar && next["color"] === undefined && markColour === undefined && category?.field !== undefined) {
       next["color"] = { field: category.field, type: "nominal", legend: null };
     }
-    // Palette tokens resolve to the theme's colours, in light and dark.
-    const colour = next["color"];
-    if (colour !== undefined && "value" in colour)
-      next["color"] = { ...colour, value: resolveToken(colour["value"], o.tokens) };
-    if (isObject(spec["mark"]) && markColour !== undefined)
-      spec["mark"] = { ...spec["mark"], color: resolveToken(markColour, o.tokens) };
     if (currency !== null) locale = currency;
     // Thumbnails show the marks only: a channel's own axis settings would bring its axis back.
     if (thumbnail)
@@ -245,5 +262,5 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
     // Money axes use `$` in their format; the locale says which symbol that is.
     locale: { number: { decimal: ".", thousands: ",", grouping: [3], currency: [locale ?? "", ""] } },
   };
-  return spec;
+  return themeColours(spec, o.tokens);
 }

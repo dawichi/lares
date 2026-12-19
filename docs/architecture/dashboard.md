@@ -169,7 +169,7 @@ The self-tests open every page, a prompt dialog, a row menu, a tooltip and a toa
 - **Contents:** the user's request (optional), the vault's real datasets and registries with their fields (enum values or types), the view format and its refused keys, and an example: an existing view of the vault (one with the same kind of placement when there is one) or one generated from its first dataset.
 - **Only what an agent may write.** A prompt asks only for a view file, a schema change or the manifest's `dashboard.preferences`, the files `lares hook pre-write` lets an agent write. It never names dashboard code (`.lares/app/`) or `CUSTOM.md`. `cli/test/customize.test.ts` sends every path every prompt names, on the demo vault and on a vault with no views, through the real pre-write hook.
 - **No workarounds.** When a request can't be met with a view file or a schema change, the prompt tells the agent to say so plainly and stop, never to work around it.
-- **Code customization by agents** (editing the dashboard's React code) is not offered in v1: agents can't write `.lares/app/`, because that folder is excluded from the secret scan. Q-019 was resolved in [ADR 0018](../decisions/0018-release-authenticity-and-review.md). **Humans can still edit the app code by hand**; `lares doctor` reports such a change as `safety.framework-modified` unless `.lares/app/CUSTOM.md` declares it (then a warning, [distribution](distribution.md)).
+- **Code customization by agents.** Agents can't write `.lares/app/` directly, because that folder is excluded from the secret scan. Q-019 was resolved in [ADR 0018](../decisions/0018-release-authenticity-and-review.md). Since v0.4.6 an agent can prepare reviewed local copies of selected presentation files under `custom/ui/` and the owner applies them with `lares ui` ([Reviewed interface source](#reviewed-interface-source-v046)). **Humans can still edit the app code by hand**; `lares doctor` reports such a change as `safety.framework-modified` unless `.lares/app/CUSTOM.md` declares it (then a warning, [distribution](distribution.md)).
 
 ## Web mode (`lares serve`, opt-in)
 
@@ -210,10 +210,31 @@ The root private directory is denied by both access layers, even with an explici
 
 ## Personal dashboard
 
-[Personalization](../operations/personalization.md) separates vault content, agent memory and the owner's interface. An empty route uses the manifest home after loading. Explicit hashes win. The optional top menu maps labels to internal routes only. Settings and diagnostic tools stay available in the stock shell. The personal React surface receives the stock page and can render or replace it. The launch, settings and vault providers remain outside this component. CSS is bundled locally. No new IPC commands, runtime plug-in loader or read permissions are required.
+[Personalization](../operations/personalization.md) separates vault content, agent memory and the owner's interface. An empty route uses the manifest home after loading. Explicit hashes win. The optional top menu maps labels to internal routes only. Settings and diagnostic tools stay available in the stock shell. The personal React surface receives the stock page and can render or replace it; selected presentation files can also be edited through reviewed drafts ([below](#reviewed-interface-source-v046)). The launch, settings and vault providers remain outside this component. CSS is bundled locally. No new IPC commands, runtime plug-in loader or read permissions are required.
 
 ## Grouped charts and Agenda (v0.4.5)
 
 The frozen page realm extends SES severe override handling for Array.prototype.forEach (Vega Facet) and values (Impute). Only derived objects can define their own values. Both shared properties remain protected. The desktop and web walkthroughs count SVG lines after worker compilation. The isolated renderer test also covers areas, bars, facets and layers.
 
 List, Board and Calendar share an in-page Show closed checkbox. It starts off. Date windows and board recurrence grouping are unchanged.
+
+## Chart labels and size (v0.4.6)
+
+The theme sets Vega-Lite's text colour to the dashboard foreground in both full views and thumbnails. Before compilation it resolves palette tokens, including `foreground` and `muted`, in `mark.color` and `encoding.color.value` at the root and in nested layers. Data fields and label strings are left intact.
+
+A chart view may set top-level `size: normal | wide` (the schema requires `chart` with it). On an area tab a `wide` chart spans both columns on large screens; the default `normal` keeps two per row, so existing views are unchanged. Standalone pages ignore it.
+
+## Reviewed interface source (v0.4.6)
+
+The personal interface is **trusted UI code**, distinct from the protected core. It runs inside the dashboard's own webview, under the same CSP, frozen intrinsics, read-only vault port and capability list, and adds no IPC command, plug-in loader or permission. Two reviewed routes copy source into `.lares/app/desktop/ui/src/`:
+
+- the fixed pair `personal/Surface.tsx` and `personal/surface.css` from `custom/ui/` (`lares ui plan` and `apply`, as in v0.4.0);
+- selected presentation files, edited as local copies. `lares ui draft <relative-path>...` copies the active file to `custom/ui/edits/<base-content-hash>/<relative-path>`, never overwriting. `lares ui plan <relative-path>...` prints diff commands and binds a digest to the active source and drafts. A draft whose base hash no longer matches the active file is stale and needs a new draft. `lares ui apply <relative-path>... --approve ordinary:<digest>` copies only the reviewed files and declares each in `.lares/app/CUSTOM.md`. It never builds, launches or commits.
+
+**Selectable paths** (relative to `desktop/ui/src/`, existing files only): presentation `.tsx` under `views/`; `components/` including `components/ui/`; the display models `lib/chart-theme.ts`, `lib/agenda-model.ts`, `lib/daily-model.ts`, `lib/table-query.ts`, `lib/status.ts` and `lib/utils.ts`; `styles.css`; `fonts.css`. Everything else is refused: the vault reader and IPC adapters, providers, settings, `public/harden.js`, the Rust layer, tests, configuration, new files, absolute or climbing paths and symlinks. The checks in `lares ui plan` (allowed paths, base hash, secret scan, new imports limited to presentation code, and no more network, storage, dynamic-code or HTML-injection patterns than the stock file) are heuristic text matching. They catch honest mistakes. They are not a sandbox and can miss obfuscated code. The real controls are the dashboard's CSP, frozen realm, read-only vault port and Rust layer, so UI code that tries to write or fetch still fails there, and the owner's review of the printed diff looks for the attempt.
+
+A named file is therefore reviewable code the owner approves, not a blanket right to edit the application. Review covers imports, assets, any use of storage or the network, and narrow layouts.
+
+**Upgrade interaction.** Declared files stay in the three-way upgrade. The plan flags any release change that overlaps a declared file, including one that converges on the same fix. The agent compares the semantics of both sides with the owner. Overlap reports cover `.lares/app/` files and appear only once v0.4.6 is installed. No overlap is discarded or overwritten automatically. A `conflict` stops the upgrade and follows the recovery route in [distribution](distribution.md#reviewed-interface-source-v046): recoverable commit, ref and draft, owner choice, an approved `reset-app --path` for the named files only (all their local edits are lost until reapplied; the `CUSTOM.md` declaration stays), upgrade, a fresh draft on the new release, and the edits still needed reapplied. `--feature "Dashboard source edits"` resets every file edited through `lares ui` and is never used for one edit. Drafts are kept.
+
+**Security-sensitive upgrade.** The release that introduces this route (v0.4.6) changes `cli/src/ui.ts`, `cli/src/main.ts`, `cli/src/upgrade.ts` and `core/src/index.ts`. Upgrading to it from v0.4.5 therefore requires `--terminal` confirmation, not chat approval, and those files are reviewed as code.

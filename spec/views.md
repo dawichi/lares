@@ -8,6 +8,7 @@ A view is a file, not code. "Show games by status" is `.lares/views/games-by-sta
 title: Games by status
 description: Count of games in the media log, by status.   # optional
 placement: page                # its own page under Views; or  placement: { area: media-log, tab: Backlog }
+size: normal                   # optional for charts, use wide to span an area row
 source:
   dataset: media-log.games     # or  registry: loops,  or  notes: { type: ticket }
 chart:                         # a Vega-Lite spec without data
@@ -111,7 +112,7 @@ A declared tab with no views stays, with an empty state; Overview and Data keep 
   - dataset numbers become JavaScript numbers (display only; exact decimals stay in the data views and `derived/`);
   - absent values are `null`;
   - invalid rows are left out (they are in Data issues).
-- **The chart** is Vega-Lite. These keys are refused at any depth: `url`, `href`, `loader`, `data` and `datasets`. Lares supplies the data, and a chart never loads anything or links anywhere. Colours are palette tokens (`primary`, `chart-1` to `chart-6`), never hex; the dashboard's theme does the rest ([`ui.md`](ui.md), Charts).
+- **The chart** is Vega-Lite. These keys are refused at any depth: `url`, `href`, `loader`, `data` and `datasets`. Lares supplies the data, and a chart never loads anything or links anywhere. For a long series on an area tab, set top-level `size: wide` alongside `chart` to span the row. The default `normal` keeps two charts per row on large screens. Standalone pages ignore this setting. Text marks default to the foreground colour. Both `mark.color` and `encoding.color.value` accept tokens inside nested layers, concatenations, facets and repeats. Colours are palette tokens (`foreground`, `muted`, `primary`, `chart-1` to `chart-6`), never hex; the dashboard's theme does the rest ([`ui.md`](ui.md), Charts).
 - **Tables, stats and boards** are closed schemas (no other keys) with no expressions; their rows are computed by core (`core/src/view-kinds.ts`).
 - **Doctor issues:**
   - `view.invalid`: not YAML, breaks the schema (including no kind, or two; a notes `path` that is absolute, has `..`, `.` or empty segments, or a backslash), or uses a refused key;

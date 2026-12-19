@@ -5,6 +5,7 @@ import {
   hashFile,
   LOCK_PATH,
   MANIFEST_PATH,
+  normalizeForHash,
   parseLock,
   parseYamlMapping,
   type UpstreamLock,
@@ -16,6 +17,7 @@ import { sha256, writeUpstreamLock } from "./lock.ts";
 import { type FileImage, type ReleaseCache, releaseFramework, textImage } from "./release.ts";
 
 type ModuleEntry = { name: string; version: string; source: "upstream" | "local" };
+const APP_FILE = /^\.lares\/app\//;
 const CORE_SCHEMA = /^\.lares\/schemas\/(?:datasets|types|registries)\/[a-z0-9-]+\.(?:resource|schema)\.json$/;
 
 export function loadLock(vault: string): UpstreamLock {
@@ -72,6 +74,49 @@ export function checkedBase(
       throw new Error("An upstream.lock hash does not match the pinned release.");
   }
   return files;
+}
+
+/** Same bytes and mode, or the same text after line-ending normalization (as the merge treats them). */
+function equivalent(a: FileImage | null, b: FileImage | null): boolean {
+  if (sameImage(a, b)) return true;
+  if (a === null || b === null || a.executable !== b.executable) return false;
+  const text = (file: FileImage) =>
+    file.symlink !== undefined || file.bytes.includes(0) ? null : normalizeForHash(file.bytes.toString("utf8"));
+  const left = text(a);
+  return left !== null && left === text(b);
+}
+
+export type Overlap = { path: string; kind: "identical" | "merged" | "conflict" };
+
+/**
+ * A locally modified app file that the release also changes. Never a reason to discard local work: the plan only
+ * names it so the owner's agent can compare it with CUSTOM.md and the release notes. Null when there is no overlap.
+ */
+export function overlapKind(
+  path: string,
+  base: FileImage | null,
+  ours: FileImage | null,
+  theirs: FileImage | null,
+  merges: boolean,
+): Overlap["kind"] | null {
+  if (!APP_FILE.test(path) || ours === null || equivalent(ours, base) || equivalent(base, theirs)) return null;
+  return equivalent(ours, theirs) ? "identical" : merges ? "merged" : "conflict";
+}
+
+const OVERLAP_NOTE: Record<Overlap["kind"], string> = {
+  identical: "your edit already equals the release; no change planned",
+  merged: "your edits and the release's merged cleanly; check that nothing is now duplicated",
+  conflict: "your edits and the release's overlap; resolve before planning again",
+};
+
+export function overlapLines(overlaps: readonly Overlap[]): string[] {
+  if (overlaps.length === 0) return [];
+  return [
+    "Local edits overlap this release. Nothing is discarded or reset. Compare each with .lares/app/CUSTOM.md, the migration guides and the release diff, including the same feature built in other files:",
+    ...[...overlaps]
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .map((o) => `  ${o.kind}: ${o.path} (${OVERLAP_NOTE[o.kind]})`),
+  ];
 }
 
 const AGENT_CONFIGS = [
@@ -148,6 +193,7 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
   if (!guides.some((g) => g.tag === tag)) throw new Error(`The release is missing migrations/${tag}.md.`);
   const changes: Change[] = [];
   const conflicts: string[] = [];
+  const overlaps: Overlap[] = [];
   const merged = new Map<string, FileImage | null>();
   for (const path of new Set([...old.keys(), ...next.files.keys()])) {
     const base = old.get(path) ?? null;
@@ -162,14 +208,24 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
     try {
       const after = mergeImages(cache.dir, base, ours, theirs);
       merged.set(path, after);
+      const kind = overlapKind(path, base, ours, theirs, true);
+      if (kind !== null) overlaps.push({ path, kind });
       if (!sameImage(ours, after)) changes.push({ path, before: ours, after });
     } catch (error) {
+      if (overlapKind(path, base, ours, theirs, false) !== null) overlaps.push({ path, kind: "conflict" });
       conflicts.push(`${path}: ${(error as Error).message}`);
     }
   }
   const guideText = guides.map(({ p, file }) => `--- ${p} ---\n${file.bytes.toString("utf8")}`);
   if (conflicts.length > 0)
-    throw new Error(["Upgrade stopped before writing any vault files.", ...conflicts, ...guideText].join("\n"));
+    throw new Error(
+      [
+        "Upgrade stopped before writing any vault files. Local files are untouched.",
+        ...conflicts,
+        ...overlapLines(overlaps),
+        ...guideText,
+      ].join("\n"),
+    );
   changes.push(...agentChanges(vault, old, next.files, merged, cache.dir));
 
   const config = merged.get(".lares/app/package.json");
@@ -204,8 +260,19 @@ export function upgradeChanges(vault: string, cache: ReleaseCache, source: strin
     `Installed: ${lock.upstream.tag} at ${lock.upstream.commit} (recorded in upstream.lock)`,
     `Target: ${tag} at ${commit}`,
     `Review the changed Lares files before approving, in a clone of the release (the commits are not in the vault): git diff ${lock.upstream.commit} ${commit} -- ${releaseRoots(manifest.upstream).join(" ")}`,
+    ...overlapLines(overlaps),
   ];
-  return { changes, guideText, review, commit, from: lock.upstream.commit, bun: manager[1], snapshot, makeLock };
+  return {
+    changes,
+    guideText,
+    review,
+    overlaps,
+    commit,
+    from: lock.upstream.commit,
+    bun: manager[1],
+    snapshot,
+    makeLock,
+  };
 }
 
 export function lockChange(vault: string, scratch: string): Change {

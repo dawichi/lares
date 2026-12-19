@@ -47,7 +47,7 @@ Commands:
   archive plan|apply                 Review and move confirmed closures at least 90 days old
   export --path <path> --to <dir>    Preview a local copy for review before sharing
   record [--session <id>] <paths...> Register shell edits for this turn's commit
-  ui plan|apply                      Review or apply a personal dashboard from custom/ui/
+  ui draft|plan|apply                Prepare, review or apply local dashboard changes (ui --help)
   workspace list|add|remove          Manage local workspace and output folders
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
   context "topic or ID"              Find notes and records with source references

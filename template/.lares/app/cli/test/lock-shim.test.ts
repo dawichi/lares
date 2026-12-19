@@ -88,7 +88,7 @@ describe("the lares shim", () => {
   test("runs the vault's CLI from anywhere, finding the vault from its own location", () => {
     const v = fullVault();
     cleanups.push(v.cleanup);
-    expect(shim(v.dir, ["--version"])).toMatchObject({ code: 0, stdout: "0.4.5\n" });
+    expect(shim(v.dir, ["--version"])).toMatchObject({ code: 0, stdout: "0.4.6\n" });
     const r = shim(v.dir, ["doctor", "--only", "contract", "--json"]);
     expect(JSON.parse(r.stdout).vault).toBe(v.dir);
   }, 30_000);

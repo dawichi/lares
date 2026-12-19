@@ -46,7 +46,7 @@ import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize, leadingTitle, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
-import { type Area, areas, linkTargets, noteBody, tables } from "../lib/vault-model.ts";
+import { type Area, areas, linkTargets, noteBody, tables, viewSpansRow } from "../lib/vault-model.ts";
 import { Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
@@ -132,12 +132,12 @@ function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
   );
 }
 
-/** The views of one tab: charts two by two, tables, numbers and boards full width. */
+/** The views of one tab: normal charts two by two, wide charts alone, tables, numbers and boards full width. */
 function ViewGrid(props: { readonly views: readonly ViewRecord[]; readonly snapshot: VaultSnapshot }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       {props.views.map((v) => (
-        <div key={v.name} className={v.kind === "chart" ? "" : "lg:col-span-2"}>
+        <div key={v.name} className={viewSpansRow(v) ? "lg:col-span-2" : ""}>
           <AreaView view={v} snapshot={props.snapshot} />
         </div>
       ))}

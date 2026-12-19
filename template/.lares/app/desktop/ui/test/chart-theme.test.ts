@@ -114,3 +114,90 @@ describe("chart theme", () => {
     expect(enc(thumb)["y"]?.["axis"]).toBeNull();
   });
 });
+
+test("compiled labels follow the theme in layered charts and thumbnails, respecting explicit colours", async () => {
+  const { compile } = await import("vega-lite");
+  const chart = {
+    layer: [
+      { mark: "bar" },
+      { mark: "text", encoding: { text: { value: "primary" } } },
+      { mark: { type: "text", color: "muted" } },
+      {
+        layer: [
+          { mark: "text", encoding: { color: { value: "foreground" } } },
+          { mark: { type: "bar", color: "chart-2" } },
+        ],
+      },
+      { mark: "text", encoding: { color: { value: "#abcdef" } } },
+    ],
+  };
+  const original = JSON.stringify(chart);
+  for (const theme of [tokens, { ...tokens, foreground: "#eeeeee", muted: "#cccccc", primary: "#7aa6d6" }]) {
+    for (const thumbnail of [false, true]) {
+      const spec = themedSpec(chart, [], { tokens: theme, width: 640, thumbnail });
+      const marks = compile(spec as Parameters<typeof compile>[0]).spec.marks;
+      expect(marks?.map((m) => m.encode?.update?.fill)).toEqual(
+        [theme.primary, theme.foreground, theme.muted, theme.foreground, theme.categorical[1], "#abcdef"].map(
+          (value) => ({ value }),
+        ),
+      );
+      expect(marks?.[1]?.encode?.update?.text).toEqual({ value: "primary" });
+    }
+  }
+  expect(JSON.stringify(chart)).toBe(original);
+});
+
+test("only colour constants resolve: fields, label strings and data are never read as tokens", async () => {
+  const { compile } = await import("vega-lite");
+  const chart = {
+    mark: { type: "text", text: "muted" },
+    encoding: {
+      x: { field: "primary", type: "nominal" },
+      text: { field: "foreground", type: "nominal" },
+      color: { field: "chart-1", type: "nominal", legend: null },
+    },
+  };
+  const spec = themedSpec(chart, [{ primary: "a", foreground: "muted", "chart-1": "b" }], { tokens, width: 600 });
+  expect(spec["mark"]).toEqual({ type: "text", text: "muted" });
+  expect(spec["encoding"]).toMatchObject({
+    x: { field: "primary" },
+    text: { field: "foreground" },
+    color: { field: "chart-1" },
+  });
+  // Unset text marks and unset layers use the theme: the foreground for text, never the bar/primary colour.
+  const config = themedSpec({ layer: [{ mark: "text" }] }, [], { tokens, width: 600 })["config"] as Record<
+    string,
+    Record<string, unknown>
+  >;
+  expect(config["text"]).toEqual({ color: tokens.foreground });
+  expect(config["mark"]?.["color"]).toBe(tokens.primary);
+  const marks = compile(
+    themedSpec({ layer: [{ mark: "text", encoding: { text: { value: "foreground" } } }] }, [], {
+      tokens,
+      width: 600,
+    }) as Parameters<typeof compile>[0],
+  ).spec.marks;
+  expect(marks?.[0]?.encode?.update?.fill).toEqual({ value: tokens.foreground });
+  expect(marks?.[0]?.encode?.update?.text).toEqual({ value: "foreground" });
+});
+
+test("composed charts resolve nested marks without changing their field names", () => {
+  const part = { layer: [{ mark: { type: "text", color: "muted" } }] };
+  const resolved = { layer: [{ mark: { type: "text", color: tokens.muted } }] };
+  for (const key of ["concat", "hconcat", "vconcat"]) {
+    const result = themedSpec(
+      {
+        [key]: [
+          { facet: { field: "primary" }, spec: part },
+          { repeat: ["foreground"], spec: part },
+        ],
+      },
+      [],
+      { tokens, width: 800 },
+    );
+    expect(result[key]).toEqual([
+      { facet: { field: "primary" }, spec: resolved },
+      { repeat: ["foreground"], spec: resolved },
+    ]);
+  }
+});

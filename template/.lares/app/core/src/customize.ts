@@ -84,13 +84,17 @@ function sources(snapshot: VaultSnapshot): string[] {
 }
 
 function viewYaml(
-  view: Pick<ViewRecord, "title" | "description" | "placement" | "source" | "chart" | "table" | "stat" | "board">,
+  view: Pick<
+    ViewRecord,
+    "title" | "description" | "placement" | "size" | "source" | "chart" | "table" | "stat" | "board"
+  >,
 ): string {
   return stringify(
     {
       title: view.title,
       ...(view.description !== undefined ? { description: view.description } : {}),
       placement: view.placement,
+      ...(view.size !== undefined ? { size: view.size } : {}),
       source: view.source,
       ...Object.fromEntries(VIEW_KINDS.filter((k) => view[k] !== undefined).map((k) => [k, view[k]])),
     },

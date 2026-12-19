@@ -9,9 +9,10 @@ description: Check this Lares vault and fix what is wrong. Use after changing no
 2. **Data issues** (codes like `registry.row-invalid`, `dataset.type-mismatch`): each names a file and a line. Fix the data in that file, never the schema, unless the user asks for a structural change; then record it in `.lares/CHANGES.md`.
 3. **Safety errors** (`safety.*`): do not try to work around them. Explain them to the user:
    - a remote, a synced folder, or missing hooks is a setup problem;
-   - `safety.framework-modified` means framework code changed: ask whether it was intended. If it was, the user records it in `.lares/app/CUSTOM.md` themselves (agents can't write under `.lares/app/`; the pre-write hook refuses): give them the line to add, the path in backticks. If it wasn't, `lares reset-app` restores it;
+   - `safety.framework-modified` means framework code changed: ask whether it was intended. If it was meant as a dashboard change, it should have gone through `lares ui draft`, `plan` and `apply`, which declare the file in `.lares/app/CUSTOM.md`; offer that route. Otherwise the user records it in `CUSTOM.md` themselves (agents can't write under `.lares/app/`; the pre-write hook refuses): give them the line to add, the path in backticks. If it wasn't intended, `lares reset-app` restores it. Never edit `.lares/app/` to silence it;
    - `safety.source-modified` means a committed source changed: restore it from Git history.
-4. Warnings (full-disk encryption unknown or off, declared customizations) are reported to the user once, not fixed silently.
+4. Warnings (full-disk encryption unknown or off, declared customizations) are reported to the user once, not fixed silently. A declared customization is trusted UI code the owner approved. After an upgrade, check it against the plan's overlaps before rebuilding.
+   A problem in Lares itself is solved locally first. Offering an upstream issue with `lares propose` is optional, comes afterwards and sends nothing without the owner's permission.
 5. Run `doctor` again until it reports no errors.
 
 ## Optional maintenance

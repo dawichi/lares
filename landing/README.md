@@ -4,7 +4,7 @@ This is an isolated Astro project. Only `landing/` is needed for the build. It u
 
 - The Agenda, Daily and Budget PNGs are copies of the real, fictional demo screenshots in [docs/images](../docs/images/). Keep the copies identical when refreshing them.
 - The gallery shows real 1280×820 screenshots of three customized Lares web dashboards. Each used a fresh test vault with a custom home screen reading fictional Markdown notes through the dashboard snapshot. Casa has household plans and collections, Studio groups client projects and sums invoice amounts, and Workbench brings together tickets, follow-ups and decisions. Keep these separate from the stock screenshots. The customizations are examples and are not installed during setup.
-- The page describes the v0.4.0 setup (defaults, optional personalization) and must match [setup/SETUP.md](../setup/SETUP.md) and the root README. The landscape is an inline SVG.
+- The page describes the current setup (defaults, optional personalization) and must match [setup/SETUP.md](../setup/SETUP.md) and the root README. The landscape is an inline SVG.
 
 Run from this directory with Bun 1.4.4.
 

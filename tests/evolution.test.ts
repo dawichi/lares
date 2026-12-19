@@ -3,7 +3,9 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { evolve, parseEvolution } from "../template/.lares/app/cli/src/evolution.ts";
 import type { Runner } from "../template/.lares/app/cli/src/process.ts";
-import { APP, BASE, cleanupEvolutionFixtures, evolutionFixture, write } from "./evolution-fixture.ts";
+import { textImage } from "../template/.lares/app/cli/src/release.ts";
+import { overlapKind } from "../template/.lares/app/cli/src/upgrade.ts";
+import { APP, BASE, cleanupEvolutionFixtures, evolutionFixture, NEXT, write } from "./evolution-fixture.ts";
 
 afterEach(cleanupEvolutionFixtures);
 
@@ -144,4 +146,93 @@ test("an upgrade or reset without Rust: the desktop dashboard is built only when
   expect(desktop.out).toContain("Desktop build failed");
   expect(calls.find((c) => c.startsWith("cargo"))).toContain("--target-dir");
   expect(readFileSync(join(f.vault, APP), "utf8")).toBe("// Another local edit.\n");
+});
+
+const upgrade = (f: ReturnType<typeof evolutionFixture>, ...args: string[]) =>
+  parseEvolution("upgrade", [...args, "--tag", NEXT, "--source", f.source], f.vault);
+const OVERLAP_HEADING = "Local edits overlap this release. Nothing is discarded or reset.";
+
+test("an upgrade plan names a clean auto-merge of a locally modified app file and applies both edits", async () => {
+  const f = evolutionFixture();
+  write(f.vault, APP, BASE.replace("First behavior.", "Local behavior."));
+  f.commit(f.vault);
+  write(f.source, `template/${APP}`, BASE.replace("Independent behavior.", "Release behavior."));
+  f.commit(f.source);
+  f.release(NEXT);
+  const plan = await evolve(upgrade(f, "plan"), { run: f.run });
+  expect(plan.code).toBe(0);
+  expect(plan.out).toContain(OVERLAP_HEADING);
+  expect(plan.out).toContain(`merged: ${APP}`);
+  expect(plan.out).toContain("CUSTOM.md");
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe(BASE.replace("First behavior.", "Local behavior."));
+  const digest = /Plan digest: ([a-f0-9]{64})/.exec(plan.out)?.[1];
+  const applied = await evolve(upgrade(f, "apply", "--approve", `ordinary:${digest}`), {
+    run: f.run,
+    build: async () => {},
+  });
+  expect(applied.code).toBe(0);
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe("// Local behavior.\n\n// Release behavior.\n");
+});
+
+test("an upgrade plan names a local edit that already equals the release as identical, without changing it", async () => {
+  const f = evolutionFixture();
+  const same = BASE.replace("First behavior.", "Shared behavior.");
+  write(f.vault, APP, same);
+  f.commit(f.vault);
+  write(f.source, `template/${APP}`, same);
+  f.commit(f.source);
+  f.release(NEXT);
+  const plan = await evolve(upgrade(f, "plan"), { run: f.run });
+  expect(plan.code).toBe(0);
+  expect(plan.out).toContain(OVERLAP_HEADING);
+  expect(plan.out).toContain(`identical: ${APP}`);
+  expect(plan.out).not.toContain(`modify ${APP}`);
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe(same);
+});
+
+test("a conflicting upgrade stops, names the overlap, and leaves the local edit untouched", async () => {
+  const f = evolutionFixture();
+  const local = BASE.replace("First behavior.", "Local behavior.");
+  write(f.vault, APP, local);
+  f.commit(f.vault);
+  write(f.source, `template/${APP}`, BASE.replace("First behavior.", "Release behavior."));
+  f.commit(f.source);
+  f.release(NEXT);
+  const head = f.git(f.vault, "rev-parse", "HEAD");
+  const plan = await evolve(upgrade(f, "plan"), { run: f.run });
+  expect(plan.code).toBe(2);
+  expect(plan.out).toContain("overlapping edits");
+  expect(plan.out).toContain(OVERLAP_HEADING);
+  expect(plan.out).toContain(`conflict: ${APP}`);
+  const applied = await evolve(upgrade(f, "apply", "--approve", `ordinary:${"0".repeat(64)}`), {
+    run: f.run,
+    build: async () => {},
+  });
+  expect(applied.code).toBe(2);
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe(local);
+  expect(f.git(f.vault, "rev-parse", "HEAD")).toBe(head);
+  expect(f.git(f.vault, "status", "--porcelain")).toBe("");
+});
+
+test("an upgrade of an unmodified app file or an unchanged upstream file reports no overlap", async () => {
+  const f = evolutionFixture();
+  write(f.source, `template/${APP}`, BASE.replace("First behavior.", "Release behavior."));
+  f.commit(f.source);
+  f.release(NEXT);
+  const clean = await evolve(upgrade(f, "plan"), { run: f.run });
+  expect(clean.code).toBe(0);
+  expect(clean.out).not.toContain("Local edits overlap");
+  expect(clean.out).toContain(`modify ${APP}`);
+});
+
+test("an overlap is only reported for app files", () => {
+  const edited = textImage("// edited\n");
+  const base = textImage("// base\n");
+  const next = textImage("// next\n");
+  expect(overlapKind(".lares/app/cli/src/x.ts", base, edited, next, true)).toBe("merged");
+  expect(overlapKind(".lares/app/cli/src/x.ts", base, edited, next, false)).toBe("conflict");
+  expect(overlapKind(".lares/app/cli/src/x.ts", base, next, next, true)).toBe("identical");
+  expect(overlapKind(".lares/app/cli/src/x.ts", base, base, next, true)).toBeNull();
+  expect(overlapKind(".lares/app/cli/src/x.ts", base, edited, base, true)).toBeNull();
+  expect(overlapKind(".lares/skills/x/SKILL.md", base, edited, next, true)).toBeNull();
 });

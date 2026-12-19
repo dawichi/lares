@@ -112,6 +112,7 @@ export interface ViewRecord {
   readonly placement: ViewPlacement;
   readonly source: ViewSource;
   readonly kind: ViewKind;
+  readonly size?: "normal" | "wide";
   /** A Vega-Lite spec without data (kind "chart"). */
   readonly chart?: Readonly<Record<string, unknown>>;
   readonly table?: TableSpec;
