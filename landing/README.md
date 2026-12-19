@@ -2,8 +2,8 @@
 
 This is an isolated Astro project. Only `landing/` is needed for the build. It uses no scripts, fonts or assets from other origins.
 
-- Its three PNGs are copies of the real, fictional demo screenshots in [docs/images](../docs/images/). Keep the copies identical when refreshing them.
-- The three example systems (personal, freelance and work) are invented mock-ups in HTML and CSS, not screenshots: see `src/Mock.astro` and `src/mocks.css`. They are sized in `em` from their container's width, so they scale as one picture and drop their optional parts when narrow. Keep their names and numbers fictional, and keep them labeled as illustrations.
+- The Agenda, Daily and Budget PNGs are copies of the real, fictional demo screenshots in [docs/images](../docs/images/). Keep the copies identical when refreshing them.
+- The gallery shows real 1280×820 screenshots of three customized Lares web dashboards. Each used a fresh test vault with a custom home screen reading fictional Markdown notes through the dashboard snapshot. Casa has household plans and collections, Studio groups client projects and sums invoice amounts, and Workbench brings together tickets, follow-ups and decisions. Keep these separate from the stock screenshots. The customizations are examples and are not installed during setup.
 - The page describes the v0.4.0 setup (defaults, optional personalization) and must match [setup/SETUP.md](../setup/SETUP.md) and the root README. The landscape is an inline SVG.
 
 Run from this directory with Bun 1.4.4.

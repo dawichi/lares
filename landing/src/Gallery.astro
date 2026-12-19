@@ -1,0 +1,55 @@
+---
+import "./gallery.css";
+
+// biome-ignore lint/correctness/noUnusedVariables: Used by the Astro template below.
+const examples = [
+  {
+    name: "Casa",
+    title: "A little help at home.",
+    description:
+      "Household notes are grouped into today’s plans, upcoming tasks and collections. Each item opens its original note.",
+    use: "Personal",
+    file: "/casa.png",
+    request: "Show me what needs my attention at home today and what’s coming up next.",
+    alt: "Casa shows today’s plans, upcoming household tasks and collections for shopping, reading and gardening.",
+  },
+  {
+    name: "Studio",
+    title: "A clearer client list.",
+    description:
+      "Each project has a note with a client, fee and stage. Studio groups projects by stage and adds up fees for work awaiting approval and unpaid invoices.",
+    use: "Freelance",
+    file: "/studio.png",
+    request: "Show me which projects are waiting for approval and how much each client owes me.",
+    alt: "Studio groups nine projects by stage, with €1,930 awaiting approval and €3,350 in unpaid invoices.",
+  },
+  {
+    name: "Workbench",
+    title: "Before the first call.",
+    description:
+      "The main list shows each ticket’s status and project. Follow-ups and decisions sit alongside them, each linked to its own note.",
+    use: "Work",
+    file: "/workbench.png",
+    request: "Keep this week’s tickets, pending conversations and recent decisions together.",
+    alt: "Workbench shows six active tickets next to three follow-ups and two recent decisions in a dark workspace.",
+  },
+];
+---
+<div class="gallery">
+  {examples.map((example) => (
+    <article>
+      <div class="story">
+        <p class="label">{example.use} · “{example.name}”</p>
+        <h3>{example.title}</h3>
+        <blockquote>“{example.request}”</blockquote>
+        <details>
+          <summary>See how it’s organized</summary>
+          <p>{example.description}</p>
+        </details>
+      </div>
+      <a class="shot" href={example.file} aria-label={`Open the full-size ${example.name} screenshot`}>
+        <img src={example.file} alt={example.alt} width="1280" height="820" loading="lazy" />
+      </a>
+    </article>
+  ))}
+</div>

@@ -1,29 +1,13 @@
 ---
 // biome-ignore lint/correctness/noUnusedImports: Used by the Astro template below.
-import Landscape from "../Landscape.astro";
+import Gallery from "../Gallery.astro";
 // biome-ignore lint/correctness/noUnusedImports: Used by the Astro template below.
-import Mock from "../Mock.astro";
+import Landscape from "../Landscape.astro";
 import "../style.css";
-import "../mocks.css";
 
 const repo = "https://github.com/dawichi/lares";
 // biome-ignore lint/correctness/noUnusedVariables: Used by links in the Astro template.
 const demo = `${repo}/tree/main/demo-vault`;
-// biome-ignore lint/correctness/noUnusedVariables: Used by the Astro template below.
-const mocks = [
-  {
-    kind: "home",
-    label: "A personal system called Casa: a sidebar of areas, and a home page that opens on today.",
-  },
-  {
-    kind: "studio",
-    label: "A freelance system called Studio: tabs across the top and a board of projects by stage.",
-  },
-  {
-    kind: "bench",
-    label: "A work system in dark mode: an icon rail, a command bar, this week's tickets and follow-ups.",
-  },
-] as const;
 ---
 <!doctype html>
 <html lang="en">
@@ -31,7 +15,7 @@ const mocks = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/svg+xml" href="/lares.svg" />
-    <title>Lares — Start with Lares. End up with your own.</title>
+    <title>Lares — Your life, in plain text.</title>
     <meta name="description" content="Lares is a starting point for a system of your own: durable AI memory in plain files that survives fresh sessions and providers, plus an optional dashboard you and your agent can redesign." />
   </head>
   <body>
@@ -48,95 +32,68 @@ const mocks = [
     <main>
       <div class="intro">
         <p class="label">Open source <span>✳</span> v0.4.0</p>
-        <h1>Start with Lares.<br /><em>End up with your own.</em></h1>
-        <p class="lede">Lares gives your AI agent a durable memory in plain files, so a fresh session in Claude&nbsp;Code or Codex picks up where the last one stopped. Add a dashboard if you want one. Then reshape both with your agent until the system fits how you live or work.</p>
+        <h1>Your life, <span>in <em>plain text.</em></span></h1>
+        <p class="lede">Lares is a <em>second brain</em> powered by your own AI agents. They save what matters in your files, ready for the next chat.</p>
         <div class="actions">
           <a class="button" href="#setup">Get started <span aria-hidden="true">→</span></a>
           <a href={demo}>Explore the demo vault <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="stage" aria-hidden="true">
-          {mocks.map((m) => <Mock kind={m.kind} label={m.label} />)}
-        </div>
-        <p class="caption">Three invented systems built from one starting point. None of them ships with Lares.</p>
+        <div class="horizon"><Landscape /></div>
+        <figure class="example">
+          <figcaption class="label">Demo vault · Agenda</figcaption>
+          <blockquote>“Remind me to check the winter wipers for streaks on December 17.”</blockquote>
+          <a class="shot" href="/agenda.png" aria-label="Open the full demo Agenda screenshot">
+            <img src="/agenda.png" width="1440" height="900" fetchpriority="high" alt="The wipers task at the top of Later in the December 10 demo Agenda." />
+          </a>
+        </figure>
       </div>
 
       <section id="memory" class="band">
         <div class="wrap">
           <div class="heading">
-            <p class="label">Durable memory</p>
-            <h2>Memory that outlives the chat.</h2>
-            <p>A new conversation knows nothing. Lares gives it somewhere to look: a folder of Markdown, CSV and YAML that every session reads and updates, whichever agent runs it.</p>
+            <p class="label">Shared across sessions</p>
+            <h2>Memory that outlives <em>the chat.</em></h2>
+            <p>Start a new chat, even with a different agent. It can find the original decision, explain the reasoning and save what happens next.</p>
           </div>
           <div class="memory">
             <ol class="sessions">
               <li>
-                <p class="label"><b>Claude Code</b> · a session · 2026-08-12</p>
-                <p class="said">“I’ll wait a week before buying optional hardware over EUR 50.”</p>
-                <p>The agent files the decision and its reason as <b>D-006</b>.</p>
+                <p class="label">June 2 · Claude Code</p>
+                <p class="said">“Alex and I agreed to move the launch to September. Payments still aren’t ready.”</p>
+                <p>Claude saves the decision and the reason in your project notes.</p>
               </li>
               <li>
-                <p class="label"><b>Codex</b> · a fresh session · 2026-12-10</p>
-                <p class="said">“Should I buy a second controller?”</p>
-                <pre>lares context "optional hardware"
-decisions.md:15  D-006</pre>
-                <p>It cites the decision and suggests trying the controller you own with your laptop first.</p>
+                <p class="label">Three weeks later · Codex</p>
+                <p class="said">“Why did we push back the launch?”</p>
+                <p>Codex finds the June 2 decision and points you to the note about payments.</p>
               </li>
               <li>
-                <p class="label"><b>Any agent</b> · the outcome · 2026-12-17</p>
-                <p class="said">“It works with the laptop. I won’t buy another.”</p>
-                <p>The agent records the outcome with its date and source, then closes the follow-up.</p>
+                <p class="label">August 2 · Claude Code</p>
+                <p class="said">“Payments are live. What else was blocking us?”</p>
+                <p>Claude checks the open items and records the payment update for the next session.</p>
               </li>
             </ol>
-            <figure class="record" aria-label="The decision record from the demo vault">
-              <figcaption><span>decisions.md</span><span>line 15</span></figcaption>
+            <figure class="record">
+              <figcaption><span>decisions.md</span><span>June 2</span></figcaption>
               <dl>
-                <div><dt>id</dt><dd><b>D-006</b></dd></div>
-                <div><dt>date</dt><dd>2026-08-12</dd></div>
-                <div><dt>decision</dt><dd>Delay optional hardware above EUR 50 for a week</dd></div>
-                <div><dt>why</dt><dd>Check if the existing setup can do the job</dd></div>
-                <div><dt>area</dt><dd>hobby</dd></div>
-                <div><dt>source</dt><dd>Robin</dd></div>
+                <div><dt>Project</dt><dd>Store launch</dd></div>
+                <div><dt>Decision</dt><dd>Move launch to September</dd></div>
+                <div><dt>Reason</dt><dd>Payment integration pending</dd></div>
+                <div><dt>Source</dt><dd>Conversation with Alex</dd></div>
               </dl>
-              <p>One row in one file. Three sessions, two providers, no shared chat.</p>
+              <p>Illustrative entry in a plain Markdown file.</p>
             </figure>
-          </div>
-          <p class="note">Illustrative example. The record comes from the fictional <a href={demo}>demo vault</a>; the sessions and the providers are invented.</p>
-          <div class="features">
-            <div>
-              <h3>Recall with citations</h3>
-              <p>Agents run <code>lares context "topic or ID"</code> and get matching records with file and line, then open the files before relying on them.</p>
-            </div>
-            <div>
-              <h3>Saved without being asked</h3>
-              <p>Session-start guidance asks the agent to look up relevant records, save outcomes that matter with an absolute date and a source, and keep private reasoning out of drafts.</p>
-            </div>
-            <div>
-              <h3>Not tied to one agent</h3>
-              <p>Instructions and skills are Markdown. Claude Code and Codex get the full set. Other agents get only the Git-hook safety floor.</p>
-            </div>
           </div>
         </div>
       </section>
 
       <section id="layers" class="wrap layers-section">
-        <div class="split">
-          <div>
-            <p class="label">An independent dashboard</p>
-            <h2>The dashboard is optional. The memory isn’t.</h2>
-            <p>Agents read and write the files, so memory works with or without a dashboard. The dashboard is a separate window for you: Daily, Agenda, search, boards and charts, drawn from the same files.</p>
-            <p>As shipped it is read-only and has no network access. Skip it, or have your agent redesign it with you, from one view to the whole navigation. Changes are drafted as files in your vault and reviewed by you before they apply.</p>
-          </div>
-          <ol class="stack" aria-label="The layers of a Lares system, top to bottom">
-            <li class="top"><span class="tag">Optional</span><b class="name">Dashboard</b><span>What you look at. Yours to restyle, reorganize or replace.</span></li>
-            <li><span class="tag">With your agent</span><b class="name">Skills and hooks</b><span>How Claude Code and Codex recall, save and stay inside the rules.</span></li>
-            <li class="base"><span class="tag">The memory</span><b class="name">Plain files in a Git folder</b><span>Markdown, CSV and YAML. Readable without Lares.</span></li>
-          </ol>
+        <div class="heading">
+          <p class="label">Local files</p>
+          <h2>Your files. Your agents. <em>Your dashboard.</em></h2>
+          <p>Your agents work with ordinary files on your computer. Read them in any editor, or open the optional dashboard. Even if you stop using Lares, the files are yours to keep.</p>
         </div>
         <div class="shots">
-          <p class="label">Day one, before you change anything</p>
-          <a class="shot main" href="/agenda.png" aria-label="Open the full demo Agenda screenshot">
-            <img src="/agenda.png" width="1440" height="900" loading="lazy" alt="The wipers task at the top of Later in the December 10 demo Agenda." />
-          </a>
           <div class="pair">
             <a class="shot" href="/daily.png" aria-label="Open the full demo Daily screenshot">
               <img src="/daily.png" width="1440" height="900" loading="lazy" alt="The Daily view of the fictional demo vault." />
@@ -145,115 +102,33 @@ decisions.md:15  D-006</pre>
               <img src="/budget.png" width="1440" height="900" loading="lazy" alt="Demo household budget for November 2026 with spending and limits by category." />
             </a>
           </div>
-          <p class="note">Real screenshots of the default dashboard, using the fictional <a href={demo}>demo vault</a>. The Agenda reads a task from <a href={repo + "/blob/main/demo-vault/loops.md"}>loops.md</a>.</p>
+          <p class="note">Real screenshots of the default dashboard, using the fictional <a href={demo}>demo vault</a>.</p>
         </div>
       </section>
 
       <section id="systems" class="band systems">
         <div class="wrap">
           <div class="heading">
-            <p class="label">Not presets</p>
-            <h2>Three systems. One starting point.</h2>
-            <p>Lares starts with a plain, general structure. What grows from it is up to you and your agent. These three are invented to show the range: a different home page, different navigation, different folders. Nothing like them is installed for you.</p>
+            <p class="label">Personalization</p>
+            <h2>Lares grows with you.</h2>
+            <p>Ask your agent to shape Lares around your routine. See how the same starting point can become three different workspaces.</p>
           </div>
-
-          <article class="specimen">
-            <div class="copy">
-              <p class="label kind-home">Personal · “Casa”</p>
-              <h3>Opens on today.</h3>
-              <p class="said">“Start me on today. Keep car, home and money on the side.”</p>
-              <dl class="spec">
-                <div><dt>Home page</dt><dd>Today, with a month strip</dd></div>
-                <div><dt>Navigation</dt><dd>Sidebar of areas</dd></div>
-              </dl>
-              <pre aria-label="Example folders of the personal system">~/brain/
-├── areas/
-│   ├── home/
-│   ├── car/
-│   ├── money/
-│   └── journal/
-├── events.csv
-└── loops.md</pre>
-            </div>
-            <Mock kind={mocks[0].kind} label={mocks[0].label} />
-          </article>
-
-          <article class="specimen flip">
-            <div class="copy">
-              <p class="label kind-studio">Freelance · “Studio”</p>
-              <h3>Starts from the pipeline.</h3>
-              <p class="said">“Show me the pipeline first, and what each client still owes me.”</p>
-              <dl class="spec">
-                <div><dt>Home page</dt><dd>Projects by stage</dd></div>
-                <div><dt>Navigation</dt><dd>Tabs across the top</dd></div>
-              </dl>
-              <pre aria-label="Example folders of the freelance system">~/brain/
-├── clients/
-│   ├── nordlys-print/
-│   └── harbour-cafe/
-├── pipeline.md
-├── invoices.csv
-└── loops.md</pre>
-            </div>
-            <Mock kind={mocks[1].kind} label={mocks[1].label} />
-          </article>
-
-          <article class="specimen">
-            <div class="copy">
-              <p class="label kind-bench">Work · “Workbench”</p>
-              <h3>Built for jumping around.</h3>
-              <p class="said">“I live in tickets and meetings. Give me a command bar, and keep follow-ups next to each project.”</p>
-              <dl class="spec">
-                <div><dt>Home page</dt><dd>This week’s tickets and follow-ups</dd></div>
-                <div><dt>Navigation</dt><dd>Icon rail and a command bar</dd></div>
-              </dl>
-              <pre aria-label="Example folders of the work system">~/brain/
-├── projects/
-│   └── checkout-revamp/
-├── meetings/
-├── people/
-├── tickets.md
-└── loops.md</pre>
-              <p class="aside">Tickets are read with the tracker’s own CLI and your own sign-in. No credentials go into the vault.</p>
-            </div>
-            <Mock kind={mocks[2].kind} label={mocks[2].label} />
-          </article>
-          <p class="note">Illustrative mock-ups with invented names and numbers, not screenshots. The requests are examples of what you might ask.</p>
+          <Gallery />
+          <p class="note">Real screenshots of three custom Lares dashboards with fictional data. Each was built for this demo. Select an image to see it full size.</p>
         </div>
       </section>
 
-      <section id="evolve" class="wrap evolve">
-        <div class="heading">
-          <p class="label">Grows with you</p>
-          <h2>Quick to start. Yours to shape.</h2>
-          <p>Setup picks sensible defaults so you can begin in minutes. Making the system your own is a choice you make later, when you know what you need.</p>
+      <section id="evolve" class="wrap evolve split">
+        <div>
+          <p class="label">Suggestions from your agent</p>
+          <h2>It gets better <em>as you use it.</em></h2>
+          <p>When the same question keeps coming up in your notes, your agent can suggest a change at the end of a session. You decide what to try.</p>
+          <p>Want ideas from past chats? Ask your agent to look for patterns. It only reads that history on request.</p>
         </div>
-        <ol class="path">
-          <li>
-            <span class="step">1</span>
-            <h3>Set up</h3>
-            <p>A few short questions, each with a default. Then your agent writes the first notes.</p>
-          </li>
-          <li>
-            <span class="step">2</span>
-            <h3>Personalize <em class="opt">optional</em></h3>
-            <p>Ask your agent to run the <code>personalize</code> skill. It tailors the dashboard, saved routines and custom skills to how you work.</p>
-          </li>
-          <li>
-            <span class="step">3</span>
-            <h3>Evolve <em class="opt">optional</em></h3>
-            <p>The <code>evolve</code> skill suggests one improvement when your own records show the same friction again. At most one per session, never mid-task, and nothing changes without your yes.</p>
-          </li>
-        </ol>
-        <div class="callouts">
-          <div>
-            <h3>History analysis is opt-in</h3>
-            <p>Your agent reads past Claude Code or Codex sessions only when you ask it, in that chat, to analyze your own history. It stays inside the sources and period you choose and copies nothing from them into the vault. <strong>Nothing scans your history in the background.</strong> What it reads goes to its model provider.</p>
-          </div>
-          <div>
-            <h3>The core stays put</h3>
-            <p>Dates, sources, the registries and the <code>private/</code> rules stay as they are, whatever your dashboard looks like. Custom skills cannot weaken them.</p>
-          </div>
+        <div class="conversation" role="group" aria-label="Example conversation about invoices">
+          <p><b>Your agent</b>You’ve asked about unpaid invoices three Fridays in a row. Want a view that keeps them together?</p>
+          <p><b>You</b>Yes, and highlight anything more than two weeks overdue.</p>
+          <p><b>Your agent</b>I’ve added an Unpaid invoices view and marked the older ones in amber.</p>
         </div>
       </section>
 
@@ -261,71 +136,100 @@ decisions.md:15  D-006</pre>
         <div class="wrap split">
           <div>
             <p class="label">Getting started</p>
-            <h2>Bring your own agent.</h2>
-            <p>Open Claude Code or Codex in your home folder and paste this. Your agent reads the guide, proposes a default for every choice and asks only a few grouped questions.</p>
-            <pre><code>Set up Lares from {repo}.
+            <h2>Start in your <em>next chat.</em></h2>
+            <p>Open Claude Code or Codex in your home folder and paste this prompt. Your agent will check your computer and walk you through the choices.</p>
+            <div class="prompt">
+              <pre><code id="prompt">Set up Lares from {repo}.
 Read setup/SETUP.md and run /setup with me.</code></pre>
-            <ul class="defaults">
-              <li><b>Folder</b> <span><code>~/brain</code>, a plain folder in your home directory. Setup refuses synced folders such as iCloud Drive or Dropbox.</span></li>
-              <li><b>App name</b> <span>Lares. Give it another name if you like; it is optional.</span></li>
-              <li><b>Language, timezone, agent</b> <span>Proposed from your system. “ok” is a full answer.</span></li>
-              <li><b>Backups</b> <span>Your call: encrypted Restic backups, ones you manage yourself, or none.</span></li>
-              <li><b>Looks</b> <span>No questions about logos, themes or colors. Change them whenever you like.</span></li>
-            </ul>
+              <button type="button" hidden>Copy prompt</button>
+              <span role="status"></span>
+            </div>
+            <p class="privacy">Your AI provider receives what your agent reads. Only include information you’re comfortable sharing with it.</p>
           </div>
-          <div class="needs">
-            <h3>Before you start</h3>
-            <ul>
-              <li><b>macOS 13 or later</b> with FileVault on. Linux (Ubuntu 22.04+, Debian 12+, Fedora 40+) and Windows 10 22H2 / 11 are experimental.</li>
-              <li><b>Claude Code or Codex.</b></li>
-              <li><b>Bun</b> at the pinned version and <b>Git</b> 2.32 or newer, with your name and email set.</li>
-              <li><b>Restic</b> 0.20 or newer, for Lares-managed backups only.</li>
-              <li><b>Rust</b>, to build the desktop dashboard. Without it, <code>lares serve</code> shows the same dashboard in your browser.</li>
-            </ul>
-            <p>Lares installs from source on macOS. See the <a href={repo + "#before-you-start"}>full prerequisites</a>.</p>
+          <div class="requirements">
+            <p><b>macOS supported</b> · Linux and Windows experimental</p>
+            <details>
+              <summary>What will be installed?</summary>
+              <p>Your agent reviews a Lares release and shows you the plan. By default, setup creates a local Git folder at <code>~/brain</code> with your files, commands and agent instructions. You can change the folder and app name. The dashboard is optional.</p>
+            </details>
+            <details>
+              <summary>What do I need?</summary>
+              <p>On macOS, use version 13 or later with FileVault, Claude Code or Codex, Git 2.32+ with your name and email configured, and the pinned version of Bun.</p>
+              <p>Restic 0.20+ is for managed backups. Building the desktop app requires Rust. You can also use the dashboard in your browser. <a href={repo + "#before-you-start"}>Full requirements ↗</a></p>
+            </details>
+            <details>
+              <summary>Can I bring my existing notes?</summary>
+              <p>Yes. Tell your agent where you keep them. Start with a separate folder and try one project together before moving more. Setup leaves your originals alone.</p>
+            </details>
           </div>
         </div>
       </section>
 
-      <section id="know" class="wrap know">
-        <div class="heading">
-          <p class="label">Know before you start</p>
-          <h2>Plain facts.</h2>
+      <section id="know" class="wrap know split">
+        <h2>Frequently asked <em>questions.</em></h2>
+        <div>
+          <details>
+            <summary>Is Lares free?</summary>
+            <p>Yes. Lares is open source under the MIT license. Your agent and any backup storage you choose may have their own fees.</p>
+          </details>
+          <details>
+            <summary>Where is my data stored?</summary>
+            <p>In a local folder with Git history and no remote. A hook blocks Git pushes. The <code>private/</code> folder is excluded from dashboard reads and default search, but its files are plain text and may remain in history and backups.</p>
+          </details>
+          <details>
+            <summary>What can my AI provider see?</summary>
+            <p>What your agent reads can go to its provider, including private notes and any past conversations you ask it to analyze. Lares never scans your chat history in the background.</p>
+          </details>
+          <details>
+            <summary>Can I switch between Claude Code and Codex?</summary>
+            <p>Yes. Set up both agents in the same folder. Either can look up what the other saved, even in a fresh chat.</p>
+          </details>
+          <details>
+            <summary>Do I need the dashboard?</summary>
+            <p>No. The default desktop dashboard is read-only and has no network access. The browser version uses a temporary token on a local server that other local processes can reach. Review any custom dashboard code before applying it.</p>
+          </details>
+          <details>
+            <summary>How do backups work?</summary>
+            <p>Choose encrypted backups managed by Lares, use your own backup system, or opt out. Lares can’t verify external backups. Without a backup, losing the drive can mean losing everything.</p>
+          </details>
+          <details>
+            <summary>Will updates keep my changes?</summary>
+            <p>Ask your agent to run <code>/upgrade</code>. It previews changes and stops on conflicts so you can resolve overlaps, especially in custom dashboards. Changes to hooks or permissions may need extra approval. Lares is still pre-1.0. <a href={repo + "/blob/main/migrations/README.md"}>Migration guides ↗</a></p>
+          </details>
+          <details>
+            <summary>What if Lares disappears tomorrow?</summary>
+            <p>Your notes, decisions and records stay on your computer as Markdown, CSV and YAML. You can open them with ordinary tools and keep using them with your agent.</p>
+          </details>
         </div>
-        <dl class="facts">
-          <div>
-            <dt>Your provider sees what your agent reads</dt>
-            <dd>Anthropic for Claude Code, OpenAI for Codex, under their terms and fees. Only add information you are comfortable sharing with them.</dd>
-          </div>
-          <div>
-            <dt>Local files, no remote</dt>
-            <dd>The vault is a local Git repository with no remote, and a hook blocks <code>git push</code>. Your files stay readable if you stop using Lares.</dd>
-          </div>
-          <div>
-            <dt>The dashboard as shipped</dt>
-            <dd>The desktop app is read-only and has no network access. The browser version runs over loopback with a per-run token, so other local processes can reach it. A dashboard you or your agent rewrite is trusted code: review the draft before it is applied.</dd>
-          </div>
-          <div>
-            <dt>Private notes are not secret</dt>
-            <dd>Dashboard file reads and default search skip the top-level <code>private/</code> folder. It stays in plain files, Git history and backups can keep copies, and an agent that reads it sends it to its provider.</dd>
-          </div>
-          <div>
-            <dt>Backups are your responsibility</dt>
-            <dd>Lares-managed backups are encrypted before they leave your machine. Backups you run yourself are outside what Lares can verify. With none, losing the drive can mean losing the vault and its history.</dd>
-          </div>
-          <div>
-            <dt>Upgrades are reviewed merges</dt>
-            <dd><code>/upgrade</code> moves to a named, newer release tag, shows the diff and asks before touching hooks, permissions or dependencies. It stops on conflicts, and a heavily redesigned dashboard is the likeliest to cause one: your drafts stay local, but overlapping edits need your review. The <code>reset-app</code> skill restores chosen app files from your locked release. Codex asks you to review changed hooks again. Read the <a href={repo + "/blob/main/migrations/README.md"}>migration guides</a>.</dd>
-          </div>
-          <div>
-            <dt>Early software</dt>
-            <dd>Expect rough edges and format changes before v1. macOS is supported. Linux and Windows are experimental.</dd>
-          </div>
-        </dl>
       </section>
 
-      <div class="horizon" aria-hidden="true"><Landscape /></div>
+      <section class="closing">
+        <svg width="142" height="58" viewBox="0 0 142 58" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 53Q33 40 77 51T141 49M43 47V31L56 18H83L96 31V52M56 18L68 31H96M68 31V49M49 46V36H56V46M75 36H81V42H75ZM87 36H92V42H87ZM78 18V11H82V18M80 7Q76 5 80 1M105 17Q109 16 111 19Q112 15 117 15"/>
+          <use href="#tree" transform="translate(23 48) scale(.63)"/>
+          <use href="#tree" transform="translate(119 54) scale(.42)"/>
+        </svg>
+        <h2>What would you like to <em>remember?</em></h2>
+        <div class="actions"><a class="button" href="#setup">Get started <span aria-hidden="true">→</span></a></div>
+      </section>
     </main>
+    <script>
+      const button = document.querySelector<HTMLButtonElement>(".prompt button");
+      const prompt = document.getElementById("prompt");
+      const status = document.querySelector<HTMLElement>(".prompt [role=status]");
+      if (button && prompt && status) {
+        button.hidden = false;
+        button.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(prompt.innerText);
+            status.textContent = "Copied!";
+          } catch {
+            window.getSelection()?.selectAllChildren(prompt);
+            status.textContent = "Select and copy the prompt above.";
+          }
+        });
+      }
+    </script>
     <footer class="wrap">
       <span class="wordmark"><img src="/laurel.svg" alt="L" />ares</span>
       <p>In ancient Rome, the Lares guarded the household.<br />This one lives in your home directory.</p>

@@ -48,13 +48,13 @@ Ask your agent to show car costs by month or group interview steps by status. It
 
 ## Your own system
 
-Lares starts with a plain, general structure. What grows from it is up to you and your agent. The three systems on the [landing page](landing/) are invented to show the range. None of them ships with Lares, and they are mock-ups, not presets.
+Lares starts with a plain, general structure. What grows from it is up to you and your agent. The [landing page](landing/) shows three custom Lares dashboards running on fictional data. These examples are separate from the default installation.
 
 | | Personal · "Casa" | Freelance · "Studio" | Work · "Workbench" |
 |---|---|---|---|
-| Home page | Today, with a month strip | Projects by stage | This week's tickets and follow-ups |
-| Navigation | Sidebar of areas | Tabs across the top | Icon rail and a command bar |
-| Folders | `areas/` with `home`, `car`, `money`, `journal` | `clients/`, `pipeline.md`, `invoices.csv` | `projects/`, `meetings/`, `people/`, `tickets.md` |
+| Home page | Today’s plans and collections | Projects by stage | This week's tickets and follow-ups |
+| Navigation | Sidebar of areas | Tabs across the top | Icon rail and search |
+| Records | Household tasks and lists | Client projects, fees and stages | Tickets, conversations and decisions |
 
 Each folder, or **vault**, belongs to one person. Use one for personal records, a freelance practice or your own work notes, or mix them. Tickets from a work tracker are read with the tracker's own CLI and your own sign-in. No credential goes into the vault.
 
