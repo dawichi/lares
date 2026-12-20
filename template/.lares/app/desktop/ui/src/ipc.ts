@@ -95,6 +95,7 @@ export interface Entry {
 export interface LaunchInfo {
   readonly mode: "normal" | "self-test";
   readonly allow: readonly string[];
+  readonly brainScope: string | null;
 }
 
 /** The Changes view's Git reads (LARES-043), checked in Rust (desktop) or `lares serve` (web). */

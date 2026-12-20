@@ -294,6 +294,462 @@ async function checkChartTooltip(Chart: ComponentType<ChartProps>): Promise<Chec
   return checks;
 }
 
+/** Types into a field as a person does: the native setter, then an `input` event, so React sees the change. */
+function typeInto(field: HTMLInputElement | null | undefined, value: string): void {
+  if (field === null || field === undefined) return;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** A key pressed on `target` (the window for a shortcut). Returns the event, so a check can read `defaultPrevented`. */
+function press(target: EventTarget, key: string, held: { ctrl?: boolean; shift?: boolean } = {}): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    ctrlKey: held.ctrl === true,
+    shiftKey: held.shift === true,
+    bubbles: true,
+    cancelable: true,
+  });
+  target.dispatchEvent(event);
+  return event;
+}
+
+/** Like `waitFor`, for a probe that has to wait for an answer (a read through the app's IPC or the read API). */
+async function waitForAsync<T>(probe: () => Promise<T | null | undefined | false>, tries = 100): Promise<T | null> {
+  for (let i = 0; i < tries; i++) {
+    const value = await probe();
+    if (value !== null && value !== undefined && value !== false) return value;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return null;
+}
+
+/** Runs a group of checks; a thrown error is one failed check, and anything the group left open is closed. */
+async function guarded(name: string, run: () => Promise<Check[]>): Promise<Check[]> {
+  try {
+    return await run();
+  } catch (error) {
+    press(document.activeElement ?? document.body, "Escape");
+    return [
+      { name: `${name} ran to the end`, ok: false, detail: error instanceof Error ? error.message : String(error) },
+    ];
+  }
+}
+
+const checkOf =
+  (checks: Check[]) =>
+  (name: string, problem: string | null, detail: string): void => {
+    checks.push({ name, ok: problem === null, detail: problem ?? detail });
+  };
+
+const PALETTE = 'input[role="combobox"][aria-label="Search your brain"]';
+const FIND_BAR = 'search[aria-label="Find on this page"]';
+const paletteInput = () => document.querySelector<HTMLInputElement>(PALETTE);
+const paletteOptions = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="listbox"][aria-label="Results"] [role="option"]'),
+];
+const optionTitle = (option: Element | undefined) => option?.querySelector(".lares-search-title")?.textContent ?? "";
+const selectedOption = () => paletteOptions().findIndex((o) => o.getAttribute("aria-selected") === "true");
+const paletteGone = () => paletteInput() === null && document.querySelector(".lares-search") === null;
+// The unfiltered palette also contains Find. Wait until the deferred search has removed the other options.
+function filteredFindOption() {
+  const options = paletteOptions();
+  return options.length === 1 && optionTitle(options[0]) === "Find on this page" ? options[0] : null;
+}
+const findBarInput = () => document.querySelector<HTMLInputElement>(`${FIND_BAR} input`);
+
+/** Ctrl K, as a keyboard owner presses it: resolves with the search box once it is open and has the focus. */
+async function openPalette(): Promise<HTMLInputElement | null> {
+  press(window, "k", { ctrl: true });
+  return waitFor(() => {
+    const input = paletteInput();
+    return input !== null && document.activeElement === input ? input : null;
+  });
+}
+
+/** Arrow Down, one step at a time, until the option at `index` is the chosen one (waiting for each step to show). */
+async function moveTo(input: HTMLInputElement, index: number): Promise<boolean> {
+  for (let at = selectedOption(); at !== index; at = selectedOption()) {
+    if (at < 0 || at > index) return false;
+    press(input, "ArrowDown");
+    if ((await waitFor(() => selectedOption() === at + 1)) === null) return false;
+  }
+  return true;
+}
+
+/** Whether a page's `body` still holds a lock a closed dialog should have released. */
+function bodyLocked(): string | null {
+  if (document.body.style.pointerEvents === "none") return "the page ignores the pointer";
+  if (document.body.hasAttribute("data-scroll-locked")) return "the page scroll is still locked";
+  return null;
+}
+
+/**
+ * The Knowledge page's own keyboard (v0.4.7, kept): Ctrl F goes to its search box, ArrowDown from the box focuses
+ * the first result, and a result opens the cited task row.
+ */
+async function checkKnowledgeKeyboard(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  await visit(root, "#/knowledge");
+  const input = root.querySelector<HTMLInputElement>("#knowledge-search");
+  if (document.activeElement === input) input?.blur();
+  const shortcut = press(window, "f", { ctrl: true });
+  const focused = await waitFor(() => document.activeElement === input);
+  add(
+    "Ctrl F on Knowledge moves to its own search box",
+    input === null
+      ? "no search box"
+      : !shortcut.defaultPrevented
+        ? "the shortcut was not taken over"
+        : focused === null
+          ? "the search box did not take the focus"
+          : null,
+    "#knowledge-search",
+  );
+  typeInto(input, "winter wipers");
+  const result = await waitFor(() => root.querySelector<HTMLAnchorElement>('main a[href^="#/data/registry/loops/"]'));
+  input?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+  add(
+    "Knowledge search keyboard navigation",
+    result && document.activeElement === result ? null : "first result not focused",
+    "ArrowDown",
+  );
+  result?.click();
+  const found = await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
+  add("a Knowledge result opens the cited task row", found ? null : "missing task row", "winter wipers");
+  return checks;
+}
+
+/**
+ * Global search (Ctrl K): it opens over any page with the focus in its box and suggests pages and areas; Escape and
+ * Ctrl K close it; the arrows choose with wrap-around and Enter opens the chosen record's row, the "See all" link
+ * hands the query to Knowledge, and a page or tab is found by name.
+ */
+async function checkGlobalSearch(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  await visit(root, "#/daily");
+  const input = await openPalette();
+  const titles = paletteOptions().map(optionTitle);
+  add(
+    "Ctrl K opens the search over any page, with the focus in its box and pages and areas suggested",
+    input === null
+      ? "no search box took the focus"
+      : input.closest('[role="dialog"]') === null
+        ? "the box is not in a dialog"
+        : !["Daily", "Career", "Find on this page"].every((t) => titles.includes(t))
+          ? `suggestions: ${titles.join(", ")}`
+          : null,
+    `${titles.length} suggestions`,
+  );
+  if (input === null) return checks;
+  press(input, "Escape");
+  const escaped = await waitFor(paletteGone);
+  const again = await openPalette();
+  press(window, "k", { ctrl: true });
+  const toggled = await waitFor(paletteGone);
+  add(
+    "Escape and Ctrl K again close the search, and nothing is left locked",
+    escaped === null
+      ? "Escape did not close it"
+      : again === null
+        ? "Ctrl K did not open it again"
+        : toggled === null
+          ? "Ctrl K did not close it"
+          : bodyLocked(),
+    "closed twice",
+  );
+
+  // The cited record: arrows (with wrap-around) choose, Enter opens its row.
+  const box = await openPalette();
+  typeInto(box, "winter wipers");
+  const record = await waitFor(
+    () =>
+      paletteOptions().find(
+        (o) => (o.textContent ?? "").includes("winter wipers") && /record/.test(o.textContent ?? ""),
+      ) ?? null,
+  );
+  const count = paletteOptions().length;
+  press(box ?? document.body, "ArrowUp");
+  const up = await waitFor(() => selectedOption() === count - 1);
+  const last = optionTitle(paletteOptions()[count - 1]);
+  press(box ?? document.body, "ArrowDown");
+  const down = await waitFor(() => selectedOption() === 0);
+  const index = record === null ? -1 : paletteOptions().indexOf(record);
+  const reached = box !== null && index >= 0 && (await moveTo(box, index));
+  const described = box !== null && record !== null && box.getAttribute("aria-activedescendant") === record.id;
+  press(box ?? document.body, "Enter");
+  const arrived = await waitFor(() =>
+    window.location.hash.startsWith("#/data/registry/loops/") ? window.location.hash : null,
+  );
+  if (arrived !== null) await settled(root, arrived);
+  const row =
+    arrived === null
+      ? null
+      : await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
+  const closed = await waitFor(paletteGone);
+  add(
+    "global search: the arrows wrap and choose, and Enter opens the cited task row",
+    box === null || record === null
+      ? "no record result for the query"
+      : up === null || !/in Knowledge/.test(last)
+        ? `ArrowUp did not wrap to the last result (${last})`
+        : down === null
+          ? "ArrowDown did not wrap to the first result"
+          : !reached || !described || record.getAttribute("aria-selected") !== "true"
+            ? "the arrows did not choose the record"
+            : arrived === null
+              ? `Enter stayed on ${window.location.hash}`
+              : !row
+                ? "the row is not shown"
+                : closed === null
+                  ? "the search stayed open"
+                  : bodyLocked(),
+    `option ${index + 1} of ${count}, ${arrived ?? ""}`,
+  );
+
+  // "See all results in Knowledge" carries the query over.
+  await visit(root, "#/daily");
+  const second = await openPalette();
+  typeInto(second, "winter wipers");
+  const all = await waitFor(() =>
+    paletteOptions().some((o) => /in Knowledge/.test(o.textContent ?? "")) ? true : null,
+  );
+  const total = paletteOptions().length;
+  press(second ?? document.body, "ArrowUp");
+  await waitFor(() => selectedOption() === total - 1);
+  press(second ?? document.body, "Enter");
+  const onKnowledge = await waitFor(() => (window.location.hash === "#/knowledge" ? true : null));
+  if (onKnowledge !== null) await settled(root, "#/knowledge");
+  const carried = root.querySelector<HTMLInputElement>("#knowledge-search")?.value;
+  add(
+    "global search: 'See all results' opens Knowledge with the query",
+    all === null
+      ? "no 'See all' result"
+      : onKnowledge === null
+        ? `Enter went to ${window.location.hash}`
+        : carried !== "winter wipers"
+          ? `Knowledge shows "${carried}"`
+          : null,
+    "winter wipers",
+  );
+
+  // A page or tab is found by name.
+  await visit(root, "#/daily");
+  const third = await openPalette();
+  typeInto(third, "car costs");
+  const tab = await waitFor(() => paletteOptions().find((o) => optionTitle(o) === "Car costs") ?? null);
+  const at = tab === null ? -1 : paletteOptions().indexOf(tab);
+  const moved = third !== null && at >= 0 && (await moveTo(third, at));
+  press(third ?? document.body, "Enter");
+  const onCosts = await waitFor(() => (window.location.hash === "#/areas/car/costs" ? true : null));
+  if (onCosts !== null) await settled(root, "#/areas/car/costs");
+  add(
+    "global search finds an area's tab by name and opens it",
+    tab === null
+      ? "no 'Car costs' result"
+      : !moved
+        ? "the arrows did not reach it"
+        : onCosts === null
+          ? `Enter went to ${window.location.hash}`
+          : null,
+    `${tab?.textContent ?? ""}`.slice(0, 60),
+  );
+  await waitFor(paletteGone);
+  return checks;
+}
+
+/**
+ * Find on this page: "Find on this page" in the search opens the bar anywhere; the desktop app (no find bar of its
+ * own in its webview) also opens it with Ctrl F, a browser keeps its own. The page is never edited.
+ */
+async function checkFindOnPage(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  await visit(root, "#/areas/hobby");
+  const input = await openPalette();
+  typeInto(input, "find on this");
+  const option = await waitFor(filteredFindOption);
+  const at = option === null ? -1 : paletteOptions().indexOf(option);
+  const moved = input !== null && at >= 0 && (await moveTo(input, at));
+  press(input ?? document.body, "Enter");
+  const bar = await waitFor(() => {
+    const field = findBarInput();
+    return field !== null && document.activeElement === field ? field : null;
+  });
+  typeInto(bar, "checklist");
+  const summary = () => document.querySelector(`${FIND_BAR} [role="status"]`)?.textContent ?? "";
+  const matches = await waitFor(() => (/^1 of \d+/.test(summary()) ? summary() : null));
+  const total = Number(/of (\d+)/.exec(matches ?? "")?.[1] ?? 0);
+  let stepped = false;
+  if (total > 1) {
+    press(bar ?? document.body, "Enter");
+    stepped = (await waitFor(() => summary().startsWith(`2 of ${total}`))) !== null;
+  }
+  const edited = root.querySelector("mark, [data-find-match]") !== null;
+  press(bar ?? document.body, "Escape");
+  const closed = await waitFor(() => document.querySelector(FIND_BAR) === null);
+  add(
+    "find on this page opens from the search, counts and steps through matches, and Escape closes it",
+    option === null
+      ? "no 'Find on this page' result"
+      : !moved || bar === null
+        ? "the bar did not open with the focus in it"
+        : matches === null
+          ? `the count shows "${summary()}"`
+          : !stepped
+            ? "Enter did not go to the next match"
+            : edited
+              ? "the page was edited to draw the matches"
+              : closed === null
+                ? "the bar stayed open"
+                : null,
+    `${matches}`,
+  );
+  const shortcut = press(window, "f", { ctrl: true });
+  if (DESKTOP) {
+    const opened = await waitFor(() => findBarInput());
+    press(opened ?? document.body, "Escape");
+    const gone = await waitFor(() => document.querySelector(FIND_BAR) === null);
+    add(
+      "Ctrl F opens the find bar in the desktop app",
+      !shortcut.defaultPrevented
+        ? "the shortcut was not taken over"
+        : opened === null
+          ? "no bar"
+          : gone === null
+            ? "Escape left the bar"
+            : null,
+      "desktop",
+    );
+  } else {
+    add(
+      "Ctrl F is left to the browser's own find on a page without a search box",
+      shortcut.defaultPrevented
+        ? "the shortcut was taken over"
+        : document.querySelector(FIND_BAR) !== null
+          ? "a bar opened"
+          : null,
+      "web",
+    );
+  }
+  return checks;
+}
+
+/**
+ * Hide brain / Show brain: the footer button and Ctrl Shift H cover the whole interface, and with it the search, the
+ * find bar and the page outline (nothing stays on screen, nothing stays locked); the brain comes back only on Show.
+ */
+async function checkHideBrain(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  const cover = () => {
+    const button = root.querySelector<HTMLButtonElement>("main button");
+    return button?.textContent === "Show brain" ? button : null;
+  };
+  const left = () =>
+    [
+      ["navigation", root.querySelector("nav") !== null],
+      ["page", root.querySelector("[data-route]") !== null],
+      ["search", paletteInput() !== null || document.querySelector(".lares-search-overlay") !== null],
+      ["find bar", document.querySelector(FIND_BAR) !== null],
+      ["page outline", document.querySelector("[data-page-outline]") !== null],
+    ]
+      .filter(([, there]) => there)
+      .map(([what]) => what);
+
+  // Ctrl Shift H with the search open: the whole interface goes, the search with it.
+  await visit(root, "#/data/registry/loops");
+  const box = await openPalette();
+  typeInto(box, "winter wipers");
+  press(window, "H", { ctrl: true, shift: true });
+  const covered = await waitFor(cover);
+  const remains = left();
+  const lockedWhileHidden = bodyLocked();
+  covered?.click();
+  const shown = await waitFor(() => root.querySelector("main[data-route] tbody"));
+  add(
+    "Ctrl Shift H hides the brain with the search open, and Show brain restores the page without it",
+    box === null
+      ? "the search did not open"
+      : covered === null
+        ? "no Show brain cover"
+        : remains.length > 0
+          ? `still on screen: ${remains.join(", ")}`
+          : lockedWhileHidden !== null
+            ? lockedWhileHidden
+            : shown === null
+              ? "the page did not come back"
+              : paletteInput() !== null
+                ? "the search came back with the page"
+                : bodyLocked(),
+    "cover, then page",
+  );
+
+  // The find bar goes too, with its highlights.
+  const bar = await (async () => {
+    const field = await openPalette();
+    typeInto(field, "find on this");
+    const option = await waitFor(filteredFindOption);
+    if (field !== null && option !== null) await moveTo(field, paletteOptions().indexOf(option));
+    press(field ?? document.body, "Enter");
+    return waitFor(findBarInput);
+  })();
+  typeInto(bar, "winter");
+  const registry = (globalThis.CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+  const drawn =
+    registry === undefined
+      ? true
+      : await waitFor(() => registry.has("lares-find") || registry.has("lares-find-current"));
+  press(window, "H", { ctrl: true, shift: true });
+  const covered2 = await waitFor(cover);
+  const remains2 = left();
+  const highlightsLeft = registry !== undefined && (registry.has("lares-find") || registry.has("lares-find-current"));
+  covered2?.click();
+  const shown2 = await waitFor(() => root.querySelector("main[data-route] tbody"));
+  add(
+    "hiding the brain closes the find bar and clears its highlights",
+    bar === null
+      ? "the find bar did not open"
+      : drawn === null
+        ? "no match was drawn"
+        : covered2 === null
+          ? "no Show brain cover"
+          : remains2.length > 0
+            ? `still on screen: ${remains2.join(", ")}`
+            : highlightsLeft
+              ? "the highlights stayed"
+              : shown2 === null
+                ? "the page did not come back"
+                : document.querySelector(FIND_BAR) !== null
+                  ? "the find bar came back with the page"
+                  : null,
+    "bar and highlights gone",
+  );
+
+  // The footer button: the same cover, the same way back.
+  root.querySelector<HTMLButtonElement>('button[aria-label="Hide brain"]')?.click();
+  const covered3 = await waitFor(cover);
+  const text = root.textContent ?? "";
+  covered3?.click();
+  const shown3 = await waitFor(() =>
+    root.querySelector("main[data-route] tbody")?.textContent?.includes("winter wipers"),
+  );
+  add(
+    "the Hide brain button covers the brain, and Show brain restores it",
+    covered3 === null
+      ? "no Show brain cover"
+      : text.includes("winter wipers")
+        ? "a record stayed on screen"
+        : !shown3
+          ? "the page did not come back"
+          : null,
+    "record hidden and restored",
+  );
+  return checks;
+}
+
 /** Mounts the real app and visits every view (spec/ui.md, Views), its dialogs, menus, tooltips and toasts. */
 export async function checkViews(root: HTMLElement, mount: () => void): Promise<Check[]> {
   const checks: Check[] = [];
@@ -453,50 +909,22 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       );
     }
   }
-  // Exercise the same shortcut, record link and privacy cover as an owner.
-  {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
-    const input = await waitFor(() => root.querySelector<HTMLInputElement>("#knowledge-search"));
-    if (input) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "winter wipers");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-    const result = await waitFor(() => root.querySelector<HTMLAnchorElement>('main a[href^="#/data/registry/loops/"]'));
-    input?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-    add(
-      "search keyboard navigation",
-      result && document.activeElement === result ? null : "first result not focused",
-      "ArrowDown",
-    );
-    result?.click();
-    const found = await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
-    add("global search opens the cited task row", found ? null : "missing task row", "winter wipers");
-    root.querySelector<HTMLButtonElement>('button[aria-label="Hide vault"]')?.click();
-    const show = await waitFor(() =>
-      root.querySelector<HTMLButtonElement>("main button")?.textContent === "Show vault"
-        ? root.querySelector<HTMLButtonElement>("main button")
-        : null,
-    );
-    const covered = show !== null && !text(root).includes("winter wipers") && !root.querySelector("nav");
-    show?.click();
-    const shown = await waitFor(() => root.querySelector("main tbody")?.textContent?.includes("winter wipers"));
-    add(
-      "hide and restore the vault",
-      covered && shown ? null : "cover or restore failed",
-      "record hidden and restored",
-    );
-  }
+  checks.push(...(await guarded("Global search", () => checkGlobalSearch(root))));
+  checks.push(...(await guarded("Knowledge keyboard", () => checkKnowledgeKeyboard(root))));
+  checks.push(...(await guarded("Find on page", () => checkFindOnPage(root))));
+  checks.push(...(await guarded("Hide brain", () => checkHideBrain(root))));
   // The sidebar: a fixed panel with its own scroll, content sections on top and utilities below.
   {
     const nav = root.querySelector<HTMLElement>('nav[aria-label="Main"]');
     const labels = [...(nav?.querySelectorAll("a[aria-label]") ?? [])].map((a) => a.getAttribute("aria-label"));
     const expected = [
       "Daily",
-      "Knowledge",
       "Agenda",
-      "Areas",
       "Views",
+      "Career",
+      "Areas",
       "Budget",
+      "Knowledge",
       "Raw data",
       "Data issues",
       "Changes",
@@ -539,14 +967,28 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const areaToggle = nav?.querySelector<HTMLButtonElement>('[data-section="Areas"] button[aria-expanded]');
     if (areaToggle?.getAttribute("aria-expanded") === "false") areaToggle.click();
     await pause();
+    const pinned = nav?.querySelector<HTMLAnchorElement>('a[href="#/areas/car/costs"]');
+    pinned?.click();
+    const active = await waitFor(() => pinned?.getAttribute("aria-current") === "page");
+    add(
+      "a grouped pin opens the correct tab, alongside a promoted area with tabs",
+      active &&
+        window.location.hash === "#/areas/car/costs" &&
+        nav?.querySelectorAll('a[aria-current="page"]').length === 1 &&
+        nav.querySelector('a[href="#/areas/career/pipeline"]') &&
+        nav.querySelector('a[href="#/areas/home"]')
+        ? null
+        : "missing destinations or wrong active item",
+      "Household, Career",
+    );
     const areaLinks = nav?.querySelectorAll('[data-section="Areas"] ul a[href^="#/areas/"]').length ?? 0;
     await visit(root, "#/views");
     const viewCount = root.querySelectorAll("[data-view-card]").length;
     const viewLinks = nav?.querySelectorAll('a[href^="#/views/"]').length ?? 0;
     const viewsLink = nav?.querySelector('a[href="#/views"]')?.getAttribute("aria-current");
     add(
-      "the sidebar lists every area, and Views is one link to the grid of every view",
-      areaCount > 0 && areaLinks === areaCount && viewCount > 0 && viewLinks === 0 && viewsLink === "page"
+      "the sidebar lists every remaining area, and Views is one link to the grid of every view",
+      areaCount > 0 && areaLinks === areaCount - 2 && viewCount > 0 && viewLinks === 0 && viewsLink === "page"
         ? null
         : `areas ${areaLinks}/${areaCount}, view links in the sidebar ${viewLinks}, Views current: ${viewsLink}`,
       `${areaLinks} areas, ${viewCount} views in the grid`,
@@ -706,6 +1148,53 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     );
   }
 
+  // A menu closes before the prompt opens. The prompt belongs to the page and cannot survive Hide brain.
+  await visit(root, "#/areas/car/costs");
+  for (const [action, selector, expected] of [
+    [
+      "pin",
+      'button[aria-label="More for Car costs by month"]',
+      ["views/car-costs-by-month", "dashboard.sidebar.workspace"],
+    ],
+    ["compose", "[data-page-menu]", ["areas/car/pages/", "lares-view"]],
+  ] as const) {
+    pressKey(root.querySelector(selector), "Enter");
+    const item = await waitFor(() =>
+      document.querySelector<HTMLElement>(`[role="menuitem"][data-sidebar-action="${action}"]`),
+    );
+    const pointer = item && getComputedStyle(item).cursor === "pointer";
+    const duplicate = action === "pin" && document.querySelector('[role="menu"] [data-expand-view]') !== null;
+    item?.click();
+    const dialog = await waitFor(() => document.querySelector<HTMLElement>("[data-prompt-dialog]"));
+    const prompt = dialog?.querySelector<HTMLTextAreaElement>("textarea[data-prompt]")?.value ?? "";
+    add(
+      `the ${action} menu action opens the right agent prompt`,
+      !pointer
+        ? "missing pointer"
+        : duplicate
+          ? "duplicate expand"
+          : expected.every((word) => prompt.includes(word))
+            ? null
+            : "missing prompt or target",
+      action,
+    );
+    if (action === "pin") {
+      await escapeFrom(dialog);
+      await waitFor(() => document.querySelector("[data-prompt-dialog]") === null);
+    } else {
+      press(window, "H", { ctrl: true, shift: true });
+      const show = await waitFor(() => root.querySelector<HTMLButtonElement>("main:not([data-route]) button"));
+      const cleared = show && !document.querySelector("[data-prompt-dialog]");
+      show?.click();
+      await settled(root, "#/areas/car/costs");
+      add(
+        "Hide brain dismisses the tab composition prompt",
+        cleared && !document.querySelector("[data-prompt-dialog]") ? null : "prompt not dismissed",
+        "covered and restored",
+      );
+    }
+  }
+
   // A row menu (Radix DropdownMenu) copies an item's reference, confirmed by a toast (copied, or refused).
   {
     await visit(root, "#/agenda/list");
@@ -783,6 +1272,49 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
               ? `not restored: ${restored}`
               : null,
       `stored ${stored}`,
+    );
+  }
+
+  // Per-brain sidebar choices (docs/operations/sidebar-settings.md): saved outside the vault under an opaque key, never
+  // a path or a name, and forgotten with one button.
+  {
+    await visit(root, "#/settings");
+    const box = await waitFor(() => {
+      const found = root.querySelector<HTMLInputElement>('[data-sidebar-page="agenda"]');
+      return found !== null && !found.disabled ? found : null;
+    });
+    box?.click();
+    const start = root.querySelector<HTMLSelectElement>("[data-start-page]");
+    if (start) {
+      start.value = "areas/car/costs";
+      start.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    const saved =
+      (await waitForAsync(async () => {
+        const raw = await invoke<string>("settings_read");
+        return raw.includes('"agenda"') && raw.includes('"areas/car/costs"') ? raw : null;
+      })) ?? "{}";
+    const keys = Object.keys(JSON.parse(saved) as Record<string, string>).filter((k) => k.startsWith("b."));
+    const restore = [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      b.textContent?.includes("Restore defaults"),
+    );
+    restore?.click();
+    const forgotten =
+      (await waitForAsync(async () => {
+        const raw = await invoke<string>("settings_read");
+        return !raw.includes('"b.') ? raw : null;
+      })) ?? "missing";
+    add(
+      "sidebar choices are saved per brain outside the vault and restored",
+      box === null
+        ? "the sidebar choices stayed off"
+        : keys.length !== 2 ||
+            !keys.some((k) => /^b\.[0-9a-f]{16}\.hide$/.test(k) && keys.includes(k.replace(".hide", ".start")))
+          ? `stored: ${saved}`
+          : forgotten === "missing"
+            ? `not forgotten: ${forgotten}`
+            : null,
+      `stored ${saved}`,
     );
   }
 
@@ -900,6 +1432,43 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     );
   }
 
+  {
+    await visit(root, "#/areas/hobby");
+    const blocks = [...root.querySelectorAll("[data-area-page-blocks] [data-page-kind]")];
+    const kinds = blocks.map((el) => el.getAttribute("data-page-kind")).join("|");
+    const rows = [...root.querySelectorAll("[data-page-views]")].map((el) => el.children.length);
+    add(
+      "Hobby composes Markdown and charts in two rows",
+      kinds === "markdown|view|view|markdown|view|markdown" &&
+        rows.join("|") === "2|1" &&
+        blocks[0]?.textContent?.includes("Spending at a glance")
+        ? null
+        : kinds,
+      rows.join(" + "),
+    );
+    const outline = await waitFor(() => root.querySelector("[data-page-outline]"));
+    const fade = document.documentElement.hasAttribute("data-page-fade-bottom");
+    add("the long Hobby page indicates more content below", fade ? null : "no bottom fade", "bottom fade");
+    const lines = [...(outline?.querySelectorAll<HTMLButtonElement>("[data-outline-line]") ?? [])];
+    if (outline?.getAttribute("data-page-outline") === "rail") {
+      lines[0]?.focus();
+      press(lines[0] ?? document.body, "End");
+      const last = lines.at(-1);
+      const focused = last === document.activeElement;
+      last?.click();
+      const scrolled = await waitFor(() => window.scrollY > window.innerHeight);
+      const escaped = press(last ?? document.body, "Escape");
+      add(
+        "the outline reaches the end of the page by keyboard and closes on Escape",
+        lines.length >= 3 && focused && scrolled && escaped.defaultPrevented
+          ? null
+          : `lines ${lines.length}, focus ${focused}, scroll ${scrolled}, escape ${escaped.defaultPrevented}`,
+        String(lines.length),
+      );
+    } else {
+      add("a long page has an outline menu", outline?.querySelector("button") ? null : "missing menu", "Hobby");
+    }
+  }
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title, chart] of [
     ["#/views/games-by-status", "Games by status", null],
@@ -918,6 +1487,37 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   }
   {
     await visit(root, "#/views");
+    const toggles = [...root.querySelectorAll<HTMLButtonElement>("[data-view-group-toggle]")];
+    const standalone = root.querySelector("[data-view-group-section]");
+    add(
+      "Views shows standalone cards first and folds the area groups",
+      standalone?.querySelector("h2")?.textContent === "Standalone views" &&
+        standalone.querySelector("[data-view-card]") &&
+        toggles.length > 0 &&
+        toggles.every((t) => t.getAttribute("aria-expanded") === "false")
+        ? null
+        : "unexpected initial groups",
+      String(toggles.length),
+    );
+    const input = root.querySelector<HTMLInputElement>("#views-search");
+    press(window, "f", { ctrl: true });
+    const focused = input !== null && document.activeElement === input;
+    typeInto(input, "car costs by month");
+    const filtered = await waitFor(() => root.querySelector('[data-view-card="car-costs-by-month"]'));
+    add(
+      "Ctrl F filters Views and opens matching groups",
+      focused && filtered && root.querySelectorAll("[data-view-card]").length === 1 ? null : "filter failed",
+      "Car costs by month",
+    );
+    typeInto(input, "");
+    await waitFor(
+      () => root.querySelectorAll('[data-view-group-toggle][aria-expanded="false"]').length === toggles.length,
+    );
+    for (const toggle of root.querySelectorAll<HTMLButtonElement>('[data-view-group-toggle][aria-expanded="false"]'))
+      toggle.click();
+    await waitFor(
+      () => root.querySelectorAll('[data-view-group-toggle][aria-expanded="true"]').length === toggles.length,
+    );
     const charts = () => [...root.querySelectorAll('[data-view-card][data-view-kind="chart"]')];
     const cards = charts().length;
     const drawn =
@@ -1014,7 +1614,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
           ? `expand link ${expandHref} (${expandLabel})`
           : header === null
             ? "no back link on the view page"
-            : backHref !== "#/areas/car/costs" || backLabel !== "Back to Car · Costs"
+            : backHref !== "#/areas/car/costs" || backLabel !== "Back to Car costs"
               ? `back link ${backHref} (${backLabel})`
               : returned !== "#/areas/car/costs"
                 ? `Back went to ${window.location.hash}`
@@ -1100,6 +1700,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     });
     const sidebarHrefs = (sidebarLinks ?? []).map(hrefOf);
     const cardHrefs = cards.map((c) => c.href);
+    const remaining = cardHrefs.filter((h) => h !== "#/areas/career" && h !== "#/areas/home");
     const rest = cards.slice(2).map((c) => c.title);
     const alphabetical = [...rest].sort((a, b) => a.localeCompare(b));
     add(
@@ -1120,16 +1721,15 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "the sidebar lists the areas in the same order as the area cards",
       sidebarLinks === null
         ? "no area links in the sidebar"
-        : sidebarHrefs.join("|") !== cardHrefs.join("|")
-          ? `sidebar ${sidebarHrefs.join("|")}, cards ${cardHrefs.join("|")}`
+        : sidebarHrefs.join("|") !== remaining.join("|")
+          ? `sidebar ${sidebarHrefs.join("|")}, cards ${remaining.join("|")}`
           : null,
       `${sidebarHrefs.length} areas`,
     );
-    const sidebarIcon = (area: string) =>
-      iconOf(sidebar?.querySelector(`[data-section="Areas"] a[href="#/areas/${area}"]`));
+    const sidebarIcon = (area: string) => iconOf(sidebar?.querySelector(`a[href="#/areas/${area}"]`));
     const cardIcon = (area: string) => cards.find((c) => c.href === `#/areas/${area}`)?.icon ?? "no card";
     const careerIcon = () => [
-      sidebar?.querySelector('[data-section="Areas"] a[href="#/areas/career"] [data-area-icon]'),
+      sidebar?.querySelector('a[href="#/areas/career"] [data-area-icon]'),
       root.querySelector('[data-area-cards] a[href="#/areas/career"] [data-area-icon]'),
     ];
     const listTint = tints(careerIcon);
@@ -1141,7 +1741,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const careerHeaderIcon = iconOf(careerHeader);
     const careerFields = [...root.querySelectorAll("[data-area-fields] dt")].map((dt) => dt.textContent ?? "");
     const headerTint = tints(() => [
-      sidebar?.querySelector('[data-section="Areas"] a[href="#/areas/career"] [data-area-icon]'),
+      sidebar?.querySelector('a[href="#/areas/career"] [data-area-icon]'),
       careerHeader?.querySelector("[data-area-icon]"),
     ]);
     await visit(root, "#/areas/car");
@@ -1181,6 +1781,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
 
     // The Views page: groups follow the same area order, and each group lists its views as its area's tabs do.
     await visit(root, "#/views");
+    await waitFor(() => root.querySelector('[data-view-card="car-costs-by-month"]'));
     const groups = [...root.querySelectorAll<HTMLElement>("[data-view-group-section]")].map((section) => ({
       key: section.dataset["viewGroupSection"] ?? "",
       title: section.querySelector("h2")?.textContent?.trim() ?? "",

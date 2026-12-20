@@ -6,9 +6,17 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SETTINGS_ALLOW } from "@lares/core";
+import { HIDEABLE_PAGES, SETTINGS_ALLOW, SETTINGS_MAX_BYTES, SETTINGS_MAX_ENTRIES } from "@lares/core";
 import { startServer, TOKEN_HEADER } from "../src/serve/server.ts";
-import { checkSettings, readSettings, SETTINGS_FILE, settingsDir, writeSettings } from "../src/serve/settings.ts";
+import {
+  checkSettings,
+  MAX_ENTRIES,
+  MAX_SETTINGS_BYTES,
+  readSettings,
+  SETTINGS_FILE,
+  settingsDir,
+  writeSettings,
+} from "../src/serve/settings.ts";
 import { fullVault } from "./git-vault.ts";
 
 const SUITE = join(import.meta.dir, "../../../../../fixtures/conformance/settings.json");
@@ -22,16 +30,34 @@ afterAll(() => {
 describe("settings rules", () => {
   test("every shared case gives the Rust answer", () => {
     const suite = JSON.parse(readFileSync(SUITE, "utf8")) as {
-      cases: { name: string; text?: string; repeat?: number; ok: boolean }[];
+      cases: { name: string; text?: string; repeat?: number; repeatSegment?: number; ok: boolean }[];
     };
     const failures = suite.cases.filter((c) => {
       const text =
         c.repeat !== undefined
           ? `{${Array.from({ length: c.repeat }, (_, i) => `"k${i}":"v"`).join(",")}}`
-          : (c.text ?? "");
+          : c.repeatSegment !== undefined
+            ? `{"b.0123456789abcdef.start":"areas/${"a".repeat(c.repeatSegment)}"}`
+            : (c.text ?? "");
       return checkSettings(text).ok !== c.ok;
     });
     expect(failures.map((c) => c.name)).toEqual([]);
+    expect(suite.cases.length).toBeGreaterThan(40);
+  });
+
+  test("per-brain keys: the shared cases cover every hideable page, and the limits are the file's", () => {
+    const suite = JSON.parse(readFileSync(SUITE, "utf8")) as { cases: { name: string; text?: string }[] };
+    const all = suite.cases.find((c) => c.name === "every hideable page");
+    expect(all?.text).toBe(`{"b.0123456789abcdef.hide":"${HIDEABLE_PAGES.join(",")}"}`);
+    expect(MAX_SETTINGS_BYTES).toBe(SETTINGS_MAX_BYTES);
+    expect(MAX_ENTRIES).toBe(SETTINGS_MAX_ENTRIES);
+  });
+
+  test("a brain's entries are accepted next to the preferences, and nothing else is let in with them", () => {
+    const ok = '{"theme":"dark","b.0123456789abcdef.hide":"agenda","b.0123456789abcdef.start":"areas/health/charts"}';
+    expect(checkSettings(ok)).toEqual({ ok: true, text: ok });
+    expect(checkSettings('{"b.0123456789abcdef.hide":"agenda","b.nope":"x"}').ok).toBe(false);
+    expect(checkSettings('{"b.0123456789abcdef.hide":"agenda","colour":"red"}').ok).toBe(false);
   });
 
   test("the folder is Tauri's app config folder on each platform", () => {
@@ -74,6 +100,18 @@ describe("settings API", () => {
       expect(await (await fetch(url, { headers: auth })).json()).toEqual({
         text: '{"theme":"dark","agenda_range":"90"}',
       });
+      const brain =
+        '{"theme":"dark","b.0123456789abcdef.hide":"agenda,views","b.0123456789abcdef.start":"areas/health"}';
+      expect((await fetch(url, { method: "PUT", headers: { ...auth, ...json }, body: brain })).status).toBe(200);
+      expect(await (await fetch(url, { headers: auth })).json()).toEqual({ text: brain });
+      const bad = await fetch(url, {
+        method: "PUT",
+        headers: { ...auth, ...json },
+        body: '{"b.0123456789abcdef.hide":"settings"}',
+      });
+      expect(bad.status).toBe(400);
+      expect(await (await fetch(url, { headers: auth })).json()).toEqual({ text: brain });
+      await fetch(url, { method: "PUT", headers: { ...auth, ...json }, body: '{"theme":"dark","agenda_range":"90"}' });
       expect(readFileSync(join(dir, SETTINGS_FILE), "utf8")).toBe('{"theme":"dark","agenda_range":"90"}');
       const charset = await fetch(url, {
         method: "PUT",

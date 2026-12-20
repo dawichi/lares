@@ -14,6 +14,7 @@
  * - the bundled UI only, from memory; a strict CSP and security headers on every response; no caching.
  */
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { brainScope } from "./brain-scope.ts";
 import { checkSettings, readSettings, writeSettings } from "./settings.ts";
 import { type AccessError, type AccessErrorKind, Vault } from "./vault-access.ts";
 import { gitCommit, gitDiff, gitLog } from "./vault-git.ts";
@@ -215,7 +216,11 @@ export function startServer(options: ServeOptions): RunningServer {
             return json(200, { saved: true });
           }
           case "/api/launch":
-            return json(200, { mode: options.selfTest === true ? "self-test" : "normal", allow: options.allow });
+            return json(200, {
+              mode: options.selfTest === true ? "self-test" : "normal",
+              allow: options.allow,
+              brainScope: brainScope(vault.root),
+            });
           case "/api/self-test-report": {
             if (options.selfTest !== true) return refuse(404, "Unknown API");
             if (!reportWrite) return refuse(405, "The self-test report is sent with PUT");

@@ -141,6 +141,9 @@ function config(o: ThemeOptions): Json {
     ...base,
     axis: { ...(base["axis"] as Json), disable: true },
     legend: { disable: true },
+    // Thicker lines and smaller points keep the shape readable at a small size.
+    line: { strokeWidth: 2.5 },
+    point: { filled: true, size: 24 },
     scale: { bandPaddingInner: 0.35, bandPaddingOuter: 0.15 },
   };
 }
@@ -167,11 +170,42 @@ function themeColours(spec: Json, tokens: ChartTokens): Json {
   return result;
 }
 
+/**
+ * A thumbnail is a small picture of the chart's shape, so it keeps only the marks that stay readable at its size: no
+ * text-mark layers (value labels become specks), no point overlays or tooltips on a line, no nested titles and no
+ * interaction parameters. A spec made only of text keeps its text. Pure: the view's own spec is never changed.
+ */
+export function simplifyThumbnail(spec: Readonly<Json>): Json {
+  const out: Json = { ...spec };
+  delete out["title"];
+  delete out["params"];
+  delete out["selection"];
+  const mark = out["mark"];
+  if (isObject(mark)) {
+    const { point: _point, tooltip: _tooltip, ...rest } = mark;
+    out["mark"] = rest;
+  }
+  const encoding = out["encoding"];
+  if (isObject(encoding) && "tooltip" in encoding) {
+    const { tooltip: _tooltip, ...rest } = encoding;
+    out["encoding"] = rest;
+  }
+  for (const key of ["layer", "concat", "hconcat", "vconcat"]) {
+    const children = out[key];
+    if (!Array.isArray(children)) continue;
+    const kept = key === "layer" ? children.filter((c) => !(isObject(c) && markType(c["mark"]) === "text")) : children;
+    out[key] = (kept.length > 0 ? kept : children).map((c) => (isObject(c) ? simplifyThumbnail(c) : c));
+  }
+  const child = out["spec"];
+  if (isObject(child)) out["spec"] = simplifyThumbnail(child);
+  return out;
+}
+
 /** The view's Vega-Lite spec with the theme, sizes and axis rules applied (data is attached later). */
 export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: ThemeOptions): Json {
   const thumbnail = o.thumbnail === true;
   const { title: _title, ...rest } = chart;
-  const spec: Json = thumbnail ? { ...rest } : { ...chart };
+  const spec: Json = thumbnail ? simplifyThumbnail(rest) : { ...chart };
   const encoding = isObject(spec["encoding"]) ? (spec["encoding"] as Record<string, Channel>) : undefined;
   const width: unknown = "container";
   let locale: string | null = null;

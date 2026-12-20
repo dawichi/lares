@@ -259,7 +259,7 @@ export function DataPage(props: {
     return table === undefined ? (
       <>
         <PageHeader back={{ href: href({ view: "data" }), label: "Back to Raw data" }} title={props.name} />
-        <Empty icon={<Database />}>No {props.kind} with that name in this vault.</Empty>
+        <Empty icon={<Database />}>No {props.kind} with that name in this brain.</Empty>
       </>
     ) : props.line !== undefined ? (
       <>
@@ -280,7 +280,7 @@ export function DataPage(props: {
   }
   return (
     <>
-      <PageHeader title="Raw data" description="Every registry and dataset in the vault, as tables." />
+      <PageHeader title="Raw data" description="Every registry and dataset in your brain, as tables." />
       {all.length === 0 ? (
         <Empty icon={<Database />} title="No registries or datasets yet">
           Registries are Markdown tables like <code className="font-mono">loops.md</code>; datasets are CSV files with a

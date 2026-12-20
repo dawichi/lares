@@ -3,6 +3,7 @@
 The design and AI-agent handoff package for the Lares upstream repository. **Status:** M1–M6 are implemented, and the publish gate is prepared (LARES-066; releases unsigned since LARES-067, [ADR 0021](decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)). The [landing page](../landing/README.md) builds locally. Deployment is pending. Each document states its own status.
 
 See [owner personalization](operations/personalization.md) for setup choices, agent workflows and dashboard redesigns.
+For everyday navigation, see [dashboard search](operations/dashboard-search.md), [local sidebar settings](operations/sidebar-settings.md) and the [sidebar format](../spec/sidebar.md).
 
 ## Start here
 
@@ -22,17 +23,17 @@ See [owner personalization](operations/personalization.md) for setup choices, ag
 
 How to read the labels: **Decided** means it is in an accepted ADR. **Proposed** means it is a design recommendation awaiting confirmation or implementation. **Open** means it is in `questions.md`.
 
-- Product: [`product/vision.md`](product/vision.md), [`product/rehearsal-gaps.md`](product/rehearsal-gaps.md)
+- Product: [`product/vision.md`](product/vision.md), [`product/terminology.md`](product/terminology.md) (official terms), [`product/rehearsal-gaps.md`](product/rehearsal-gaps.md)
 - Architecture:
   - [`architecture/overview.md`](architecture/overview.md): components, layers, dependency direction, technology choices
-  - [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md): vault layout, contract shapes, modules, manifest, lockfile
+  - [`architecture/vault-and-contract.md`](architecture/vault-and-contract.md): brain layout, contract shapes, modules, manifest, lockfile
   - [`architecture/core-cli-hooks.md`](architecture/core-cli-hooks.md): core API, CLI, hook commands, agent adapter capability table
   - [`architecture/dashboard.md`](architecture/dashboard.md): Tauri app, Rust boundary, views, web mode
   - [`architecture/distribution.md`](architecture/distribution.md): `/setup`, `/upgrade`, `/reset-app`, `/propose`, releases
   - [`architecture/dependencies.md`](architecture/dependencies.md): dependency budget and justifications
-- Specification: [`../spec/contract.md`](../spec/contract.md) (vault contract), [`../spec/modules.md`](../spec/modules.md) (module format)
+- Specification: [`../spec/contract.md`](../spec/contract.md) (brain contract), [`../spec/modules.md`](../spec/modules.md) (module format)
 - Security: [`security/threat-model.md`](security/threat-model.md), [`security/platform-checks.md`](security/platform-checks.md) (doctor safety rules), [`security/secret-scan.md`](security/secret-scan.md) (secret-scan rules)
-- Operations: [`operations/backup.md`](operations/backup.md), [`operations/stranger-rehearsal.md`](operations/stranger-rehearsal.md) (the `/setup` rehearsal for the publish gate)
+- Operations: [`operations/backup.md`](operations/backup.md), [`operations/stranger-rehearsal.md`](operations/stranger-rehearsal.md) (the `/setup` rehearsal for the publish gate), [`operations/sidebar-settings.md`](operations/sidebar-settings.md) (local sidebar and start page choices, per brain)
 - Quality: [`quality/testing.md`](quality/testing.md)
 - Decisions: [`decisions/README.md`](decisions/README.md)
 - Work queue: [`work/README.md`](work/README.md), [`work/TODO.md`](work/TODO.md)

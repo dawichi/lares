@@ -1,9 +1,16 @@
 /**
- * Settings (spec/ui.md, Settings): quick UI preferences, saved by the app on this computer, outside the vault.
+ * Settings (spec/ui.md, Settings): quick UI preferences, saved by the app on this computer, outside the brain.
  * Each one can also become a prompt for the user's agent to save it in the vault (`dashboard.preferences` in
  * `.lares/manifest.yaml`), which the dashboard only reads.
  */
-import { PREFERENCES, type PreferenceKey, type Preferences } from "@lares/core";
+import {
+  HIDEABLE_PAGES,
+  type HideablePage,
+  PREFERENCES,
+  type PreferenceKey,
+  type Preferences,
+  readSidebar,
+} from "@lares/core";
 import Ellipsis from "lucide-react/icons/ellipsis";
 import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
@@ -13,6 +20,7 @@ import Sun from "lucide-react/icons/sun";
 import { type ReactNode, useState } from "react";
 import { PageHeader, Segmented, type SegmentOption } from "../components/common.tsx";
 import { PromptButton, PromptDialog } from "../components/PromptDialog.tsx";
+import { SidebarAction } from "../components/SidebarAction.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
@@ -22,7 +30,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../components/ui/dropdown-menu.tsx";
+import { NativeSelect } from "../components/ui/input.tsx";
 import { formatDate } from "../dates.ts";
+import { PAGE_LABELS } from "../lib/sidebar-model.ts";
+import { availablePages, type StartOption, startOptions, startRoute } from "../lib/start-route.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
 
@@ -89,7 +100,7 @@ function Preference<K extends PreferenceKey>(props: { readonly name: K }) {
           <p className="mt-1.5 flex flex-wrap gap-1.5">
             {vaultValue !== undefined && (
               <Badge tone="outline" className="font-normal">
-                Vault default: {LABELS[name][vaultValue as Preferences[K]]}
+                Brain default: {LABELS[name][vaultValue as Preferences[K]]}
               </Badge>
             )}
             {localValue !== undefined && (
@@ -116,11 +127,11 @@ function Preference<K extends PreferenceKey>(props: { readonly name: K }) {
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setPrompt(true)}>
             <Save aria-hidden="true" />
-            Save to the vault…
+            Save to the brain…
           </DropdownMenuItem>
           <DropdownMenuItem disabled={localValue === undefined} onSelect={() => set(name, undefined)}>
             <RotateCcw aria-hidden="true" />
-            {vaultValue !== undefined ? "Use the vault default" : "Reset to default"}
+            {vaultValue !== undefined ? "Use the brain default" : "Reset to default"}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -133,6 +144,143 @@ function Preference<K extends PreferenceKey>(props: { readonly name: K }) {
   );
 }
 
+const PAGE_HINTS: Readonly<Record<HideablePage, string>> = {
+  daily: "Today's page.",
+  agenda: "What is coming up.",
+  views: "Every chart and table.",
+  areas: "The brain's areas.",
+  budget: "Needs the finance-ledger module.",
+  knowledge: "Search and notes.",
+  data: "The raw tables.",
+  issues: "Problems in the brain's data.",
+  changes: "The history of changes.",
+};
+
+/**
+ * Sidebar pages and the page the dashboard opens on, for this brain on this computer (docs/operations/
+ * sidebar-settings.md). Hiding a page only takes it out of the sidebar: it stays reachable by its address and by
+ * search. Settings and Hide brain are not on the list, so they can't be lost.
+ */
+function SidebarSettings() {
+  const { state } = useVault();
+  const { hiddenPages, startPage, brainScope, setHiddenPages, setStartPage, restoreBrainDefaults } = useSettings();
+  const ready = state.kind === "ready" ? state : null;
+  const ledger = ready?.snapshot.modules.has("finance-ledger") === true;
+  const pages = availablePages(ledger);
+  const brainHidden = ready === null ? [] : readSidebar(ready.snapshot.manifest).hide;
+  const hidden: readonly string[] = hiddenPages ?? brainHidden;
+  const options: StartOption[] =
+    ready === null ? [] : startOptions({ snapshot: ready.snapshot, files: ready.files, ledger });
+  const lost =
+    startPage !== undefined &&
+    ready !== null &&
+    startRoute(startPage, { snapshot: ready.snapshot, files: ready.files, ledger }) === null;
+  const off = ready === null || brainScope.kind !== "ready";
+  const local = hiddenPages !== undefined || startPage !== undefined;
+  const toggle = (page: HideablePage, shown: boolean) => {
+    // From every hideable page, not only the listed ones: a page this brain can't show right now (Budget without
+    // its module) stays hidden, so it is hidden again when the module comes back.
+    setHiddenPages(HIDEABLE_PAGES.filter((p) => (p === page ? !shown : hidden.includes(p))));
+  };
+  return (
+    <section aria-labelledby="settings-sidebar" id="settings-sidebar-section" data-sidebar-settings="">
+      <h2 id="settings-sidebar" className="mb-2.5 text-sm font-semibold">
+        Sidebar and start page
+      </h2>
+      <Card className="grid gap-5 p-5">
+        <p className="text-[0.8125rem] text-muted-foreground">
+          For this brain, on this computer. A page you hide leaves the sidebar but stays reachable by its address and by
+          search. Settings and Hide brain always stay.
+          {brainScope.kind === "unavailable"
+            ? " This brain can't be told apart right now, so these choices are off."
+            : ""}
+        </p>
+        <fieldset className="grid gap-2" disabled={off}>
+          <legend className="mb-1 flex flex-wrap items-center gap-2 font-medium">
+            Pages in the sidebar
+            {hiddenPages !== undefined ? (
+              <Badge tone="primary" className="font-normal">
+                Set on this computer
+              </Badge>
+            ) : (
+              brainHidden.length > 0 && (
+                <Badge tone="outline" className="font-normal">
+                  Brain default: {brainHidden.length} hidden
+                </Badge>
+              )
+            )}
+          </legend>
+          <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+            {pages.map((page) => (
+              <li key={page}>
+                <label className="inline-flex cursor-pointer items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={!hidden.includes(page)}
+                    data-sidebar-page={page}
+                    onChange={(event) => toggle(page, event.currentTarget.checked)}
+                  />
+                  <span>
+                    {PAGE_LABELS[page]}
+                    <span className="block text-xs text-muted-foreground">{PAGE_HINTS[page]}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+        <div className="grid gap-1.5">
+          <label htmlFor="settings-start-page" className="flex flex-wrap items-center gap-2 font-medium">
+            Start page
+            {startPage !== undefined && (
+              <Badge tone="primary" className="font-normal">
+                Set on this computer
+              </Badge>
+            )}
+          </label>
+          <NativeSelect
+            className="w-full max-w-sm"
+            id="settings-start-page"
+            data-start-page=""
+            disabled={off}
+            value={startPage !== undefined && !lost ? startPage : ""}
+            onChange={(event) => setStartPage(event.currentTarget.value === "" ? undefined : event.currentTarget.value)}
+          >
+            <option value="">The brain's own start page</option>
+            {(["Pages", "Areas", "Views"] as const).map(
+              (group) =>
+                options.some((o) => o.group === group) && (
+                  <optgroup key={group} label={group}>
+                    {options
+                      .filter((o) => o.group === group)
+                      .map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                ),
+            )}
+          </NativeSelect>
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {lost
+              ? "The page you chose is no longer in this brain, so its own start page opens."
+              : "What opens when you start the dashboard. An area can open on any of its tabs."}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" disabled={off || !local} onClick={restoreBrainDefaults}>
+            <RotateCcw aria-hidden="true" />
+            Restore defaults
+          </Button>
+          <SidebarAction route="settings" label="Sidebar" action="customize" />
+        </div>
+      </Card>
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const { preferences, vaultIgnored, persistence } = useSettings();
   const { state } = useVault();
@@ -140,12 +288,12 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        description="Saved on this computer, outside the vault"
-        lead="Save them to the vault to version them with it: each setting's menu, or Save all."
+        description="Saved on this computer, outside the brain"
+        lead="Save them to the brain to version them with it: each setting's menu, or Save all."
         actions={
           state.kind === "ready" ? (
             <PromptButton
-              label="Save all to the vault"
+              label="Save all to the brain"
               icon={<Save aria-hidden="true" size={16} strokeWidth={1.75} />}
               target={{ kind: "preferences", values: preferences }}
             />
@@ -156,7 +304,7 @@ export function SettingsPage() {
         <Card className="grid gap-3 p-5">
           <h2 className="font-semibold">Make this space yours</h2>
           <p className="text-sm text-muted-foreground">
-            Ask your agent to change the name, start page, menus or the entire layout. Your vault keeps working without
+            Ask your agent to change the name, start page, menus or the entire layout. Your brain keeps working without
             this dashboard.
           </p>
           <div className="flex flex-wrap gap-2">
@@ -165,6 +313,7 @@ export function SettingsPage() {
           </div>
           <p className="text-xs text-muted-foreground">Built on Lares · Nothing is sent when you open a prompt.</p>
         </Card>
+        <SidebarSettings />
         {GROUPS.map((group) => (
           <section key={group.title} aria-labelledby={`settings-${group.title}`}>
             <h2 id={`settings-${group.title}`} className="mb-2.5 text-sm font-semibold">
@@ -189,7 +338,7 @@ export function SettingsPage() {
           </p>
           {vaultIgnored.length > 0 && (
             <p>
-              The vault's <code className="font-mono">dashboard.preferences</code> has values the dashboard ignores:{" "}
+              The brain's <code className="font-mono">dashboard.preferences</code> has values the dashboard ignores:{" "}
               {vaultIgnored.join(", ")}.
             </p>
           )}

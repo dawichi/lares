@@ -1,10 +1,13 @@
 /** shadcn/ui Table (MIT, adapted): plain table markup with the Lares row styles. */
 import type { ComponentProps } from "react";
+import { useScrollFade } from "../../lib/use-scroll-fade.ts";
 import { cn } from "../../lib/utils.ts";
 
 export function Table({ className, ...props }: ComponentProps<"table">) {
+  // A table wider than its card scrolls sideways under a soft fade on the edge with more columns.
+  const fade = useScrollFade<HTMLDivElement>("x");
   return (
-    <div className="relative w-full overflow-x-auto">
+    <div ref={fade} className="relative w-full overflow-x-auto">
       <table className={cn("w-full caption-bottom border-collapse text-sm", className)} {...props} />
     </div>
   );

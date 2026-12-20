@@ -3,12 +3,21 @@
  * views placed without a tab), one tab per tab label named by its views' placements, and Data when the area has
  * datasets or registries under its folder. `tabs:` in the area's status.md frontmatter declares the order and
  * labels; a declared tab with no views stays (it shows an empty state). `view_order:` (v0.4.7) orders the views
- * inside a tab; it never moves, hides or adds a view. Pure.
+ * inside a tab; it never moves, hides or adds a view. `pages:` (v0.5.0) opts a tab into an approved page: a Markdown
+ * file under `areas/<area>/pages/` that composes the tab (area-pages.ts). Pure.
  */
 import { type DataIssue, issue } from "./issues.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
 import type { VaultPath } from "./vault-path.ts";
 import type { ViewRecord } from "./views.ts";
+
+/** The page file behind a tab (`pages:` in status.md), present only when the file is in the vault. */
+export interface AreaTabPage {
+  /** The file name as declared (`budget.md`). */
+  readonly file: string;
+  /** Vault-relative path: `areas/<area>/pages/<file>`. */
+  readonly path: VaultPath;
+}
 
 export interface AreaTab {
   /** The route segment: the label in lowercase words with dashes (`overview`, `costs`, `data`). */
@@ -18,6 +27,8 @@ export interface AreaTab {
   readonly views: readonly ViewRecord[];
   /** Data tab: the area's tables. */
   readonly tables: readonly { readonly kind: "registry" | "dataset"; readonly name: string; readonly path: string }[];
+  /** Overview or a declared tab with an approved page (v0.5.0). Absent for the data tab and for every legacy tab. */
+  readonly page?: AreaTabPage;
 }
 
 export const OVERVIEW = "Overview";
@@ -31,6 +42,82 @@ export function tabSlug(label: string): string {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "tab"
   );
+}
+
+/** The folder of an area's pages, under the area folder. */
+export const PAGES_DIR = "pages";
+/** A page file name: one safe segment ending in `.md` (no folders, dots, spaces or leading dash). */
+export const PAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.md$/;
+
+/** One valid `pages:` entry: the tab label as written, its slug and the file name. */
+export interface PageDeclaration {
+  readonly key: string;
+  readonly slug: string;
+  readonly file: string;
+}
+
+export interface PagesReading {
+  readonly pages: readonly PageDeclaration[];
+  /** What the schema cannot see: a reserved, too long or repeated tab, or a file two tabs share (every one is a warning). */
+  readonly problems: readonly { readonly key: string; readonly message: string }[];
+}
+
+/** The longest tab label: the status schema's limit for `tabs`, `pages`, `view_order` and a view's `placement.tab`. */
+export const TAB_LABEL_MAX = 40;
+
+/** Two labels the owner wrote the same way (letter case, spacing and accents apart). */
+export function sameLabel(a: string, b: string): boolean {
+  const norm = (s: string) => s.normalize("NFKC").trim().toLowerCase();
+  return norm(a) === norm(b);
+}
+
+/**
+ * The `pages` of a status note's frontmatter, leniently: a value that is not a mapping gives nothing, and an entry
+ * whose value is not a safe `*.md` file name is skipped (the schema reports it). Data is built in and reserved: it
+ * never takes a page. An entry is also skipped, with a warning that names the tabs, when its label is longer than
+ * the schema's 40 characters, when it opens the same tab as an earlier entry (`Budget` and `budget`, or labels that
+ * share one address) or when it names a file an earlier entry already uses (file names compare in any letter case,
+ * as a folder on a case-insensitive disk would).
+ */
+export function readPages(frontmatter: Readonly<Record<string, unknown>> | undefined): PagesReading {
+  const raw = frontmatter?.["pages"];
+  const pages: PageDeclaration[] = [];
+  const problems: { key: string; message: string }[] = [];
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return { pages, problems };
+  const bySlug = new Map<string, PageDeclaration>();
+  const byFile = new Map<string, PageDeclaration>();
+  for (const [key, file] of Object.entries(raw)) {
+    if (key === "" || typeof file !== "string" || !PAGE_FILE.test(file)) continue;
+    const slug = tabSlug(key);
+    const sameTab = bySlug.get(slug);
+    const sameFile = byFile.get(file.toLowerCase());
+    if (slug === tabSlug(DATA)) {
+      problems.push({ key, message: `Tab "${key}" is built in and cannot take a page: the entry is skipped` });
+    } else if ([...key].length > TAB_LABEL_MAX) {
+      problems.push({
+        key,
+        message: `A tab label is at most ${TAB_LABEL_MAX} characters: the entry for a longer one is skipped`,
+      });
+    } else if (sameTab !== undefined) {
+      problems.push({
+        key,
+        message: sameLabel(key, sameTab.key)
+          ? `Tab "${key}" has more than one page: the first one is used`
+          : `Tabs "${sameTab.key}" and "${key}" share one address (${slug}): the page of "${sameTab.key}" is used`,
+      });
+    } else if (sameFile !== undefined) {
+      problems.push({
+        key,
+        message: `Tabs "${sameFile.key}" and "${key}" name the same file, ${file}: it stays with "${sameFile.key}" and the entry for "${key}" is skipped`,
+      });
+    } else {
+      const declaration = { key, slug, file };
+      bySlug.set(slug, declaration);
+      byFile.set(file.toLowerCase(), declaration);
+      pages.push(declaration);
+    }
+  }
+  return { pages, problems };
 }
 
 /** The tab label a view sits on: its placement's tab, Overview when it has none. */
@@ -103,6 +190,17 @@ function orderedViews(views: readonly ViewRecord[], names: readonly string[] | u
   return [...listed, ...views.filter((v) => !first.has(v))];
 }
 
+/** The vault's paths as a set, once per snapshot: `areaTabs` runs often (every page, menu and check). */
+const FILE_SETS = new WeakMap<VaultSnapshot, ReadonlySet<string>>();
+function filesOf(snapshot: VaultSnapshot): ReadonlySet<string> {
+  let set = FILE_SETS.get(snapshot);
+  if (set === undefined) {
+    set = new Set<string>(snapshot.files);
+    FILE_SETS.set(snapshot, set);
+  }
+  return set;
+}
+
 export function areaTabs(snapshot: VaultSnapshot, area: string): AreaTab[] {
   const views = snapshot.views
     .filter((v) => typeof v.placement === "object" && v.placement.area === area)
@@ -129,6 +227,9 @@ export function areaTabs(snapshot: VaultSnapshot, area: string): AreaTab[] {
   for (const label of declared) add(label);
   add(OVERVIEW);
   for (const v of views) add(tabOf(v));
+  // A tab that only has a page (text-only) exists as declared by `pages:`, after the tabs the views name.
+  const pages = readPages(status?.frontmatter).pages;
+  for (const p of pages) add(p.key);
   if (tables.length > 0) add(DATA);
   // Undeclared built-ins keep their usual places: Overview first, Data last.
   const ordered = labels;
@@ -146,15 +247,21 @@ export function areaTabs(snapshot: VaultSnapshot, area: string): AreaTab[] {
     );
     ordered.push(DATA);
   }
+  const present = pages.length > 0 ? filesOf(snapshot) : new Set<string>();
   return ordered
     .filter((label) => tabSlug(label) !== tabSlug(DATA) || tables.length > 0)
     .map((label) => {
       const slug = tabSlug(label);
       const kind = slug === tabSlug(OVERVIEW) ? "overview" : slug === tabSlug(DATA) ? "data" : "views";
+      const declaration = pages.find((p) => p.slug === slug);
+      const path = declaration === undefined ? undefined : (`${prefix}${PAGES_DIR}/${declaration.file}` as VaultPath);
       return {
         slug,
         label,
         kind,
+        ...(declaration !== undefined && path !== undefined && present.has(path)
+          ? { page: { file: declaration.file, path } }
+          : {}),
         views: orderedViews(
           views.filter((v) => tabSlug(tabOf(v)) === slug),
           viewOrder.get(slug),

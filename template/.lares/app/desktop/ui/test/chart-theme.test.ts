@@ -105,6 +105,32 @@ describe("chart theme", () => {
     expect(currencyOf({ field: "km" })).toBeNull();
   });
 
+  test("thumbnails keep only readable marks: no text layers, point overlays, tooltips or parameters", () => {
+    const layered = {
+      title: "T",
+      params: [{ name: "p" }],
+      layer: [
+        { mark: { type: "line", point: true, tooltip: true }, encoding: { tooltip: { field: "n" } } },
+        { mark: "text", encoding: { text: { field: "n" } } },
+        { title: "inner", mark: "rule" },
+      ],
+    };
+    const thumb = themedSpec(layered, rows, { tokens, width: 300, thumbnail: true });
+    const layers = thumb["layer"] as Record<string, unknown>[];
+    expect(layers).toHaveLength(2);
+    expect(layers[0]?.["mark"]).toEqual({ type: "line" });
+    expect(layers[0]?.["encoding"]).toEqual({});
+    expect(layers[1]?.["title"]).toBeUndefined();
+    expect(thumb["params"]).toBeUndefined();
+    // The chart itself is untouched, and a chart made only of text keeps it.
+    expect(layered.layer).toHaveLength(3);
+    const only = themedSpec({ layer: [{ mark: "text" }] }, rows, { tokens, width: 300, thumbnail: true });
+    expect(only["layer"]).toHaveLength(1);
+    // A full-size chart keeps everything.
+    const full = themedSpec(layered, rows, { tokens, width: 300 });
+    expect(full["layer"] as unknown[]).toHaveLength(3);
+  });
+
   test("thumbnails drop the title and every axis", () => {
     const thumb = themedSpec({ title: "T", ...games }, rows, { tokens, width: 300, thumbnail: true });
     expect(thumb["title"]).toBeUndefined();
@@ -115,7 +141,7 @@ describe("chart theme", () => {
   });
 });
 
-test("compiled labels follow the theme in layered charts and thumbnails, respecting explicit colours", async () => {
+test("compiled labels follow the theme in layered charts, respecting explicit colours; thumbnails keep only the bars", async () => {
   const { compile } = await import("vega-lite");
   const chart = {
     layer: [
@@ -136,12 +162,12 @@ test("compiled labels follow the theme in layered charts and thumbnails, respect
     for (const thumbnail of [false, true]) {
       const spec = themedSpec(chart, [], { tokens: theme, width: 640, thumbnail });
       const marks = compile(spec as Parameters<typeof compile>[0]).spec.marks;
-      expect(marks?.map((m) => m.encode?.update?.fill)).toEqual(
-        [theme.primary, theme.foreground, theme.muted, theme.foreground, theme.categorical[1], "#abcdef"].map(
-          (value) => ({ value }),
-        ),
-      );
-      expect(marks?.[1]?.encode?.update?.text).toEqual({ value: "primary" });
+      // A thumbnail is too small to read the text layers: they are dropped, the bars keep the theme's colours.
+      const expected = thumbnail
+        ? [theme.primary, theme.categorical[1]]
+        : [theme.primary, theme.foreground, theme.muted, theme.foreground, theme.categorical[1], "#abcdef"];
+      expect(marks?.map((m) => m.encode?.update?.fill)).toEqual(expected.map((value) => ({ value })));
+      if (!thumbnail) expect(marks?.[1]?.encode?.update?.text).toEqual({ value: "primary" });
     }
   }
   expect(JSON.stringify(chart)).toBe(original);

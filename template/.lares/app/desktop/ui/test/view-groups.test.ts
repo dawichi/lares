@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { areaTabs, type NoteRecord, type VaultPath, type VaultSnapshot, type ViewRecord } from "@lares/core";
 import type { Area } from "../src/lib/vault-model.ts";
-import { groupViews, viewHome } from "../src/lib/view-groups.ts";
+import {
+  createGroupMemory,
+  filterGroups,
+  filterKey,
+  groupStartsOpen,
+  groupViews,
+  isFiltering,
+  NO_FILTER,
+  viewHome,
+} from "../src/lib/view-groups.ts";
 
 function view(name: string, placement: ViewRecord["placement"]): ViewRecord {
   return { name, title: `Title ${name}`, placement, kind: "chart" } as unknown as ViewRecord;
@@ -233,5 +242,83 @@ describe("where one view appears", () => {
     const ghost = views.find((v) => v.name === "ghost-chart");
     expect(solo && viewHome(snapshot, [orchard], solo)).toBeUndefined();
     expect(ghost && viewHome(snapshot, [orchard], ghost)).toBeUndefined();
+  });
+});
+
+describe("the Views page search and type filter", () => {
+  const source = { dataset: "ledger" };
+  const kinds = [
+    { ...view("a-solo", "page"), kind: "table", source, description: "Every receipt" },
+    { ...view("z-solo", "page"), kind: "chart", source },
+    { ...view("apiary-hives", { area: "apiary" }), kind: "stat", source: { dataset: "hive-checks" } },
+    { ...view("orchard-costs", { area: "orchard", tab: "Costs" }), kind: "chart", source },
+    { ...view("orchard-yield", { area: "orchard", tab: "Harvest" }), kind: "board", source },
+  ] as unknown as ViewRecord[];
+  const s = snapshotOf(kinds, [note("orchard", ["Harvest", "Overview", "Costs"]), note("apiary")]);
+  const groups = groupViews(s, [orchard, apiary]);
+  const keysOf = (filter: { query: string; kind: "all" | ViewRecord["kind"] }) =>
+    filterGroups(groups, filter).map((g) => `${g.key}:${names(g).join(",")}`);
+
+  test("no search and every type keeps everything, untouched", () => {
+    expect(isFiltering(NO_FILTER)).toBe(false);
+    expect(isFiltering({ query: "   ", kind: "all" })).toBe(false);
+    expect(filterGroups(groups, NO_FILTER)).toEqual(groups);
+  });
+
+  test("the type narrows every group and drops the ones left empty", () => {
+    expect(keysOf({ query: "", kind: "chart" })).toEqual(["page:z-solo", "area:orchard:orchard-costs"]);
+    expect(keysOf({ query: "", kind: "board" })).toEqual(["area:orchard:orchard-yield"]);
+    expect(keysOf({ query: "", kind: "stat" })).toEqual(["area:apiary:apiary-hives"]);
+  });
+
+  test("a search matches the title, name, description, kind, tab and area, every word, any case", () => {
+    expect(keysOf({ query: "RECEIPT", kind: "all" })).toEqual(["page:a-solo"]);
+    expect(keysOf({ query: "hives", kind: "all" })).toEqual(["area:apiary:apiary-hives"]);
+    expect(keysOf({ query: "harvest", kind: "all" })).toEqual(["area:orchard:orchard-yield"]);
+    expect(keysOf({ query: "orchard costs", kind: "all" })).toEqual(["area:orchard:orchard-costs"]);
+    expect(keysOf({ query: "board", kind: "all" })).toEqual(["area:orchard:orchard-yield"]);
+    expect(keysOf({ query: "numbers", kind: "all" })).toEqual(["area:apiary:apiary-hives"]);
+    expect(keysOf({ query: "standalone", kind: "all" })).toEqual(["page:a-solo,z-solo"]);
+    expect(keysOf({ query: "hive-checks", kind: "all" })).toEqual(["area:apiary:apiary-hives"]);
+  });
+
+  test("search and type combine, and nothing matching leaves no group", () => {
+    expect(keysOf({ query: "orchard", kind: "chart" })).toEqual(["area:orchard:orchard-costs"]);
+    expect(keysOf({ query: "orchard", kind: "stat" })).toEqual([]);
+    expect(keysOf({ query: "zzzz", kind: "all" })).toEqual([]);
+  });
+
+  test("the filtered groups keep their order, tab labels and links", () => {
+    const [group] = filterGroups(groups, { query: "costs", kind: "all" });
+    expect(group?.showTabs).toBe(groups.find((g) => g.key === "area:orchard")?.showTabs);
+    expect(group?.views[0]?.route).toEqual({ view: "areas", area: "orchard", tab: "costs" });
+    expect(filterKey({ query: " Costs ", kind: "all" })).toBe(filterKey({ query: "costs", kind: "all" }));
+    expect(filterKey({ query: "costs", kind: "chart" })).not.toBe(filterKey({ query: "costs", kind: "all" }));
+  });
+});
+
+describe("which area groups are open", () => {
+  test("open without standalone views, closed with them, until the owner chooses", () => {
+    expect(groupStartsOpen({ filtering: false, remembered: undefined, hasStandalone: false })).toBe(true);
+    expect(groupStartsOpen({ filtering: false, remembered: undefined, hasStandalone: true })).toBe(false);
+    expect(groupStartsOpen({ filtering: false, remembered: true, hasStandalone: true })).toBe(true);
+    expect(groupStartsOpen({ filtering: false, remembered: false, hasStandalone: false })).toBe(false);
+  });
+
+  test("a search or type filter opens every group that has matches, whatever was chosen", () => {
+    expect(groupStartsOpen({ filtering: true, remembered: false, hasStandalone: true })).toBe(true);
+  });
+
+  test("the session remembers each group per Brain", () => {
+    const memory = createGroupMemory();
+    expect(memory.read("one", "area:car")).toBeUndefined();
+    memory.write("one", "area:car", true);
+    memory.write("two", "area:car", false);
+    expect(memory.read("one", "area:car")).toBe(true);
+    expect(memory.read("two", "area:car")).toBe(false);
+    expect(memory.read("one", "area:career")).toBeUndefined();
+    memory.write("one", "area:car", false);
+    expect(memory.read("one", "area:car")).toBe(false);
+    expect(createGroupMemory().read("one", "area:car")).toBeUndefined();
   });
 });

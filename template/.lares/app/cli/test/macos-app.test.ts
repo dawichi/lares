@@ -216,3 +216,38 @@ test("owner icon is opt-in and an invalid replacement preserves the managed app"
   await installMacApp(vault, binary, run, home);
   expect(readFileSync(icon, "utf8")).toBe(bytes);
 });
+
+test("two brains install and update independently with separate Dock names, icons and bindings", async () => {
+  const { home, vault, app, binary } = fixture();
+  const run = async () => 0;
+  await installMacApp(vault, binary, run, home);
+  const work = join(dirname(vault), "work");
+  const icon = "icns\x00\x00\x00\x10test\x00\x00\x00\x08";
+  write(work, ".lares/manifest.yaml", "dashboard: { app_name: Lares Work, custom_icon: true }\n");
+  write(work, "custom/ui/App.icns", icon);
+  write(work, ".lares/app/cli/src/dashboard-allow.ts", 'console.log("test");');
+  write(work, "binary", "work");
+  const workApp = await installMacApp(work, join(work, "binary"), run, home);
+  expect(workApp).toBe(join(home, "Applications", "Lares Work.app"));
+  expect(plistOf(workApp)).toContain("<key>CFBundleDisplayName</key><string>Lares Work</string>");
+  expect(idOf(workApp)).toBeDefined();
+  expect(idOf(workApp)).not.toBe(idOf(app));
+  write(work, "binary", "work update");
+  await installMacApp(work, join(work, "binary"), run, home);
+  await installMacApp(vault, binary, run, home);
+  expect(apps(home)).toEqual(["Lares Work.app", "Lares.app"]);
+  for (const [bundle, root, title, image, executable] of [
+    [app, vault, "Lares", "icon", "original"],
+    [workApp, work, "Lares Work", icon, "work update"],
+  ] as const) {
+    const resources = join(bundle, "Contents/Resources");
+    expect(JSON.parse(readFileSync(join(resources, "vault.json"), "utf8"))).toMatchObject({
+      format: "lares-macos-v1",
+      vault: root,
+      title,
+    });
+    expect(readFileSync(join(resources, "Lares.icns"), "utf8")).toBe(image);
+    expect(readFileSync(join(bundle, "Contents/MacOS/Lares"), "utf8")).toBe(executable);
+    expect(appLocation(root, home).installed).toBe(bundle);
+  }
+});

@@ -26,7 +26,7 @@ const VaultContext = createContext<{ state: VaultState; reload: () => void }>({
 function manifestVault(snapshot: VaultSnapshot): { name: string; timezone: string } {
   const vault = snapshot.manifest?.["vault"] as Record<string, unknown> | undefined;
   return {
-    name: typeof vault?.["name"] === "string" ? vault["name"] : "Unnamed vault",
+    name: typeof vault?.["name"] === "string" ? vault["name"] : "Unnamed brain",
     timezone: typeof vault?.["timezone"] === "string" ? vault["timezone"] : "UTC",
   };
 }

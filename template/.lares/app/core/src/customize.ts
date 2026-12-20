@@ -81,7 +81,7 @@ function sources(snapshot: VaultSnapshot): string[] {
   }
   for (const [name, s] of [...snapshot.schemas.types].sort(([a], [b]) => (a < b ? -1 : 1)))
     lines.push(`- notes { type: ${name} }: title, path, ${jsonFields(s).join(", ")}`);
-  return lines.length > 0 ? lines : ["- (none yet: the vault has no dataset, registry or note type)"];
+  return lines.length > 0 ? lines : ["- (none yet: this brain has no dataset, registry or note type)"];
 }
 
 function viewYaml(
@@ -185,12 +185,12 @@ function newView(snapshot: VaultSnapshot, placement: ViewPlacement, want: string
       noWorkaround("a view file"),
       "Then run `lares doctor` and fix any issue it reports in the new file.",
       "",
-      "Sources this vault has (fields, with their values or types):",
+      "Sources this brain has (fields, with their values or types):",
       ...sources(snapshot),
       "",
       ...VIEW_RULES,
       "",
-      ex.path !== null ? `An existing view of this vault, \`${ex.path}\`:` : "An example:",
+      ex.path !== null ? `An existing view in this brain, \`${ex.path}\`:` : "An example:",
       ...block(ex.yaml),
     ].join("\n"),
   };
@@ -214,7 +214,7 @@ function editView(snapshot: VaultSnapshot, name: string, want: string): Customiz
       "Its current content:",
       ...block(viewYaml(view)),
       "",
-      "Sources this vault has (fields, with their values or types):",
+      "Sources this brain has (fields, with their values or types):",
       ...sources(snapshot),
       "",
       ...VIEW_RULES,
@@ -299,11 +299,11 @@ function preferences(values: PartialPreferences, want: string): CustomizationPro
   return {
     title:
       keys.length === 1 && keys[0] !== undefined
-        ? `Save "${PREFERENCES[keys[0]].label}" to the vault`
-        : "Save settings to the vault",
+        ? `Save "${PREFERENCES[keys[0]].label}" to your brain`
+        : "Save settings to your brain",
     paths: [VAULT_PREFERENCES_PATH],
     text: [
-      "Save my Lares dashboard preferences in the vault, so they are versioned with it.",
+      "Save my Lares dashboard preferences in my brain, so they are versioned with it.",
       "",
       ...request(want),
       "",
@@ -362,7 +362,7 @@ function agendaItem(item: AgendaItem, action: ItemAction, want: string): Customi
         title: `Mark "${item.title}" as done`,
         paths: [item.path],
         text: [
-          "Mark this item of my Lares vault as done.",
+          "Mark this item as done.",
           "",
           ...facts,
           "",
@@ -378,7 +378,7 @@ function agendaItem(item: AgendaItem, action: ItemAction, want: string): Customi
         title: `Postpone "${item.title}"`,
         paths: [item.path],
         text: [
-          "Postpone this item of my Lares vault.",
+          "Postpone this item.",
           "",
           ...facts,
           "",
@@ -394,14 +394,14 @@ function agendaItem(item: AgendaItem, action: ItemAction, want: string): Customi
         title: `Tell me more about "${item.title}"`,
         paths: [item.path],
         text: [
-          "Tell me more about this item of my Lares vault. Only read: don't change any file.",
+          "Tell me more about this item. Only read: don't change any file.",
           "",
           ...facts,
           "",
           ...request(want),
           "",
           `Read ${where} and what relates to it: ${item.area !== undefined ? `the area's status note (areas/${item.area}/status.md), ` : ""}notes and records that mention it, and the recent Git history of that file. Summarize what it is, why it is on my agenda, what is still open, and what I could do next.`,
-          "If something can't be found in the vault, tell me so plainly and stop.",
+          "If something can't be found in my brain, tell me so plainly and stop.",
         ].join("\n"),
       };
   }
@@ -419,7 +419,7 @@ function record(
     title: `Tell me more about "${title}"`,
     paths: [path],
     text: [
-      "Tell me more about this record of my Lares vault. Only read: don't change any file.",
+      "Tell me more about this record of my brain. Only read: don't change any file.",
       "",
       `- Record: "${title}"`,
       `- Where: line ${line} of \`${path}\``,
@@ -428,8 +428,8 @@ function record(
       "",
       ...request(want),
       "",
-      "Read that line and what relates to it in the vault (notes and records that mention it, and the recent Git history of that file). Summarize what it is, what is still open, and what I could do next.",
-      "If something can't be found in the vault, tell me so plainly and stop.",
+      "Read that line and what relates to it in my brain (notes and records that mention it, and the recent Git history of that file). Summarize what it is, what is still open, and what I could do next.",
+      "If something can't be found in my brain, tell me so plainly and stop.",
     ].join("\n"),
   };
 }
@@ -441,12 +441,12 @@ export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarge
     case "evolve": {
       const first = target.kind === "personalize";
       return {
-        title: first ? "Personalize this space" : "Review my workflow",
+        title: first ? "Personalize this brain" : "Review my workflow",
         paths: [],
         text: [
           first
-            ? "Use the personalize skill. Help me shape this vault and its dashboard around how I work."
-            : "Use the evolve skill. Look for repeated work in this vault and suggest a small improvement worth trying, or say why no change is needed.",
+            ? "Use the personalize skill. Help me shape this brain and its dashboard around how I work."
+            : "Use the evolve skill. Look for repeated work in this brain and suggest a small improvement worth trying, or say why no change is needed.",
           want.trim(),
           "Start with a proposal. Keep my existing customizations. Leave previous chats alone unless I explicitly ask to include them. Wait for my choice before making changes.",
         ]
@@ -470,7 +470,7 @@ export function customizationPrompt(snapshot: VaultSnapshot, target: PromptTarge
         title: "Capture a thought",
         paths: [],
         text: [
-          "Keep this in the vault with its date and source. Check related notes first. Separate personal reasoning from shareable facts. If the destination is unclear, leave a short inbox note. Run lares doctor after changes.",
+          "Keep this in my brain with its date and source. Check related notes first. Separate personal reasoning from shareable facts. If the destination is unclear, leave a short inbox note. Run lares doctor after changes.",
           want.trim() ? `My note: ${want.trim()}` : "Ask me what I want to remember.",
         ].join("\n"),
       };

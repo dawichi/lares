@@ -156,7 +156,7 @@ export function useShowReferences(): boolean {
 export function Loading(props: { readonly label?: string }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
-      <p className="text-muted-foreground">{props.label ?? "Reading the vault…"}</p>
+      <p className="text-muted-foreground">{props.label ?? "Loading…"}</p>
       <div className="h-24 rounded-xl bg-accent/60" />
     </div>
   );
@@ -190,7 +190,7 @@ export function Empty(props: {
 export function Failed(props: { readonly message: string; readonly what?: string }) {
   return (
     <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 px-5 py-4">
-      <p className="font-medium text-destructive">{props.what ?? "The vault couldn't be read."}</p>
+      <p className="font-medium text-destructive">{props.what ?? "Your brain couldn't be read."}</p>
       <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{props.message}</p>
       <p className="mt-1 text-muted-foreground">Nothing was changed: the dashboard only reads.</p>
     </div>

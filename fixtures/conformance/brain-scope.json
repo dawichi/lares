@@ -1,0 +1,24 @@
+{
+  "vectors": [
+    {
+      "platform": "posix",
+      "path": "/tmp/lares-brain-a",
+      "scope": "30f963feba0fc23c"
+    },
+    {
+      "platform": "posix",
+      "path": "/tmp/lares-brain-b",
+      "scope": "30f966feba0fc755"
+    },
+    {
+      "platform": "windows",
+      "path": "C:\\Users\\Robin\\Vault",
+      "scope": "742a7c5cee34aa0c"
+    },
+    {
+      "platform": "windows",
+      "path": "\\\\server\\share\\Robin\\Vault",
+      "scope": "61ff8587d8b64845"
+    }
+  ]
+}

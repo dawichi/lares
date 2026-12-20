@@ -34,17 +34,127 @@ function edit(dir: string, file: string, from: string, to: string): void {
 }
 
 /**
- * The v0.4.7 personalization the self-test checks on the temporary copy only (never the demo vault or a fresh
- * one): areas listed Career then Car (the demo's default order is alphabetical), Career with an icon and a colour,
- * Car without either, and the Car Costs tab listing the month chart first (its default order is by file name, so
- * "by kind" would come first).
+ * The sidebar the v0.5.0 self-test checks (spec/sidebar.md): Career promoted with its tabs under it, a group
+ * "Household" (open) holding the Home area and a route pin to Car's Costs tab, then the Areas list with every area
+ * not placed above. The areas keep the v0.4.7 order (`area_order`), so the Areas list is the area cards' order
+ * without Career and Home.
+ */
+const SIDEBAR_CONFIG = [
+  "  sidebar:",
+  "    workspace:",
+  "      - { area: career, expand: true }",
+  "      - group: Household",
+  "        icon: house",
+  "        expand: true",
+  "        items:",
+  "          - { area: home }",
+  "          - { label: Car costs, route: areas/car/costs }",
+  "      - { areas: remaining }",
+  "",
+].join("\n");
+
+/** Two more charts for the Hobby page, so a composed page places two charts side by side and one on its own row. */
+const HOBBY_MONTH_VIEW = [
+  "title: Hobby spend by month",
+  "placement:",
+  "  area: hobby",
+  "source:",
+  "  dataset: hobby-purchases",
+  "chart:",
+  "  mark: bar",
+  "  encoding:",
+  '    x: { field: date, timeUnit: yearmonth, type: ordinal, title: null, axis: { format: "%b" } }',
+  "    y: { aggregate: sum, field: amount_eur, type: quantitative, title: Net cost (EUR) }",
+  "    color: { value: primary }",
+  "",
+].join("\n");
+
+const HOBBY_COUNT_VIEW = [
+  "title: Hobby purchases by count",
+  "placement:",
+  "  area: hobby",
+  "source:",
+  "  dataset: hobby-purchases",
+  "chart:",
+  "  mark: bar",
+  "  encoding:",
+  '    y: { field: kind, type: nominal, sort: "-x", title: null }',
+  "    x: { aggregate: count, field: id, type: quantitative, title: Purchases }",
+  "",
+].join("\n");
+
+/** The sections of the long text of the Hobby page: each one is a heading, a paragraph and a sub-heading with text. */
+const HOBBY_SECTIONS = [
+  "Games",
+  "Hardware",
+  "Returns",
+  "Wish list",
+  "Storage",
+  "Accessories",
+  "Seasonal sales",
+  "Subscriptions",
+  "Second hand",
+  "Gifts",
+];
+
+/**
+ * An approved Overview page for Hobby (spec/views.md "Area pages"): text, a block with both charts, more text
+ * long enough that the page needs scrolling, and a block of one chart in one column. Fictional, impersonal text.
+ */
+function hobbyPage(): string {
+  const filler =
+    "This paragraph stands in for a longer note about how the purchases in this section are planned, compared and " +
+    "recorded. It is deliberately wordy so that the page is taller than a window and needs scrolling to reach its " +
+    "last section. A paragraph like this is only here to take up room on the page.";
+  const sections = HOBBY_SECTIONS.map(
+    (name) =>
+      `## ${name} notes\n\n${filler}\n\n${filler}\n\n### ${name} checklist\n\n- Compare the prices of two shops.\n- Keep the receipt with the purchase.\n\n${filler}\n`,
+  );
+  return [
+    "# Hobby purchases",
+    "",
+    "## Spending at a glance",
+    "",
+    "Where the money went, by kind and by month.",
+    "",
+    "```lares-view",
+    "hobby-spend-by-kind",
+    "hobby-spend-by-month",
+    "```",
+    "",
+    ...sections.slice(0, 5),
+    "## Purchases by count",
+    "",
+    "A single chart in one column.",
+    "",
+    "```lares-view 1",
+    "hobby-purchases-by-count",
+    "```",
+    "",
+    ...sections.slice(5),
+  ].join("\n");
+}
+
+/**
+ * The personalization the self-test checks on the temporary copy only (never the demo vault or a fresh one):
+ * - v0.4.7: areas listed Career then Car (the demo's default order is alphabetical), Career with an icon and a
+ *   colour, Car without either, and the Car Costs tab listing the month chart first (its default order is by file
+ *   name, so "by kind" would come first);
+ * - v0.5.0: a customized sidebar (`dashboard.sidebar`) and an approved, composed Overview page for Hobby, with long
+ *   text, two charts side by side and a chart on its own.
  */
 function personalize(dir: string): void {
-  appendFileSync(join(dir, ".lares/manifest.yaml"), "dashboard:\n  area_order: [career, car]\n");
+  appendFileSync(join(dir, ".lares/manifest.yaml"), `dashboard:\n  area_order: [career, car]\n${SIDEBAR_CONFIG}`);
   const careerTabs = "tabs: [Overview, Pipeline, Timeline, Companies]\n";
   edit(dir, "areas/career/status.md", careerTabs, `${careerTabs}icon: briefcase\ncolor: blue\n`);
   const carTabs = "tabs: [Overview, Costs, Table]\n";
   edit(dir, "areas/car/status.md", carTabs, `${carTabs}view_order:\n  Costs: [car-costs-by-month]\n`);
+  const hobbySummary = "summary: Nine purchases and returns recorded, including five games.\n";
+  edit(dir, "areas/hobby/status.md", hobbySummary, `${hobbySummary}pages:\n  Overview: overview.md\n`);
+  writeFileSync(join(dir, ".lares/views/hobby-spend-by-month.view.yaml"), HOBBY_MONTH_VIEW);
+  writeFileSync(join(dir, ".lares/views/hobby-purchases-by-count.view.yaml"), HOBBY_COUNT_VIEW);
+  mkdirSync(join(dir, "areas/hobby/pages"), { recursive: true });
+  writeFileSync(join(dir, "areas/hobby/pages/overview.md"), hobbyPage());
 }
 
 const DEMO = realpathSync(fileURLToPath(new URL("../demo-vault", import.meta.url)));

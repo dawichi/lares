@@ -6,10 +6,11 @@
  * system browser (components/LinkChip.tsx, ADR 0020). Any other link is shown as its text only, never with its
  * raw target.
  */
-import { externalLink, splitTableLine } from "@lares/core";
+import { externalLink } from "@lares/core";
 import Check from "lucide-react/icons/check";
 import { createContext, type ReactNode, useContext } from "react";
 import { LinkChip } from "./components/LinkChip.tsx";
+import { type Block, parseBlocks } from "./lib/markdown-blocks.ts";
 import { cn } from "./lib/utils.ts";
 
 /** Resolves a link target to a dashboard address, or null for plain text. */
@@ -72,61 +73,6 @@ export function inline(text: string, key = ""): ReactNode[] {
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
-}
-
-type Block =
-  | { kind: "heading"; level: number; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] }
-  | { kind: "paragraph"; text: string }
-  | { kind: "table"; rows: string[][] }
-  | { kind: "pre"; text: string };
-
-const LIST = /^\s*([-*+]|\d+[.)])\s+/;
-
-export function parseBlocks(markdown: string): Block[] {
-  const blocks: Block[] = [];
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  for (let i = 0; i < lines.length; ) {
-    const line = lines[i] ?? "";
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
-    if (line.trim() === "") {
-      i++;
-    } else if (heading !== null) {
-      blocks.push({ kind: "heading", level: heading[1]?.length ?? 1, text: heading[2] ?? "" });
-      i++;
-    } else if (line.startsWith("```")) {
-      const body: string[] = [];
-      for (i++; i < lines.length && !(lines[i] ?? "").startsWith("```"); i++) body.push(lines[i] ?? "");
-      blocks.push({ kind: "pre", text: body.join("\n") });
-      i++;
-    } else if (line.trimStart().startsWith("|")) {
-      const body: string[] = [];
-      for (; i < lines.length && (lines[i] ?? "").trimStart().startsWith("|"); i++) body.push(lines[i] ?? "");
-      const rows = body.map(splitTableLine);
-      const separator = rows[1]?.every((c) => /^\s*:?-{2,}:?\s*$/.test(c)) === true;
-      blocks.push(
-        separator ? { kind: "table", rows: [rows[0] ?? [], ...rows.slice(2)] } : { kind: "pre", text: body.join("\n") },
-      );
-    } else if (LIST.test(line)) {
-      const ordered = /^\s*\d/.test(line);
-      const items: string[] = [];
-      for (; i < lines.length && LIST.test(lines[i] ?? ""); i++) items.push((lines[i] ?? "").replace(LIST, ""));
-      blocks.push({ kind: "list", ordered, items });
-    } else {
-      const body: string[] = [];
-      for (
-        ;
-        i < lines.length &&
-        (lines[i] ?? "").trim() !== "" &&
-        !/^(#{1,6}\s|```|\s*\||\s*([-*+]|\d+[.)])\s)/.test(lines[i] ?? "");
-        i++
-      ) {
-        body.push(lines[i] ?? "");
-      }
-      blocks.push({ kind: "paragraph", text: body.join(" ") });
-    }
-  }
-  return blocks;
 }
 
 function ListItem(props: { readonly text: string; readonly k: string }) {

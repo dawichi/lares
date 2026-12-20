@@ -6,6 +6,10 @@
 //! - a closed allow-list: each key must be one of `settings-allow.txt` (the dashboard's preferences and the
 //!   sidebar state) and each value a string among that key's allowed values. The TS side reads the same list
 //!   from core (`SETTINGS_ALLOW`), and a test checks the two are identical;
+//! - besides those, two per-brain keys, `b.<scope>.hide` and `b.<scope>.start` (`<scope>` is 16 lowercase hex
+//!   characters), whose values have one fixed shape each (see [`check_brain_entry`]): a list of built-in page
+//!   names, and a startup route of at most three `[a-z0-9_-]` segments that begins with a built-in page name.
+//!   Core's `brain-settings.ts` has the same rules, and the shared cases run in both;
 //! - the file is replaced atomically (written next to it, then renamed).
 //!
 //! JSON parsing happens in the caller (the app uses `serde_json`); this module checks the parsed entries, so it
@@ -34,6 +38,61 @@ fn allowed(key: &str) -> Option<impl Iterator<Item = &'static str>> {
         .map(|(_, values)| values.split('|'))
 }
 
+/// The built-in sidebar pages a brain may hide, and the pages a startup route may begin with.
+const PAGES: [&str; 9] = [
+    "daily",
+    "agenda",
+    "views",
+    "areas",
+    "budget",
+    "knowledge",
+    "data",
+    "issues",
+    "changes",
+];
+const ROUTE_MAX: usize = 160;
+const SEGMENT_MAX: usize = 64;
+const SEGMENTS_MAX: usize = 3;
+
+/// The setting (`hide` or `start`) of a well-formed per-brain key `b.<16 lowercase hex>.<setting>`.
+fn brain_setting(key: &str) -> Option<&str> {
+    let rest = key.strip_prefix("b.")?;
+    let (scope, setting) = rest.split_once('.')?;
+    let hex = scope.len() == 16
+        && scope
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    (hex && (setting == "hide" || setting == "start")).then_some(setting)
+}
+
+/// A per-brain entry: `hide` holds `none` or distinct built-in page names separated by commas; `start` holds a
+/// route that begins with a built-in page name, with at most three segments of `[a-z0-9_-]`.
+pub fn check_brain_entry(key: &str, value: Option<&str>) -> bool {
+    let (Some(setting), Some(value)) = (brain_setting(key), value) else {
+        return false;
+    };
+    if setting == "hide" {
+        if value == "none" {
+            return true;
+        }
+        let pages: Vec<&str> = value.split(',').collect();
+        return pages.iter().all(|p| PAGES.contains(p))
+            && pages
+                .iter()
+                .enumerate()
+                .all(|(i, p)| !pages[..i].contains(p));
+    }
+    let segments: Vec<&str> = value.split('/').collect();
+    value.len() <= ROUTE_MAX
+        && segments.len() <= SEGMENTS_MAX
+        && PAGES.contains(&segments[0])
+        && segments.iter().all(|s| {
+            (1..=SEGMENT_MAX).contains(&s.len())
+                && s.bytes()
+                    .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+        })
+}
+
 /// Checks the size of the text and every parsed entry; `None` is a value that is not a string.
 pub fn check_settings<'a>(
     text_len: usize,
@@ -48,6 +107,12 @@ pub fn check_settings<'a>(
         return Err(format!("settings have more than {MAX_ENTRIES} entries"));
     }
     for (key, value) in entries {
+        if key.starts_with("b.") {
+            if !check_brain_entry(key, value) {
+                return Err(format!("settings entry {key:?} is not allowed"));
+            }
+            continue;
+        }
         let Some(mut values) = allowed(key) else {
             return Err(format!("settings key {key:?} is not allowed"));
         };

@@ -7,9 +7,10 @@ import { Toaster } from "./components/ui/toast.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { identity } from "./lib/identity.ts";
 import { routeLabel } from "./lib/route-label.ts";
+import { startRoute } from "./lib/start-route.ts";
 import { Surface } from "./personal/Surface.tsx";
 import { setRouteNamer, useRoute } from "./router.ts";
-import { type LocalSettings, SettingsProvider } from "./settings.tsx";
+import { type LocalSettings, SettingsProvider, useSettings } from "./settings.tsx";
 import { useVault, VaultProvider } from "./vault.tsx";
 import { AgendaPage } from "./views/Agenda.tsx";
 import { AreasPage, NotePage } from "./views/Areas.tsx";
@@ -25,10 +26,18 @@ import { ViewsPage } from "./views/Views.tsx";
 function Page() {
   const { state } = useVault();
   const snapshot = state.kind === "ready" ? state.snapshot : null;
-  const profile = identity(snapshot?.manifest, snapshot?.modules.has(LEDGER) === true);
-  const route = useRoute(profile.home);
+  const { startPage } = useSettings();
+  const ledger = snapshot?.modules.has(LEDGER) === true;
+  const profile = identity(snapshot?.manifest, ledger);
+  const files = state.kind === "ready" ? state.files : new Map();
+  // The page this brain opens on, chosen in Settings on this computer, wins over the brain's own `dashboard.home`;
+  // a choice that no longer matches a page (an area or view that is gone) falls back to it.
+  const chosen = snapshot === null ? null : startRoute(startPage, { snapshot, files, ledger });
+  const route = useRoute(chosen ?? profile.home);
+  // The choice is per brain, and which brain this is takes a moment: the start address waits for it, so the
+  // brain's own home page doesn't flash first.
   // Back names the page it returns to (area and tab, note, view), read from the vault as it is now.
-  const names = { snapshot, files: state.kind === "ready" ? state.files : new Map(), links: profile.links };
+  const names = { snapshot, files, links: profile.links };
   setRouteNamer((to) => routeLabel(to, names));
 
   return (
@@ -90,12 +99,12 @@ function OwnerDashboard() {
   );
 }
 
-export function App(props: { readonly settings: LocalSettings }) {
+export function App(props: { readonly settings: LocalSettings; readonly brainScope: string | null }) {
   return (
     <Toaster>
       <TooltipProvider delayDuration={300}>
         <VaultProvider>
-          <SettingsProvider initial={props.settings}>
+          <SettingsProvider initial={props.settings} brainScope={props.brainScope}>
             <OwnerDashboard />
           </SettingsProvider>
         </VaultProvider>

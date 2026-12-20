@@ -1,5 +1,5 @@
 {
-  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A closed allow-list: only the keys of desktop/vault-access/src/settings-allow.txt (core SETTINGS_ALLOW), each with one of its values; anything else is refused before it is written.",
+  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A closed allow-list: only the keys of desktop/vault-access/src/settings-allow.txt (core SETTINGS_ALLOW), each with one of its values, and the per-brain keys b.<16 hex>.hide and b.<16 hex>.start of core brain-settings.ts with their one value shape each; anything else is refused before it is written. A case may give `repeat` (that many key/value pairs) or `repeatSegment` (a start route whose second segment has that many characters).",
   "cases": [
     { "name": "empty object", "text": "{}", "ok": true },
     {
@@ -26,6 +26,68 @@
     { "name": "constructor key", "text": "{\"constructor\":\"dark\"}", "ok": false },
     { "name": "value with a slash", "text": "{\"theme\":\"../x\"}", "ok": false },
     { "name": "empty value", "text": "{\"theme\":\"\"}", "ok": false },
-    { "name": "too many entries", "repeat": 33, "ok": false }
+    { "name": "too many entries", "repeat": 33, "ok": false },
+    {
+      "name": "a brain's hidden pages and startup route",
+      "text": "{\"b.0123456789abcdef.hide\":\"agenda,views\",\"b.0123456789abcdef.start\":\"areas/health/charts\"}",
+      "ok": true
+    },
+    { "name": "no hidden pages", "text": "{\"b.0123456789abcdef.hide\":\"none\"}", "ok": true },
+    {
+      "name": "every hideable page",
+      "text": "{\"b.0123456789abcdef.hide\":\"daily,agenda,views,areas,budget,knowledge,data,issues,changes\"}",
+      "ok": true
+    },
+    { "name": "a page startup route", "text": "{\"b.fedcba9876543210.start\":\"daily\"}", "ok": true },
+    { "name": "a view startup route", "text": "{\"b.0123456789abcdef.start\":\"views/net-worth\"}", "ok": true },
+    { "name": "settings cannot be hidden", "text": "{\"b.0123456789abcdef.hide\":\"settings\"}", "ok": false },
+    { "name": "an unknown hidden page", "text": "{\"b.0123456789abcdef.hide\":\"agenda,home\"}", "ok": false },
+    { "name": "a repeated hidden page", "text": "{\"b.0123456789abcdef.hide\":\"agenda,agenda\"}", "ok": false },
+    { "name": "an empty hide list", "text": "{\"b.0123456789abcdef.hide\":\"\"}", "ok": false },
+    { "name": "a trailing comma", "text": "{\"b.0123456789abcdef.hide\":\"agenda,\"}", "ok": false },
+    { "name": "a hide list with a space", "text": "{\"b.0123456789abcdef.hide\":\"agenda, views\"}", "ok": false },
+    { "name": "a startup route to settings", "text": "{\"b.0123456789abcdef.start\":\"settings\"}", "ok": false },
+    { "name": "a startup route to a note", "text": "{\"b.0123456789abcdef.start\":\"notes/x\"}", "ok": false },
+    {
+      "name": "a startup route with a fourth segment",
+      "text": "{\"b.0123456789abcdef.start\":\"areas/a/b/c\"}",
+      "ok": false
+    },
+    {
+      "name": "a startup route with an empty segment",
+      "text": "{\"b.0123456789abcdef.start\":\"areas//b\"}",
+      "ok": false
+    },
+    { "name": "a startup route with a path", "text": "{\"b.0123456789abcdef.start\":\"areas/../x\"}", "ok": false },
+    {
+      "name": "a startup route with an uppercase letter",
+      "text": "{\"b.0123456789abcdef.start\":\"areas/Health\"}",
+      "ok": false
+    },
+    {
+      "name": "a startup route with a leading slash",
+      "text": "{\"b.0123456789abcdef.start\":\"/areas\"}",
+      "ok": false
+    },
+    { "name": "a startup route with a fragment", "text": "{\"b.0123456789abcdef.start\":\"#/areas\"}", "ok": false },
+    {
+      "name": "a startup route with an encoded character",
+      "text": "{\"b.0123456789abcdef.start\":\"areas/a%2fb\"}",
+      "ok": false
+    },
+    { "name": "a startup segment of 65 characters", "repeatSegment": 65, "ok": false },
+    { "name": "a startup segment of 64 characters", "repeatSegment": 64, "ok": true },
+    { "name": "a scope that is too short", "text": "{\"b.0123456789abcde.hide\":\"none\"}", "ok": false },
+    { "name": "a scope that is too long", "text": "{\"b.0123456789abcdef0.hide\":\"none\"}", "ok": false },
+    { "name": "a scope with uppercase hex", "text": "{\"b.0123456789ABCDEF.hide\":\"none\"}", "ok": false },
+    { "name": "a scope that is a path", "text": "{\"b.users-me-brain-.hide\":\"none\"}", "ok": false },
+    { "name": "an unknown per-brain setting", "text": "{\"b.0123456789abcdef.theme\":\"dark\"}", "ok": false },
+    { "name": "a per-brain key with a suffix", "text": "{\"b.0123456789abcdef.hide.x\":\"none\"}", "ok": false },
+    {
+      "name": "a per-brain value that is not a string",
+      "text": "{\"b.0123456789abcdef.hide\":[\"agenda\"]}",
+      "ok": false
+    },
+    { "name": "a per-brain key without its prefix", "text": "{\"0123456789abcdef.hide\":\"none\"}", "ok": false }
   ]
 }

@@ -140,6 +140,51 @@ view_order:
 - The dashboard hides `view_order` from the status note's fields. It only reads it. The owner changes the order by asking their agent. When a view is added to a tab that already has a list, the agent appends its name to that list; it doesn't rename files, reset other lists or create a list nobody asked for.
 - The tabs themselves are ordered by `tabs:`; `tabs:` and `view_order` are independent.
 
+## Area pages (v0.5.0)
+
+An area's `status.md` may opt a tab into an approved page with `pages`: a mapping from a tab label to the name of a Markdown file in `areas/<area>/pages/`:
+
+```yaml
+---
+type: status
+area: car
+tabs: [Overview, Costs, Budget]
+pages:
+  Overview: overview.md      # a custom Overview
+  Budget: budget.md          # a text-only tab: no view needs to be placed on it
+---
+```
+
+- **Opt-in.** Without `pages`, nothing changes. A tab without an entry keeps the layout above. Tab labels match as the tab routes do (`Budget` and `budget` are one tab) and are at most 40 characters, as everywhere (a longer label is skipped with a warning). Two entries that cannot both stand are resolved the same way: the first one is used, the other is skipped, and the warning names both tabs. That covers one tab written twice, two labels with one address (for example two labels with no letters or digits in them), and one file named by two tabs (file names compare in any letter case). A label that opens a tab the area already names another way (`tabs:` or a view's placement) uses that tab, with a warning when the labels differ by more than letter case. A label that no view or `tabs:` names still becomes a tab (after the tabs the views name, before Data), so a tab can be text only. **Data is reserved:** it is always the area's tables and takes no page (an entry for it is skipped with a warning).
+- **The file** is the name of one file, `[A-Za-z0-9][A-Za-z0-9_-]*.md` (at most 64 characters before `.md`, no folder, no dot other than the extension), in `areas/<area>/pages/`. The status schema reports any other value as an error and the entry is not used. It is regular Markdown, the same as any other note: frontmatter is optional and never shown, and when it has `type:` the note is validated like any typed note. The privacy rules of context and search apply and fail closed (see **Private pages** below). The page's leading `# Title` is not shown (the area page owns the title). The dashboard reads it with the rest of the vault and never writes it.
+- **Composing.** The page body is Markdown, shown as written. A fenced block whose info starts with `lares-view` places views of the same tab. Each line is a view name (the file name without `.view.yaml`), one or two per block; an optional `1` or `2` after `lares-view` sets the columns:
+
+  ````markdown
+  ## Running costs
+
+  Fuel and insurance, month by month.
+
+  ```lares-view
+  car-fuel-by-month
+  car-insurance
+  ```
+
+  ```lares-view 1
+  car-costs-table
+  ```
+  ````
+
+  - **Width is preserved.** In two columns (the default; `2` is the same) the layout is the area page's own: a normal chart takes half a row, so two share a row; a wide chart, table, stat tile or board takes the row. One column (`1`) gives every view its own row.
+  - **Only existing views of the tab.** A block never adds, moves or hides a view: it can name only a view whose `placement` is this area and this tab (Overview for a view without `tab`). A name that matches no view, a view of another tab, area or page, a repeat, a name that is not a view-name slug, a third name, a column count other than 1 or 2, an empty block and a block that never closes are skipped, and `lares doctor` warns.
+  - **No duplicates, nothing lost.** A view shows once, at its first place. The views no block names follow after the page's text, in the tab's order (file name, or `view_order`). A page with no block shows all of the tab's views after its text.
+  - **Code is code.** Fenced code of any other kind is text. A `lares-view` written inside it (a longer fence, a tilde fence or another language's fence) is an example, not a block: a fence closes only on a line of the same mark that is at least as long as its opening.
+- **Overview.** A page on Overview replaces the status note and the view grid in the layout (the area's fields stay above it). The status note's text stays one click away, in a "Status note" disclosure after the page.
+- **Private pages (fail closed).** A page is shown only when it is where a page lives (`areas/<area>/pages/<file>.md`), is not under a hidden folder or named like an agent file (the `visiblePath` rule of context and search), is not marked private, restricted or non-standard by its frontmatter (the `withheld` rule: `private`, `audience`, `processing`), and its frontmatter, if any, is a closed, valid mapping. Frontmatter that cannot be read (invalid YAML, never closed, not a mapping, a repeated key), or a first line that only looks like its edge, withholds the page too, since the keys that would withhold it cannot be read. A page that is not shown is not read for blocks either, and the dashboard looks nothing else up in its place. This changes no rule of notes, context or search.
+- **Safe fallback.** When the file is missing or is not shown (see above), the tab shows as it did without `pages`: its own views as usual, and for a text-only tab an empty state that says its page is missing or can't be shown. `lares doctor` warns.
+- **Warnings** (all `warning`; the skipped part is skipped, the rest is used): `framework.page-invalid` (Data, a label over 40 characters, or a tab, address or file an earlier entry already uses, in `status.md`), `framework.page-missing` (the file is not in the vault), `framework.page-withheld` (the page is not shown: private or restricted, in a hidden folder, or frontmatter that cannot be read; one generic warning on `status.md` that names the tab and nothing of the page, so no text, field or block name of the page is reported), `framework.page-block-invalid` (a block that cannot be used as written), `framework.page-view-unknown`, `framework.page-view-misplaced` and `framework.page-view-duplicate` (a name in a block). The first three are reported on the status note, the others on the page file, at the line in that file.
+- **For an index of the page.** Every block of a composed page, and every view of the legacy layout, carries `data-page-block="<label>"` and `data-page-kind="view" | "markdown"`: a view's label is its title, a Markdown section's (the text between two blocks) is its first heading, else `Notes`; the status note's is `Status note`. The page's container has `data-area-page="<tab slug>"` and `data-page-title="<tab label>"`. Headings inside a section are found by the index itself.
+- **Agent prompts.** The page menu offers prompts for the owner's own agent (nothing is sent, and the dashboard writes nothing): pin the tab or a view in the sidebar, promote or group the area, and customize the tab's content (compose its page). The agent edits `status.md` `pages` and the page file only.
+
 ## Rules
 
 - **The file name** (`<name>.view.yaml`, lowercase-with-dashes) is the view's name. Views are vault-owned files; agents add them like schemas.

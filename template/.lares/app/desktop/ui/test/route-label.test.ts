@@ -84,3 +84,37 @@ describe("the name Back shows", () => {
     expect(label).not.toContain("\n");
   });
 });
+
+describe("sidebar names (v0.5.0)", () => {
+  const manifest = (dashboard: unknown) => ({ dashboard });
+  const withSidebar = (sidebar: unknown): LabelContext => ({
+    ...context,
+    snapshot: { ...snapshot, manifest: manifest({ sidebar }), modules: new Map() } as unknown as VaultSnapshot,
+    links: [{ label: "Stale", to: { view: "areas", area: "home" } }],
+  });
+
+  test("pins and group items name their place, and the legacy navigation names are stale", () => {
+    const named = withSidebar({
+      workspace: [
+        { area: "car", label: "Wheels" },
+        { group: "Money", items: [{ route: "views/car-costs", label: "Fuel log" }, { route: "agenda/board" }] },
+      ],
+    });
+    expect(routeLabel({ view: "areas", area: "car" }, named)).toBe("Wheels");
+    expect(routeLabel({ view: "areas", area: "car", tab: "overview" }, named)).toBe("Wheels");
+    expect(routeLabel({ view: "views", name: "car-costs" }, named)).toBe("Fuel log");
+    expect(routeLabel({ view: "agenda", mode: "board" }, named)).toBe("Agenda · Board");
+    // The legacy list is replaced as soon as Workspace is set.
+    expect(routeLabel({ view: "areas", area: "home" }, named)).toBe("Home");
+  });
+
+  test("the first pin of a place decides, and a general-only section also drops the legacy names", () => {
+    const repeated = withSidebar({
+      workspace: [{ route: "areas/car/costs" }, { route: "areas/car/costs", label: "Never shown" }],
+    });
+    expect(routeLabel({ view: "areas", area: "car", tab: "costs" }, repeated)).toBe("The car · Costs");
+    expect(routeLabel({ view: "areas", area: "home" }, withSidebar({ general: ["views"] }))).toBe("Home");
+    // Without either section the legacy names still apply.
+    expect(routeLabel({ view: "areas", area: "home" }, withSidebar({ hide: ["changes"] }))).toBe("Stale");
+  });
+});

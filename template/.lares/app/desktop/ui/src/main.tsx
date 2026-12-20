@@ -18,7 +18,7 @@ const render = () => {
   if (root === null) return;
   createRoot(root).render(
     <StrictMode>
-      <App settings={settings} />
+      <App settings={settings} brainScope={info?.brainScope ?? null} />
     </StrictMode>,
   );
 };

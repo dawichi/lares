@@ -57,7 +57,7 @@ function readableLines(text: string): string[] {
     .map((line) => (/^\s*#{1,6}\s/.test(line) ? "" : stripMarkdown(line)));
 }
 
-function fold(text: string): string {
+export function fold(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 

@@ -134,6 +134,7 @@ export * from "./safety/index.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
 export { rulesForPath, SECRET_RULES, type SecretFinding, type SecretRule, scanLines, scanText } from "./secrets.ts";
 export { compareVersions, satisfies } from "./semver.ts";
+export * from "./sidebar.ts";
 export {
   buildSnapshot,
   type DatasetRecord,
@@ -197,11 +198,13 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-export const CORE_VERSION = "0.4.7";
+export const CORE_VERSION = "0.5.0";
 export { AREA_ICONS } from "./area-identity.ts";
 export * from "./area-order.ts";
+export * from "./area-pages.ts";
 export * from "./area-tabs.ts";
-export { contextEntries, type Entry as ContextEntry, findContext, withheld } from "./context.ts";
+export * from "./brain-settings.ts";
+export { contextEntries, type Entry as ContextEntry, findContext, visiblePath, withheld } from "./context.ts";
 export {
   type CustomizationPrompt,
   customizationPrompt,

@@ -1,7 +1,8 @@
 import { appDisplayName } from "@lares/core";
 import { href, parseRoute, type Route } from "../router.ts";
 
-function destination(value: unknown, ledger: boolean): Route | null {
+/** A route written as in the manifest (no hash) as a route, or null for anything the sidebar and home may not use. */
+export function destination(value: unknown, ledger: boolean): Route | null {
   if (typeof value !== "string" || value.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+){0,2}$/.test(value))
     return null;
   const path = `#/${value}`;

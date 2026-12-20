@@ -157,7 +157,7 @@ describe("preferences prompt", () => {
     const values = { ...DEFAULT_PREFERENCES, theme: "dark", agenda_range: "90", agenda_view: "calendar" } as const;
     const prompt = customizationPrompt(snapshot, { kind: "preferences", values });
     expect(prompt.paths).toEqual([".lares/manifest.yaml"]);
-    expect(prompt.title).toBe("Save settings to the vault");
+    expect(prompt.title).toBe("Save settings to your brain");
     const yaml = /```yaml\n([\s\S]*?)\n```/.exec(prompt.text)?.[1] ?? "";
     const added = parseYamlMapping(yaml);
     if (!added.ok) throw new Error(added.message);
@@ -168,7 +168,7 @@ describe("preferences prompt", () => {
     expect(changed.issues.filter((i) => i.path === ".lares/manifest.yaml")).toEqual([]);
     expect(vaultPreferences(changed.manifest).preferences).toEqual(values);
     expect(customizationPrompt(snapshot, { kind: "preferences", values: { theme: "dark" } }).title).toBe(
-      'Save "Theme" to the vault',
+      'Save "Theme" to your brain',
     );
   });
 

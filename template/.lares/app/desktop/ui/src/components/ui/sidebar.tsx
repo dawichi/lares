@@ -19,6 +19,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useScrollFade } from "../../lib/use-scroll-fade.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "./button.tsx";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "./sheet.tsx";
@@ -171,9 +172,12 @@ export function SidebarFooter({ className, ...props }: ComponentProps<"div">) {
   return <div className={cn("flex flex-col gap-2 p-2", className)} {...props} />;
 }
 
-export function SidebarContent({ className, ...props }: ComponentProps<"div">) {
+export function SidebarContent({ className, ref, ...props }: ComponentProps<"div">) {
+  // The list scrolls under a soft fade on whichever edge has more content (styles.css, scroll fades).
+  const fade = useScrollFade<HTMLDivElement>("y", ref);
   return (
     <div
+      ref={fade}
       className={cn(
         "flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto group-data-[collapsible=icon]:overflow-y-auto",
         className,

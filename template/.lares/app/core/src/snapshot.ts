@@ -7,6 +7,7 @@
 import { RESERVED_SCHEMA_NAMES } from "./agenda-annotation.ts";
 import { stockAreaEnum } from "./area-identity.ts";
 import { areaOrderIssues } from "./area-order.ts";
+import { pageIssues } from "./area-pages.ts";
 import { viewOrderIssues } from "./area-tabs.ts";
 import { readCsvTable } from "./csv.ts";
 import { ledgerIssues } from "./finance-ledger.ts";
@@ -16,6 +17,7 @@ import type { CompiledSchema, SchemaViolation } from "./json-schema.ts";
 import { checkInstalledModules, loadModules, type ModuleManifest, moduleManifestPath, moduleOf } from "./modules.ts";
 import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
+import { sidebarIssues } from "./sidebar.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
 import type { VaultPath } from "./vault-path.ts";
 import { readViews, type ViewRecord } from "./views.ts";
@@ -530,5 +532,8 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   };
   // The views are read now: `view_order` can be checked against them (it shares the issues array).
   issues.push(...viewOrderIssues(snapshot));
+  issues.push(...sidebarIssues(snapshot));
+  // Approved area pages (`pages:` in a status note) are checked against the views and the page files.
+  issues.push(...pageIssues(snapshot, files));
   return snapshot;
 }

@@ -1,11 +1,12 @@
 /**
- * How the Views page groups its cards (spec/ui.md, Views): the views on their own page first, then one group per
- * area that has views, in the order the areas are given, each group listing its views tab by tab in the order the
- * area's own tab strip shows them. Every view lands in exactly one group, once: a view placed on an area the vault
+ * How the Views page groups its cards (spec/ui.md, Views): the standalone views (on their own page) first, then one
+ * group per area that has views, in the order the areas are given, each group listing its views tab by tab in the
+ * order the area's own tab strip shows them. The page's search and type filter, and which area groups are open, are
+ * decided here too. Every view lands in exactly one group, once: a view placed on an area the vault
  * doesn't have (or on a tab the area page doesn't show) is still listed, just without a link to a page that would
  * not show it. Pure: no manifest, no DOM.
  */
-import { type AreaTab, areaTabs, type VaultSnapshot, type ViewRecord } from "@lares/core";
+import { type AreaTab, areaTabs, type VaultSnapshot, type ViewRecord, viewSourceName } from "@lares/core";
 import type { Route } from "../router.ts";
 import type { Area } from "./vault-model.ts";
 
@@ -40,7 +41,7 @@ function humanize(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const OWN_PAGE_TITLE = "Own page";
+const OWN_PAGE_TITLE = "Standalone views";
 const OVERVIEW_SLUG = "overview";
 
 /** The bare area opens its first tab. Overview needs its own slug when moved elsewhere. */
@@ -141,3 +142,101 @@ export function viewHome(
   if (entry?.group.kind !== "area" || entry.entry.route === undefined) return undefined;
   return { title: entry.group.title, route: entry.entry.route };
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Search, type filter and open groups (the Views page)
+// ---------------------------------------------------------------------------------------------------------------
+
+export type ViewKindFilter = "all" | ViewRecord["kind"];
+
+export const VIEW_KIND_FILTERS: readonly { readonly value: ViewKindFilter; readonly label: string }[] = [
+  { value: "all", label: "All types" },
+  { value: "chart", label: "Charts" },
+  { value: "table", label: "Tables" },
+  { value: "stat", label: "Numbers" },
+  { value: "board", label: "Boards" },
+];
+
+/** Singular names used by the search ("chart", "table", "numbers", "board"). */
+const KIND_WORDS: Readonly<Record<ViewRecord["kind"], string>> = {
+  chart: "chart",
+  table: "table",
+  stat: "numbers stat",
+  board: "board",
+};
+
+export interface ViewsFilter {
+  readonly query: string;
+  readonly kind: ViewKindFilter;
+}
+
+export const NO_FILTER: ViewsFilter = { query: "", kind: "all" };
+
+export function isFiltering(filter: ViewsFilter): boolean {
+  return filter.query.trim() !== "" || filter.kind !== "all";
+}
+
+/** A value that changes whenever the filter does: a group's own toggle during a filter lasts until the next change. */
+export function filterKey(filter: ViewsFilter): string {
+  return `${filter.kind}:${filter.query.trim().toLowerCase()}`;
+}
+
+function matches(entry: GroupedView, group: ViewGroup, filter: ViewsFilter): boolean {
+  const { view } = entry;
+  if (filter.kind !== "all" && view.kind !== filter.kind) return false;
+  const terms = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return true;
+  const haystack = [
+    view.title,
+    view.name,
+    view.description ?? "",
+    KIND_WORDS[view.kind],
+    viewSourceName(view.source),
+    entry.tab?.label ?? "",
+    group.kind === "own-page" ? "standalone" : group.title,
+  ]
+    .join("\n")
+    .toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
+
+/** The groups with only the views that match (every term of the search, and the type), without empty groups. */
+export function filterGroups(groups: readonly ViewGroup[], filter: ViewsFilter): ViewGroup[] {
+  if (!isFiltering(filter)) return [...groups];
+  return groups
+    .map((group) => ({ ...group, views: group.views.filter((entry) => matches(entry, group, filter)) }))
+    .filter((group) => group.views.length > 0);
+}
+
+/**
+ * Whether an area group starts open. While a search or type filter is on, every group that still has matches is
+ * open. Otherwise the owner's last choice wins, and without one the groups are open only when there are no
+ * standalone views (the page would otherwise show nothing but an empty card).
+ */
+export function groupStartsOpen(o: {
+  readonly filtering: boolean;
+  readonly remembered: boolean | undefined;
+  readonly hasStandalone: boolean;
+}): boolean {
+  return o.filtering || (o.remembered ?? !o.hasStandalone);
+}
+
+/** Which area groups the owner opened or closed, per Brain, for the length of the session (memory only). */
+export interface GroupMemory {
+  read(brain: string, key: string): boolean | undefined;
+  write(brain: string, key: string, open: boolean): void;
+}
+
+export function createGroupMemory(): GroupMemory {
+  const byBrain = new Map<string, Map<string, boolean>>();
+  return {
+    read: (brain, key) => byBrain.get(brain)?.get(key),
+    write: (brain, key, open) => {
+      const groups = byBrain.get(brain) ?? new Map<string, boolean>();
+      groups.set(key, open);
+      byBrain.set(brain, groups);
+    },
+  };
+}
+
+export const sessionGroupMemory: GroupMemory = createGroupMemory();

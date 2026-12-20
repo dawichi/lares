@@ -38,9 +38,11 @@ struct EntryDto {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct LaunchInfo {
     mode: &'static str,
     allow: Vec<String>,
+    brain_scope: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -235,6 +237,77 @@ fn launch_info(launch: State<'_, Launch>) -> LaunchInfo {
             "normal"
         },
         allow: launch.allow.clone(),
+        brain_scope: brain_scope(launch.vault.root()),
+    }
+}
+
+fn brain_scope(root: &std::path::Path) -> Option<String> {
+    let path = normalize_windows_prefix(root.to_str()?);
+    Some(brain_scope_path(&path))
+}
+
+fn brain_scope_path(path: &str) -> String {
+    let mut hash = 0xcbf29ce484222325_u64;
+    for byte in b"lares-brain\0folder\0"
+        .iter()
+        .copied()
+        .chain(path.as_bytes().iter().copied())
+    {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+fn normalize_windows_prefix(path: &str) -> String {
+    path.strip_prefix(r"\\?\UNC\")
+        .map(|tail| format!(r"\\{tail}"))
+        .or_else(|| path.strip_prefix(r"\\?\").map(str::to_owned))
+        .unwrap_or_else(|| path.to_owned())
+}
+
+#[cfg(test)]
+mod brain_scope_tests {
+    use super::{brain_scope, brain_scope_path, normalize_windows_prefix};
+    use serde::Deserialize;
+    use std::path::Path;
+
+    #[derive(Deserialize)]
+    struct Fixture {
+        vectors: Vec<Vector>,
+    }
+    #[derive(Deserialize)]
+    struct Vector {
+        platform: String,
+        path: String,
+        scope: String,
+    }
+
+    #[test]
+    fn matches_shared_posix_vectors_and_distinguishes_folders() {
+        let fixture: Fixture = serde_json::from_str(include_str!(
+            "../../../../../../fixtures/conformance/brain-scope.json"
+        ))
+        .unwrap();
+        let vectors = fixture.vectors;
+        for vector in &vectors {
+            let path = if vector.platform == "windows" {
+                if vector.path.starts_with(r"\") {
+                    normalize_windows_prefix(&format!(r"\\?\UNC\{}", &vector.path[2..]))
+                } else {
+                    normalize_windows_prefix(&format!(r"\\?\{}", vector.path))
+                }
+            } else {
+                vector.path.clone()
+            };
+            let actual = if vector.platform == "windows" {
+                brain_scope_path(&path)
+            } else {
+                brain_scope(Path::new(&path)).unwrap()
+            };
+            assert_eq!(actual, vector.scope);
+        }
+        assert_ne!(vectors[0].scope, vectors[1].scope);
     }
 }
 

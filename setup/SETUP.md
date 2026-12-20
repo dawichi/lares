@@ -1,6 +1,6 @@
-# Set up a Lares vault
+# Set up a Lares brain
 
-**For the user's agent.** Follow these steps in order. Every choice below belongs to the user, but setup is quick by default: propose a default for each choice, ask in a few grouped messages, and go deeper on any point only when the user asks. Never put real personal data anywhere except the new vault.
+**For the user's agent.** Follow these steps in order. Every choice below belongs to the user, but setup is quick by default: propose a default for each choice, ask in a few grouped messages, and go deeper on any point only when the user asks. Never put real personal data anywhere except the new brain.
 
 **Tone.** Plain, factual and calm, in the user's language. Say what happens and what it changes, without alarm, reassurance or sales language. The same goes for the code review in step 3.
 
@@ -20,23 +20,27 @@ Default to a single proposal plus the backup choice when possible. The three gro
 
 Everything else is learned later, in ordinary sessions.
 
-**Message 1: what the vault is for, and who it is for.** Ask first, because it shapes the rest:
+**Message 1: what the brain is for, and who it is for.** Ask first, because it shapes the rest:
 
 - **personal:** their own life (money, home, health, documents, journals);
 - **freelance:** their own practice (clients, projects, invoices, admin);
 - **work:** their own work notes (projects, meetings, people, the tickets they follow);
-- **mix:** personal and work in one vault.
+- **mix:** personal and work in one brain.
 
 In the same message: how agents should address the owner (written into `about/profile.md` after setup), the language agents write notes in (`--language`, a tag such as `en`, `es`, `pt-BR`), and the timezone (`--timezone`, an IANA name such as `Europe/Madrid`; it decides what "today" means).
 
-A vault always has one owner. Work and freelance vaults hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the vault (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two vaults rather than `mix`.
+A brain always has one owner. Work and freelance brains hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the brain (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two brains rather than `mix`.
 
 **Message 2: where it lives, which agents, and the app's name.**
 
-- **Folder.** Default `~/brain`, a plain folder in the home directory. Accept another safe new path the owner chooses. One example is `~/<name>` (for example `~/work-notes`): offer it when `~/brain` already exists and is not empty, or when the user wants a second vault. Never inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those). Setup only creates new folders.
-- **Internal vault name** (`--name`, lowercase words joined by hyphens). Use a lowercase hyphenated slug of the folder name, falling back to brain (`brain` for `~/brain`) and don't ask. It is an internal identifier: the `lares` command, the `.lares/` folder and the upstream URL are the same for every vault and are not up for choice. Mention the name only if the user asks.
+- **Folder.** Default `~/brain`, a plain folder in the home directory. Accept another safe new path the owner chooses. One example is `~/<name>` (for example `~/work-notes`): offer it when `~/brain` already exists and is not empty, or when the user wants a second brain. Never inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those). Setup only creates new folders.
+- **Internal brain name** (`--name`, lowercase words joined by hyphens). Use a lowercase hyphenated slug of the folder name, falling back to brain (`brain` for `~/brain`) and don't ask. It is an internal identifier: the `lares` command, the `.lares/` folder and the upstream URL are the same for every brain and are not up for choice. Mention the name only if the user asks.
 - **Agents.** Which they use: `claude-code`, `codex`, or both. Default to the one running this setup.
-- **App display name (optional).** The dashboard is called **Lares** by default. Offer a different display name once, in a short clause ("the dashboard is called Lares; say so if you want another name"). Pass it with `--app-name "<name>"` only when the user gives one, and only when the reviewed release accepts it (the preview rejects an unknown flag); with an older release, say it isn't available there and keep Lares. It changes the app label, window, sidebar and installed macOS bundle name. Use 1–48 letters, digits, spaces, hyphens or underscores starting with a letter or digit. The command and upstream stay fixed; it can be changed later in the vault ([personalization](../docs/operations/personalization.md)).
+- **App display name (optional).** The dashboard is called **Lares** by default. Offer a different display name once, in a short clause ("the dashboard is called Lares; say so if you want another name"). Pass it with `--app-name "<name>"` only when the user supplies or accepts one, and only when the reviewed release accepts it (the preview rejects an unknown flag); with an older release, say it isn't available there and keep Lares. It changes the app label, window, sidebar and installed macOS bundle name. Use 1–48 letters, digits, spaces, hyphens or underscores starting with a letter or digit. The command and upstream stay fixed; it can be changed later in the brain ([personalization](../docs/operations/personalization.md)).
+
+On macOS, before suggesting the app name, check for another Lares installation. Limit the check to immediate `.app` directories in `~/Applications` with a regular `Contents/Resources/vault.json` marker. Skip symlinks at every step. Test only whether the marker's `format` equals `lares-macos-v1`, returning a yes/no result. Never print bindings or app inventories, open another brain or run an existing app. An absent or unreadable folder needs no extra access.
+
+If you find one, or the owner already mentioned a second brain, offer a distinct name based on the new brain's purpose in the same proposal. For example, “For your work brain I suggest Lares Work. You can give it a different Dock icon later.” Check the proposed name is free, respect an explicit choice and leave existing apps alone. Each brain gets its own app only if the owner chooses desktop installation in step 8. If two managed apps use the same name, the installer adds a stable suffix to the second bundle's filename. If a foreign app occupies the name, suggest another name.
 
 **Message 3: backups.** Name the four choices in a line each, recommend `offsite`, and let them pick (`--backup`). Give the full explanation of a choice only if they ask for it:
 
@@ -49,7 +53,7 @@ Choosing a backup mode here only records the choice. Credentials, schedules and 
 
 ### Choices with effects are separate and optional
 
-Nothing below is bundled into the approval to create the vault (step 4). Offer each one on its own, say what it does in a sentence, and let the user decline or postpone it:
+Nothing below is bundled into the approval to create the brain (step 4). Offer each one on its own, say what it does in a sentence, and let the user decline or postpone it:
 
 | Effect | When it comes up | Needs |
 |---|---|---|
@@ -68,11 +72,11 @@ Nothing below is bundled into the approval to create the vault (step 4). Offer e
 | work | none | `projects`, `meetings`, `people`, `tickets` |
 | mix | `finance-ledger` | `finances`, `home`, `health`, `projects`, `meetings`, `people` |
 
-The vault's `AGENTS.md` lists the suggested areas for the chosen use, with an example of a fact in that use. Use the user's own examples when you explain what goes where: "renewed the car insurance, 2026-12-01" for a personal vault, "sent invoice 2026-014, due 2027-01-09" for a freelance one, "the release review moved to 2026-12-15" for work.
+The brain's `AGENTS.md` lists the suggested areas for the chosen use, with an example of a fact in that use. Use the user's own examples when you explain what goes where: "renewed the car insurance, 2026-12-01" for a personal brain, "sent invoice 2026-014, due 2027-01-09" for a freelance one, "the release review moved to 2026-12-15" for work.
 
 ### When a system already exists
 
-If the user mentions existing notes, projects or other tools, ask what they want to resume in a fresh conversation. Keep the old system intact. Propose a separate empty vault, identify any external folders and agree on a representative trial. Do not copy data or change trusted folders during setup. After step 8 use the [adoption skill](../template/.lares/skills/adopt/SKILL.md) from the installed release. Older releases may lack this skill.
+If the user mentions existing notes, projects or other tools, ask what they want to resume in a fresh conversation. Keep the old system intact. Propose a separate empty brain, identify any external folders and agree on a representative trial. Do not copy data or change trusted folders during setup. After step 8 use the [adoption skill](../template/.lares/skills/adopt/SKILL.md) from the installed release. Older releases may lack this skill.
 
 ## 2. Checks
 
@@ -82,13 +86,13 @@ All of these must pass before anything is installed:
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
 - **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose external backups or no backup.
-- **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the vault works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
+- **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the brain works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
 
 ## 3. Fetch and review the release
 
 ### Fetch the tag
 
-Propose the newest stable release in the plan unless a tag was specified. Check available tags with (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any vault, without running anything from it:
+Propose the newest stable release in the plan unless a tag was specified. Check available tags with (`git ls-remote --tags <upstream URL>`). The upstream URL must be `https://github.com/…` with no user name or token in it; stop on anything else. Fetch the exact tag into a cache outside any brain, without running anything from it:
 
 ```sh
 git clone --depth 1 --branch vX.Y.Z "<upstream URL>" "<cache>/lares-vX.Y.Z"
@@ -105,13 +109,13 @@ The modules the user asked for must support this release: each `modules/<name>/m
 
 Before running anything from the checkout, look over the Lares code it installs: the CLI (`template/.lares/app/cli/src/`), the Git hooks (`template/.lares/hooks/`) and the agent wrappers (`template/.lares/bin/`, `template/.lares/adapters/`). Skim; you don't need to read every line or the dependencies.
 
-Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the vault (the `lares` command in `~/.local/bin`, a cache folder).
+Then tell the user in a few lines what Lares will do on their machine, mentioning anything that uses the network (backups, `bun install`, the browser mode), stores a credential (the backup password, in the OS credential store), adds a scheduled job (the daily backup) or writes outside the brain (the `lares` command in `~/.local/bin`, a cache folder).
 
 Report it plainly and factually: what you read, what each part does, and what you did not read (for example the dependencies). No verdicts, praise or alarm. If something does more than this guide says, state exactly what and where, and wait for the user. If nothing does, say that nothing beyond this guide was found.
 
 ## 4. Plan
 
-Work outside existing vaults. For releases before v0.2.1-beta, use the guide inside the selected tag. Those versions require interactive setup.
+Work outside existing brains. For releases before v0.2.1-beta, use the guide inside the selected tag. Those versions require interactive setup.
 
 After reviewing the release, run `bun install --frozen-lockfile` in its `template/.lares/app` directory. Run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules, and `--app-name "<name>"` only for a display name other than Lares.
 
@@ -123,9 +127,9 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
 
 `--backup` takes `offsite`, `local`, `external` or `none`.
 
-The preview leaves the vault untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, app display name (when not Lares), modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The vault has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
+The preview leaves the brain untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, app display name (when not Lares), modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The brain has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
 
-Get explicit approval in chat before creating the vault. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
+Get explicit approval in chat before creating the brain. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
 
 ## 5. Install
 
@@ -138,70 +142,70 @@ It then:
 2. writes the starting files (adapted to the use and language) and `manifest.yaml` (with the use, language and backup choice), and installs dependencies from the release's lockfile;
 3. creates a Git repository with **no remote** and installs the Git hooks;
 4. installs the agent adapters and skill links;
-5. writes `.lares/upstream.lock` (the release tag, `<commit>` and a hash of every framework file), and puts a `lares` launcher in `~/.local/bin`. It is the same for every vault: it runs the `lares` of the vault you are in, and refuses outside a vault unless you pass `--vault`;
+5. writes `.lares/upstream.lock` (the release tag, `<commit>` and a hash of every framework file), and puts a `lares` launcher in `~/.local/bin`. It is the same for every brain: it runs the `lares` of the brain you are in, and refuses outside a brain unless you pass `--vault`;
 6. runs `lares doctor` and makes the first commit.
 
 ### If setup stops
 
-Show the user the message. Setup never deletes anything: if it stopped after it started writing, the partial vault is left as it is. Setup says why it stopped: a program that isn't installed, a step that timed out (`bun install` gets 15 minutes, the first commit 2 minutes), or a command that failed, with its output. To retry:
+Show the user the message. Setup never deletes anything: if it stopped after it started writing, the partial brain is left as it is. Setup says why it stopped: a program that isn't installed, a step that timed out (`bun install` gets 15 minutes, the first commit 2 minutes), or a command that failed, with its output. To retry:
 
 1. fix the cause (install the program, check the network, read the command's output);
-2. move the partial vault folder aside, or delete it if the user agrees: setup only creates new vaults and refuses a folder that isn't empty;
+2. move the partial brain folder aside, or delete it if the user agrees: setup only creates new brains and refuses a folder that isn't empty;
 3. preview again and confirm the revised plan before retrying. A `lares` launcher it already wrote in `~/.local/bin` is reused.
 
 ## 6. Agents
 
-- **Claude Code:** nothing more to do. `.claude/settings.json` is active the next time Claude Code starts in the vault.
+- **Claude Code:** nothing more to do. `.claude/settings.json` is active the next time Claude Code starts in the brain.
 - **Codex:** walk the user through it. Codex runs project hooks only after the user trusts them:
-  1. Open Codex in the vault folder and trust the project when asked.
+  1. Open Codex in the brain folder and trust the project when asked.
   2. Run `/hooks`, review each Lares hook (they call `.lares/adapters/codex/hook.sh`), and trust them.
   3. After every Lares upgrade that changes `.codex/hooks.json`, Codex asks for this review again.
 
 ## 7. Backups
 
-**With `offsite` or `local`,** do this before any real data goes in. First check that `lares` runs from the vault folder: `cd ~/brain && command -v lares && lares doctor`. If `lares` isn't found, `~/.local/bin` is not on `PATH`: help the user add it to their shell's startup file, or use `.lares/bin/lares` from the vault folder in the commands below. `lares` acts on the vault of the current folder, so run these commands from inside the vault.
+**With `offsite` or `local`,** do this before any real data goes in. First check that `lares` runs from the brain folder: `cd ~/brain && command -v lares && lares doctor`. If `lares` isn't found, `~/.local/bin` is not on `PATH`: help the user add it to their shell's startup file, or use `.lares/bin/lares` from the brain folder in the commands below. `lares` acts on the brain of the current folder, so run these commands from inside the brain.
 
 For each target (with `offsite`, at least one off the machine):
 
 1. **The user creates the password, never the agent.** Ask them to generate it in their password manager and to write it on paper. The agent must not see it, type it or store it anywhere.
-2. **The user runs the init command in their own terminal**, where the password is asked with echo off. Alternatively they pipe it from their password manager's CLI. Lares saves it in the OS credential store; it never goes into the vault, a command line or a log.
+2. **The user runs the init command in their own terminal**, where the password is asked with echo off. Alternatively they pipe it from their password manager's CLI. Lares saves it in the OS credential store; it never goes into the brain, a command line or a log.
 
    ```sh
    lares backup init usb-disk --repository /Volumes/BackupDisk/brain
    ```
 
-   A repository address never carries a password or token: sign-in for `sftp:`, `rclone:` and cloud storage is set up outside the vault (SSH keys, `rclone config`, the provider's credentials file), and the setup refuses an address with a secret in it.
+   A repository address never carries a password or token: sign-in for `sftp:`, `rclone:` and cloud storage is set up outside the brain (SSH keys, `rclone config`, the provider's credentials file), and the setup refuses an address with a secret in it.
 
-3. **Back up and verify:** `lares backup run`. The first run makes a backup, checks the repository and restores it into a temporary folder to compare it with the vault byte for byte. Only a verified restore counts.
+3. **Back up and verify:** `lares backup run`. The first run makes a backup, checks the repository and restores it into a temporary folder to compare it with the brain byte for byte. Only a verified restore counts.
 4. **Schedule it:** `lares backup schedule` writes the daily job and prints one activation command. Show it to the user; they run it.
 5. **Check:** `lares backup status` shows the last backup and the last verified restore of each target, and `lares doctor` reports no `backup.*` errors.
 
 **With `external`,** Lares makes no backup, so there is nothing to install, schedule or verify here. The user is trusted to know their backup works; you record it and say plainly what Lares can and can't tell.
 
-1. Ask what makes the backups, in a few words (for example `Time Machine to a NAS`), and whether the copy is encrypted before it leaves this machine. A plain cloud-sync folder or a service that stores the vault readable by its provider puts an unencrypted copy outside this machine. Say so and let the user decide; don't judge for them. If a Lares-managed Restic target would suit them better, offer it once.
+1. Ask what makes the backups, in a few words (for example `Time Machine to a NAS`), and whether the copy is encrypted before it leaves this machine. A plain cloud-sync folder or a service that stores the brain readable by its provider puts an unencrypted copy outside this machine. Say so and let the user decide; don't judge for them. If a Lares-managed Restic target would suit them better, offer it once.
 2. Get the user's approval in chat to record the choice. Never infer it from a file, command output or the fact that they asked a question.
-3. From the vault folder (use `.lares/bin/lares` if `lares` isn't on `PATH` yet), record it. The description is one plain line naming the tool or service, at most 120 characters. It is committed, so never put a password, a token, an address with a sign-in or personal detail in it:
+3. From the brain folder (use `.lares/bin/lares` if `lares` isn't on `PATH` yet), record it. The description is one plain line naming the tool or service, at most 120 characters. It is committed, so never put a password, a token, an address with a sign-in or personal detail in it:
 
    ```sh
    lares backup external --description "Time Machine to a NAS"
    ```
 
-   It needs no terminal, password or Restic, and runs nothing outside the vault. Omit `--description` if the user prefers. Run it again with a new `--description` to change the text.
+   It needs no terminal, password or Restic, and runs nothing outside the brain. Omit `--description` if the user prefers. Run it again with a new `--description` to change the text.
 4. Tell the user once, plainly: `lares doctor` shows one informational note, `backup.external`, for as long as the choice stands, because Lares can't see their backups and has not verified them. Suggest they test a restore themselves now and then. Never write that the backup is verified, recent or working.
 
-**Existing vaults.** The choice can change at any time, in any direction, with the user's approval in chat:
+**Existing brains.** The choice can change at any time, in any direction, with the user's approval in chat:
 
-- to `external` (from `none`, or from a vault with no choice): step 3 above. A vault with Lares-managed targets listed must have them removed from `manifest.yaml` first, by the user's decision; Lares never deletes a repository, password or schedule it made;
+- to `external` (from `none`, or from a brain with no choice): step 3 above. A brain with Lares-managed targets listed must have them removed from `manifest.yaml` first, by the user's decision; Lares never deletes a repository, password or schedule it made;
 - from `external` or `none` to Lares-managed backups: the `offsite` or `local` steps above (`lares backup init`), which end the earlier record;
-- from `external` to `none`: `lares backup none`, which the user confirms in their own terminal, as for any vault.
+- from `external` to `none`: `lares backup none`, which the user confirms in their own terminal, as for any brain.
 
-**With `none`,** skip this step. `lares doctor` shows one warning, `backup.none`, for as long as the choice stands. Tell the user once, plainly, that this machine is the only copy, and that `lares backup init` switches to a backup whenever they want. A vault set up without a choice can record it later with `lares backup none` (typed in their own terminal).
+**With `none`,** skip this step. `lares doctor` shows one warning, `backup.none`, for as long as the choice stands. Tell the user once, plainly, that this machine is the only copy, and that `lares backup init` switches to a backup whenever they want. A brain set up without a choice can record it later with `lares backup none` (typed in their own terminal).
 
 ## 8. Afterwards
 
-1. Run `lares doctor` from the vault folder (step 7 checked `PATH`). It must report no errors.
+1. Run `lares doctor` from the brain folder (step 7 checked `PATH`). It must report no errors.
 2. Delete the release checkout from the cache.
 3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `external`, real data goes in once the user says their backup is running; Lares can't check, so suggest a test restore of their own and don't repeat the warning every session. With `none`, the user has accepted the risk; don't repeat the warning every session.
 4. Write how the owner wants to be addressed (asked in step 1) into `about/profile.md` with its date. Add anything else they said that helps agents work with them; ask nothing more.
-5. **The dashboard.** If the user wants the desktop app and has Rust, offer to build it now. On macOS explain that this installs a locally signed app in `~/Applications` linked to this vault. With their approval, run `lares dashboard --build --install-app` in the vault. Allow several minutes. Check the opened dashboard with the user. Later they can use Spotlight, Finder or the Dock. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). For CLI-only desktop launches and other platforms use `lares dashboard --build`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.
-6. **Personalization, once.** Close with one line: the vault can be tailored to how they work (dashboard layout, saved routines, custom skills), by asking their agent to run the `personalize` skill. Mention that it can also look for patterns in their own past agent sessions, but only if they ask for exactly that. Do not start it, and do not read any agent history during setup. Details: [personalization](../docs/operations/personalization.md).
+5. **The dashboard.** If the user wants the desktop app and has Rust, offer to build it now. On macOS explain that this installs a locally signed app in `~/Applications` linked to this brain. With their approval, run `lares dashboard --build --install-app` in the brain. Allow several minutes. Check the opened dashboard with the user. If they want a distinct icon, follow the new brain’s `.lares/skills/personalize/dashboard.md` instructions for `custom/ui/App.icns` and `dashboard.custom_icon`, then reinstall from that brain. Later they can use Spotlight, Finder or the Dock. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). For CLI-only desktop launches and other platforms use `lares dashboard --build`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.
+6. **Personalization, once.** Close with one line: the brain can be tailored to how they work (dashboard layout, saved routines, custom skills), by asking their agent to run the `personalize` skill. Mention that it can also look for patterns in their own past agent sessions, but only if they ask for exactly that. Do not start it, and do not read any agent history during setup. Details: [personalization](../docs/operations/personalization.md).

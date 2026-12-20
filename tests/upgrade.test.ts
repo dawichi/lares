@@ -1,8 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ReleaseCache } from "../template/.lares/app/cli/src/release.ts";
-import { checkedBase, loadLock, upgradeChanges } from "../template/.lares/app/cli/src/upgrade.ts";
+import { writeUpstreamLock } from "../template/.lares/app/cli/src/lock.ts";
+import { ReleaseCache, releaseFramework } from "../template/.lares/app/cli/src/release.ts";
+import { checkedBase, loadLock, releaseRoots, upgradeChanges } from "../template/.lares/app/cli/src/upgrade.ts";
+import { parseYamlMapping, satisfies } from "../template/.lares/app/core/src/index.ts";
 import { APP, BASE, cleanupEvolutionFixtures, evolutionFixture, NEXT, OLD, write } from "./evolution-fixture.ts";
 
 afterEach(cleanupEvolutionFixtures);
@@ -98,6 +100,61 @@ test("a new core reserved schema stops planning even if local and target bytes m
       /new core reserved name[\s\S]*Rename a colliding vault schema first/,
     );
     expect(readFileSync(join(f.vault, path), "utf8")).toBe(schema);
+  } finally {
+    cache.close();
+  }
+});
+
+const MODULE_YAML = (range: string) =>
+  `name: probe\nversion: 0.1.0\nlares: "${range}"\ndescription: An artificial module for the upgrade path.\nprovides: {}\ndepends: []\n`;
+
+/**
+ * An installed module whose range stops just before the target release (the stock modules before 0.5.0): the
+ * plan must carry the manifest's new `lares` value and the module's new range together, so the vault is
+ * compatible the moment the plan is applied. Artificial versions and module only.
+ */
+test.each([
+  ["the release widens the module range", "<2.0.0-0", true],
+  ["the release forgets to widen it", "<1.1.0-0", false],
+])("upgrade plan with an installed module: %s", (_name, widened, compatible) => {
+  const f = evolutionFixture();
+  const schema = join(import.meta.dir, "../template/.lares/schemas/framework/module.schema.json");
+  const schemaText = readFileSync(schema, "utf8");
+  const schemaPath = ".lares/schemas/framework/module.schema.json";
+  // Rebuild the base release with the module, then install it into the vault as setup would.
+  write(f.source, `template/${schemaPath}`, schemaText);
+  write(f.source, "modules/probe/module.yaml", MODULE_YAML(">=0.0.0 <1.1.0-0"));
+  f.commit(f.source);
+  f.git(f.source, "tag", "-f", OLD);
+  const base = f.git(f.source, "rev-parse", "HEAD");
+  const cache = new ReleaseCache(f.vault);
+  try {
+    cache.fetch(f.source, OLD, true);
+    const installed = releaseFramework(cache.files(base, releaseRoots(["probe"])), ["probe"]);
+    for (const [path, file] of installed.files) write(f.vault, path, file.bytes.toString("utf8"));
+    writeUpstreamLock(
+      f.vault,
+      { tag: OLD, commit: base, repository: "unknown" },
+      new Map([...installed.files].map(([path, file]) => [path, file.bytes.toString("utf8")])),
+    );
+    write(
+      f.vault,
+      ".lares/manifest.yaml",
+      "lares: 1.0.0\nmodules:\n  - name: probe\n    version: 0.1.0\n    source: upstream\n",
+    );
+    f.commit(f.vault);
+    write(f.source, "modules/probe/module.yaml", MODULE_YAML(widened));
+    f.commit(f.source);
+    f.release(NEXT);
+    const plan = upgradeChanges(f.vault, cache, f.source, true, NEXT);
+    const after = (path: string) => plan.changes.find((item) => item.path === path)?.after?.bytes.toString() ?? "";
+    const manifest = parseYamlMapping(after(".lares/manifest.yaml"));
+    const module = parseYamlMapping(after(".lares/modules/probe/module.yaml"));
+    expect(manifest.ok && module.ok).toBe(true);
+    if (!manifest.ok || !module.ok) return;
+    expect(manifest.value["lares"]).toBe("1.1.0");
+    expect(satisfies("1.0.0", ">=0.0.0 <1.1.0-0")).toBe(true);
+    expect(satisfies(String(manifest.value["lares"]), String(module.value["lares"]))).toBe(compatible);
   } finally {
     cache.close();
   }

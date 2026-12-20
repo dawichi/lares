@@ -1,0 +1,84 @@
+/**
+ * Per-brain local settings (docs/operations/sidebar-settings.md): which built-in sidebar pages a brain hides and
+ * which page it opens on, kept in the dashboard's own settings file on this computer, outside the brain.
+ *
+ * The settings file is a flat map of short lowercase strings. Besides the fixed keys of `SETTINGS_ALLOW`, it may
+ * hold two keys per brain, `b.<scope>.hide` and `b.<scope>.start`, where `<scope>` is a 16-character lowercase
+ * hexadecimal digest the dashboard derives from the brain's identity (never a path or a name). The shapes below
+ * are the whole grammar; Rust (`desktop/vault-access/src/settings.rs`) and `lares serve` implement the same rules
+ * and run the same cases (`fixtures/conformance/settings.json`). Pure: no I/O.
+ */
+
+import { SIDEBAR_PAGES } from "./sidebar.ts";
+
+/** The built-in sidebar pages a brain can hide: the manifest's `dashboard.sidebar.hide` pages. Settings is never one of them. */
+export const HIDEABLE_PAGES = SIDEBAR_PAGES;
+
+export type HideablePage = (typeof HIDEABLE_PAGES)[number];
+
+/** The first segment of a startup route: the built-in pages that can be opened on. */
+export const START_PAGES = HIDEABLE_PAGES;
+
+/** The most characters of one route segment, and of a whole startup route. */
+export const START_SEGMENT_MAX = 64;
+export const START_ROUTE_MAX = 160;
+const START_SEGMENTS_MAX = 3;
+const SEGMENT = /^[a-z0-9_-]+$/;
+
+/** The settings file's own limits (the same in Rust and `lares serve`): the dashboard keeps within them. */
+export const SETTINGS_MAX_BYTES = 4096;
+export const SETTINGS_MAX_ENTRIES = 32;
+
+/** The text of an empty hide list: the brain shows every page, whatever the brain's own `dashboard.sidebar.hide` says. */
+export const HIDE_NONE = "none";
+
+const KEY = /^b\.([0-9a-f]{16})\.(hide|start)$/;
+
+/** Whether a settings key has the shape of a per-brain key. */
+export function isBrainKey(key: string): boolean {
+  return key.startsWith("b.");
+}
+
+/** The scope and the setting of a per-brain key, or `null` for any other text. */
+export function parseBrainKey(key: string): { readonly scope: string; readonly setting: "hide" | "start" } | null {
+  const match = KEY.exec(key);
+  return match === null ? null : { scope: match[1] as string, setting: match[2] as "hide" | "start" };
+}
+
+export function brainKey(scope: string, setting: "hide" | "start"): string {
+  return `b.${scope}.${setting}`;
+}
+
+/** The hidden pages a stored value holds: `none` is an empty list; a bad value is `null`. */
+export function parseHiddenPages(value: string): readonly HideablePage[] | null {
+  if (value === HIDE_NONE) return [];
+  const parts = value.split(",");
+  const seen = new Set<string>();
+  for (const part of parts) {
+    if (!(HIDEABLE_PAGES as readonly string[]).includes(part) || seen.has(part)) return null;
+    seen.add(part);
+  }
+  return parts as HideablePage[];
+}
+
+/** The stored text of a hide list: one canonical order, so equal lists are equal texts. */
+export function formatHiddenPages(pages: readonly string[]): string {
+  const chosen = HIDEABLE_PAGES.filter((page) => pages.includes(page));
+  return chosen.length === 0 ? HIDE_NONE : chosen.join(",");
+}
+
+/** Whether a stored startup route has an allowed shape (the dashboard still checks it against the brain). */
+export function isStartRoute(value: string): boolean {
+  if (value.length > START_ROUTE_MAX) return false;
+  const parts = value.split("/");
+  if (parts.length > START_SEGMENTS_MAX) return false;
+  if (!(START_PAGES as readonly string[]).includes(parts[0] as string)) return false;
+  return parts.every((part) => part.length <= START_SEGMENT_MAX && SEGMENT.test(part));
+}
+
+/** The one rule both settings channels apply to a per-brain entry: a known key shape and a value of its shape. */
+export function isBrainSetting(key: string, value: unknown): boolean {
+  const parsed = parseBrainKey(key);
+  if (parsed === null || typeof value !== "string") return false;
+  return parsed.setting === "hide" ? parseHiddenPages(value) !== null : isStartRoute(value);
+}

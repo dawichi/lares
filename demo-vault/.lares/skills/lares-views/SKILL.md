@@ -1,17 +1,19 @@
 ---
 name: lares-views
-description: Add or change a dashboard view in this Lares vault (a chart, a table, KPI tiles or a board, and area page tabs). Use when the user asks for a chart, a table, numbers or a pipeline on the dashboard, or to fix how a view looks.
+description: Add or change a dashboard view in this Lares brain (a chart, a table, KPI tiles or a board, and area page tabs). Use when the user asks for a chart, a table, numbers or a pipeline on the dashboard, or to fix how a view looks.
 ---
 
 # Dashboard views
 
-A view is a YAML file in `.lares/views/`; the dashboard draws it from the vault's own rows. Write only view files (and, for tab and view order, the `tabs:` and `view_order:` keys of an area's `status.md`). Never change the dashboard's code. Run `.lares/bin/lares doctor` after every change and fix what it reports.
+A view is a YAML file in `.lares/views/`; the dashboard draws it from the brain's own rows. Write only view files (and, for tab order, view order and pages, the `tabs:`, `view_order:` and `pages:` keys of an area's `status.md` and the page files under `areas/<area>/pages/`). Never change the dashboard's code. Run `.lares/bin/lares doctor` after every change and fix what it reports.
 
 ## Format
 
 View format (one YAML file per view in the views folder, .lares/views/; the file name, lowercase words with dashes, is the view's name):
 - title, and an optional description;
 - placement: page (its own page under Views), or placement: { area: <area name>, tab: <tab label> } (on that area's page; without tab, on its Overview tab). An area's status.md may list its tabs in order in its frontmatter (tabs: [Overview, Costs, Log]), and may list the views of a tab in order with view_order: { Costs: [cost-by-year, cost-by-month] } (tab labels as keys, view names as values; listed views come first, the rest follow by file name);
+- standalone views (placement: page) are listed on the Views page, before the areas' views, so every view stays reachable there; give a view an area and tab only when it belongs to one;
+- an area tab may opt into a page with `pages: { Budget: budget.md }` in the area's status.md: the tab label maps to a Markdown file in the area’s `pages` folder (a file name ending in `.md`, no folders; the Data tab is reserved and takes no page). The page is Markdown. A fenced block whose info string is `lares-view` (or `lares-view 1` or `lares-view 2` for the number of columns, 2 by default) lists one or two view names, one per line (the file name without `.view.yaml`). It places views that are already on that tab of that area: a page never adds, moves or hides a view, shows each view once, and the views it doesn't name follow after the text in the tab's order. `lares doctor` warns about a name it can't place;
 - size: normal (default) or wide, optional for charts only. Wide spans an area row on large screens.
 - source: { dataset: <name> } or { registry: <name> }, one of the sources listed above, or { notes: { type: <note type>, path?: <folder, such as areas/work/> } }: the typed notes of one type (optionally under a folder), one row per note with its frontmatter fields plus `title` and `path`. Its valid rows are the view's data;
 - exactly one of:
@@ -31,6 +33,7 @@ View format (one YAML file per view in the views folder, .lares/views/; the file
 - A comparison between categories (spend by kind, games by status): a bar chart, horizontal when the labels are long.
 - A change over time (spend by month): a bar chart by month, or a line for many periods; time always on the x axis.
 - A share of a whole with two or three parts: a stacked bar. Avoid pie charts and anything 3D.
+- Several views of one tab that need a few words around them or a reading order (a budget with notes): a page for that tab, only when the owner asks. Keep the text to explanations and headings, never to figures that change (totals, balances, counts, dates): the views carry those, so nothing goes stale. Don't move or delete a view to fit a page. You write the page file and `pages:`; the dashboard only reads them.
 
 ## Making a chart read well
 

@@ -60,6 +60,10 @@ export const ISSUE_CODES = {
     "`dashboard.area_order` names an area that does not exist (warning: the name is skipped)",
   "framework.area-order-duplicate":
     "`dashboard.area_order` lists an area more than once (warning: the first place wins)",
+  "framework.sidebar-unknown-route":
+    "`dashboard.sidebar` pins an area, tab, view or route that does not exist, or Budget without finance-ledger (warning: the entry is skipped)",
+  "framework.sidebar-duplicate":
+    "`dashboard.sidebar` lists a page, area or route more than once (warning: the first place wins)",
   "framework.view-order-unknown-tab":
     "`view_order` in an area's status.md names a tab the area page does not have (warning: its list is skipped)",
   "framework.view-order-unknown-view":
@@ -68,6 +72,20 @@ export const ISSUE_CODES = {
     "`view_order` in an area's status.md names a view placed on another tab, area or page (warning: the name is skipped)",
   "framework.view-order-duplicate":
     "`view_order` in an area's status.md lists a tab or a view more than once (warning: the first place wins)",
+  "framework.page-invalid":
+    "`pages` in an area's status.md names a reserved tab (Data), a label over 40 characters, or a tab, address or file used by an earlier entry (warning: the entry is skipped)",
+  "framework.page-missing":
+    "`pages` in an area's status.md names a file that is not in the vault (warning: the tab shows its views as usual)",
+  "framework.page-withheld":
+    "`pages` in an area's status.md names a page the dashboard does not show: it is marked private or restricted, is in a hidden folder, or its frontmatter cannot be read (warning: the tab shows its views as usual; nothing of the page is read or reported)",
+  "framework.page-block-invalid":
+    "A `lares-view` block in an area page cannot be used as written: never closed, bad columns, a bad or surplus name, or no name (warning: that part is skipped)",
+  "framework.page-view-unknown":
+    "A `lares-view` block in an area page names a view that does not exist (warning: the name is skipped)",
+  "framework.page-view-misplaced":
+    "A `lares-view` block in an area page names a view placed on another tab, area or page (warning: the name is skipped)",
+  "framework.page-view-duplicate":
+    "A `lares-view` block in an area page places the same view more than once (warning: the first place wins)",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 

@@ -1,12 +1,13 @@
 /**
  * The dashboard's own settings file in web mode (spec/ui.md, Settings): the same file and the same rules as the
  * desktop app (`desktop/vault-access/src/settings.rs`), checked against the shared cases in
- * `fixtures/conformance/settings.json`: a closed allow-list of keys and values (core `SETTINGS_ALLOW`). It lives in the app's config folder, outside the vault, and is the only
- * thing `lares serve` ever writes.
+ * `fixtures/conformance/settings.json`: a closed allow-list of keys and values (core `SETTINGS_ALLOW`), plus the
+ * two per-brain keys of core's `brain-settings.ts`. It lives in the app's config folder, outside the vault, and is
+ * the only thing `lares serve` ever writes.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SETTINGS_ALLOW } from "@lares/core";
+import { isBrainKey, isBrainSetting, SETTINGS_ALLOW } from "@lares/core";
 
 export const SETTINGS_FILE = "settings.json";
 export const MAX_SETTINGS_BYTES = 4096;
@@ -38,6 +39,11 @@ export function checkSettings(text: string): { ok: true; text: string } | { ok: 
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length > MAX_ENTRIES) return { ok: false, message: `settings have more than ${MAX_ENTRIES} entries` };
   for (const [key, v] of entries) {
+    if (isBrainKey(key)) {
+      if (!isBrainSetting(key, v))
+        return { ok: false, message: `settings entry ${JSON.stringify(key)} is not allowed` };
+      continue;
+    }
     const values = Object.hasOwn(SETTINGS_ALLOW, key) ? SETTINGS_ALLOW[key] : undefined;
     if (values === undefined) return { ok: false, message: `settings key ${JSON.stringify(key)} is not allowed` };
     if (typeof v !== "string" || !values.includes(v))

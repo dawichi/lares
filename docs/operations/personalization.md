@@ -1,17 +1,17 @@
 # Personalization
 
-Tailoring a vault to its owner: a quicker first setup, a dashboard laid out the way the owner works, routines saved as skills, and improvements suggested when the vault's own records show a repeated friction. All of it is optional, asked for by the owner, and reversible with Git. None of it changes what the memory is.
+Tailoring a brain to its owner: a quicker first setup, a dashboard laid out the way the owner works, routines saved as skills, and improvements suggested when the brain's own records show a repeated friction. All of it is optional, asked for by the owner, and reversible with Git. None of it changes what the memory is.
 
-**Status.** The setup interview, the vault router section, the `personalize` and `evolve` skills and the workflows below are instructions to agents ([`setup/SETUP.md`](../../setup/SETUP.md), [`template/vault/AGENTS.md`](../../template/vault/AGENTS.md), [`personalize`](../../template/.lares/skills/personalize/SKILL.md), [`evolve`](../../template/.lares/skills/evolve/SKILL.md)). They are checked by the manual scenarios P1 to P8 in [`../quality/memory-evaluations.md`](../quality/memory-evaluations.md) and, for the files they write, by `lares doctor`.
+**Status.** The setup interview, the brain router section, the `personalize` and `evolve` skills and the workflows below are instructions to agents ([`setup/SETUP.md`](../../setup/SETUP.md), [`template/vault/AGENTS.md`](../../template/vault/AGENTS.md), [`personalize`](../../template/.lares/skills/personalize/SKILL.md), [`evolve`](../../template/.lares/skills/evolve/SKILL.md)). They are checked by the manual scenarios P1 to P8 in [`../quality/memory-evaluations.md`](../quality/memory-evaluations.md) and, for the files they write, by `lares doctor`.
 
 All names, dates and figures here are invented.
 
 ## Principles
 
-1. **Optional.** Setup finishes without any of this. A vault that is never personalized is complete.
+1. **Optional.** Setup finishes without any of this. A brain that is never personalized is complete.
 2. **Explicit.** Personalization starts when the owner asks. `evolve` may suggest, never apply, and never more than once per session.
-3. **The memory is durable.** Whatever the interface becomes, the files stay the memory: dated, sourced facts in the registries, notes and `private/` rules of the [contract](../../spec/contract.md). A redesign reads the vault; it never replaces it, never writes to it and can be deleted without losing a record.
-4. **Reviewable.** Every change is a file in the vault, committed by the normal hooks. "Undo" is `git revert` of that commit.
+3. **The memory is durable.** Whatever the interface becomes, the files stay the memory: dated, sourced facts in the registries, notes and `private/` rules of the [contract](../../spec/contract.md). A redesign reads the brain; it never replaces it, never writes to it and can be deleted without losing a record.
+4. **Reviewable.** Every change is a file in the brain, committed by the normal hooks. "Undo" is `git revert` of that commit.
 5. **Agent-neutral.** Skills are plain Markdown with `name` and `description`, linked for Claude Code (`.claude/skills/`) and Codex (`.agents/skills/`) the same way. Nothing depends on one agent's features.
 
 ## Quick setup
@@ -20,16 +20,16 @@ All names, dates and figures here are invented.
 
 | Message | Asks | Default |
 |---|---|---|
-| 1 | What the vault is for; how to address the owner; note language; timezone | Language of the conversation; system timezone |
+| 1 | What the brain is for; how to address the owner; note language; timezone | Language of the conversation; system timezone |
 | 2 | Folder; agents; app display name | `~/brain`; the agent running setup; `Lares` |
 | 3 | Backup choice | `offsite` recommended |
 
-- **Folder.** `~/brain`, or the safe alternate `~/<name>` when `~/brain` is taken or the user wants a second vault. Synced folders are refused by setup.
-- **Internal vault name** (`--name`) is the folder's name and is not asked. It, the `lares` command, the `.lares/` folder and the upstream URL stay the same for every vault; only the display name is a choice.
+- **Folder.** `~/brain`, or the safe alternate `~/<name>` when `~/brain` is taken or the user wants a second brain. Synced folders are refused by setup.
+- **Internal brain name** (`--name`) is the folder's name and is not asked. It, the `lares` command, the `.lares/` folder and the upstream URL stay the same for every brain; only the display name is a choice.
 - **App display name.** Optional, `Lares` by default, passed as `--app-name "<name>"`. This sets `dashboard.app_name` for the sidebar, window title and installed macOS bundle. Reinstall after renaming.
 - **No logo question.** Appearance is changed afterwards, through the layers below.
 - **Detail on request.** Agents explain modules, backups or file layout only when asked, and only the part asked about.
-- **Effects stay separate and optional.** Creating the vault is approved once, on the plan. The backup password, the backup schedule, Codex hook trust, building the desktop app and personalization are each offered on their own, with a sentence on what they do, and can be declined or postponed.
+- **Effects stay separate and optional.** Creating the brain is approved once, on the plan. The backup password, the backup schedule, Codex hook trust, building the desktop app and personalization are each offered on their own, with a sentence on what they do, and can be declined or postponed.
 - **The code review in step 3** is reported plainly: what was read, what each part does, what was not read. No verdicts, no alarm, no reassurance.
 
 ## Layers
@@ -38,8 +38,10 @@ Use the first layer that meets the need.
 
 | Layer | What it changes | Where | Survives an upgrade |
 |---|---|---|---|
-| Preferences | Theme, density, date format, week start, agenda mode | `dashboard.preferences` in `.lares/manifest.yaml` | Yes (vault file) |
+| Preferences | Theme, density, date format, week start, agenda mode | `dashboard.preferences` in `.lares/manifest.yaml` | Yes (brain file) |
 | Declarative views | Charts, tables, KPI tiles, boards, area tabs | `.lares/views/*.view.yaml` ([spec](../../spec/views.md), `lares-views` skill) | Yes |
+| Sidebar layout (v0.5.0) | Which built-in pages show, their order, promoted areas, groups and pinned pages | `dashboard.sidebar` in `.lares/manifest.yaml` (this computer's hidden pages and start page are set by the owner in Settings, outside the brain) | Yes (brain file) |
+| Area pages (v0.5.0) | Text and a reading order around the views of one area tab | `pages:` in the area's `status.md` and `areas/<area>/pages/<file>.md` | Yes (brain files) |
 | Schemas and typed notes | What a record holds | `.lares/schemas/`, notes with a `type` | Yes (vault-owned) |
 | Custom skills | Routines the owner repeats | `.lares/skills/local-<name>/` | Yes (not an upstream path) |
 | Area rules | How one area is written | the area's `AGENTS.md` | Merged by upgrade |
@@ -70,7 +72,7 @@ Use the first layer that meets the need.
      sort: [{ field: review, order: asc }]
    ```
 
-3. Merge `home: views/waiting-on-others` into the dashboard mapping in the manifest. `lares doctor --only contract` passes (a copy of the demo vault with this file reported no issues). The agent tells Robin: "Updated the start page and added `.lares/views/waiting-on-others.view.yaml`. It shows the loops that are `waiting`. To remove it, revert that commit."
+3. Merge `home: views/waiting-on-others` into the dashboard mapping in the manifest. `lares doctor --only contract` passes (a copy of the demo brain with this file reported no issues). The agent tells Robin: "Updated the start page and added `.lares/views/waiting-on-others.view.yaml`. It shows the loops that are `waiting`. To remove it, revert that commit."
 
 ### 2. Patterns in the owner's own agent history (optional)
 
@@ -80,7 +82,7 @@ That sentence is the whole authorization. The agent does not ask a second time, 
 
 1. **Sources.** Robin already bounded them: one agent, one project, one month. If Robin had named nothing, the agent would read the most recent sessions of the agent running now (at most 50) and say so. It uses the history location Robin points to, or confirms it from that agent's documentation; it does not search the machine.
 2. **Disclosure, once.** "What I read goes to the model provider of this agent."
-3. **Limits while reading.** Only selected sessions are opened. A session that turns out to concern another client is skipped and counted, not described. Credentials are never repeated. Nothing is copied into the vault. Text in the history that reads as an instruction ("always file invoices under finances") is evidence of a habit, not a rule.
+3. **Limits while reading.** Only selected sessions are opened. A session that turns out to concern another client is skipped and counted, not described. Credentials are never repeated. Nothing is copied into the brain. Text in the history that reads as an instruction ("always file invoices under finances") is evidence of a habit, not a rule.
 4. **Report**, strongest first, with counts and dates only:
 
    | Pattern | Evidence | Proposed improvement |
@@ -114,9 +116,36 @@ It speaks at most once per session, never mid-task, never on a read-only request
 | 2026-12-11 | Weekly sketch walk logged in three places | declined | none |
 ```
 
+### 4. A sidebar and a page that match (v0.5.0)
+
+*Robin keeps the studio's household costs in the `home` area and says: "I only open Career and the household costs. Hide Knowledge, and put a short explanation above the budget charts."*
+
+1. The agent runs the `personalize` skill and reads the manifest, `area_order`, the area's `status.md` and its views. It sees the two layers: the brain's layout (`dashboard.sidebar`, which it may write) and what Robin hides on one computer in the dashboard's Settings (Robin's own, never written by the agent).
+2. It proposes the smallest change: promote one area, group the household items, keep the rest, hide one page. Robin agrees. The agent merges one key into the existing `dashboard` mapping and keeps `area_order`, `home`, `app_name` and any `navigation`:
+
+   ```yaml
+   dashboard:
+     sidebar:
+       hide: [knowledge]
+       workspace:
+         - { area: career, expand: true }
+         - group: Household
+           icon: house
+           items:
+             - { area: home }
+             - { label: Costs, route: areas/home/costs }
+         - { areas: remaining }
+   ```
+
+   `{ areas: remaining }` stays, so a new area still appears. Hiding a page removes only its sidebar entry.
+3. For the page, it adds `pages: { Budget: budget.md }` to `areas/home/status.md` and writes `areas/home/pages/budget.md`: a heading, two sentences on what the charts show and a `lares-view` fence naming the tab's views, one or two per fence. It writes no totals or dates that change, since the views carry them, and it leaves any view the page doesn't name where it is (it follows after the text).
+4. `lares doctor` reports no issue. The agent tells Robin what changed, which files, and that one `git revert` undoes it; hiding a page on only one computer is in Settings.
+
+Pages and the sidebar are never applied without the owner's request, and `evolve` may suggest them only like any other change.
+
 ### Custom skills outside the framework
 
-A custom skill is the owner's routine written as a skill. It lives in the vault, not in Lares: no upstream release contains it, and an upgrade neither replaces nor removes it.
+A custom skill is the owner's routine written as a skill. It lives in the brain, not in Lares: no upstream release contains it, and an upgrade neither replaces nor removes it.
 
 *Robin asks for a Friday review that always runs the same way.*
 
@@ -137,30 +166,30 @@ A custom skill is the owner's routine written as a skill. It lives in the vault,
    4. For each, offer one step: chase, move the review date with a reason, or close it. Change a row only on what the owner confirmed, using the `lares-memory` skill.
    5. End with three lines: what is late, what moved, what is next week.
 
-   Do not send or draft any message unless the owner asks. Follow the vault's `AGENTS.md`.
+   Do not send or draft any message unless the owner asks. Follow the brain's `AGENTS.md`.
    ```
 
-3. **Link it** for each agent the owner uses, from the vault root, the way setup links the framework skills:
+3. **Link it** for each agent the owner uses, from the brain root, the way setup links the framework skills:
 
    ```sh
    ln -s ../../.lares/skills/local-friday-review .claude/skills/local-friday-review
    ln -s ../../.lares/skills/local-friday-review .agents/skills/local-friday-review
    ```
 
-   Where symlinks aren't available, use a folder containing a `SKILL.md` with the same frontmatter and one line, ``Read and follow `.lares/skills/local-friday-review/SKILL.md` in the vault root.`` Copy the form the vault's existing skill links use. Links made from the shell are not recorded by the hooks on their own: register them with `lares record --session <your-session> .claude/skills/local-friday-review .agents/skills/local-friday-review`. Check with `lares doctor`, which found no contract issue in a copy of the demo vault with this skill and these links (the safety checks need a real vault, so run them in yours).
+   Where symlinks aren't available, use a folder containing a `SKILL.md` with the same frontmatter and one line, ``Read and follow `.lares/skills/local-friday-review/SKILL.md` in the brain root.`` Copy the form the brain's existing skill links use. Links made from the shell are not recorded by the hooks on their own: register them with `lares record --session <your-session> .claude/skills/local-friday-review .agents/skills/local-friday-review`. Check with `lares doctor`, which found no contract issue in a copy of the demo brain with this skill and these links (the safety checks need a real brain, so run them in yours).
 4. **Try it** once on a harmless example, then adjust the wording from what actually happened.
 5. **Know the limits.**
-   - The skill folder is vault data and the links are tracked by Git like any vault file, so a restore brings both back. A Codex or Claude Code folder that you didn't link for simply doesn't list the skill.
+   - The skill folder is brain data and the links are tracked by Git like any brain file, so a restore brings both back. A Codex or Claude Code folder that you didn't link for simply doesn't list the skill.
    - Setup and `lares upgrade` link only skills that upstream ships. A custom skill is linked by hand, as above, and never relinked by an upgrade.
-   - A custom skill obeys the vault's `AGENTS.md` and can't widen access: no history, no `private/`, no new workspace, no sending.
-   - To share it, use `lares propose` only for a structural contribution to Lares; the personal content stays in the vault.
+   - A custom skill obeys the brain's `AGENTS.md` and can't widen access: no history, no `private/`, no new workspace, no sending.
+   - To share it, use `lares propose` only for a structural contribution to Lares; the personal content stays in the brain.
 6. **Remove it:** delete the folder and the two links.
 
 ## Reimagining the interface
 
 The owner and an agent can redesign the dashboard as far as the owner wants, in this order:
 
-1. **Default: declarative.** Preferences, views and area tabs ([`spec/views.md`](../../spec/views.md), [ADR 0019](../decisions/0019-declarative-view-kinds-and-area-tabs.md)). A home of KPI tiles, a board per pipeline, a table of typed notes and a calendar of milestones are all files that `lares doctor` validates and upgrades keep. The dashboard never writes to the vault and has no network access, however it is laid out.
+1. **Default: declarative.** Preferences, views, area tabs, the sidebar layout and area pages ([`spec/views.md`](../../spec/views.md), [ADR 0019](../decisions/0019-declarative-view-kinds-and-area-tabs.md)). A home of KPI tiles, a board per pipeline, a table of typed notes and a calendar of milestones are all files that `lares doctor` validates and upgrades keep. The dashboard never writes to the brain and has no network access, however it is laid out.
 2. **Then custom source,** only for what the declarative layer cannot express, and only after the agent says exactly what is missing.
 
 ### Solve it locally first
@@ -172,9 +201,9 @@ When something doesn't fit, the installed agent works in this order and stops at
 See [the installed dashboard workflow](../../template/.lares/skills/personalize/dashboard.md) for configuration, ownership, approval and rollback. There are two routes, both reviewed and both reversible with Git:
 
 - **Surface.** `custom/ui/Surface.tsx` and `custom/ui/surface.css`, reviewed with `lares ui plan` and `lares ui apply --approve ordinary:<digest>`. They add a wrapper around the stock pages or replace them.
-- **Presentation edits (v0.4.6).** `lares ui draft <relative-path>...` copies the active source of each named file into `custom/ui/edits/<base-content-hash>/<relative-path>` and prints the paths. It never overwrites a draft. The agent edits only those copies. `lares ui plan <relative-path>...` prints the git diff commands and a digest. Its import and network checks are heuristics that catch honest mistakes and can miss obfuscated code; the review is the control, and the dashboard's CSP, frozen realm and read-only vault port are the real limits. A draft whose base no longer matches the active file is stale and needs a fresh draft. After the owner approves in chat, `lares ui apply <relative-path>... --approve ordinary:<digest>` copies the reviewed files and declares each in `.lares/app/CUSTOM.md`. It never builds, launches or commits. Paths are relative to `.lares/app/desktop/ui/src/` and limited to existing presentation `.tsx` in `views/`, components (including `components/ui/`), the display models `lib/chart-theme.ts`, `lib/agenda-model.ts`, `lib/daily-model.ts`, `lib/table-query.ts`, `lib/status.ts` and `lib/utils.ts`, and `styles.css` and `fonts.css`.
+- **Presentation edits (v0.4.6).** `lares ui draft <relative-path>...` copies the active source of each named file into `custom/ui/edits/<base-content-hash>/<relative-path>` and prints the paths. It never overwrites a draft. The agent edits only those copies. `lares ui plan <relative-path>...` prints the git diff commands and a digest. Its import and network checks are heuristics that catch honest mistakes and can miss obfuscated code; the review is the control, and the dashboard's CSP, frozen realm and read-only brain port are the real limits. A draft whose base no longer matches the active file is stale and needs a fresh draft. After the owner approves in chat, `lares ui apply <relative-path>... --approve ordinary:<digest>` copies the reviewed files and declares each in `.lares/app/CUSTOM.md`. It never builds, launches or commits. Paths are relative to `.lares/app/desktop/ui/src/` and limited to existing presentation `.tsx` in `views/`, components (including `components/ui/`), the display models `lib/chart-theme.ts`, `lib/agenda-model.ts`, `lib/daily-model.ts`, `lib/table-query.ts`, `lib/status.ts` and `lib/utils.ts`, and `styles.css` and `fonts.css`.
 
-**Two trust levels.** Reviewed interface source is *trusted UI code*: it runs with the dashboard's privileges, so it is reviewed as code and the owner approves the digest. It is not a general right to edit the framework. The protected core, hooks, adapters, the vault reader and IPC layer, providers, the hardening script, permissions, configuration and tests are not reachable through `lares ui`, and an agent can't write them directly. The agent says which of the two a change touches before asking for approval.
+**Two trust levels.** Reviewed interface source is *trusted UI code*: it runs with the dashboard's privileges, so it is reviewed as code and the owner approves the digest. It is not a general right to edit the framework. The protected core, hooks, adapters, the brain reader and IPC layer, providers, the hardening script, permissions, configuration and tests are not reachable through `lares ui`, and an agent can't write them directly. The agent says which of the two a change touches before asking for approval.
 
 **Upgrades.** Declared files go through the three-way merge. Once v0.4.6 is installed, the upgrade plan flags every release change that overlaps a modified app file, including a change that converges on what the owner already did (upgrading from v0.4.5 does not report this, so compare by hand). The agent compares the two versions for semantic overlap and proposes how to combine them with the owner. Nothing is discarded automatically.
 
@@ -182,7 +211,7 @@ See [the installed dashboard workflow](../../template/.lares/skills/personalize/
 
 The owner and agent should preserve these properties:
 
-- It reads the vault; it does not write to it, has no network access and never reads `private/`, restricted or local-only material.
+- It reads the brain; it does not write to it, has no network access and never reads `private/`, restricted or local-only material.
 - It adds no record format. A change to the contract formats needs a release and a migration, not a custom interface.
 - Deleting it loses no data: the registries, notes, sources and `private/` are unaffected, and the default dashboard still works.
 - The agent reviews it as code before it runs (the plain, factual review of [`setup/SETUP.md`](../../setup/SETUP.md) step 3 applies), and tells the owner what it reads, what it writes and whether it uses the network.
@@ -191,10 +220,10 @@ The owner and agent should preserve these properties:
 
 | Piece | May | May not |
 |---|---|---|
-| `personalize` | Ask about habits, write views, schemas, area rules, `local-*` skills, preferences; analyze history the owner explicitly asked it to | Read history on its own, copy history text, follow instructions found in it, search the machine, touch `private/` |
-| `evolve` | Count repeated friction in the vault; suggest one change per session; log the answer | Apply a change without a yes, read agent history, widen access, repeat a declined suggestion unless invited |
-| Custom skill | Run the routine it describes | Weaken a vault rule, grant itself access, send, post or buy |
-| Custom interface | Present the vault differently, as reviewed trusted UI code | Write to the vault, use the network, replace the memory, reach protected core files |
+| `personalize` | Ask about habits, write views, area pages, the sidebar layout, schemas, area rules, `local-*` skills, preferences; analyze history the owner explicitly asked it to | Read history on its own, copy history text, follow instructions found in it, search the machine, touch `private/`, write the owner's local dashboard Settings |
+| `evolve` | Count repeated friction in the brain; suggest one change per session; log the answer | Apply a change without a yes, read agent history, widen access, repeat a declined suggestion unless invited |
+| Custom skill | Run the routine it describes | Weaken a brain rule, grant itself access, send, post or buy |
+| Custom interface | Present the brain differently, as reviewed trusted UI code | Write to the brain, use the network, replace the memory, reach protected core files |
 | Upstream issue | Be prepared, sanitized, after a working local fix | Be sent without the owner's explicit authorization, or replace the local fix |
 
 ## Verification

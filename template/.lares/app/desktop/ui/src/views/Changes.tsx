@@ -70,7 +70,7 @@ function History(props: { readonly today: string }) {
   if (!log.repository) {
     return (
       <Empty icon={<GitCommitHorizontal />} title="No history">
-        This vault has no Git history of its own (no <code className="font-mono">.git</code> folder), so there are no
+        This brain has no Git history of its own (no <code className="font-mono">.git</code> folder), so there are no
         changes to show. <code className="font-mono">lares doctor</code> reports it.
       </Empty>
     );
@@ -115,7 +115,7 @@ function History(props: { readonly today: string }) {
       ))}
       {log.more && (
         <Button variant="outline" onClick={more} disabled={busy} aria-busy={busy} className="self-start">
-          {busy ? "Reading the vault…" : `Show ${PAGE} more`}
+          {busy ? "Loading…" : `Show ${PAGE} more`}
         </Button>
       )}
     </div>
@@ -255,7 +255,7 @@ export function ChangesPage(props: { readonly today: string; readonly commit: st
   if (props.commit !== undefined) return <CommitPage oid={props.commit} />;
   return (
     <>
-      <PageHeader title="Changes" description="What changed in the vault, newest first. Agent turns are marked." />
+      <PageHeader title="Changes" description="What changed in your brain, newest first. Agent turns are marked." />
       <History today={props.today} />
     </>
   );

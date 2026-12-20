@@ -214,9 +214,248 @@
   h3 {
     letter-spacing: -0.01em;
   }
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  /*
+   * Pointer (spec/ui.md, Motion and states): one rule for the whole app, so a control never has to remember its own
+   * cursor. Anything that acts on click shows the pointer; text fields show the text cursor; a disabled control,
+   * or one that is not available, shows the plain arrow. :where() keeps these at zero specificity, so a component
+   * can still set its own cursor with a utility class, and the disabled rule comes last so it wins over the others.
+   */
+  :where(
+    a[href],
+    button,
+    summary,
+    select,
+    label[for],
+    label:has(input[type="checkbox"], input[type="radio"]),
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="range"],
+    input[type="file"],
+    input[type="submit"],
+    input[type="button"],
+    [role="button"],
+    [role="tab"],
+    [role="menuitem"],
+    [role="menuitemcheckbox"],
+    [role="menuitemradio"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="link"]
+  ) {
     cursor: pointer;
+  }
+  :where(
+    input:not(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="file"],
+      [type="submit"],
+      [type="button"],
+      [type="color"]
+    ),
+    textarea,
+    [contenteditable="true"]
+  ) {
+    cursor: text;
+  }
+  :where(:disabled, [aria-disabled="true"], [data-disabled], label:has(:disabled)) {
+    cursor: default;
+  }
+}
+
+/*
+ * Scroll fades (lib/use-scroll-fade.ts, lib/scroll-fade.ts): an element that scrolls and has more content
+ * past an edge fades that edge softly. The script only sets data-fade-start / data-fade-end; the fade is a mask
+ * with registered lengths, so it eases in and out (never with reduced motion) and costs nothing while the area
+ * doesn't overflow. The page itself fades under data-page-fade-top / data-page-fade-bottom on <html>, with two
+ * fixed strips below the sidebar, the narrow-window top bar and every overlay, which never take the pointer.
+ */
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+[data-scroll-fade] {
+  --fade-size: 1.25rem;
+}
+[data-scroll-fade][data-fade-start] {
+  --fade-start: var(--fade-size);
+}
+[data-scroll-fade][data-fade-end] {
+  --fade-end: var(--fade-size);
+}
+[data-scroll-fade="y"]:is([data-fade-start], [data-fade-end]) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+[data-scroll-fade="x"]:is([data-fade-start], [data-fade-end]) {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+}
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 1.75rem;
+  z-index: 9;
+  pointer-events: none;
+  opacity: 0;
+}
+body::before {
+  top: 0;
+  background: linear-gradient(to bottom, var(--background), transparent);
+}
+body::after {
+  bottom: 0;
+  background: linear-gradient(to top, var(--background), transparent);
+}
+:root[data-page-fade-top] body::before,
+:root[data-page-fade-bottom] body::after {
+  opacity: 1;
+}
+@media print {
+  body::before,
+  body::after,
+  [data-page-outline] {
+    display: none;
+  }
+}
+
+/*
+ * The page outline (components/PageOutline.tsx). Collapsed it is a column of short lines in the page's right
+ * margin, one per block, the current one marked; open (hover or keyboard focus) it becomes a small panel with the
+ * labels. The wrapper never takes the pointer, only the panel does, so nothing underneath is blocked.
+ */
+[data-page-outline="rail"] {
+  position: fixed;
+  inset-block: 0;
+  right: 0.25rem;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+[data-outline-panel] {
+  pointer-events: auto;
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  padding: 0.25rem 0;
+}
+[data-page-outline][data-open] [data-outline-panel] {
+  border-color: var(--border);
+  background: var(--popover);
+  box-shadow: var(--elev-2);
+}
+[data-outline-panel] > ul {
+  display: flex;
+  max-height: min(34rem, calc(100svh - 8rem));
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+[data-outline-line] {
+  display: flex;
+  height: 1.25rem;
+  width: 100%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.625rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-md);
+  text-align: right;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  line-height: 1;
+  outline-offset: -2px;
+}
+[data-outline-line]:focus-visible {
+  box-shadow: none;
+}
+[data-outline-label] {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+}
+[data-page-outline][data-open] [data-outline-label] {
+  max-width: 15rem;
+  opacity: 1;
+}
+[data-outline-mark] {
+  flex-shrink: 0;
+  height: 2px;
+  width: 0.875rem;
+  border-radius: 1px;
+  background: var(--dot);
+}
+[data-outline-line][data-level="2"] [data-outline-mark] {
+  width: 0.625rem;
+}
+[data-outline-line][data-level="3"] [data-outline-mark] {
+  width: 0.375rem;
+}
+[data-page-outline][data-open] [data-outline-line]:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+[data-outline-line]:hover [data-outline-mark],
+[data-outline-line]:focus-visible [data-outline-mark] {
+  background: var(--subtle);
+}
+[data-outline-line][data-active] {
+  color: var(--foreground);
+  font-weight: 500;
+}
+[data-outline-line][data-active] [data-outline-mark] {
+  background: var(--primary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-outline-panel] {
+    transition:
+      background-color 120ms,
+      border-color 120ms,
+      box-shadow 120ms;
+  }
+  [data-outline-label] {
+    transition:
+      max-width 150ms ease-out,
+      opacity 120ms;
+  }
+  [data-outline-mark] {
+    transition:
+      background-color 120ms,
+      width 120ms;
+  }
+  [data-scroll-fade] {
+    transition:
+      --fade-start 150ms,
+      --fade-end 150ms;
+  }
+  body::before,
+  body::after {
+    transition: opacity 150ms;
   }
 }
 

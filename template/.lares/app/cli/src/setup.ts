@@ -578,7 +578,7 @@ async function installSetup(
   const invalid = manifestProblems(o.source, manifest);
   if (invalid.length > 0) return fail("manifest.yaml", invalid.join("; "));
   writeFile(join(vault, ".lares/manifest.yaml"), stringifyYamlMapping(manifest));
-  step("vault files and manifest.yaml written");
+  step("brain files and manifest.yaml written");
 
   // 4. Dependencies from the release's lockfile only.
   const installCmd = ["bun", "install", "--frozen-lockfile"];
@@ -652,10 +652,10 @@ async function installSetup(
 
   const next = [
     "",
-    `Vault ready: ${vault}`,
+    `Brain ready: ${vault}`,
     ...(o.agents.includes("codex")
       ? [
-          "Codex: open Codex in the vault, trust the project, then run /hooks and review and trust each Lares hook (they run only after that).",
+          "Codex: open Codex in the brain folder, trust the project, then run /hooks and review and trust each Lares hook (they run only after that).",
         ]
       : []),
     o.backup === "none"

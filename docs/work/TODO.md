@@ -1,8 +1,10 @@
 # Work Queue
 
-Last updated: 2026-12-19. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-20. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
+
+- **v0.5.0 (in progress, unreleased)** — [Migration guide](../../migrations/v0.5.0.md) in development from v0.4.7: workspace areas, a customizable sidebar and Markdown area tabs. Upgrading from v0.4.7 will require terminal confirmation because the core entry point changes. The stock `finance-ledger` and `media-log` module ranges are widened to `<0.6.0-0`. Syntax in the guide is added only once the implementation is confirmed, and the guide must be finalized before the tag (the end-to-end setup check installs it).
 
 - **v0.4.7** — [Chart tooltips, navigation and area order](../../migrations/v0.4.7.md). Area views open directly and support contextual Back. Views follow the configured area, tab and view order. Area icons and accents are optional. Upgrading from v0.4.6 requires terminal confirmation because the core entry point changes.
 
@@ -316,6 +318,7 @@ Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
+| LARES-109 | P2 | Check planned module `lares` ranges before upgrade writes. Today `lares upgrade plan` can succeed when the release does not widen an installed stock module's range to include the target version, and Doctor reports `framework.module-incompatible` only after apply (`tests/upgrade.test.ts`, "the release forgets to widen it"). Proposed: report the incompatibility in the plan, before anything is written. No upgrade logic change is approved; the release flow is a safe-change boundary | v0.5.0 follow-up | Maintainer approval (release and upgrade flow) |
 | LARES-107 | P3 | Evaluate release signing separately, including signer verification, rotation and recovery. | Independent of v0.4.5 | Maintainer decision |
 | LARES-070 | P3 | Deploy the verified static landing page to Vercel | M7 | LARES-041 |
 | LARES-071 | P2 | Review the [rehearsal gaps](../product/rehearsal-gaps.md) and decide which UX changes to pursue (the dashboard part is done in LARES-062) | Rehearsal follow-up | Maintainer review |

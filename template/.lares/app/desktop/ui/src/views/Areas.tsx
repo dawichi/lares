@@ -1,14 +1,17 @@
 /**
  * Areas (spec/ui.md, Views 2): every `areas/<name>/status.md` as a card, and as a page with its summary, its
- * Markdown body (links to other vault pages open here) and the views placed on it. Notes linked from an area
- * open as their own page. File paths stay out of the way: in the page menu, or shown with the Source references
- * setting.
+ * Markdown body (links to other pages open here) and the views placed on it. A tab with an approved page
+ * (`pages:` in status.md, v0.5.0) shows its page instead: Markdown text with the views its `lares-view` fences
+ * place, then the views no fence names; Overview then keeps the status note in a disclosure. Notes linked from an
+ * area open as their own page. File paths stay out of the way: in the page menu, or shown with the Source
+ * references setting.
  */
 import {
   type AreaTab,
   areaTabs,
   areaViewOrder,
   parseMarkdown,
+  readPages,
   type VaultPath,
   type VaultSnapshot,
   type ViewRecord,
@@ -21,10 +24,12 @@ import FolderOpen from "lucide-react/icons/folder-open";
 import History from "lucide-react/icons/history";
 import Maximize2 from "lucide-react/icons/maximize-2";
 import Sparkles from "lucide-react/icons/sparkles";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { AreaIcon } from "../components/AreaIcon.tsx";
+import { AreaPageBlocks } from "../components/AreaPageBlocks.tsx";
 import { Empty, PageHeader, SectionTitle, SourceRef, useShowReferences } from "../components/common.tsx";
 import { PromptButton, PromptDialog } from "../components/PromptDialog.tsx";
+import { SidebarAction } from "../components/SidebarAction.tsx";
 import { Badge } from "../components/ui/badge.tsx";
 import {
   Breadcrumb,
@@ -48,6 +53,7 @@ import { NativeSelect } from "../components/ui/input.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { relative } from "../dates.ts";
+import { areaPageBlocks, routeParam } from "../lib/area-page-model.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize, leadingTitle, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { type Area, areas, linkTargets, noteBody, tables, viewSpansRow } from "../lib/vault-model.ts";
@@ -59,13 +65,13 @@ import { useVault } from "../vault.tsx";
 import { TableView } from "./Data.tsx";
 import { ViewChart } from "./ViewKinds.tsx";
 
-const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs", "view_order", "icon", "color"]);
+const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs", "view_order", "pages", "icon", "color"]);
 
 const show = (value: unknown) =>
   typeof value === "string" ? value : Array.isArray(value) ? value.join(", ") : JSON.stringify(value);
 
-/** The page menu: the file behind the page, for the user or their agent. */
-function FileMenu(props: { readonly path: string; readonly label: string }) {
+/** The page menu: the file behind the page, for the user or their agent. `actions` come before the file items. */
+function FileMenu(props: { readonly path: string; readonly label: string; readonly actions?: ReactNode }) {
   const copy = useCopy();
   return (
     <DropdownMenu>
@@ -75,6 +81,12 @@ function FileMenu(props: { readonly path: string; readonly label: string }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {props.actions !== undefined && (
+          <>
+            {props.actions}
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuLabel className="font-mono">{props.path}</DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => copy(props.path, "File path")}>
           <Copy aria-hidden="true" />
@@ -105,7 +117,7 @@ function useLinks(from: string) {
 function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label={props.view.title}>
+    <section aria-label={props.view.title} data-page-block={props.view.title} data-page-kind="view">
       <ViewChart
         view={props.view}
         snapshot={props.snapshot}
@@ -124,7 +136,7 @@ function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
                   </a>
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Open on its own</TooltipContent>
+              <TooltipContent>Expand view</TooltipContent>
             </Tooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -137,12 +149,12 @@ function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSn
                   <Sparkles aria-hidden="true" />
                   Customize this view
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <a href={href({ view: "views", name: props.view.name })} data-expand-view={props.view.name}>
-                    <ChartColumn aria-hidden="true" />
-                    Open on its own
-                  </a>
-                </DropdownMenuItem>
+                <SidebarAction
+                  route={routeParam(href({ view: "views", name: props.view.name }))}
+                  label={props.view.title}
+                  action="pin"
+                  menu
+                />
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -212,7 +224,7 @@ function AreaTabs(props: { readonly area: string; readonly tabs: readonly AreaTa
                 )}
               >
                 {t.label}
-                {t.kind === "views" && (
+                {t.kind === "views" && (t.page === undefined || t.views.length > 0) && (
                   <span className="tabular rounded bg-accent px-1 font-mono text-[0.625rem]">{t.views.length}</span>
                 )}
               </a>
@@ -251,6 +263,16 @@ function AreaDetail(props: {
   const current = tabs.find((t) => t.slug === props.tab) ?? tabs[0];
   const tabLabel = current?.kind === "views" ? current.label : undefined;
   const ordered = current !== undefined && current.kind === "overview" && hasViewOrder(snapshot, area.name, current);
+  // An approved page (v0.5.0) composes its tab; without a page the dashboard can read, the tab is shown as before.
+  const pageBlocks =
+    current === undefined || current.kind === "data" ? undefined : areaPageBlocks(current, props.files);
+  // A tab whose page is declared but cannot be shown (missing, private, unreadable) and has no views of its own.
+  const pageDeclared =
+    current !== undefined && readPages(area.note.frontmatter).pages.some((p) => p.slug === current.slug);
+  const renderView = (v: ViewRecord) => <AreaView view={v} snapshot={snapshot} />;
+  const areaRoute = routeParam(href({ view: "areas", area: area.name }));
+  const tabRoute = current === undefined ? areaRoute : routeParam(href(areaTabRoute(area.name, tabs, current)));
+  const tabName = current === undefined ? area.title : `${area.title}: ${current.label}`;
   return (
     <>
       <PageHeader
@@ -277,7 +299,18 @@ function AreaDetail(props: {
                 placement: { area: area.name, ...(tabLabel !== undefined ? { tab: tabLabel } : {}) },
               }}
             />
-            <FileMenu path={area.note.path} label={area.title} />
+            <FileMenu
+              path={area.note.path}
+              label={area.title}
+              actions={
+                <>
+                  <SidebarAction route={tabRoute} label={tabName} action="pin" menu />
+                  <SidebarAction route={areaRoute} label={area.title} action="promote" menu />
+                  <SidebarAction route={areaRoute} label={area.title} action="group" menu />
+                  {current?.kind !== "data" && <SidebarAction route={tabRoute} label={tabName} action="compose" menu />}
+                </>
+              }
+            />
           </>
         }
       />
@@ -294,32 +327,62 @@ function AreaDetail(props: {
               ))}
             </dl>
           )}
-          <div className="flex flex-col gap-8">
-            {!ordered &&
-              (current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
-                <AreaView key={v.name} view={v} snapshot={snapshot} />
-              ))}
-            {body.trim() === "" ? (
-              <Empty icon={<FileText />}>This status note has no text yet.</Empty>
-            ) : (
-              <article data-note-body="">
-                <Markdown text={body} links={links} />
-              </article>
-            )}
-            {(ordered ? (current?.views.length ?? 0) : (current?.views.filter((v) => v.kind !== "stat").length ?? 0)) >
-              0 && (
-              <section aria-labelledby="area-views" data-area-views-ordered={ordered ? "" : undefined}>
-                <SectionTitle id="area-views">Views</SectionTitle>
-                <ViewGrid
-                  views={ordered ? (current?.views ?? []) : (current?.views.filter((v) => v.kind !== "stat") ?? [])}
-                  snapshot={snapshot}
-                />
-              </section>
-            )}
-          </div>
+          {pageBlocks !== undefined ? (
+            <div className="flex flex-col gap-8" data-area-page={current?.slug} data-page-title={current?.label}>
+              <AreaPageBlocks blocks={pageBlocks} links={links} renderView={renderView} />
+              {body.trim() !== "" && (
+                // The status note stays one click away on a custom Overview.
+                <details
+                  className="rounded-lg border px-4 py-3"
+                  data-status-body=""
+                  data-page-block="Status note"
+                  data-page-kind="markdown"
+                >
+                  <summary className="cursor-pointer text-sm font-medium">Status note</summary>
+                  <article data-note-body="" className="mt-3">
+                    <Markdown text={body} links={links} />
+                  </article>
+                </details>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-8">
+              {!ordered &&
+                (current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
+                  <AreaView key={v.name} view={v} snapshot={snapshot} />
+                ))}
+              {body.trim() === "" ? (
+                <Empty icon={<FileText />}>This status note has no text yet.</Empty>
+              ) : (
+                <article data-note-body="" data-page-block="Status note" data-page-kind="markdown">
+                  <Markdown text={body} links={links} />
+                </article>
+              )}
+              {(ordered
+                ? (current?.views.length ?? 0)
+                : (current?.views.filter((v) => v.kind !== "stat").length ?? 0)) > 0 && (
+                <section aria-labelledby="area-views" data-area-views-ordered={ordered ? "" : undefined}>
+                  <SectionTitle id="area-views">Views</SectionTitle>
+                  <ViewGrid
+                    views={ordered ? (current?.views ?? []) : (current?.views.filter((v) => v.kind !== "stat") ?? [])}
+                    snapshot={snapshot}
+                  />
+                </section>
+              )}
+            </div>
+          )}
         </>
       ) : current.kind === "data" ? (
         <DataTab tab={current} snapshot={snapshot} />
+      ) : pageBlocks !== undefined ? (
+        <div data-area-page={current.slug} data-page-title={current.label}>
+          <AreaPageBlocks blocks={pageBlocks} links={links} renderView={renderView} />
+        </div>
+      ) : current.views.length === 0 && pageDeclared ? (
+        <Empty icon={<FileText />} title={`${current.label} has nothing to show`}>
+          The page for this tab is missing or can't be shown here. Ask your agent to check it, or use "Add a view to{" "}
+          {current.label}".
+        </Empty>
       ) : current.views.length === 0 ? (
         <Empty icon={<ChartColumn />} title={`Nothing on ${current.label} yet`}>
           A view joins this tab with{" "}
@@ -353,7 +416,7 @@ export function AreasPage(props: {
         <>
           <PageHeader back={{ href: href({ view: "areas" }), label: "Back to Areas" }} title={humanize(props.area)} />
           <Empty icon={<FolderOpen />} title="No such area">
-            This vault has no <code className="font-mono">areas/{props.area}/status.md</code>.
+            Your brain has no <code className="font-mono">areas/{props.area}/status.md</code>.
           </Empty>
         </>
       );
@@ -430,7 +493,7 @@ export function NotePage(props: {
     return (
       <>
         <PageHeader back={{ href: parent, label: `Back to ${parentLabel}` }} title="Page not found" />
-        <Empty icon={<FileText />}>This page isn't in the vault, or the dashboard isn't allowed to read it.</Empty>
+        <Empty icon={<FileText />}>This page isn't in your brain, or the dashboard isn't allowed to show it.</Empty>
       </>
     );
   }

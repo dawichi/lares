@@ -322,7 +322,7 @@ test("setup checks module compatibility with the release before writing anything
   expect(fits.out).not.toContain("supports Lares");
 });
 
-test("the shipped modules accept the 0.1 through 0.4 release series (S9)", async () => {
+test("the shipped modules accept the 0.1 through 0.5 release series (S9)", async () => {
   for (const module of ["media-log", "finance-ledger"]) {
     const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
     const range = parsed.ok ? String(parsed.value["lares"]) : "";
@@ -331,7 +331,9 @@ test("the shipped modules accept the 0.1 through 0.4 release series (S9)", async
     expect(satisfies("0.3.0-beta", range)).toBe(true);
     expect(satisfies("0.3.0", range)).toBe(true);
     expect(satisfies("0.4.7", range)).toBe(true);
-    expect(satisfies("0.5.0-beta", range)).toBe(false);
+    expect(satisfies("0.5.0-beta", range)).toBe(true);
+    expect(satisfies("0.5.0", range)).toBe(true);
+    expect(satisfies("0.6.0-beta", range)).toBe(false);
   }
 });
 
@@ -432,4 +434,27 @@ test("display identity is independent from the vault id; dashboard routes are lo
     ])
       expect(manifestProblems(REPO, { ...value, dashboard }).length).toBeGreaterThan(0);
   }
+});
+
+test("the second brain can opt into a distinct app name without changing the first brain's defaults", () => {
+  const home = temp();
+  const personal = manifestValue(
+    { ...base, vault: join(home, "personal"), name: "personal" },
+    "0.5.0",
+    "1.4.4",
+    "2026-12-20",
+    [],
+  );
+  const work = manifestValue(
+    { ...base, vault: join(home, "work"), name: "work", use: "work", appName: "Lares Work" },
+    "0.5.0",
+    "1.4.4",
+    "2026-12-20",
+    [],
+  );
+  expect(personal).not.toHaveProperty("dashboard");
+  expect(work).toMatchObject({ vault: { name: "work" }, dashboard: { app_name: "Lares Work" } });
+  expect(manifestProblems(REPO, personal)).toEqual([]);
+  expect(manifestProblems(REPO, work)).toEqual([]);
+  expect(manifestProblems(REPO, { ...work, dashboard: { app_name: "Lares Work", custom_icon: true } })).toEqual([]);
 });

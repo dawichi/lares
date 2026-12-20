@@ -1,9 +1,9 @@
 /**
  * Knowledge: browse notes by folder, browse the record tables, or search both. It lists only what core's context
  * index allows (the same entries as `lares search`). Keys: ↓ from the search box to the results, ↑↓ between them,
- * Escape clears the search. Read only.
+ * Escape clears the search. Cmd/Ctrl F focuses the search box (components/DashboardSearch.tsx). The global search
+ * hands its query over here ("See all results"): see lib/knowledge-memory.ts. Read only.
  */
-import { contextEntries } from "@lares/core";
 import BookOpen from "lucide-react/icons/book-open";
 import SearchX from "lucide-react/icons/search-x";
 import { type KeyboardEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -13,6 +13,9 @@ import { Badge } from "../components/ui/badge.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { Input, NativeSelect } from "../components/ui/input.tsx";
+import { knowledgeEntries } from "../lib/dashboard-search.ts";
+import { folderLabel, hitDescriber } from "../lib/knowledge-link.ts";
+import { knowledgeSearch, onKnowledgeCarry, rememberKnowledgeSearch } from "../lib/knowledge-memory.ts";
 import {
   browseNotes,
   folderOf,
@@ -32,13 +35,6 @@ const PAGE = 30;
 const SEARCH_ID = "knowledge-search";
 const RESULT = "block px-5 py-4 hover:bg-accent focus-visible:bg-accent";
 
-/** The last search and filters, kept in memory only, so going back from a note returns to the same list. */
-let remembered: { query: string; kind: KindFilter; folder: string } = { query: "", kind: "all", folder: "" };
-
-function folderLabel(folder: string): string {
-  return folder === "" ? "Top of the vault" : folder.split("/").join(" / ");
-}
-
 /** Arrow keys move between results; up from the first one returns to the search box. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
@@ -54,13 +50,14 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 export function Knowledge({ state }: { readonly state: Extract<VaultState, { kind: "ready" }> }) {
   const { snapshot, files } = state;
   const references = useShowReferences();
-  const [query, setQuery] = useState(remembered.query);
-  const [kind, setKind] = useState<KindFilter>(remembered.kind);
-  const [chosen, setFolder] = useState(remembered.folder);
+  // The last search and filters, so going back from a note returns to the same list (memory only).
+  const [query, setQuery] = useState(() => knowledgeSearch().query);
+  const [kind, setKind] = useState<KindFilter>(() => knowledgeSearch().kind);
+  const [chosen, setFolder] = useState(() => knowledgeSearch().folder);
   const [limit, setLimit] = useState(PAGE);
   const text = useDeferredValue(query.trim());
 
-  const entries = useMemo(() => contextEntries(snapshot, files), [snapshot, files]);
+  const entries = useMemo(() => knowledgeEntries(snapshot, files), [snapshot, files]);
   const ofThisKind = useMemo(() => ofKind(entries, kind), [entries, kind]);
   const folders = useMemo(() => folderOptions(ofThisKind), [ofThisKind]);
   // A folder that no longer holds anything of this kind stops filtering.
@@ -80,8 +77,19 @@ export function Knowledge({ state }: { readonly state: Extract<VaultState, { kin
     input?.select();
   }, []);
   useEffect(() => {
-    remembered = { query, kind, folder: chosen };
+    rememberKnowledgeSearch({ query, kind, folder: chosen });
   }, [query, kind, chosen]);
+  // The global search can send a query while this page is open.
+  useEffect(
+    () =>
+      onKnowledgeCarry((next) => {
+        setQuery(next.query);
+        setKind(next.kind);
+        setFolder(next.folder);
+        setLimit(PAGE);
+      }),
+    [],
+  );
 
   const change = (next: () => void) => {
     next();
@@ -95,41 +103,8 @@ export function Knowledge({ state }: { readonly state: Extract<VaultState, { kin
       document.getElementById(SEARCH_ID)?.focus();
     });
 
-  const schema = (path: string) => snapshot.registries.find((r) => r.path === path)?.schema;
-  const datasets = [...snapshot.datasets.values()];
   /** Where a hit opens, and what to call it: a record is named by its title column when it has one. */
-  const describe = (hit: Hit): { to: string; title: string; context: string } => {
-    if (hit.kind === "note") {
-      return { to: href({ view: "note", path: hit.path }), title: hit.title, context: folderLabel(folderOf(hit.path)) };
-    }
-    if (hit.kind === "registry") {
-      const name = schema(hit.path) ?? "";
-      return {
-        to: href({
-          view: "data",
-          kind: "registry",
-          name,
-          line: hit.line,
-          tablePath: snapshot.registries.filter((r) => r.schema === name).length > 1 ? hit.path : undefined,
-        }),
-        title: hit.title,
-        context: `${humanize(name)} record`,
-      };
-    }
-    const dataset = datasets.find((d) => d.path === hit.path);
-    const values = dataset?.rows?.find((r) => r.line === hit.line)?.values;
-    const name = dataset?.name ?? hit.title;
-    const label = humanize(name.replaceAll(".", " "));
-    // A row the schema rejects is not in the table: it is explained in Data issues.
-    if (values === undefined) {
-      return { to: href({ view: "issues" }), title: label, context: `${label} row with a data issue` };
-    }
-    return {
-      to: href({ view: "data", kind: "dataset", name, line: hit.line }),
-      title: values.get("title")?.key ?? values.get("name")?.key ?? label,
-      context: `${label} row`,
-    };
-  };
+  const describe = useMemo(() => hitDescriber(snapshot), [snapshot]);
 
   const shown = hits.slice(0, limit);
   const total = listTables ? recordTables.length : hits.length;
@@ -178,6 +153,7 @@ export function Knowledge({ state }: { readonly state: Extract<VaultState, { kin
         <Input
           className="h-11"
           id={SEARCH_ID}
+          data-page-search=""
           type="search"
           aria-label="Search knowledge"
           placeholder="Find a person, topic or ID…"

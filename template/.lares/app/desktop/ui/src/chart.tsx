@@ -19,7 +19,7 @@ import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
 document.dispatchEvent(new Event("lares:chart-module-loaded"));
 
-const refused = () => Promise.reject(new Error("Lares views can't load data: the rows come from the vault."));
+const refused = () => Promise.reject(new Error("Lares views can't load data: the rows come from your brain."));
 const noLoading = { load: refused, sanitize: refused, http: refused, file: refused };
 
 let worker: Worker | null = null;

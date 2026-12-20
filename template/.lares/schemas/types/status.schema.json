@@ -94,6 +94,15 @@
         "maxLength": 40
       }
     },
+    "pages": {
+      "description": "Opt-in approved pages (v0.5.0): each key is a tab label (Overview included, any letter case; Data is reserved), each value the name of a Markdown file in areas/<area>/pages/ that composes the tab. The file is regular Markdown; a fenced block whose info starts with lares-view (optionally followed by 1 or 2 columns) lists one or two view names of the same tab. Views no block names follow in the tab's order. A missing file or an unresolvable name is a warning in lares doctor, never a hidden view.",
+      "type": "object",
+      "propertyNames": { "minLength": 1, "maxLength": 40 },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\\.md$"
+      }
+    },
     "view_order": {
       "description": "The order of the views inside the area page's tabs (v0.4.7): each key is a tab label (Overview included, any letter case), each value the view names, exactly as the file names without .view.yaml, in the order to show them. Listed views come first; the others follow in file-name order. It never moves, hides or adds a view; a name that matches no view on that tab is skipped with a warning in lares doctor.",
       "type": "object",

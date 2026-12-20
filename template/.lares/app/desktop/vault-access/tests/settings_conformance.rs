@@ -21,17 +21,21 @@ fn shared_cases() {
         .join("../../../../../fixtures/conformance/settings.json");
     let suite: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     let cases = suite["cases"].as_array().unwrap();
-    assert!(cases.len() > 10);
+    assert!(cases.len() > 40);
     for case in cases {
-        let text = match case["repeat"].as_u64() {
-            Some(n) => format!(
+        let text = match (case["repeat"].as_u64(), case["repeatSegment"].as_u64()) {
+            (Some(n), _) => format!(
                 "{{{}}}",
                 (0..n)
                     .map(|i| format!("\"k{i}\":\"v\""))
                     .collect::<Vec<_>>()
                     .join(",")
             ),
-            None => case["text"].as_str().unwrap().to_string(),
+            (None, Some(n)) => format!(
+                "{{\"b.0123456789abcdef.start\":\"areas/{}\"}}",
+                "a".repeat(n as usize)
+            ),
+            (None, None) => case["text"].as_str().unwrap().to_string(),
         };
         let ok = case["ok"].as_bool().unwrap();
         assert_eq!(
@@ -66,4 +70,22 @@ fn write_then_read_replaces_the_file() {
         "an oversized file reads as empty"
     );
     fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn brain_entries_are_checked_without_json() {
+    use lares_vault_access::settings::check_brain_entry as ok;
+    let hide = "b.0123456789abcdef.hide";
+    let start = "b.0123456789abcdef.start";
+    assert!(ok(hide, Some("none")));
+    assert!(ok(hide, Some("daily,changes")));
+    assert!(!ok(hide, Some("settings")));
+    assert!(!ok(hide, Some("daily,daily")));
+    assert!(!ok(hide, None), "a value that is not a string");
+    assert!(ok(start, Some("areas/health/charts")));
+    assert!(!ok(start, Some("areas/a/b/c")));
+    assert!(!ok(start, Some("areas/é")), "ASCII only");
+    assert!(!ok(start, Some("")));
+    assert!(!ok("b.0123456789abcdef.theme", Some("dark")));
+    assert!(!ok("b.0123456789abcde.hide", Some("none")));
 }

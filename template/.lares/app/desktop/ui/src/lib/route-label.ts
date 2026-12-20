@@ -1,13 +1,28 @@
 /** The human name of a page, for "Back to <name>": the title the reader saw there, not its address. */
-import { areaTabs, parseMarkdown, type VaultPath, type VaultSnapshot } from "@lares/core";
+import {
+  areaTabs,
+  parseMarkdown,
+  readSidebar,
+  type SidebarConfig,
+  type SidebarLeaf,
+  sidebarPlace,
+  sidebarRouteStatus,
+  type VaultPath,
+  type VaultSnapshot,
+} from "@lares/core";
 import { href, type Route } from "../router.ts";
+import { destination } from "./identity.ts";
 import { humanize, leadingTitle } from "./vault-links.ts";
 import { areas } from "./vault-model.ts";
+import { areaTabRoute } from "./view-groups.ts";
 
 export interface LabelContext {
   readonly snapshot: VaultSnapshot | null;
   readonly files: ReadonlyMap<VaultPath, string>;
-  /** The vault's own navigation names (`dashboard.navigation`): the reader's words win. */
+  /**
+   * The legacy navigation names (`dashboard.navigation`): the reader's words win. They apply only while the manifest
+   * sets neither `dashboard.sidebar.general` nor `dashboard.sidebar.workspace`; otherwise the sidebar's own labels do.
+   */
   readonly links: readonly { readonly label: string; readonly to: Route }[];
 }
 
@@ -19,9 +34,76 @@ export function clip(text: string): string {
   return flat.length > MAX ? `${flat.slice(0, MAX - 1).trimEnd()}…` : flat;
 }
 
+/** A name the owner gave a place, and the group that holds it in the sidebar (both help to find it). */
+export interface NavigationName {
+  readonly to: Route;
+  /** Absent when the place only sits in a named group. */
+  readonly label?: string;
+  readonly group?: string;
+}
+
+/** `areas/x/overview` is the area's own address when Overview is its first tab (the same rule as the sidebar). */
+export function canonicalRoute(route: Route, snapshot: VaultSnapshot | null): Route {
+  if (snapshot === null || route.view !== "areas" || route.area === undefined || route.tab === undefined) return route;
+  const tabs = areaTabs(snapshot, route.area);
+  const tab = tabs.find((t) => t.slug === route.tab);
+  return tab === undefined ? route : areaTabRoute(route.area, tabs, tab);
+}
+
+const sidebarNamesCache = new WeakMap<VaultSnapshot, readonly NavigationName[]>();
+
+/** The names of the pins and group items of `dashboard.sidebar.workspace`, by the place each one opens. */
+function sidebarNames(snapshot: VaultSnapshot, config: SidebarConfig): readonly NavigationName[] {
+  const cached = sidebarNamesCache.get(snapshot);
+  if (cached !== undefined) return cached;
+  const names: NavigationName[] = [];
+  const placed = new Set<string>();
+  const take = (leaf: SidebarLeaf, group?: string) => {
+    const place = sidebarPlace(leaf);
+    // The Areas page is the Areas list (its pin only says where the list goes): it takes no name.
+    if (place === "areas" || sidebarRouteStatus(snapshot, place) !== "ok") return;
+    const route = destination(place, true);
+    if (route === null) return;
+    const to = canonicalRoute(route, snapshot);
+    // As in the sidebar, a place keeps its first pin: a later one is never shown, so its name is not used.
+    if (placed.has(href(to))) return;
+    placed.add(href(to));
+    if (leaf.label === undefined && group === undefined) return;
+    names.push({
+      to,
+      ...(leaf.label !== undefined ? { label: leaf.label } : {}),
+      ...(group !== undefined ? { group } : {}),
+    });
+  };
+  for (const entry of config.workspace ?? []) {
+    if (entry.kind === "group") for (const item of entry.items) take(item, entry.label);
+    else if (entry.kind !== "remaining") take(entry);
+  }
+  sidebarNamesCache.set(snapshot, names);
+  return names;
+}
+
+/**
+ * The names the owner gave places. When the manifest sets `dashboard.sidebar.general` or `workspace` the sidebar
+ * replaces the legacy `dashboard.navigation` list, so only its labels count and the legacy ones are stale; otherwise
+ * the legacy `links` are the names. Hidden pages keep their names: hiding is the sidebar's, not the search's.
+ */
+export function navigationNames(
+  snapshot: VaultSnapshot | null,
+  links: readonly { readonly label: string; readonly to: Route }[],
+): readonly NavigationName[] {
+  if (snapshot !== null) {
+    const config = readSidebar(snapshot.manifest);
+    if (config.custom) return sidebarNames(snapshot, config);
+  }
+  return links.map((link) => ({ to: canonicalRoute(link.to, snapshot), label: link.label }));
+}
+
 export function routeLabel(route: Route, context: LabelContext): string {
-  const custom = context.links.find((link) => href(link.to) === href(route));
-  if (custom !== undefined) return clip(custom.label);
+  const names = navigationNames(context.snapshot, context.links);
+  const target = href(canonicalRoute(route, context.snapshot));
+  const custom = names.find((name) => name.label !== undefined && href(name.to) === target);
+  if (custom?.label !== undefined) return clip(custom.label);
   return clip(describe(route, context));
 }
 

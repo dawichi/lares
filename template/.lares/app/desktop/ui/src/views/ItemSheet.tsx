@@ -83,13 +83,13 @@ export function History(props: { readonly path: string }) {
   if (history === "loading")
     return (
       <p aria-busy="true" className="text-[0.8125rem] text-muted-foreground">
-        Reading the history…
+        Loading history…
       </p>
     );
   if ("error" in history)
     return <p className="text-[0.8125rem] text-destructive">The history couldn't be read: {history.error}</p>;
   if (!history.repository)
-    return <p className="text-[0.8125rem] text-muted-foreground">This vault has no Git history of its own.</p>;
+    return <p className="text-[0.8125rem] text-muted-foreground">This brain has no Git history of its own.</p>;
   if (history.commits.length === 0)
     return (
       <p className="text-[0.8125rem] text-muted-foreground">
@@ -242,7 +242,7 @@ export function ItemSheet(props: {
                   id="item-record"
                   className="font-mono text-[0.6875rem] tracking-[0.08em] text-muted-foreground uppercase"
                 >
-                  In the vault
+                  In your brain
                 </h3>
                 <dl
                   className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg border border-border-faint bg-muted/60 p-3 text-[0.8125rem]"
