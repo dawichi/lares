@@ -1783,15 +1783,17 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       reached ? null : "dataset not reached",
       "Hobby purchases",
     );
-    // v0.5.2: the outline and the bottom fade of the long page it came from must be gone as soon as the short
-    // dataset page is shown, not after the outline's debounced scan, or a click could target a vanished block.
+    // v0.5.2: the outline of the long page it came from must be gone as soon as the dataset page is shown, not
+    // after the outline's debounced scan, or a line could point at a block that is gone. A bottom fade may stay
+    // only if this page itself is taller than the window (it is set a frame later, from the page's own height).
     const left = root.querySelector("[data-page-outline]");
+    const fits = document.documentElement.scrollHeight - window.innerHeight <= 1;
     add(
-      "leaving the long Hobby page drops its outline and bottom fade at once",
+      "leaving the long Hobby page drops its outline, and a bottom fade only where the new page fits",
       left !== null
         ? `outline still shown: ${left.getAttribute("data-page-outline")}, ${hobbyLabels(left).length} Hobby labels`
-        : document.documentElement.hasAttribute("data-page-fade-bottom")
-          ? "bottom fade still set"
+        : fits && document.documentElement.hasAttribute("data-page-fade-bottom")
+          ? "bottom fade still set on a page that fits the window"
           : null,
       "no stale outline",
     );
