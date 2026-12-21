@@ -1,6 +1,6 @@
 # Sidebar
 
-**Status:** v0.5.0, implemented for review (not yet merged or released). Format schema: `dashboard.sidebar` in [`manifest.schema.json`](../template/.lares/schemas/framework/manifest.schema.json). Reading and warnings: `core/src/sidebar.ts`. The sidebar as data: `desktop/ui/src/lib/sidebar-model.ts`. Rendering follows [`ui.md`](ui.md) and the words follow [terminology](../docs/product/terminology.md): the owner's data is the **brain**.
+**Status:** v0.5.0, implemented and released. v0.5.1 adds [group pages](#group-pages-v051) (implemented for review, not yet released). Format schema: `dashboard.sidebar` in [`manifest.schema.json`](../template/.lares/schemas/framework/manifest.schema.json). Reading and warnings: `core/src/sidebar.ts`. The sidebar as data: `desktop/ui/src/lib/sidebar-model.ts`. Rendering follows [`ui.md`](ui.md) and the words follow [terminology](../docs/product/terminology.md): the owner's data is the **brain**.
 
 The dashboard only reads this configuration. It never writes it: the owner asks their agent to change the manifest, which merges `sidebar` into the existing `dashboard` mapping and keeps every sibling key (`allow`, `preferences`, `area_order`, `navigation`, `app_name`, `home`).
 
@@ -108,6 +108,26 @@ The sidebar never breaks:
 - an entry that is not well formed, a pin whose area, tab, view or route does not exist, Budget without its module, a group left with no items, and an icon that is not in the set are **skipped**, and the rest is shown;
 - the same area or route placed twice shows only its first place.
 
+## Group pages (v0.5.1)
+
+Every group of `workspace` that has at least one place that exists also has a page of its own, at `#/groups/<slug>`. Nothing is configured for it: no new field, no file and no Markdown page, only the group's `group`, `icon` and `items`.
+
+- **Address.** The slug comes from the group's label alone (core `groupSlug`): accents are removed, case is folded, every run of characters other than ASCII letters and digits becomes one hyphen, leading and trailing hyphens are dropped and the result is cut to 64 characters (`Money & Home` is `money-home`). A label with no ASCII letter or digit, such as one written only in another script, becomes `group`. The address follows the label, so renaming a group changes it.
+- **Title and icon.** The group's label and its icon (`folder` unless the group sets one), as in the sidebar.
+- **Members.** Only the group's own places, in the order written, each with the label, icon and colour its pin inherits ([Label, icon and colour](#label-icon-and-colour)):
+  - an area is the same card the Areas page uses, titled with the pin's `label` when it has one;
+  - any other place (an area's tab, a view, Budget or another page) is a card of the same style with its icon, its label and a line saying where it comes from: `Tab of Car`, `View in Car` (`View` when it is not on an area), `Page`.
+  A place that does not exist, Budget without finance-ledger and a place already placed above (a pin or an earlier group, [one place each](#fallback)) are not members. A group with no member has no page and no sidebar item. Hiding a page in `hide` only removes its sidebar row: the group's page still lists it.
+- **Sidebar.** The group's name is a link to its page. A click on the name goes there and opens the group; the arrow only closes and opens it, as the Areas list's does. The group also opens by itself when its page or one of its places is current, and the page is the current item when open.
+- **Same address.** When two groups give the same slug, the first (in the order written, among groups that have a page) keeps `groups/<slug>`. The second only opens and closes in the sidebar, as every group did before v0.5.1: it has no page and no search entry, and Doctor warns. A group with no member never takes an address.
+- **Not found.** `#/groups/<unknown>`, including the address of the second group above, shows "No such group". `#/groups` alone is the Areas page.
+- **Back.** Back from a place opened on a group's page returns to the group and is named "Back to <group>", as from any page that opened it ([`ui.md`](ui.md)).
+- **Search.** Cmd/Ctrl+K lists each group that has a page by its name, marked "Group", ahead of pages.
+- **Start page.** `groups/<slug>` is a valid start page: in Settings on this computer (the choice list has a Groups section) and as `dashboard.home` in the manifest. A start page or `dashboard.home` whose group has since been renamed, emptied or removed is ignored (Settings) or falls back to Daily (`home`), never to a missing page. `groups/<slug>` is accepted only for these two; a pin, a group item and `dashboard.navigation` can't use it, so a group can't hold a group or itself.
+- **Areas page.** Unchanged: it lists every area, in a group or not, and a new area appears in the Areas list automatically.
+
+Core: `sidebarGroupPages` (which groups have a page, who owns the address and the members) and `groupSlug` in `core/src/sidebar.ts`; UI: `groupPages` in `desktop/ui/src/lib/sidebar-model.ts` (shared with the sidebar, so both show the same places) and `views/Groups.tsx`.
+
 ## Doctor
 
 Two warning codes, both in [`issues.ts`](../template/.lares/app/core/src/issues.ts), both on `.lares/manifest.yaml` with `field` set to the place (`dashboard.sidebar.workspace[2]`, `dashboard.sidebar.workspace[1].items[0]`, `dashboard.sidebar.hide[1]`). Neither is an error: the entry is skipped, the rest applies.
@@ -115,7 +135,7 @@ Two warning codes, both in [`issues.ts`](../template/.lares/app/core/src/issues.
 | Code | When |
 |---|---|
 | `framework.sidebar-unknown-route` | a pinned area, tab, view or route does not exist, or `budget` is pinned and finance-ledger is not installed |
-| `framework.sidebar-duplicate` | a page listed twice in `hide` or `general`, an area or route placed twice (an area pin and its route are the same place), or `{ areas: remaining }` more than once |
+| `framework.sidebar-duplicate` | a page listed twice in `hide` or `general`, an area or route placed twice (an area pin and its route are the same place), `{ areas: remaining }` more than once, or (v0.5.1) a group whose [page address](#group-pages-v051) an earlier group already has (`field` is the group's `dashboard.sidebar.workspace[n]`) |
 
 Malformed values (an unknown page key, a field that does not belong, a group inside a group, an unknown icon, an entry with both `area` and `route`) break the manifest schema, which is an error (`framework.manifest-invalid`).
 
@@ -128,3 +148,4 @@ Malformed values (an unknown page key, a field that does not belong, a group ins
 - The sidebar is read from the snapshot's manifest; Hide brain, the search and the page outline unmount with the whole interface. Hide brain (**Cmd/Ctrl+Shift+H**, or the footer button) replaces the rendered interface with a cover and **Show brain** until the owner chooses it.
 - User-facing text says "brain", not "vault": "Hide brain", "Show brain", "Refresh". The `.lares/` identifiers keep their spelling.
 - Cmd/Ctrl+K belongs to the search component, which is mounted only while the interface is shown.
+- Each group's page is read from the same manifest and snapshot as the sidebar, and a group never writes anything: its page is a list of links.

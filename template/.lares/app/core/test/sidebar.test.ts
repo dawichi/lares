@@ -2,10 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   AREA_ICONS,
   buildSnapshot,
+  GROUP_ROUTE,
+  groupSlug,
   readSidebar,
   SIDEBAR_BRAIN,
   SIDEBAR_GENERAL,
   SIDEBAR_PAGES,
+  sidebarGroupPages,
   sidebarIssues,
   sidebarPlace,
   sidebarRouteStatus,
@@ -274,5 +277,124 @@ workspace:
     const snapshot = buildSnapshot(files);
     expect(snapshot.manifest).not.toBeNull();
     expect(codes(snapshot)).toEqual([]);
+  });
+});
+
+describe("group pages (v0.5.1)", () => {
+  test("the address comes from the label alone: folded, hyphenated, at most 64 characters", () => {
+    expect(groupSlug("Money")).toBe("money");
+    expect(groupSlug("Money & Home")).toBe("money-home");
+    expect(groupSlug("  --Save   More!!  ")).toBe("save-more");
+    expect(groupSlug("Árbol Niño Ünï")).toBe("arbol-nino-uni");
+    expect(groupSlug("Q4 2026 / plan_b")).toBe("q4-2026-plan-b");
+    expect(groupSlug("x".repeat(70))).toBe("x".repeat(64));
+    // Cutting at 64 never leaves a trailing hyphen.
+    expect(groupSlug(`${"a".repeat(63)} b`)).toBe("a".repeat(63));
+    expect(groupSlug("家庭")).toBe("group");
+    expect(groupSlug("!!!")).toBe("group");
+    for (const label of ["Money", "A & B", "家庭", "x".repeat(200)])
+      expect(GROUP_ROUTE.test(`groups/${groupSlug(label)}`)).toBe(true);
+  });
+
+  test("the group route has one lowercase segment and is never a pin", () => {
+    for (const ok of ["groups/money", "groups/a-b_c", `groups/${"a".repeat(64)}`])
+      expect(GROUP_ROUTE.test(ok)).toBe(true);
+    for (const bad of ["groups", "groups/", "groups/A", "groups/a/b", "groups/a b", `groups/${"a".repeat(65)}`])
+      expect(GROUP_ROUTE.test(bad)).toBe(false);
+    expect(sidebarRouteStatus(sidebarOf("workspace: []"), "groups/money")).toBe("invalid");
+    expect(readSidebar({ dashboard: { sidebar: { workspace: [{ route: "groups/money" }] } } }).workspace).toEqual([]);
+  });
+
+  const pages = (text: string) => sidebarGroupPages(sidebarOf(text));
+
+  test("a group with places that exist has a page with those places in the order written", () => {
+    const [page] = pages(`workspace:
+  - group: Money
+    icon: wallet
+    items:
+      - { route: areas/car/costs }
+      - { area: career, label: Work }
+      - { route: views/overview-all }`);
+    expect(page).toMatchObject({ at: "workspace[0]", label: "Money", icon: "wallet", slug: "money", owner: true });
+    expect(page?.members.map((m) => sidebarPlace(m))).toEqual([
+      "areas/car/costs",
+      "areas/career",
+      "views/overview-all",
+    ]);
+  });
+
+  test("places that do not exist, or are already placed, are not members; a group with none has no page", () => {
+    const result = pages(`workspace:
+  - { area: career }
+  - group: First
+    items: [{ area: ghost }, { area: career }, { route: areas/car/overview }, { route: budget }]
+  - group: Second
+    items: [{ route: areas/car }, { route: views/ghost }]
+  - group: Third
+    items: [{ area: ghost }]`);
+    // `areas/car/overview` is the area's own address, so Second's `areas/car` is already placed.
+    expect(result.map((p) => [p.label, p.members.map(sidebarPlace)])).toEqual([["First", ["areas/car/overview"]]]);
+  });
+
+  test("`{ route: areas }` places the Areas list and nothing else; inside a group it is a plain place", () => {
+    expect(pages("workspace:\n  - { route: areas }\n  - group: G\n    items: [{ area: car }]")).toHaveLength(1);
+    const [inside] = pages("workspace:\n  - { route: areas }\n  - group: G\n    items: [{ route: areas }]");
+    expect(inside?.members.map(sidebarPlace)).toEqual(["areas"]);
+  });
+
+  test("two groups with one address: the first keeps it, the second is not the owner", () => {
+    const result = pages(`workspace:
+  - group: Home & Garden
+    items: [{ area: car }]
+  - group: Gone
+    items: [{ area: ghost }]
+  - group: home garden
+    items: [{ area: career }]
+  - group: Home Garden 2
+    items: [{ route: views/overview-all }]`);
+    expect(result.map((p) => [p.label, p.slug, p.owner])).toEqual([
+      ["Home & Garden", "home-garden", true],
+      ["home garden", "home-garden", false],
+      ["Home Garden 2", "home-garden-2", true],
+    ]);
+  });
+
+  test("a group that has no place never takes an address from a later group", () => {
+    const result = pages(`workspace:
+  - group: Money
+    items: [{ area: ghost }]
+  - group: Money
+    items: [{ area: car }]`);
+    expect(result.map((p) => [p.at, p.owner])).toEqual([["workspace[1]", true]]);
+  });
+
+  test("Doctor warns once for a second group with the same address, and nothing for the first", () => {
+    const snapshot = sidebarOf(`workspace:
+  - group: Home & Garden
+    items: [{ area: car }]
+  - group: Home Garden
+    items: [{ area: career }]`);
+    expect(snapshot.manifest).not.toBeNull();
+    expect(codes(snapshot)).toEqual(["framework.sidebar-duplicate:dashboard.sidebar.workspace[1]"]);
+    const [warning] = snapshot.issues.filter((i) => i.code === "framework.sidebar-duplicate");
+    expect(warning?.severity).toBe("warning");
+    expect(warning?.message).toContain("groups/home-garden");
+    expect(sidebarIssues(snapshot)).toHaveLength(1);
+  });
+
+  test("a group left with no place raises only the warnings of its broken places, no address warning", () => {
+    const snapshot = sidebarOf(`workspace:
+  - group: Money
+    items: [{ area: ghost }]
+  - group: Money
+    items: [{ route: views/ghost }]`);
+    expect(codes(snapshot)).toEqual([
+      "framework.sidebar-unknown-route:dashboard.sidebar.workspace[0].items[0]",
+      "framework.sidebar-unknown-route:dashboard.sidebar.workspace[1].items[0]",
+    ]);
+  });
+
+  test("a manifest without a workspace has no group pages", () => {
+    expect(sidebarGroupPages(sidebarOf("hide: [knowledge]"))).toEqual([]);
   });
 });

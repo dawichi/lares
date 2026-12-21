@@ -13,7 +13,7 @@ import {
   type VaultSnapshot,
 } from "@lares/core";
 import { href, parseRoute, type Route } from "../router.ts";
-import { PAGE_LABELS } from "./sidebar-model.ts";
+import { groupPages, PAGE_LABELS } from "./sidebar-model.ts";
 import { areas } from "./vault-model.ts";
 import { areaTabRoute } from "./view-groups.ts";
 
@@ -21,7 +21,7 @@ export interface StartOption {
   /** The stored text. */
   readonly value: string;
   readonly label: string;
-  readonly group: "Pages" | "Areas" | "Views";
+  readonly group: "Pages" | "Areas" | "Groups" | "Views";
 }
 
 export interface StartContext {
@@ -56,6 +56,11 @@ export function startOptions({ snapshot, files, ledger }: StartContext): StartOp
       });
     }
   }
+  // A workspace group's page (v0.5.1). A group that shares its address with an earlier one has no page to open on.
+  for (const page of groupPages({ snapshot, areas: areas(snapshot, files), ledger, labelOf: () => "" })) {
+    const value = href({ view: "groups", slug: page.slug }).slice(2);
+    if (page.owner && isStartRoute(value)) options.push({ value, label: page.label, group: "Groups" });
+  }
   for (const view of snapshot.views) {
     const value = href({ view: "views", name: view.name }).slice(2);
     if (isStartRoute(value)) options.push({ value, label: view.title ?? view.name, group: "Views" });
@@ -67,4 +72,15 @@ export function startOptions({ snapshot, files, ledger }: StartContext): StartOp
 export function startRoute(value: string | undefined, context: StartContext): Route | null {
   if (value === undefined || !isStartRoute(value)) return null;
   return startOptions(context).some((option) => option.value === value) ? parseRoute(`#/${value}`) : null;
+}
+
+/**
+ * The brain's own start page, `dashboard.home`, once it has been checked against the brain as it is now: a group page
+ * that no longer exists (the group was renamed, emptied or removed) falls back to Daily, never a missing page. Any
+ * other route is left as it is.
+ */
+export function homeRoute(home: Route, context: StartContext | null): Route {
+  if (home.view !== "groups" || context === null) return home;
+  const value = href(home).slice(2);
+  return startOptions(context).some((option) => option.value === value) ? home : { view: "daily" };
 }

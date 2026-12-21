@@ -198,7 +198,7 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-export const CORE_VERSION = "0.5.0";
+export const CORE_VERSION = "0.5.1";
 export { AREA_ICONS } from "./area-identity.ts";
 export * from "./area-order.ts";
 export * from "./area-pages.ts";

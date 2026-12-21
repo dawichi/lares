@@ -8,6 +8,7 @@ import {
   areaTabs,
   type ContextEntry,
   contextEntries,
+  sidebarGroupPages,
   type VaultPath,
   type VaultSnapshot,
   visiblePath,
@@ -19,18 +20,18 @@ import { navigationNames } from "./route-label.ts";
 import { areas } from "./vault-model.ts";
 import { areaTabRoute } from "./view-groups.ts";
 
-export type DestinationKind = "page" | "area" | "tab" | "view";
+export type DestinationKind = "page" | "group" | "area" | "tab" | "view";
 
 export interface Destination {
   readonly key: string;
   readonly kind: DestinationKind;
   readonly label: string;
-  /** What it is, shown beside the name: "Page", "Area", "Costs tab of Home", "View". */
+  /** What it is, shown beside the name: "Page", "Group", "Area", "Costs tab of Home", "View". */
   readonly detail: string;
   readonly to: Route;
   /** More words that find it without showing: synonyms, the standard name when the Brain renamed the page. */
   readonly words: string;
-  /** The area's own icon and colour, as its `status.md` declares them (decorative). */
+  /** The area's own icon and colour, as its `status.md` declares them, or a group's icon (decorative). */
   readonly area?: { readonly icon?: unknown; readonly color?: unknown };
 }
 
@@ -89,6 +90,20 @@ export function destinations(
     const { label, words } = named(page.to, page.label, page.words);
     add({ key: href(page.to), kind: "page", label, detail: "Page", to: page.to, words });
   }
+  // A workspace group has a page of its own (v0.5.1): its name finds it, as the sidebar and the page show it.
+  for (const group of sidebarGroupPages(snapshot)) {
+    if (!group.owner) continue;
+    const to: Route = { view: "groups", slug: group.slug };
+    add({
+      key: href(to),
+      kind: "group",
+      label: group.label,
+      detail: "Group",
+      to,
+      words: "group workspace sidebar",
+      area: { icon: group.icon ?? "folder" },
+    });
+  }
   for (const area of areas(snapshot, files)) {
     const to: Route = { view: "areas", area: area.name };
     const visual = { icon: area.icon, color: area.color };
@@ -124,8 +139,11 @@ export function destinations(
   return list;
 }
 
-/** The standard order of results: pages first, then areas and their tabs, then views. */
-const ORDER: Record<DestinationKind, number> = { page: 0, area: 1, tab: 1, view: 2 };
+/**
+ * The standard order of results: groups first (a group's name is the most specific thing a query can name, and the
+ * places inside it find it only through its words), then pages, then areas and their tabs, then views.
+ */
+const ORDER: Record<DestinationKind, number> = { group: 0, page: 1, area: 2, tab: 2, view: 3 };
 
 /** A name that starts with the query reads best; a word that starts with it next; then any other mention. */
 function score(item: Destination, terms: readonly string[]): number | null {
@@ -160,7 +178,7 @@ export function matchDestinations(
   const taken = { page: 0, area: 0, view: 0 };
   const result: Destination[] = [];
   for (const { item } of scored) {
-    const group = item.kind === "tab" ? "area" : item.kind;
+    const group = item.kind === "tab" || item.kind === "group" ? "area" : item.kind;
     if (taken[group] >= caps[group]) continue;
     taken[group]++;
     result.push(item);
@@ -168,9 +186,9 @@ export function matchDestinations(
   return result;
 }
 
-/** What the box offers before anything is typed: every page and every area, not each tab and view. */
+/** What the box offers before anything is typed: every page, group and area, not each tab and view. */
 export function suggestedDestinations(list: readonly Destination[]): Destination[] {
-  return list.filter((item) => item.kind === "page" || item.kind === "area");
+  return list.filter((item) => item.kind === "page" || item.kind === "group" || item.kind === "area");
 }
 
 /** Notes and records matching the query, as many as `limit`, and how many there are in all. */

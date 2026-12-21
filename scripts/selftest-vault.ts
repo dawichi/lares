@@ -34,15 +34,22 @@ function edit(dir: string, file: string, from: string, to: string): void {
 }
 
 /**
- * The sidebar the v0.5.0 self-test checks (spec/sidebar.md): Career promoted with its tabs under it, a group
- * "Household" (open) holding the Home area and a route pin to Car's Costs tab, then the Areas list with every area
- * not placed above. The areas keep the v0.4.7 order (`area_order`), so the Areas list is the area cards' order
- * without Career and Home.
+ * The sidebar the self-test checks (spec/sidebar.md): Side projects promoted with its tabs under it, a group "Money"
+ * (open) holding the Career and Finance areas in that order, a group "Household" (open) holding the Home area and a
+ * route pin to Car's Costs tab, then the Areas list with every area not placed above. Both groups have a page of
+ * their own (v0.5.1, `#/groups/money`, `#/groups/household`). The areas keep the v0.4.7 order (`area_order`), so the
+ * Areas list is the area cards' order without the four areas placed above.
  */
 const SIDEBAR_CONFIG = [
   "  sidebar:",
   "    workspace:",
-  "      - { area: career, expand: true }",
+  "      - { area: side-projects, expand: true }",
+  "      - group: Money",
+  "        icon: wallet",
+  "        expand: true",
+  "        items:",
+  "          - { area: career }",
+  "          - { area: finance-ledger }",
   "      - group: Household",
   "        icon: house",
   "        expand: true",
@@ -141,7 +148,8 @@ function hobbyPage(): string {
  *   colour, Car without either, and the Car Costs tab listing the month chart first (its default order is by file
  *   name, so "by kind" would come first);
  * - v0.5.0: a customized sidebar (`dashboard.sidebar`) and an approved, composed Overview page for Hobby, with long
- *   text, two charts side by side and a chart on its own.
+ *   text, two charts side by side and a chart on its own;
+ * - v0.5.1: the sidebar's two groups, each with its own page.
  */
 function personalize(dir: string): void {
   appendFileSync(join(dir, ".lares/manifest.yaml"), `dashboard:\n  area_order: [career, car]\n${SIDEBAR_CONFIG}`);

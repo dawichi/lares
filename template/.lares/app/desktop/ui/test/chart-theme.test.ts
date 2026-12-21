@@ -227,3 +227,60 @@ test("composed charts resolve nested marks without changing their field names", 
     ]);
   }
 });
+
+describe("static chart thumbnails", () => {
+  const selection = { param: "at", empty: false };
+  const hover = { ...selection, value: 0.18 };
+  const fixed = { test: "datum.m > 0", value: 0.6 };
+  const predicate = { and: [{ field: "m", gt: 0 }, { or: [{ not: selection }, selection] }] };
+
+  async function thumbnail(opacity: object, transform: object[] = []) {
+    const { compile } = await import("vega-lite");
+    const { parse } = await import("vega");
+    const { DATA_NAME, vegaWithRows } = await import("../src/vega-spec.ts");
+    const chart = {
+      layer: [
+        { mark: "bar" },
+        {
+          params: [{ name: "at", select: { type: "point", fields: ["m"], on: "pointerover", clear: "pointerout" } }],
+          mark: { type: "rect" },
+          encoding: { opacity },
+          transform,
+        },
+      ],
+    };
+    const original = structuredClone(chart);
+    const thumb = themedSpec(chart, [], { tokens, width: 300, thumbnail: true });
+    expect(chart).toEqual(original);
+    const compiled = compile({ ...thumb, data: { name: DATA_NAME } } as Parameters<typeof compile>[0]).spec;
+    // The compiler accepts dangling signals. The dashboard only discovers them when Vega parses the result.
+    parse(vegaWithRows(JSON.parse(JSON.stringify(compiled)), [{ m: 1 }]) as never, undefined, { ast: true });
+    return (thumb["layer"] as typeof chart.layer)[1];
+  }
+
+  test("a hover band keeps its zero opacity fallback", async () => {
+    expect((await thumbnail({ condition: hover, value: 0 }))?.encoding?.opacity).toEqual({ value: 0 });
+  });
+
+  test("mixed conditions keep static tests and the field fallback", async () => {
+    const fallback = { field: "m", type: "quantitative" };
+    expect((await thumbnail({ condition: [hover, fixed], ...fallback }))?.encoding?.opacity).toEqual({
+      condition: [fixed],
+      ...fallback,
+    });
+  });
+
+  test("logical tests depending on a selection fall back as a whole", async () => {
+    expect((await thumbnail({ condition: { test: predicate, value: 1 }, value: 0 }))?.encoding?.opacity).toEqual({
+      value: 0,
+    });
+  });
+
+  test("selection filters disappear while static transforms retain their order", async () => {
+    const first = { filter: "datum.m > 0" };
+    const last = { calculate: "datum.m * 2", as: "double" };
+    expect(
+      (await thumbnail({ value: 1 }, [first, { filter: selection }, { filter: predicate }, last]))?.transform,
+    ).toEqual([first, { filter: { field: "m", gt: 0 } }, last]);
+  });
+});

@@ -398,6 +398,47 @@ function AreaDetail(props: {
   );
 }
 
+/**
+ * An area as a card: its icon and colour, title, number of views, summary and last update, linking to the area. The
+ * Areas page lists one per area and a group's page lists one per member area (`title` is then the label its pin
+ * gives it).
+ */
+export function AreaCard(props: { readonly area: Area; readonly title?: string }) {
+  const { area } = props;
+  const dates = useDates();
+  return (
+    <a
+      href={href({ view: "areas", area: area.name })}
+      className="group block h-full rounded-xl outline-none focus-visible:outline-2"
+    >
+      <Card className="transition-quick flex h-full flex-col group-hover:border-primary/40 group-hover:shadow-sm">
+        <CardContent className="flex flex-1 flex-col gap-2 pt-4">
+          <div className="flex items-start justify-between gap-3">
+            <h2 className="flex min-w-0 items-center gap-2 font-semibold group-hover:text-primary">
+              <AreaIcon icon={area.icon} color={area.color} size={18} />
+              <span className="min-w-0">{props.title ?? area.title}</span>
+            </h2>
+            {area.views.length > 0 && (
+              <Badge tone="neutral" className="font-normal">
+                <ChartColumn aria-hidden="true" />
+                {area.views.length} {area.views.length === 1 ? "view" : "views"}
+              </Badge>
+            )}
+          </div>
+          <p className="line-clamp-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
+            {area.summary ?? "No summary yet."}
+          </p>
+          {area.updated !== undefined && (
+            <p className="tabular mt-auto pt-1 text-xs text-muted-foreground">
+              Updated {dates.date(area.updated, { weekday: false })}
+            </p>
+          )}
+        </CardContent>
+      </Card>
+    </a>
+  );
+}
+
 export function AreasPage(props: {
   readonly snapshot: VaultSnapshot;
   readonly files: ReadonlyMap<VaultPath, string>;
@@ -406,7 +447,6 @@ export function AreasPage(props: {
 }) {
   const { state } = useVault();
   const today = state.kind === "ready" ? state.today : "";
-  const dates = useDates();
   const list = areas(props.snapshot, props.files);
 
   if (props.area !== undefined) {
@@ -439,35 +479,7 @@ export function AreasPage(props: {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-area-cards="">
           {list.map((area) => (
             <li key={area.name}>
-              <a
-                href={href({ view: "areas", area: area.name })}
-                className="group block h-full rounded-xl outline-none focus-visible:outline-2"
-              >
-                <Card className="transition-quick flex h-full flex-col group-hover:border-primary/40 group-hover:shadow-sm">
-                  <CardContent className="flex flex-1 flex-col gap-2 pt-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <h2 className="flex min-w-0 items-center gap-2 font-semibold group-hover:text-primary">
-                        <AreaIcon icon={area.icon} color={area.color} size={18} />
-                        <span className="min-w-0">{area.title}</span>
-                      </h2>
-                      {area.views.length > 0 && (
-                        <Badge tone="neutral" className="font-normal">
-                          <ChartColumn aria-hidden="true" />
-                          {area.views.length} {area.views.length === 1 ? "view" : "views"}
-                        </Badge>
-                      )}
-                    </div>
-                    <p className="line-clamp-3 text-[0.8125rem] leading-relaxed text-muted-foreground">
-                      {area.summary ?? "No summary yet."}
-                    </p>
-                    {area.updated !== undefined && (
-                      <p className="tabular mt-auto pt-1 text-xs text-muted-foreground">
-                        Updated {dates.date(area.updated, { weekday: false })}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </a>
+              <AreaCard area={area} />
             </li>
           ))}
         </ul>

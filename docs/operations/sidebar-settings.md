@@ -9,12 +9,12 @@ The dashboard lets an owner, on one computer, hide built-in pages from the sideb
 | Choice | Values | Where it shows |
 |---|---|---|
 | Pages in the sidebar | any of `daily`, `agenda`, `views`, `areas`, `budget`, `knowledge`, `data`, `issues`, `changes` | Settings, "Sidebar and start page" |
-| Start page | a built-in page, an area, an area's tab, or one view | the same section |
+| Start page | a built-in page, an area, an area's tab, a sidebar group's page (v0.5.1) or one view | the same section |
 | Restore defaults | forgets both choices for this brain | the same section |
 
 - **Settings and Hide brain are not in the list**, so they can't be hidden. Hiding a page only removes it from the sidebar: it stays reachable by its address and by search.
 - **Precedence.** A local list of hidden pages replaces `dashboard.sidebar.hide` in the brain's manifest (the replacement is total: an empty local list shows every page). A local start page wins over `dashboard.home`. With no local choice the manifest applies, then the built-in default.
-- **A start page that no longer exists** (an area, tab or view that was removed, or Budget without the finance-ledger module) is ignored: the brain's own start page opens. The choice stays stored, so it works again if the page returns.
+- **A start page that no longer exists** (an area, tab or view that was removed, a group that was renamed, emptied or removed, or Budget without the finance-ledger module) is ignored: the brain's own start page opens. A group's address comes from its label, so renaming the group in the manifest stops matching a stored `groups/<old>` choice. The choice stays stored, so it works again if the page returns.
 - The start page applies when the dashboard opens at its root address. Reloading on another page keeps that page.
 - The section's **Customize sidebar** button (`<SidebarAction route="settings" label="Sidebar" action="customize" />`) is the separate prompt for the owner's agent that changes the brain's own sidebar. It writes nothing itself.
 
@@ -34,7 +34,7 @@ The dashboard's own settings file, `settings.json`, in the app's config folder, 
 | Key | Value |
 |---|---|
 | `b.<scope>.hide` | `none` (an explicit empty list), or distinct page keys from the list above, separated by commas, with no spaces |
-| `b.<scope>.start` | a route without `#/`: first segment one of the page keys above, then at most two more segments, each 1 to 64 characters of `[a-z0-9_-]`, 160 characters at most |
+| `b.<scope>.start` | a route without `#/`: first segment one of the page keys above, or `groups` (v0.5.1, `groups/<slug>`), then at most two more segments, each 1 to 64 characters of `[a-z0-9_-]`, 160 characters at most. `groups` is not a page key, so it can never be in `hide` |
 
 `<scope>` is exactly 16 lowercase hexadecimal characters. Anything else is refused, in the same places as every other settings write:
 

@@ -5,6 +5,7 @@ import {
   readSidebar,
   type SidebarConfig,
   type SidebarLeaf,
+  sidebarGroupPages,
   sidebarPlace,
   sidebarRouteStatus,
   type VaultPath,
@@ -123,6 +124,12 @@ function describe(route: Route, { snapshot, files }: LabelContext): string {
       const tabs = areaTabs(snapshot, area.name);
       const tab = tabs.find((t) => t.slug === route.tab) ?? tabs[0];
       return tabs.length > 1 && tab !== undefined ? `${area.title} · ${tab.label}` : area.title;
+    }
+    case "groups": {
+      // The group's own label, as its page and sidebar item show it; an address with no group is only a name.
+      const page =
+        snapshot === null ? undefined : sidebarGroupPages(snapshot).find((g) => g.owner && g.slug === route.slug);
+      return page?.label ?? humanize(route.slug);
     }
     case "note": {
       const text = files.get(route.path as VaultPath);

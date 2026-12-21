@@ -1,8 +1,16 @@
 import { appDisplayName } from "@lares/core";
 import { href, parseRoute, type Route } from "../router.ts";
 
-/** A route written as in the manifest (no hash) as a route, or null for anything the sidebar and home may not use. */
-export function destination(value: unknown, ledger: boolean): Route | null {
+/**
+ * A route written as in the manifest (no hash) as a route, or null for anything the sidebar and home may not use.
+ * A group's page (`groups/<slug>`, v0.5.1) is a start page only: pins and navigation links never use it, so a group
+ * can't hold a group or itself.
+ */
+export function destination(
+  value: unknown,
+  ledger: boolean,
+  options: { readonly groups?: boolean } = {},
+): Route | null {
   if (typeof value !== "string" || value.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+){0,2}$/.test(value))
     return null;
   const path = `#/${value}`;
@@ -12,7 +20,8 @@ export function destination(value: unknown, ledger: boolean): Route | null {
     (!ledger && route.view === "budget") ||
     route.view === "note" ||
     (route.view === "changes" && route.commit) ||
-    (route.view === "data" && route.kind)
+    (route.view === "data" && route.kind) ||
+    (route.view === "groups" && options.groups !== true)
   )
     return null;
   return route;
@@ -39,7 +48,7 @@ export function identity(manifest: unknown, ledger: boolean) {
   }
   return {
     name: appDisplayName(manifest),
-    home: destination(config?.home, ledger) ?? ({ view: "daily" } as Route),
+    home: destination(config?.home, ledger, { groups: true }) ?? ({ view: "daily" } as Route),
     links,
   };
 }

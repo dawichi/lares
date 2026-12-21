@@ -14,12 +14,14 @@ import {
   type SidebarEntry,
   type SidebarLeaf,
   type SidebarPage,
+  sidebarGroupPages,
   sidebarRouteStatus,
   type VaultSnapshot,
 } from "@lares/core";
 import { href, type Route } from "../router.ts";
 import { type AreaIconName, type AreaTone, areaIconName } from "./area-icon.ts";
 import { destination } from "./identity.ts";
+import { humanize } from "./vault-links.ts";
 import type { Area } from "./vault-model.ts";
 import { areaTabRoute } from "./view-groups.ts";
 
@@ -48,6 +50,8 @@ export interface SidebarNode {
   readonly children: readonly SidebarNode[];
   /** The Areas list keeps its `data-section="Areas"` hook. */
   readonly section?: string;
+  /** A workspace group (v0.5.1): its label also opens the children, whether or not it has a page to go to. */
+  readonly group?: true;
   readonly badge?: { readonly count: number; readonly error: boolean; readonly label: string };
 }
 
@@ -109,6 +113,7 @@ export interface Draft {
   readonly expand: boolean;
   readonly children: readonly Draft[];
   readonly section?: string;
+  readonly group?: true;
   readonly badge?: SidebarNode["badge"];
 }
 
@@ -187,6 +192,7 @@ function finish(sections: readonly (readonly Draft[])[], key: string | undefined
         expand: draft.expand,
         children: inner.list,
         ...(draft.section !== undefined ? { section: draft.section } : {}),
+        ...(draft.group === true ? { group: true as const } : {}),
         ...(draft.badge !== undefined ? { badge: draft.badge } : {}),
       };
     });
@@ -237,11 +243,125 @@ function leafIcon(route: Route, area: Area | undefined, override: string | undef
   };
 }
 
+type LeafContext = Pick<SidebarInput, "snapshot" | "ledger" | "labelOf"> & {
+  readonly byName: ReadonlyMap<string, Area>;
+};
+
+/** What a pin opens and how it reads: its route, the area it belongs to, and the label and icon it inherits. */
+interface ResolvedLeaf {
+  readonly route: Route;
+  readonly area: Area | undefined;
+  readonly label: string;
+  readonly icon: NodeIcon;
+}
+
+/** A pin as the place it opens, or null when that place cannot be shown (gone, not installed). */
+function resolveLeaf(context: LeafContext, item: SidebarLeaf, top: boolean): ResolvedLeaf | null {
+  const { snapshot, byName } = context;
+  let route: Route | null;
+  let area: Area | undefined;
+  if (item.kind === "area") {
+    area = byName.get(item.area);
+    route = area === undefined ? null : { view: "areas", area: area.name };
+  } else {
+    route =
+      snapshot !== null && sidebarRouteStatus(snapshot, item.route) === "ok"
+        ? destination(item.route, context.ledger)
+        : null;
+    if (route !== null) route = canonical(route, snapshot);
+    const name = route === null ? undefined : areaPage(route);
+    area = name === undefined ? undefined : byName.get(name);
+  }
+  if (route === null) return null;
+  const label = item.label ?? (item.kind === "area" ? (area?.title ?? "") : context.labelOf(route));
+  return { route, area, label, icon: leafIcon(route, area, item.icon, top) };
+}
+
+/** What a group page card is: an area, one of its tabs, a view or any other page. */
+export type GroupMemberKind = "area" | "tab" | "view" | "page";
+
+/** One place of a group, as the group's page shows it: with the label, icon and colour its pin inherits. */
+export interface GroupMember {
+  readonly key: string;
+  readonly kind: GroupMemberKind;
+  readonly label: string;
+  readonly to: Route;
+  readonly icon: NodeIcon;
+  /** Where it comes from, in words: "Area", "Tab of Car", "View in Car", "Page". */
+  readonly origin: string;
+  /** The area behind an area card or a tab (its summary and views fill the card). */
+  readonly area?: Area;
+}
+
+/** A workspace group's page (v0.5.1), derived from `dashboard.sidebar.workspace` with no setting of its own. */
+export interface GroupPage {
+  readonly at: string;
+  readonly slug: string;
+  readonly label: string;
+  /** The group's icon (`folder` unless it sets one), the same as its sidebar item. */
+  readonly icon: AreaIconName;
+  /** False when an earlier group has the same address: it only opens and closes in the sidebar. */
+  readonly owner: boolean;
+  readonly members: readonly GroupMember[];
+}
+
+function memberOf(context: LeafContext, resolved: ResolvedLeaf): GroupMember {
+  const { route, area } = resolved;
+  const base = { key: `member:${href(route)}`, label: resolved.label, to: route, icon: resolved.icon };
+  if (route.view === "areas" && route.area !== undefined) {
+    const owner = area?.title ?? humanize(route.area);
+    return route.tab === undefined
+      ? { ...base, kind: "area", origin: "Area", ...(area !== undefined ? { area } : {}) }
+      : { ...base, kind: "tab", origin: `Tab of ${owner}`, ...(area !== undefined ? { area } : {}) };
+  }
+  if (route.view === "views" && route.name !== undefined) {
+    const placement = context.snapshot?.views.find((v) => v.name === route.name)?.placement;
+    const inArea = typeof placement === "object" ? context.byName.get(placement.area) : undefined;
+    return { ...base, kind: "view", origin: inArea === undefined ? "View" : `View in ${inArea.title}` };
+  }
+  return { ...base, kind: "page", origin: "Page" };
+}
+
+/**
+ * The page of every workspace group that shows something: the same members, in the same order, with the same labels,
+ * icons and colours as the group has in the sidebar (core `sidebarGroupPages` decides which places count). Nothing
+ * is configured for it: the address comes from the group's label. Hidden sidebar pages do not matter here, since
+ * hiding is only cosmetic.
+ */
+export function groupPages(input: Pick<SidebarInput, "snapshot" | "areas" | "ledger" | "labelOf">): GroupPage[] {
+  const { snapshot } = input;
+  if (snapshot === null) return [];
+  const context: LeafContext = {
+    snapshot,
+    ledger: input.ledger,
+    labelOf: input.labelOf,
+    byName: new Map(input.areas.map((a) => [a.name, a])),
+  };
+  return sidebarGroupPages(snapshot).flatMap((page): GroupPage[] => {
+    const members = page.members.flatMap((item) => {
+      const resolved = resolveLeaf(context, item, false);
+      return resolved === null ? [] : [memberOf(context, resolved)];
+    });
+    if (members.length === 0) return [];
+    return [
+      {
+        at: page.at,
+        slug: page.slug,
+        label: page.label,
+        icon: areaIconName(page.icon ?? "folder") ?? "folder",
+        owner: page.owner,
+        members,
+      },
+    ];
+  });
+}
+
 export function buildSidebar(input: SidebarInput): SidebarModel {
   const { snapshot } = input;
   const config = readSidebar(snapshot?.manifest ?? null);
   const hidden = hiddenSet(config, input.hiddenPages);
   const byName = new Map(input.areas.map((a) => [a.name, a]));
+  const context: LeafContext = { snapshot, ledger: input.ledger, labelOf: input.labelOf, byName };
   const placed = new Set<string>();
   const visible = (route: Route) => {
     const root = rootPage(route);
@@ -250,24 +370,11 @@ export function buildSidebar(input: SidebarInput): SidebarModel {
 
   /** A pin as a node, or null when it cannot be shown (gone, hidden, not installed or already placed). */
   const leaf = (item: SidebarLeaf, top: boolean): Draft | null => {
-    let route: Route | null;
-    let area: Area | undefined;
-    if (item.kind === "area") {
-      area = byName.get(item.area);
-      route = area === undefined ? null : { view: "areas", area: area.name };
-    } else {
-      route =
-        snapshot !== null && sidebarRouteStatus(snapshot, item.route) === "ok"
-          ? destination(item.route, input.ledger)
-          : null;
-      if (route !== null) route = canonical(route, snapshot);
-      const name = route === null ? undefined : areaPage(route);
-      area = name === undefined ? undefined : byName.get(name);
-    }
-    if (route === null || !visible(route) || placed.has(href(route))) return null;
+    const resolved = resolveLeaf(context, item, top);
+    if (resolved === null) return null;
+    const { route, area, label, icon } = resolved;
+    if (!visible(route) || placed.has(href(route))) return null;
     placed.add(href(route));
-    const label = item.label ?? (item.kind === "area" ? (area?.title ?? "") : input.labelOf(route));
-    const icon: NodeIcon = leafIcon(route, area, item.icon, top);
     let children: Draft[] = [];
     if (top && item.kind === "area" && item.expand && snapshot !== null && area !== undefined) {
       const tabs = areaTabs(snapshot, area.name);
@@ -297,14 +404,34 @@ export function buildSidebar(input: SidebarInput): SidebarModel {
     };
   };
 
+  // A group has the places its page lists (core decides which count); hiding a page only leaves its row out.
+  const pages = new Map(groupPages(input).map((page) => [page.at, page]));
   const group = (entry: Extract<SidebarEntry, { kind: "group" }>): Draft | null => {
-    const children = entry.items.flatMap((item) => leaf(item, false) ?? []);
+    const page = pages.get(entry.at);
+    if (page === undefined) return null;
+    const children = page.members.flatMap((member): Draft[] => {
+      if (!visible(member.to) || placed.has(href(member.to))) return [];
+      placed.add(href(member.to));
+      return [
+        {
+          key: `pin:${href(member.to)}`,
+          label: member.label,
+          to: member.to,
+          icon: member.icon,
+          expand: false,
+          children: [],
+        },
+      ];
+    });
     if (children.length === 0) return null;
     return {
       key: `group:${entry.at}`,
       label: entry.label,
+      // The label opens the group's page; a group that shares its address with an earlier one only opens and closes.
+      ...(page.owner ? { to: { view: "groups", slug: page.slug } as Route } : {}),
       icon: namedIcon(entry.icon ?? "folder"),
       expand: entry.expand,
+      group: true as const,
       children,
     };
   };

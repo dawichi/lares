@@ -248,7 +248,7 @@ function SidebarSettings() {
             onChange={(event) => setStartPage(event.currentTarget.value === "" ? undefined : event.currentTarget.value)}
           >
             <option value="">The brain's own start page</option>
-            {(["Pages", "Areas", "Views"] as const).map(
+            {(["Pages", "Areas", "Groups", "Views"] as const).map(
               (group) =>
                 options.some((o) => o.group === group) && (
                   <optgroup key={group} label={group}>

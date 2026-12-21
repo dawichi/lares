@@ -137,6 +137,7 @@ function PageIcon({ view }: { readonly view: Route["view"] }) {
     case "agenda":
       return <CalendarDays {...ICON} />;
     case "areas":
+    case "groups":
     case "note":
       return <FolderOpen {...ICON} />;
     case "views":
@@ -184,6 +185,7 @@ interface Item {
 
 const SECTION: Record<Destination["kind"], string> = {
   page: "Pages",
+  group: "Groups",
   area: "Areas",
   tab: "Areas",
   view: "Views",

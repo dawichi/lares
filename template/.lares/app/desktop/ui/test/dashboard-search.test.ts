@@ -207,6 +207,30 @@ describe("global search: the sidebar's own names (v0.5.0)", () => {
     expect(hrefs).not.toContain("#/daily");
   });
 
+  test("a group is a destination of its own, found by its name ahead of the places inside it (v0.5.1)", () => {
+    const money = list.find((d) => d.kind === "group");
+    expect(money).toMatchObject({ key: "#/groups/money", label: "Money", detail: "Group", area: { icon: "folder" } });
+    const hits = matchDestinations(list, "money");
+    expect(href(hits[0]?.to ?? { view: "daily" })).toBe("#/groups/money");
+    expect(hits.map((d) => d.kind)).toEqual(["group", "page", "view"]);
+    expect(suggestedDestinations(list).map((d) => d.label)).toContain("Money");
+  });
+
+  test("a group with no page (an address an earlier group has, or no place that exists) is not offered", () => {
+    const text = `  sidebar:
+    workspace:
+      - group: Garage
+        items: [{ area: car }]
+      - group: garage
+        items: [{ route: views/fuel }]
+      - group: Gone
+        items: [{ area: ghost }]
+`;
+    const { snapshot, files } = customized(text);
+    const groups = destinations(snapshot, files, [], false).filter((d) => d.kind === "group");
+    expect(groups.map((d) => d.label)).toEqual(["Garage"]);
+  });
+
   test("a tab takes the name its area has, and the original name finds it", () => {
     expect(label("#/areas/car/costs")).toBe("Wheels · Costs");
     expect(matchDestinations(list, "the car costs").map((d) => href(d.to))).toContain("#/areas/car/costs");
@@ -274,7 +298,7 @@ describe("global search: reordered tabs", () => {
   });
 });
 
-const rank = (kind: string) => (kind === "page" ? 0 : kind === "view" ? 2 : 1);
+const rank = (kind: string) => (kind === "group" ? 0 : kind === "page" ? 1 : kind === "view" ? 3 : 2);
 
 describe("global search: notes and records", () => {
   const { snapshot, files } = brain();

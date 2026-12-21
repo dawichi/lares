@@ -122,7 +122,8 @@
         },
         "home": {
           "type": "string",
-          "pattern": "^(daily|knowledge|agenda(/(list|board|calendar))?|budget|areas(/[a-z0-9_-]+){0,2}|views(/[a-z0-9_-]+)?|changes|data|issues|settings)$",
+          "description": "The start page, a local route without the hash. v0.5.1 also accepts a workspace group page: groups/<slug>, where the slug comes from the group's label (spec/sidebar.md). A group that no longer exists falls back to Daily.",
+          "pattern": "^(daily|knowledge|agenda(/(list|board|calendar))?|budget|areas(/[a-z0-9_-]+){0,2}|views(/[a-z0-9_-]+)?|groups/[a-z0-9_-]{1,64}|changes|data|issues|settings)$",
           "maxLength": 160
         },
         "navigation": {

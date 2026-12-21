@@ -14,6 +14,8 @@ export type Route =
   /** `mode` is absent on `#/agenda`: the Agenda view setting decides. */
   | { readonly view: "agenda"; readonly mode?: AgendaMode }
   | { readonly view: "areas"; readonly area?: string; readonly tab?: string }
+  /** A workspace group's page (v0.5.1): its address is derived from the group's label (core `groupSlug`). */
+  | { readonly view: "groups"; readonly slug: string }
   | { readonly view: "note"; readonly path: string }
   | {
       readonly view: "data";
@@ -29,6 +31,7 @@ export type Route =
   | { readonly view: "settings" };
 
 const MODES: readonly string[] = ["list", "board", "calendar"];
+const GROUP_SLUG = /^[a-z0-9_-]{1,64}$/;
 
 export function parseRoute(hash: string): Route {
   const parts = hash
@@ -49,6 +52,11 @@ export function parseRoute(hash: string): Route {
       return { view: "knowledge" };
     case "areas":
       return parts[1] ? { view: "areas", area: parts[1], ...(parts[2] ? { tab: parts[2] } : {}) } : { view: "areas" };
+    case "groups":
+      // `#/groups` alone is no page: the Areas list is the closest one.
+      return parts[1] && parts.length === 2 && GROUP_SLUG.test(parts[1])
+        ? { view: "groups", slug: parts[1] }
+        : { view: "areas" };
     case "notes": {
       const path = parts.slice(1).join("/");
       return path.endsWith(".md") ? { view: "note", path } : { view: "areas" };
@@ -92,6 +100,8 @@ export function href(route: Route): string {
       return route.area === undefined
         ? "#/areas"
         : `#/areas/${encodeURIComponent(route.area)}${route.tab === undefined ? "" : `/${encodeURIComponent(route.tab)}`}`;
+    case "groups":
+      return `#/groups/${encodeURIComponent(route.slug)}`;
     case "note":
       return `#/notes/${route.path.split("/").map(encodeURIComponent).join("/")}`;
     case "data":

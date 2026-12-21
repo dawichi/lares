@@ -8,6 +8,7 @@ import {
   isStartRoute,
   parseBrainKey,
   parseHiddenPages,
+  START_PAGES,
 } from "../src/brain-settings.ts";
 
 const SCOPE = "0123456789abcdef";
@@ -62,6 +63,11 @@ describe("hidden pages", () => {
 });
 
 describe("startup routes", () => {
+  test("`groups` starts a route but is not a page the sidebar can hide", () => {
+    expect(START_PAGES).toEqual([...HIDEABLE_PAGES, "groups"]);
+    expect(HIDEABLE_PAGES as readonly string[]).not.toContain("groups");
+  });
+
   test("a built-in page, then at most two lowercase segments", () => {
     for (const ok of [
       "daily",
@@ -71,6 +77,8 @@ describe("startup routes", () => {
       "areas/health",
       "areas/health/charts",
       "views/net-worth",
+      "groups/money",
+      "groups/home-2",
     ])
       expect(isStartRoute(ok)).toBe(true);
     for (const bad of [
@@ -86,6 +94,13 @@ describe("startup routes", () => {
       "areas/a%2fb",
       "areas/é",
       `areas/${"a".repeat(65)}`,
+      "groups/",
+      "groups/Money",
+      "groups/a/b/c",
+      "groups/a%2fb",
+      "groups/../x",
+      "group/money",
+      `groups/${"a".repeat(65)}`,
     ])
       expect(isStartRoute(bad)).toBe(false);
     expect(isStartRoute(`areas/${"a".repeat(64)}`)).toBe(true);
@@ -96,6 +111,11 @@ describe("startup routes", () => {
     expect(isBrainSetting(brainKey(SCOPE, "start"), "areas/health")).toBe(true);
     expect(isBrainSetting(brainKey(SCOPE, "start"), "none")).toBe(false);
     expect(isBrainSetting(brainKey(SCOPE, "hide"), "areas/health")).toBe(false);
+    // A group's page can be the start page (v0.5.1), but `groups` is no sidebar page: it can never be hidden.
+    expect(isBrainSetting(brainKey(SCOPE, "start"), "groups/money")).toBe(true);
+    expect(isBrainSetting(brainKey(SCOPE, "hide"), "groups")).toBe(false);
+    expect(isBrainSetting(brainKey(SCOPE, "hide"), "agenda,groups")).toBe(false);
+    expect(parseHiddenPages("groups")).toBeNull();
     expect(isBrainSetting(brainKey(SCOPE, "hide"), ["none"])).toBe(false);
     expect(isBrainSetting("theme", "dark")).toBe(false);
   });

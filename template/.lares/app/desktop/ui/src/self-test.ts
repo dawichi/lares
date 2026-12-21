@@ -421,6 +421,233 @@ async function checkKnowledgeKeyboard(root: HTMLElement): Promise<Check[]> {
   return checks;
 }
 
+/** A card's markup without anything that differs by where it sits: its tag, classes and text. */
+const cardMarkup = (card: Element | null | undefined) => card?.outerHTML ?? "";
+
+/**
+ * Group pages (v0.5.1). scripts/selftest-vault.ts groups Career and Finance as "Money" and Home and Car's Costs tab
+ * as "Household". A group's name opens its own page and its places; the arrow only closes and opens them; the page
+ * shows only its members, in the order written, as the same cards the Areas page uses, which still lists every
+ * area; Back from a member opened there returns to the group; the search finds the group; an unknown group is not
+ * found.
+ */
+async function checkGroupPages(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  const nav = () => root.querySelector<HTMLElement>('nav[aria-label="Main"]');
+  const link = (slug: string) => nav()?.querySelector<HTMLAnchorElement>(`a[href="#/groups/${slug}"]`);
+  const arrow = (name: string) =>
+    nav()?.querySelector<HTMLButtonElement>(`button[aria-label="Hide ${name}"], button[aria-label="Show ${name}"]`);
+  const places = (slug: string) =>
+    [...(link(slug)?.closest("li")?.querySelectorAll(":scope ul a") ?? [])].map((a) => a.getAttribute("href") ?? "");
+
+  // The sidebar: the group's name is a link to its page, with its places under it.
+  await visit(root, "#/areas");
+  const sidebarMoney = places("money");
+  const sidebarHome = places("household");
+  const wallet = link("money")?.querySelector("[data-area-icon]")?.getAttribute("data-area-icon");
+  add(
+    "a workspace group's name links to its page, with its places under it in the order written",
+    link("money") === null || link("money") === undefined
+      ? "no link to #/groups/money"
+      : sidebarMoney.join("|") !== "#/areas/career|#/areas/finance-ledger"
+        ? `Money lists ${sidebarMoney.join("|")}`
+        : sidebarHome.join("|") !== "#/areas/home|#/areas/car/costs"
+          ? `Household lists ${sidebarHome.join("|")}`
+          : wallet !== "wallet"
+            ? `Money icon ${wallet}`
+            : link("money")?.getAttribute("aria-label") !== "Money"
+              ? "the link has no accessible name"
+              : null,
+    sidebarMoney.join(", "),
+  );
+
+  // The name navigates and opens the group; the arrow only closes and opens it, without leaving the page.
+  arrow("money")?.click();
+  const closed = await waitFor(() => places("money").length === 0 && window.location.hash === "#/areas");
+  link("money")?.click();
+  const onPage = await waitFor(
+    () =>
+      window.location.hash === "#/groups/money" &&
+      places("money").length === 2 &&
+      link("money")?.getAttribute("aria-current") === "page",
+  );
+  await settled(root, "#/groups/money");
+  arrow("money")?.click();
+  const shut = await waitFor(() => places("money").length === 0);
+  const stayed = window.location.hash === "#/groups/money" && link("money")?.getAttribute("aria-current") === "page";
+  arrow("money")?.click();
+  const reopened = await waitFor(() => places("money").length === 2);
+  add(
+    "clicking a group's name goes to its page and opens it, and its arrow only closes and opens it",
+    closed === null
+      ? "the arrow did not close the group, or it left the page"
+      : onPage === null
+        ? `the name did not open the page and the group: ${window.location.hash}`
+        : shut === null || !stayed
+          ? `the arrow closed the group but left ${window.location.hash}`
+          : reopened === null
+            ? "the arrow did not open the group again"
+            : null,
+    "name opens, arrow toggles",
+  );
+
+  // The page: title and icon of the group, exactly its two members in the order written, the Areas page's cards.
+  await visit(root, "#/groups/money");
+  const heading = root.querySelector("main header h1");
+  const headingIcon = heading?.querySelector("[data-area-icon]")?.getAttribute("data-area-icon");
+  const list = root.querySelector('[data-group-cards="money"]');
+  const cards = [...(list?.querySelectorAll(":scope > li") ?? [])];
+  const cardHrefs = cards.map((li) => li.querySelector("a")?.getAttribute("href") ?? "");
+  const titles = cards.map((li) => li.querySelector("h2")?.textContent?.trim() ?? "");
+  const otherAreas = root.querySelectorAll('main a[href^="#/areas/"]').length - cards.length;
+  const careerIcon = cards[0]?.querySelector("[data-area-icon]");
+  const careerTint = `${careerIcon?.getAttribute("data-area-icon")}/${careerIcon?.getAttribute("data-area-color")}`;
+  const careerMarkup = cardMarkup(cards[0]?.querySelector("a"));
+  const financeMarkup = cardMarkup(cards[1]?.querySelector("a"));
+  await visit(root, "#/areas");
+  const careerOnAreas = cardMarkup(root.querySelector('[data-area-cards] a[href="#/areas/career"]'));
+  const financeOnAreas = cardMarkup(root.querySelector('[data-area-cards] a[href="#/areas/finance-ledger"]'));
+  add(
+    "a group's page shows its title and icon and only its own two areas, in the configured order, as Areas cards",
+    heading?.textContent?.trim() !== "Money"
+      ? `title ${heading?.textContent}`
+      : headingIcon !== "wallet"
+        ? `title icon ${headingIcon}`
+        : cards.length !== 2 || cardHrefs.join("|") !== "#/areas/career|#/areas/finance-ledger"
+          ? `${cards.length} cards: ${cardHrefs.join("|")}`
+          : titles.join("|") !== "Career|Finance"
+            ? `titles ${titles.join("|")}`
+            : otherAreas !== 0
+              ? `${otherAreas} other area links on the page`
+              : careerTint !== "briefcase/blue"
+                ? `Career icon ${careerTint}`
+                : careerMarkup === "" || careerMarkup !== careerOnAreas || financeMarkup !== financeOnAreas
+                  ? "a card is not the Areas page's card"
+                  : null,
+    titles.join(", "),
+  );
+
+  // The Areas page still lists every area, in a group or not.
+  const areaCards = [...root.querySelectorAll("[data-area-cards] > li a")].map((a) => a.getAttribute("href") ?? "");
+  const every = ["career", "finance-ledger", "home", "side-projects", "car", "hobby", "documents", "journal"];
+  add(
+    "the Areas page still lists every area, in a group or not",
+    areaCards.length < 9 || !every.every((name) => areaCards.includes(`#/areas/${name}`))
+      ? `${areaCards.length} cards: ${areaCards.join("|")}`
+      : null,
+    `${areaCards.length} areas`,
+  );
+
+  // A member opened from the page returns to the group; a tab of an area is a card of its own.
+  await visit(root, "#/groups/household");
+  const household = [...root.querySelectorAll('[data-group-cards="household"] > li')];
+  const place = root.querySelector<HTMLAnchorElement>('[data-group-cards="household"] a[data-group-place="tab"]');
+  const origin = place?.querySelector("[data-member-origin]")?.textContent?.trim();
+  const placeLabel = place?.querySelector("h2")?.textContent?.trim();
+  const placeIcon = place?.querySelector("[data-area-icon]");
+  // Car has no icon or colour of its own, so its tab card inherits none (as its sidebar row does).
+  const placeTint =
+    placeIcon === null || placeIcon === undefined
+      ? "none"
+      : `${placeIcon.getAttribute("data-area-icon")}/${placeIcon.getAttribute("data-area-color")}`;
+  const homeFirst = household[0]?.querySelector("a")?.getAttribute("href");
+  place?.click();
+  const opened = await waitFor(() => window.location.hash === "#/areas/car/costs");
+  await settled(root, "#/areas/car/costs");
+  const back = root.querySelector<HTMLAnchorElement>('main header a[aria-label^="Back to"]');
+  const backLabel = back?.getAttribute("aria-label");
+  const backHref = back?.getAttribute("href");
+  back?.click();
+  const returned = await waitFor(
+    () => window.location.hash === "#/groups/household" && root.querySelector('[data-group-cards="household"]'),
+  );
+  add(
+    "a tab placed in a group is a card with its label and origin and its area's own icon, and Back from it returns to the group",
+    household.length !== 2 || homeFirst !== "#/areas/home"
+      ? `${household.length} cards, first ${homeFirst}`
+      : place === null
+        ? "no card for the tab"
+        : placeLabel !== "Car costs" || origin !== "Tab of Car" || placeTint !== "none"
+          ? `tab card ${placeLabel} / ${origin} / ${placeTint}`
+          : opened === null
+            ? `the card opened ${window.location.hash}`
+            : backLabel !== "Back to Household" || backHref !== "#/groups/household"
+              ? `back link ${backHref} (${backLabel})`
+              : returned === null
+                ? `Back went to ${window.location.hash}`
+                : null,
+    `${placeLabel} → ${backLabel}`,
+  );
+
+  await visit(root, "#/groups/money");
+  root.querySelector<HTMLAnchorElement>('[data-group-cards="money"] a[href="#/areas/finance-ledger"]')?.click();
+  await waitFor(() => window.location.hash === "#/areas/finance-ledger");
+  await settled(root, "#/areas/finance-ledger");
+  const areaBack = root.querySelector<HTMLAnchorElement>('main header a[aria-label^="Back to"]');
+  const areaBackLabel = areaBack?.getAttribute("aria-label");
+  areaBack?.click();
+  const areaReturned = await waitFor(() => window.location.hash === "#/groups/money");
+  add(
+    "Back from an area opened on a group's page returns to the group, not to Areas",
+    areaBackLabel !== "Back to Money"
+      ? `back link ${areaBackLabel}`
+      : areaReturned === null
+        ? `Back went to ${window.location.hash}`
+        : null,
+    String(areaBackLabel),
+  );
+
+  // Search: the group's name finds it before anything else, and Enter opens its page.
+  await visit(root, "#/daily");
+  const box = await openPalette();
+  typeInto(box, "money");
+  const first = await waitFor(() => {
+    const option = paletteOptions()[0];
+    return option !== undefined && optionTitle(option) === "Money" ? option : null;
+  });
+  const detail = first?.textContent ?? "";
+  press(box ?? document.body, "Enter");
+  const found = await waitFor(() => window.location.hash === "#/groups/money");
+  await settled(root, "#/groups/money");
+  const gone = await waitFor(paletteGone);
+  add(
+    "Ctrl K finds a group by its name and Enter opens its page",
+    box === null
+      ? "no search box"
+      : first === null
+        ? `first result ${optionTitle(paletteOptions()[0])}`
+        : !/Group/.test(detail)
+          ? `the result does not say it is a group: ${detail}`
+          : found === null
+            ? `Enter stayed on ${window.location.hash}`
+            : gone === null
+              ? "the search stayed open"
+              : null,
+    "Money · Group",
+  );
+
+  // Settings can start on it, and an address with no group is not found.
+  await visit(root, "#/settings");
+  const start = root.querySelector<HTMLSelectElement>("[data-start-page]");
+  const option = [...(start?.querySelectorAll("option") ?? [])].find((o) => o.value === "groups/money");
+  const optionGroup = option?.parentElement?.getAttribute("label");
+  await visit(root, "#/groups/nowhere");
+  const missing = root.querySelector("main")?.textContent ?? "";
+  add(
+    "the start page choice lists the group, and an unknown group is not found",
+    option === undefined
+      ? "no start page option for groups/money"
+      : optionGroup !== "Groups" || option.textContent !== "Money"
+        ? `option ${option.textContent} under ${optionGroup}`
+        : !missing.includes("No such group") || root.querySelector("[data-group-cards]") !== null
+          ? "an unknown group did not show Not found"
+          : null,
+    "groups/money; groups/nowhere",
+  );
+  return checks;
+}
+
 /**
  * Global search (Ctrl K): it opens over any page with the focus in its box and suggests pages and areas; Escape and
  * Ctrl K close it; the arrows choose with wrap-around and Enter opens the chosen record's row, the "See all" link
@@ -910,6 +1137,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     }
   }
   checks.push(...(await guarded("Global search", () => checkGlobalSearch(root))));
+  checks.push(...(await guarded("Group pages", () => checkGroupPages(root))));
   checks.push(...(await guarded("Knowledge keyboard", () => checkKnowledgeKeyboard(root))));
   checks.push(...(await guarded("Find on page", () => checkFindOnPage(root))));
   checks.push(...(await guarded("Hide brain", () => checkHideBrain(root))));
@@ -921,7 +1149,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "Daily",
       "Agenda",
       "Views",
-      "Career",
+      "Side projects",
+      "Money",
+      "Household",
       "Areas",
       "Budget",
       "Knowledge",
@@ -975,11 +1205,11 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       active &&
         window.location.hash === "#/areas/car/costs" &&
         nav?.querySelectorAll('a[aria-current="page"]').length === 1 &&
-        nav.querySelector('a[href="#/areas/career/pipeline"]') &&
+        nav.querySelector('a[href="#/areas/side-projects/tickets"]') &&
         nav.querySelector('a[href="#/areas/home"]')
         ? null
         : "missing destinations or wrong active item",
-      "Household, Career",
+      "Household, Side projects",
     );
     const areaLinks = nav?.querySelectorAll('[data-section="Areas"] ul a[href^="#/areas/"]').length ?? 0;
     await visit(root, "#/views");
@@ -988,7 +1218,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const viewsLink = nav?.querySelector('a[href="#/views"]')?.getAttribute("aria-current");
     add(
       "the sidebar lists every remaining area, and Views is one link to the grid of every view",
-      areaCount > 0 && areaLinks === areaCount - 2 && viewCount > 0 && viewLinks === 0 && viewsLink === "page"
+      areaCount > 0 && areaLinks === areaCount - 4 && viewCount > 0 && viewLinks === 0 && viewsLink === "page"
         ? null
         : `areas ${areaLinks}/${areaCount}, view links in the sidebar ${viewLinks}, Views current: ${viewsLink}`,
       `${areaLinks} areas, ${viewCount} views in the grid`,
@@ -1700,7 +1930,9 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     });
     const sidebarHrefs = (sidebarLinks ?? []).map(hrefOf);
     const cardHrefs = cards.map((c) => c.href);
-    const remaining = cardHrefs.filter((h) => h !== "#/areas/career" && h !== "#/areas/home");
+    // Side projects, Career, Finance and Home sit above the Areas list as pins and in the two groups.
+    const placedAbove = ["career", "finance-ledger", "home", "side-projects"].map((n) => `#/areas/${n}`);
+    const remaining = cardHrefs.filter((h) => !placedAbove.includes(h));
     const rest = cards.slice(2).map((c) => c.title);
     const alphabetical = [...rest].sort((a, b) => a.localeCompare(b));
     add(

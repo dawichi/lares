@@ -23,13 +23,14 @@ The Search button in the page toolbar does the same as Cmd K / Ctrl K.
 
 The search is a floating box over the page. It is a dialog with a combobox and a list of results, so a screen reader announces the box, the number of results and the chosen one as the arrows move.
 
-With nothing typed it lists every page and every area. Once something is typed, the results come in this order, and every word of the query must match:
+With nothing typed it lists every page, every group that has a page and every area. Once something is typed, the results come in this order, and every word of the query must match:
 
-1. **Pages**: Daily, Knowledge, Agenda (and its list, board and calendar), Areas, Views, Budget (only with the finance ledger), Raw data, Data issues, Changes and Settings. Pages hidden from the sidebar stay here. See "Names" below for the names the brain gave.
-2. **Areas**: each area, and each of its tabs, one entry per address. Only an Overview that is the first tab is the area itself and has no entry of its own; when the area declares another first tab (`tabs: [Costs, Overview]`), Costs and Overview each have their own entry, as the tab strip links them (the bare area also opens Costs).
-3. **Views**: every view, by its title, name or description.
-4. **Notes and records**: the best matches from the same index the Knowledge page and `lares search` use, with a short excerpt. The first eight are shown. Private notes and raw sources are never in that index, so they are never found here.
-5. **See all results in Knowledge**: opens Knowledge with the query already in its search box, for every kind and every folder. The query is kept in memory only (`lib/knowledge-memory.ts`): it is not stored, and a Knowledge page that is already open takes it too.
+1. **Groups** (v0.5.1): each workspace group that has a page of its own ([sidebar](../../spec/sidebar.md#group-pages-v051)), by the name the sidebar shows, marked "Group". They come first, since a name that matches a group is rarely meant for anything else; the places inside it still find it only through its words. A group that only opens and closes in the sidebar (it shares its address with an earlier group) has no entry.
+2. **Pages**: Daily, Knowledge, Agenda (and its list, board and calendar), Areas, Views, Budget (only with the finance ledger), Raw data, Data issues, Changes and Settings. Pages hidden from the sidebar stay here. See "Names" below for the names the brain gave.
+3. **Areas**: each area, and each of its tabs, one entry per address. Only an Overview that is the first tab is the area itself and has no entry of its own; when the area declares another first tab (`tabs: [Costs, Overview]`), Costs and Overview each have their own entry, as the tab strip links them (the bare area also opens Costs).
+4. **Views**: every view, by its title, name or description.
+5. **Notes and records**: the best matches from the same index the Knowledge page and `lares search` use, with a short excerpt. The first eight are shown. Private notes and raw sources are never in that index, so they are never found here.
+6. **See all results in Knowledge**: opens Knowledge with the query already in its search box, for every kind and every folder. The query is kept in memory only (`lib/knowledge-memory.ts`): it is not stored, and a Knowledge page that is already open takes it too.
 
 ### Names
 
@@ -38,7 +39,7 @@ The search shows the names the sidebar shows, and the standard names still find 
 - When the manifest sets `dashboard.sidebar.general` or `dashboard.sidebar.workspace`, the labels of the Workspace pins and group items name the place they open (an area, a tab, a view, a page such as `agenda/board`). The legacy `dashboard.navigation` names are then ignored, as the sidebar ignores them. Without either section, `dashboard.navigation` names the pages as before.
 - The first pin of a place decides, as in the sidebar; a pin that is skipped (an area, tab or view that does not exist, Budget without finance-ledger) names nothing. The Areas pin only places the list of areas and takes no name.
 - A tab is named after its area as it is named here ("Wheels · Costs" for an area pinned as "Wheels"); its own pin label replaces that.
-- The name of a group finds the places inside it, without being shown.
+- The name of a group finds the places inside it, without being shown, and (v0.5.1) the group's own page.
 - "Back to ..." uses the same labels for the place itself (`lib/route-label.ts`). A tab of a renamed area keeps the area's own title there, as the sidebar does.
 
 This reads only the manifest and the area and view lists the search already uses; there is no new read.

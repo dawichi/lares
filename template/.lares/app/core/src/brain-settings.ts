@@ -16,8 +16,11 @@ export const HIDEABLE_PAGES = SIDEBAR_PAGES;
 
 export type HideablePage = (typeof HIDEABLE_PAGES)[number];
 
-/** The first segment of a startup route: the built-in pages that can be opened on. */
-export const START_PAGES = HIDEABLE_PAGES;
+/**
+ * The first segment of a startup route: the built-in pages that can be opened on, and (v0.5.1) `groups`, the page of
+ * a workspace group (`groups/<slug>`). `groups` is not a sidebar page, so it can never be hidden.
+ */
+export const START_PAGES: readonly string[] = [...HIDEABLE_PAGES, "groups"];
 
 /** The most characters of one route segment, and of a whole startup route. */
 export const START_SEGMENT_MAX = 64;
@@ -72,7 +75,7 @@ export function isStartRoute(value: string): boolean {
   if (value.length > START_ROUTE_MAX) return false;
   const parts = value.split("/");
   if (parts.length > START_SEGMENTS_MAX) return false;
-  if (!(START_PAGES as readonly string[]).includes(parts[0] as string)) return false;
+  if (!START_PAGES.includes(parts[0] as string)) return false;
   return parts.every((part) => part.length <= START_SEGMENT_MAX && SEGMENT.test(part));
 }
 

@@ -7,7 +7,7 @@ import { Toaster } from "./components/ui/toast.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { identity } from "./lib/identity.ts";
 import { routeLabel } from "./lib/route-label.ts";
-import { startRoute } from "./lib/start-route.ts";
+import { homeRoute, startRoute } from "./lib/start-route.ts";
 import { Surface } from "./personal/Surface.tsx";
 import { setRouteNamer, useRoute } from "./router.ts";
 import { type LocalSettings, SettingsProvider, useSettings } from "./settings.tsx";
@@ -18,6 +18,7 @@ import { BudgetPage, LEDGER } from "./views/Budget.tsx";
 import { ChangesPage } from "./views/Changes.tsx";
 import { Daily } from "./views/Daily.tsx";
 import { DataPage } from "./views/Data.tsx";
+import { GroupPage } from "./views/Groups.tsx";
 import { IssuesPage } from "./views/Issues.tsx";
 import { Knowledge } from "./views/Knowledge.tsx";
 import { SettingsPage } from "./views/Settings.tsx";
@@ -32,8 +33,9 @@ function Page() {
   const files = state.kind === "ready" ? state.files : new Map();
   // The page this brain opens on, chosen in Settings on this computer, wins over the brain's own `dashboard.home`;
   // a choice that no longer matches a page (an area or view that is gone) falls back to it.
-  const chosen = snapshot === null ? null : startRoute(startPage, { snapshot, files, ledger });
-  const route = useRoute(chosen ?? profile.home);
+  const context = snapshot === null ? null : { snapshot, files, ledger };
+  const chosen = context === null ? null : startRoute(startPage, context);
+  const route = useRoute(chosen ?? homeRoute(profile.home, context));
   // The choice is per brain, and which brain this is takes a moment: the start address waits for it, so the
   // brain's own home page doesn't flash first.
   // Back names the page it returns to (area and tab, note, view), read from the vault as it is now.
@@ -57,6 +59,8 @@ function Page() {
           <AgendaPage snapshot={state.snapshot} files={state.files} today={state.today} mode={route.mode} />
         ) : route.view === "areas" ? (
           <AreasPage snapshot={state.snapshot} files={state.files} area={route.area} tab={route.tab} />
+        ) : route.view === "groups" ? (
+          <GroupPage snapshot={state.snapshot} files={state.files} slug={route.slug} />
         ) : route.view === "note" ? (
           <NotePage snapshot={state.snapshot} files={state.files} path={route.path} />
         ) : route.view === "views" ? (

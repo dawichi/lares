@@ -40,6 +40,48 @@
     },
     { "name": "a page startup route", "text": "{\"b.fedcba9876543210.start\":\"daily\"}", "ok": true },
     { "name": "a view startup route", "text": "{\"b.0123456789abcdef.start\":\"views/net-worth\"}", "ok": true },
+    { "name": "a group page startup route", "text": "{\"b.0123456789abcdef.start\":\"groups/money\"}", "ok": true },
+    {
+      "name": "a group page startup route with a hyphen and a digit",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/home-2\"}",
+      "ok": true
+    },
+    { "name": "groups cannot be hidden", "text": "{\"b.0123456789abcdef.hide\":\"groups\"}", "ok": false },
+    {
+      "name": "groups cannot be hidden next to a page",
+      "text": "{\"b.0123456789abcdef.hide\":\"agenda,groups\"}",
+      "ok": false
+    },
+    {
+      "name": "a group startup route with a fourth segment",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/a/b/c\"}",
+      "ok": false
+    },
+    {
+      "name": "a group startup route with an uppercase letter",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/Money\"}",
+      "ok": false
+    },
+    {
+      "name": "a group startup route with an empty slug",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/\"}",
+      "ok": false
+    },
+    {
+      "name": "a group startup route with a path",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/../x\"}",
+      "ok": false
+    },
+    {
+      "name": "a group startup route with an encoded character",
+      "text": "{\"b.0123456789abcdef.start\":\"groups/a%2fb\"}",
+      "ok": false
+    },
+    {
+      "name": "an unknown first segment next to groups",
+      "text": "{\"b.0123456789abcdef.start\":\"group/money\"}",
+      "ok": false
+    },
     { "name": "settings cannot be hidden", "text": "{\"b.0123456789abcdef.hide\":\"settings\"}", "ok": false },
     { "name": "an unknown hidden page", "text": "{\"b.0123456789abcdef.hide\":\"agenda,home\"}", "ok": false },
     { "name": "a repeated hidden page", "text": "{\"b.0123456789abcdef.hide\":\"agenda,agenda\"}", "ok": false },

@@ -170,6 +170,30 @@ function themeColours(spec: Json, tokens: ChartTokens): Json {
   return result;
 }
 
+/** Follow predicate operators only. Field names, literal data and expression strings are opaque. */
+function usesParameter(predicate: unknown): boolean {
+  if (!isObject(predicate)) return false;
+  if ("param" in predicate || "selection" in predicate) return true;
+  if (usesParameter(predicate["not"]) || usesParameter(predicate["test"])) return true;
+  return [predicate["and"], predicate["or"]].some((terms) => Array.isArray(terms) && terms.some(usesParameter));
+}
+
+function staticChannel(channel: unknown): unknown {
+  if (Array.isArray(channel)) return channel.map(staticChannel);
+  if (!isObject(channel) || !("condition" in channel)) return channel;
+  const { condition, ...fallback } = channel;
+  if (!Array.isArray(condition)) return usesParameter(condition) ? fallback : channel;
+  const kept = condition.filter((entry) => !usesParameter(entry));
+  return kept.length === 0 ? fallback : { ...fallback, condition: kept };
+}
+
+// Independent conjuncts still restrict the rows. A dependent OR or NOT cannot be split this way.
+function staticFilters(predicate: unknown): unknown[] {
+  if (!usesParameter(predicate)) return [predicate];
+  if (isObject(predicate) && Array.isArray(predicate["and"])) return predicate["and"].flatMap(staticFilters);
+  return [];
+}
+
 /**
  * A thumbnail is a small picture of the chart's shape, so it keeps only the marks that stay readable at its size: no
  * text-mark layers (value labels become specks), no point overlays or tooltips on a line, no nested titles and no
@@ -186,9 +210,17 @@ export function simplifyThumbnail(spec: Readonly<Json>): Json {
     out["mark"] = rest;
   }
   const encoding = out["encoding"];
-  if (isObject(encoding) && "tooltip" in encoding) {
+  if (isObject(encoding)) {
     const { tooltip: _tooltip, ...rest } = encoding;
-    out["encoding"] = rest;
+    out["encoding"] = Object.fromEntries(Object.entries(rest).map(([key, channel]) => [key, staticChannel(channel)]));
+  }
+  const transforms = out["transform"];
+  if (Array.isArray(transforms)) {
+    out["transform"] = transforms.flatMap((step) =>
+      isObject(step) && "filter" in step
+        ? staticFilters(step["filter"]).map((filter) => ({ ...step, filter }))
+        : [step],
+    );
   }
   for (const key of ["layer", "concat", "hconcat", "vconcat"]) {
     const children = out[key];

@@ -30,6 +30,30 @@ const snapshot = {
 
 const context: LabelContext = { snapshot, files, links: [] };
 
+describe("the name Back shows for a group page (v0.5.1)", () => {
+  const grouped = {
+    ...snapshot,
+    manifest: {
+      dashboard: {
+        sidebar: {
+          workspace: [
+            { group: "Money & Home", items: [{ area: "home" }] },
+            { group: "Money Home", items: [{ area: "car" }] },
+          ],
+        },
+      },
+    },
+    modules: new Map(),
+  } as unknown as VaultSnapshot;
+  const named: LabelContext = { snapshot: grouped, files, links: [] };
+
+  test("a group is named as its sidebar item reads, and an address with no group by its words", () => {
+    expect(routeLabel({ view: "groups", slug: "money-home" }, named)).toBe("Money & Home");
+    expect(routeLabel({ view: "groups", slug: "gone-group" }, named)).toBe("Gone group");
+    expect(routeLabel({ view: "groups", slug: "money-home" }, { ...named, snapshot: null })).toBe("Money home");
+  });
+});
+
 describe("the name Back shows", () => {
   test("sections use their own names", () => {
     expect(routeLabel({ view: "daily" }, context)).toBe("Daily");

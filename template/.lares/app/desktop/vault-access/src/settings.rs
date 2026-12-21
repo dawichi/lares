@@ -8,7 +8,7 @@
 //!   from core (`SETTINGS_ALLOW`), and a test checks the two are identical;
 //! - besides those, two per-brain keys, `b.<scope>.hide` and `b.<scope>.start` (`<scope>` is 16 lowercase hex
 //!   characters), whose values have one fixed shape each (see [`check_brain_entry`]): a list of built-in page
-//!   names, and a startup route of at most three `[a-z0-9_-]` segments that begins with a built-in page name.
+//!   names, and a startup route of at most three `[a-z0-9_-]` segments that begins with a built-in page name or `groups`.
 //!   Core's `brain-settings.ts` has the same rules, and the shared cases run in both;
 //! - the file is replaced atomically (written next to it, then renamed).
 //!
@@ -50,6 +50,9 @@ const PAGES: [&str; 9] = [
     "issues",
     "changes",
 ];
+/// A startup route may also begin with `groups` (v0.5.1: `groups/<slug>`, the page of a workspace group). It is not a
+/// sidebar page, so it is never a valid entry of a hide list.
+const START_GROUPS: &str = "groups";
 const ROUTE_MAX: usize = 160;
 const SEGMENT_MAX: usize = 64;
 const SEGMENTS_MAX: usize = 3;
@@ -66,7 +69,7 @@ fn brain_setting(key: &str) -> Option<&str> {
 }
 
 /// A per-brain entry: `hide` holds `none` or distinct built-in page names separated by commas; `start` holds a
-/// route that begins with a built-in page name, with at most three segments of `[a-z0-9_-]`.
+/// route that begins with a built-in page name or `groups`, with at most three segments of `[a-z0-9_-]`.
 pub fn check_brain_entry(key: &str, value: Option<&str>) -> bool {
     let (Some(setting), Some(value)) = (brain_setting(key), value) else {
         return false;
@@ -85,7 +88,7 @@ pub fn check_brain_entry(key: &str, value: Option<&str>) -> bool {
     let segments: Vec<&str> = value.split('/').collect();
     value.len() <= ROUTE_MAX
         && segments.len() <= SEGMENTS_MAX
-        && PAGES.contains(&segments[0])
+        && (PAGES.contains(&segments[0]) || segments[0] == START_GROUPS)
         && segments.iter().all(|s| {
             (1..=SEGMENT_MAX).contains(&s.len())
                 && s.bytes()

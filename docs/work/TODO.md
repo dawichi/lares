@@ -1,10 +1,12 @@
 # Work Queue
 
-Last updated: 2026-12-20. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-21. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
 
-- **v0.5.0 (in progress, unreleased)** — [Migration guide](../../migrations/v0.5.0.md) in development from v0.4.7: workspace areas, a customizable sidebar and Markdown area tabs. Upgrading from v0.4.7 will require terminal confirmation because the core entry point changes. The stock `finance-ledger` and `media-log` module ranges are widened to `<0.6.0-0`. Syntax in the guide is added only once the implementation is confirmed, and the guide must be finalized before the tag (the end-to-end setup check installs it).
+- **v0.5.1** — [Group pages and chart thumbnails](../../migrations/v0.5.1.md). Every group of `dashboard.sidebar.workspace` with a place that exists gets its own page at `#/groups/<slug>`, derived from its label with no new field; it lists only its members as the Areas cards and destination cards, opens from the group's name in the sidebar, is found by search and can be a start page or `dashboard.home`. Also fixes the v0.5.0 regression where a small chart preview whose conditional channels or filters depend on a hover or selection parameter could fail to draw. Upgrading from v0.5.0 requires terminal confirmation because the core entry point (the version) and the desktop settings validator change. No migration of content, and no dependency, permission, record format or manifest key change.
+
+- **v0.5.0** — [Your workspace, search and area pages](../../migrations/v0.5.0.md): workspace areas, a customizable sidebar and Markdown area tabs. Upgrading from v0.4.7 requires terminal confirmation because the core entry point changes. The stock `finance-ledger` and `media-log` module ranges are widened to `<0.6.0-0`.
 
 - **v0.4.7** — [Chart tooltips, navigation and area order](../../migrations/v0.4.7.md). Area views open directly and support contextual Back. Views follow the configured area, tab and view order. Area icons and accents are optional. Upgrading from v0.4.6 requires terminal confirmation because the core entry point changes.
 

@@ -5,30 +5,21 @@
  * button. The sidebar itself is built by `lib/sidebar-model.ts`: this file only draws it.
  */
 import { appDisplayName } from "@lares/core";
-import BookOpen from "lucide-react/icons/book-open";
-import CalendarDays from "lucide-react/icons/calendar-days";
-import ChartColumn from "lucide-react/icons/chart-column";
 import ChevronRight from "lucide-react/icons/chevron-right";
-import Database from "lucide-react/icons/database";
 import EyeOff from "lucide-react/icons/eye-off";
-import FolderOpen from "lucide-react/icons/folder-open";
-import History from "lucide-react/icons/history";
-import PiggyBank from "lucide-react/icons/piggy-bank";
 import RefreshCw from "lucide-react/icons/refresh-cw";
 import Settings from "lucide-react/icons/settings";
-import Sun from "lucide-react/icons/sun";
-import TriangleAlert from "lucide-react/icons/triangle-alert";
-import { type ComponentType, type ReactNode, type SVGProps, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { identity } from "../lib/identity.ts";
 import { routeLabel } from "../lib/route-label.ts";
-import { buildSidebar, type IconPage, type NodeIcon, type SidebarNode } from "../lib/sidebar-model.ts";
+import { buildSidebar, type SidebarNode } from "../lib/sidebar-model.ts";
 import { cn } from "../lib/utils.ts";
 import { areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
-import { AreaIcon } from "./AreaIcon.tsx";
 import { DashboardSearch, forgetSearch } from "./DashboardSearch.tsx";
+import { ICON, NodeIconView } from "./NodeIcon.tsx";
 import { PageOutline } from "./PageOutline.tsx";
 import { SidebarActionHost } from "./SidebarAction.tsx";
 import { Button } from "./ui/button.tsx";
@@ -52,31 +43,6 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "./ui/sidebar.tsx";
-
-const ICON = { "aria-hidden": true, strokeWidth: 1.75 } as const;
-
-type PageIcon = ComponentType<SVGProps<SVGSVGElement> & { size?: number; strokeWidth?: number }>;
-
-const PAGE_ICONS: Readonly<Record<IconPage, PageIcon>> = {
-  daily: Sun,
-  agenda: CalendarDays,
-  views: ChartColumn,
-  areas: FolderOpen,
-  budget: PiggyBank,
-  knowledge: BookOpen,
-  data: Database,
-  issues: TriangleAlert,
-  changes: History,
-  settings: Settings,
-};
-
-/** A page's built-in icon, or an area icon (own or overridden) tinted with the area's colour. */
-function NodeIconView(props: { readonly icon: NodeIcon; readonly size: number }) {
-  const { icon } = props;
-  if (icon.kind === "named") return <AreaIcon icon={icon.name} color={icon.color} size={props.size} />;
-  const Icon = PAGE_ICONS[icon.page];
-  return <Icon {...ICON} size={props.size} />;
-}
 
 function Item(props: {
   readonly to: Route;
@@ -121,13 +87,23 @@ function Branch(props: { readonly node: SidebarNode }) {
   useEffect(() => {
     if (node.holdsActive) setOpen(true);
   }, [node.holdsActive]);
+  // A group's page opens its places when it is reached any other way too (search, Back, a link).
+  useEffect(() => {
+    if (node.group === true && node.active) setOpen(true);
+  }, [node.group, node.active]);
   const icon = <NodeIconView icon={node.icon} size={18} />;
   return (
     <Collapsible asChild open={open} onOpenChange={setOpen}>
       <SidebarMenuItem {...(node.section !== undefined ? { "data-section": node.section } : {})}>
         {node.to !== undefined ? (
           <SidebarMenuButton asChild isActive={node.active} tooltip={node.label}>
-            <a href={href(node.to)} aria-current={node.active ? "page" : undefined} aria-label={node.label}>
+            <a
+              href={href(node.to)}
+              aria-current={node.active ? "page" : undefined}
+              aria-label={node.label}
+              // The name of a group goes to its page and opens it; only the arrow closes it again.
+              {...(node.group === true ? { onClick: () => setOpen(true) } : {})}
+            >
               {icon}
               <span>{node.label}</span>
             </a>

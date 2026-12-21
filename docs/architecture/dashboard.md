@@ -228,6 +228,8 @@ List, Board and Calendar share an in-page Show closed checkbox. It starts off. D
 
 The theme sets Vega-Lite's text colour to the dashboard foreground in both full views and thumbnails. Before compilation it resolves palette tokens, including `foreground` and `muted`, in `mark.color` and `encoding.color.value` at the root and in nested layers. Data fields and label strings are left intact.
 
+A thumbnail (`simplifyThumbnail`) removes a view's interaction parameters, so it also removes what refers to them, or Vega's parser rejects the spec with a dangling signal (v0.5.1; the Vega-Lite compiler accepts it, so only parsing shows it). A conditional channel whose test uses a parameter (`param`, `selection`, or either one inside `and`, `or`, `not` or `test`) loses that condition and keeps its fallback; data-only conditions stay, in order. A `filter` transform that uses a parameter is dropped; the conjuncts of an `and` that do not use one stay as separate filters, in place, because they still restrict the rows. An `or` or `not` that depends on a parameter can't be split and is dropped whole. Field names, literal data and expression strings are opaque and never read. The view's own spec is not changed.
+
 A chart view may set top-level `size: normal | wide` (the schema requires `chart` with it). On an area tab a `wide` chart spans both columns on large screens; the default `normal` keeps two per row, so existing views are unchanged. Standalone pages ignore it.
 
 ## Chart tooltips (v0.4.7)
@@ -271,6 +273,14 @@ The stock sidebar is General (Daily, Agenda, Views), Workspace (Areas, Budget wi
 - **Local choices** (hidden pages, start page) come from the settings file ([Settings](#settings)) and replace the manifest's `hide` and `home`.
 - **Prompts** for pinning, promoting, grouping and composing are copy-paste text ([Customization prompts](#customization-prompts-j5)); the dashboard changes nothing.
 
+### Group pages (v0.5.1)
+
+Every group of `dashboard.sidebar.workspace` with a place that exists has its own page at `#/groups/<slug>`, derived from the group's label with no new field ([`spec/sidebar.md`](../../spec/sidebar.md#group-pages-v051)). It adds no IPC command, capability, dependency, network request, write path or read.
+
+- **Core** (`core/src/sidebar.ts`): `groupSlug` derives the address from the label (ASCII letters and digits, one hyphen between runs, at most 64 characters, `group` when nothing is left) and `sidebarGroupPages` returns the groups that have a page: each with its address, whether it owns it and its members. Pins and groups claim their places in order, so a place belongs to its first place (an area's Overview tab is the area itself). A group with no member takes no address; when two groups share one, the second is not the owner and Doctor warns with `framework.sidebar-duplicate` on its `dashboard.sidebar.workspace[n]`. `GROUP_ROUTE` (`groups/<slug>`) is accepted only for `dashboard.home` (the manifest schema) and a start route (`brain-settings.ts`, `desktop/vault-access/src/settings.rs`, the shared cases of `fixtures/conformance/settings.json`). `groups` is not a sidebar page, so it can't be hidden.
+- **UI:** `groupPages` in `lib/sidebar-model.ts` resolves the members with the same function as the sidebar's pins (label, icon, colour), so the sidebar's group and its page list the same places in the same order; the group's node links to the page when the group owns its address and only opens and closes otherwise. `views/Groups.tsx` draws the page: an area as the Areas page's own card (`AreaCard`, now exported from `views/Areas.tsx`), any other place as a card with its icon, label and origin, and "No such group" for an unknown address. `router.ts` has the `groups` route (`#/groups` alone is the Areas page); `lib/route-label.ts` names it for Back; `lib/dashboard-search.ts` offers it, first in the results; `lib/start-route.ts` offers it in Settings (Groups) and `homeRoute` falls `dashboard.home` back to Daily when its group is gone.
+- **Back** needs nothing new: the cards are ordinary links on a page, so the navigation history that already returns Back from a view to its area tab returns from a member to the group.
+
 ### Area pages
 
 An area's `status.md` can opt a tab into a Markdown page with `pages`, a mapping from tab label to a file in `areas/<area>/pages/` ([`spec/views.md`](../../spec/views.md#area-pages-v050)).
@@ -286,7 +296,7 @@ An area's `status.md` can opt a tab into a Markdown page with `pages`, a mapping
 - **Scroll fades** (`lib/scroll-fade.ts` and the hooks in `lib/use-scroll-fade.ts`, used by the sidebar, menus, wide tables and the outline) set data attributes only; `styles.css` draws the fade.
 - **Keys and web differences.** Cmd/Ctrl+K opens the search in both modes. Cmd/Ctrl+F focuses the page's own search box (Views, Knowledge) and otherwise leaves the browser or desktop host's existing find dialog open. Mouse buttons 3 and 4 (Back and Forward) are handled in the desktop app only. The Hide brain shortcut works in both.
 
-**Verification status.** Pure parts have unit tests: `core/test/{sidebar,area-pages,brain-settings}.test.ts`; `ui/test/{sidebar-model,sidebar-prompts,start-route,local-settings,brain-scope,digest,area-page-model,dashboard-search,page-outline,scroll-fade}.test.ts`. The built dashboard walkthrough exercises the integrated controls ([Testing](../quality/testing.md)).
+**Verification status.** Pure parts have unit tests: `core/test/{sidebar,area-pages,brain-settings}.test.ts`; `ui/test/{sidebar-model,sidebar-prompts,start-route,local-settings,brain-scope,digest,area-page-model,dashboard-search,page-outline,scroll-fade,route-label,group-route}.test.ts` (group pages, v0.5.1: addresses, members, owners, start page and home fallback, search, route and schema). The built dashboard walkthrough exercises the integrated controls ([Testing](../quality/testing.md)).
 
 ## Upgrade to v0.5.0
 
@@ -296,6 +306,15 @@ The release ships the interface and settings checks as code, so the upgrade plan
 - `desktop/vault-access/` (`src/settings.rs` and its conformance test, which check the per-brain settings keys) and `cli/src/serve/settings.ts` (the same check for web mode), under "Dashboard access, capabilities and permissions".
 
 The other files (the interface, `core/src/sidebar.ts`, `area-pages.ts`, `brain-settings.ts`, `area-tabs.ts`, schemas, skills, the stock modules' `lares` ranges) are ordinary. Changes to `.lares/app/` files declared in `CUSTOM.md` are reported as overlaps ([Reviewed interface source](#reviewed-interface-source-v046)); the interface files most likely to overlap are the shell, the area, Views and Settings pages, `settings.tsx` and `styles.css`. The upgrade does not edit `dashboard` in the manifest. Rebuild the dashboard after upgrading.
+
+## Upgrade to v0.5.1
+
+The release fixes the small chart previews that failed on hover bands (`ui/src/lib/chart-theme.ts`, see the chart theme above) and adds [group pages](#group-pages-v051). Its plan needs `--terminal` confirmation, like v0.5.0's ([distribution](distribution.md), [migration](../../migrations/v0.5.1.md)):
+
+- `core/src/index.ts` (the core version only), under "Hooks and agent integrations";
+- `desktop/vault-access/src/settings.rs` (a start route may begin with `groups`), under "Dashboard access, capabilities and permissions".
+
+The rest (the interface, `core/src/sidebar.ts`, `brain-settings.ts`, `issues.ts`, the manifest schema's `home` pattern, the skills) is ordinary. The upgrade does not edit `dashboard` in the manifest. Rebuild the dashboard after upgrading.
 
 ## Reviewed interface source (v0.4.6)
 

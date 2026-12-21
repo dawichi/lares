@@ -2,7 +2,15 @@ import { describe, expect, test } from "bun:test";
 import { buildSnapshot, type VaultPath } from "@lares/core";
 import { identity } from "../src/lib/identity.ts";
 import { routeLabel } from "../src/lib/route-label.ts";
-import { buildSidebar, hiddenSet, rootPage, type SidebarModel, type SidebarNode } from "../src/lib/sidebar-model.ts";
+import {
+  buildSidebar,
+  type GroupPage,
+  groupPages,
+  hiddenSet,
+  rootPage,
+  type SidebarModel,
+  type SidebarNode,
+} from "../src/lib/sidebar-model.ts";
 import { areas } from "../src/lib/vault-model.ts";
 import { parseRoute, type Route } from "../src/router.ts";
 
@@ -45,17 +53,33 @@ function load(dashboard = "", ledger = false) {
   return { snapshot, files, ledger };
 }
 
+/** The snapshot of the test brain, with finance-ledger installed when asked (its module map says so, as in the app). */
+function brain(dashboard: string, ledger: boolean) {
+  const loaded = load(dashboard);
+  const snapshot = ledger
+    ? ({ ...loaded.snapshot, modules: new Map([["finance-ledger", {}]]) } as unknown as typeof loaded.snapshot)
+    : loaded.snapshot;
+  return { snapshot, files: loaded.files };
+}
+
+/** The pages of the workspace groups, as the dashboard builds them. */
+function pagesOf(dashboard: string, options: { ledger?: boolean } = {}): GroupPage[] {
+  const ledger = options.ledger ?? false;
+  const { snapshot, files } = brain(dashboard, ledger);
+  return groupPages({
+    snapshot,
+    areas: areas(snapshot, files),
+    ledger,
+    labelOf: (to) => routeLabel(to, { snapshot, files, links: [] }),
+  });
+}
+
 function sidebar(
   dashboard = "",
   options: { route?: string; ledger?: boolean; hidden?: readonly string[]; issues?: [number, number] } = {},
 ): SidebarModel {
-  const loaded = load(dashboard);
-  const { files } = loaded;
   const ledger = options.ledger ?? false;
-  // finance-ledger installed: the snapshot's module map says so, as it does in the dashboard.
-  const snapshot = ledger
-    ? ({ ...loaded.snapshot, modules: new Map([["finance-ledger", {}]]) } as unknown as typeof loaded.snapshot)
-    : loaded.snapshot;
+  const { snapshot, files } = brain(dashboard, ledger);
   const route = parseRoute(options.route ?? "#/daily");
   return buildSidebar({
     snapshot,
@@ -264,7 +288,8 @@ describe("workspace", () => {
     const m = sidebar("  sidebar:\n    workspace:\n      - group: Things\n        items: [{ area: car }]\n");
     const [group] = m.workspace;
     expect(group).toMatchObject({ label: "Things", expand: false, icon: { kind: "named", name: "folder" } });
-    expect(group?.to).toBeUndefined();
+    // Its name goes to the group's own page, derived from the label (v0.5.1).
+    expect(group?.to).toEqual({ view: "groups", slug: "things" });
     const open = sidebar(
       "  sidebar:\n    workspace:\n      - group: Things\n        expand: true\n        items: [{ area: car }]\n",
     );
@@ -446,5 +471,179 @@ describe("safe fallback", () => {
     });
     expect(labels(m.general)).toEqual(["Daily", "Agenda", "Views"]);
     expect(labels(m.brain)).toEqual(["Knowledge", "Raw data", "Data issues", "Changes"]);
+  });
+});
+
+describe("group pages (v0.5.1)", () => {
+  const MONEY = `  sidebar:
+    workspace:
+      - group: Money
+        icon: wallet
+        items:
+          - { area: home }
+          - { label: Garage costs, route: areas/car/costs }
+          - { route: views/cost-by-month }
+          - { route: agenda/calendar }
+          - { route: budget }
+          - { area: career, label: Work }
+      - { areas: remaining }
+`;
+
+  test("every group has a page derived from its label, with the group's title and icon", () => {
+    const [page] = pagesOf(MONEY, { ledger: true });
+    expect(page).toMatchObject({ slug: "money", label: "Money", icon: "wallet", owner: true });
+    const [none] = pagesOf("  sidebar:\n    workspace:\n      - group: Things\n        items: [{ area: car }]\n");
+    expect(none).toMatchObject({ slug: "things", label: "Things", icon: "folder" });
+  });
+
+  test("only the group's own places appear, in the order written, never the other areas", () => {
+    const [page] = pagesOf(MONEY, { ledger: true });
+    expect(page?.members.map((m) => m.to)).toEqual([
+      { view: "areas", area: "home" },
+      { view: "areas", area: "car", tab: "costs" },
+      { view: "views", name: "cost-by-month" },
+      { view: "agenda", mode: "calendar" },
+      { view: "budget" },
+      { view: "areas", area: "career" },
+    ]);
+    const reversed = pagesOf(
+      "  sidebar:\n    workspace:\n      - group: Order\n        items: [{ area: media }, { area: career }, { area: car }]\n",
+    );
+    // Areas order is alphabetical by title: the group keeps its own.
+    expect(reversed[0]?.members.map((m) => m.label)).toEqual(["Media", "Career", "Car"]);
+  });
+
+  test("areas, tabs, views and other pages are told apart, with where each comes from", () => {
+    const [page] = pagesOf(MONEY, { ledger: true });
+    expect(page?.members.map((m) => [m.kind, m.origin])).toEqual([
+      ["area", "Area"],
+      ["tab", "Tab of Car"],
+      ["view", "View in Car"],
+      ["page", "Page"],
+      ["page", "Page"],
+      ["area", "Area"],
+    ]);
+  });
+
+  test("labels, icons and colours are inherited as in the sidebar, and a label replaces the label only", () => {
+    const [page] = pagesOf(MONEY, { ledger: true });
+    const byLabel = (label: string) => page?.members.find((m) => m.label === label);
+    expect(byLabel("Garage costs")?.icon).toEqual({ kind: "named", name: "car", color: "amber" });
+    expect(byLabel("Garage costs")?.area?.name).toBe("car");
+    expect(byLabel("Work")?.icon).toEqual({ kind: "named", name: "briefcase", color: "blue" });
+    expect(byLabel("Work")?.area?.title).toBe("Career");
+    expect(byLabel("Budget")?.icon).toEqual({ kind: "page", page: "budget" });
+    expect(byLabel("Agenda · Calendar")?.icon).toEqual({ kind: "page", page: "agenda" });
+    expect(byLabel("Cost")?.icon).toEqual({ kind: "page", page: "views" });
+    expect(byLabel("Home")?.icon).toEqual({ kind: "named" });
+  });
+
+  test("the sidebar's group lists exactly the page's places, and its name opens the page", () => {
+    const m = sidebar(MONEY, { ledger: true });
+    const [group] = m.workspace;
+    expect(group).toMatchObject({ label: "Money", group: true, to: { view: "groups", slug: "money" } });
+    const [page] = pagesOf(MONEY, { ledger: true });
+    expect(group?.children.map((c) => [c.label, c.to])).toEqual(page?.members.map((p) => [p.label, p.to]));
+  });
+
+  test("a place that is already placed above belongs to its first place only", () => {
+    const text = `  sidebar:
+    workspace:
+      - { area: career }
+      - group: First
+        items: [{ area: career }, { area: car }]
+      - group: Second
+        items: [{ area: car }, { area: home }]
+`;
+    const pages = pagesOf(text);
+    expect(pages.map((p) => [p.label, p.members.map((m) => m.label)])).toEqual([
+      ["First", ["Car"]],
+      ["Second", ["Home"]],
+    ]);
+  });
+
+  test("an area's own Overview tab is the same place as the area", () => {
+    const text = `  sidebar:
+    workspace:
+      - { area: car }
+      - group: Again
+        items: [{ route: areas/car/overview }, { area: home }]
+`;
+    expect(pagesOf(text)[0]?.members.map((m) => m.label)).toEqual(["Home"]);
+  });
+
+  test("a group with no place that exists has no page and no address", () => {
+    const text = `  sidebar:
+    workspace:
+      - group: Money
+        items: [{ area: ghost }, { route: budget }, { route: views/ghost }]
+      - group: Money
+        items: [{ area: car }]
+`;
+    const pages = pagesOf(text);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]).toMatchObject({ slug: "money", owner: true });
+    expect(pages[0]?.members.map((m) => m.label)).toEqual(["Car"]);
+    expect(labels(sidebar(text).workspace)).toEqual(["Money", "Areas"]);
+  });
+
+  test("Budget is a place of a group only with finance-ledger", () => {
+    const text =
+      "  sidebar:\n    workspace:\n      - group: Money\n        items: [{ route: budget }, { area: car }]\n";
+    expect(pagesOf(text)[0]?.members.map((m) => m.label)).toEqual(["Car"]);
+    expect(pagesOf(text, { ledger: true })[0]?.members.map((m) => m.label)).toEqual(["Budget", "Car"]);
+  });
+
+  test("two groups with one address: the first keeps it, the second only opens and closes", () => {
+    const text = `  sidebar:
+    workspace:
+      - group: Home & Garden
+        items: [{ area: home }]
+      - group: Home Garden!
+        items: [{ area: car }]
+`;
+    const pages = pagesOf(text);
+    expect(pages.map((p) => [p.label, p.slug, p.owner])).toEqual([
+      ["Home & Garden", "home-garden", true],
+      ["Home Garden!", "home-garden", false],
+    ]);
+    const [first, second] = sidebar(text).workspace;
+    expect(first?.to).toEqual({ view: "groups", slug: "home-garden" });
+    expect(second?.to).toBeUndefined();
+    expect(second?.children.map((c) => c.label)).toEqual(["Car"]);
+    expect(second?.group).toBe(true);
+  });
+
+  test("hiding pages in the sidebar does not remove a place from the group's page", () => {
+    const text =
+      "  sidebar:\n    hide: [agenda]\n    workspace:\n      - group: Time\n        items: [{ route: agenda }, { area: car }]\n";
+    expect(pagesOf(text)[0]?.members.map((m) => m.label)).toEqual(["Agenda", "Car"]);
+    expect(sidebar(text).workspace[0]?.children.map((c) => c.label)).toEqual(["Car"]);
+  });
+
+  test("a group whose places are all hidden leaves the sidebar but keeps its page", () => {
+    const text =
+      "  sidebar:\n    hide: [agenda]\n    workspace:\n      - group: Time\n        items: [{ route: agenda }]\n";
+    expect(pagesOf(text)).toHaveLength(1);
+    expect(labels(sidebar(text).workspace)).toEqual(["Areas"]);
+  });
+
+  test("the group page is current when open, and its parent holds a member's page", () => {
+    const m = sidebar(MONEY, { route: "#/groups/money", ledger: true });
+    expect(active(m).map((n) => n.label)).toEqual(["Money"]);
+    const inside = sidebar(MONEY, { route: "#/areas/home", ledger: true });
+    expect(active(inside).map((n) => n.label)).toEqual(["Home"]);
+    expect(inside.workspace[0]?.holdsActive).toBe(true);
+  });
+
+  test("without a sidebar workspace there are no group pages", () => {
+    expect(pagesOf("")).toEqual([]);
+    expect(pagesOf("  sidebar:\n    hide: [knowledge]\n")).toEqual([]);
+  });
+
+  test("a group page address is never a pin: groups cannot hold a group or itself", () => {
+    const text = "  sidebar:\n    workspace:\n      - group: Money\n        items: [{ area: car }]\n";
+    const [group] = sidebar(text).workspace;
+    expect(group?.children.every((c) => c.to?.view !== "groups")).toBe(true);
   });
 });

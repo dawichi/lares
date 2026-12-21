@@ -63,7 +63,7 @@ export const ISSUE_CODES = {
   "framework.sidebar-unknown-route":
     "`dashboard.sidebar` pins an area, tab, view or route that does not exist, or Budget without finance-ledger (warning: the entry is skipped)",
   "framework.sidebar-duplicate":
-    "`dashboard.sidebar` lists a page, area or route more than once (warning: the first place wins)",
+    "`dashboard.sidebar` lists a page, area or route more than once, or two groups share one page address (warning: the first place wins; the second group only opens and closes)",
   "framework.view-order-unknown-tab":
     "`view_order` in an area's status.md names a tab the area page does not have (warning: its list is skipped)",
   "framework.view-order-unknown-view":
