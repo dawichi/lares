@@ -94,6 +94,12 @@ async function waitFor<T>(found: () => T | null | undefined | false | 0, tries =
 
 const pause = (ms = 100) => new Promise((r) => setTimeout(r, ms));
 
+/** The first and the last block the Hobby page's outline lists (the long text of the self-test vault), if on the rail. */
+function hobbyLabels(outline: Element): string[] {
+  const labels = [...outline.querySelectorAll("[data-outline-label]")].map((label) => label.textContent ?? "");
+  return ["Spending at a glance", "Gifts notes"].filter((label) => labels.includes(label));
+}
+
 /**
  * The element's width once a size transition has finished: on the expected side and unchanged between two polls,
  * so a measurement never lands mid-transition. If it never settles, the last width (the check then reports it).
@@ -1732,8 +1738,13 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
         "simulated open",
       );
     }
-    const outline = await waitFor(() => root.querySelector("[data-page-outline]"));
-    const fade = document.documentElement.hasAttribute("data-page-fade-bottom");
+    // Wait for Hobby's own outline, not any outline: the first and the last block of its long text are on the rail
+    // (the narrow window's menu lists nothing until opened), and for the page's own bottom fade, set on <html>.
+    const outline = await waitFor(() => {
+      const found = root.querySelector("[data-page-outline]");
+      return found?.getAttribute("data-page-outline") !== "rail" || hobbyLabels(found).length === 2 ? found : null;
+    });
+    const fade = await waitFor(() => document.documentElement.hasAttribute("data-page-fade-bottom"));
     add("the long Hobby page indicates more content below", fade ? null : "no bottom fade", "bottom fade");
     const lines = [...(outline?.querySelectorAll<HTMLButtonElement>("[data-outline-line]") ?? [])];
     if (outline?.getAttribute("data-page-outline") === "rail") {
@@ -1771,6 +1782,18 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "the purchase log link opens the dataset with its rows",
       reached ? null : "dataset not reached",
       "Hobby purchases",
+    );
+    // v0.5.2: the outline and the bottom fade of the long page it came from must be gone as soon as the short
+    // dataset page is shown, not after the outline's debounced scan, or a click could target a vanished block.
+    const left = root.querySelector("[data-page-outline]");
+    add(
+      "leaving the long Hobby page drops its outline and bottom fade at once",
+      left !== null
+        ? `outline still shown: ${left.getAttribute("data-page-outline")}, ${hobbyLabels(left).length} Hobby labels`
+        : document.documentElement.hasAttribute("data-page-fade-bottom")
+          ? "bottom fade still set"
+          : null,
+      "no stale outline",
     );
   }
   checks.push(...(await guarded("Markdown widths", checkMarkdownWidths)));
