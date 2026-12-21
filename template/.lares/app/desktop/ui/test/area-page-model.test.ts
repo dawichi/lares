@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type AreaTab, areaTabs, buildSnapshot, type VaultPath } from "@lares/core";
-import { areaPageBlocks, routeParam } from "../src/lib/area-page-model.ts";
+import { areaPageBlocks, pageLinkBase, routeParam } from "../src/lib/area-page-model.ts";
 
 const schema = (name: string) => Bun.file(new URL(`../../../../schemas/${name}`, import.meta.url)).text();
 const STATUS_SCHEMA = await schema("types/status.schema.json");
@@ -159,5 +159,19 @@ describe("routeParam", () => {
     expect(routeParam("#/areas/car/costs")).toBe("areas/car/costs");
     expect(routeParam("#/views/a-cost")).toBe("views/a-cost");
     expect(routeParam("areas/car")).toBe("areas/car");
+  });
+});
+
+describe("pageLinkBase", () => {
+  test("a composed page's links resolve from the page file; everything else from status.md", () => {
+    const { files, tabs } = load("pages: { Costs: costs.md }\n", { "costs.md": "[Policy](policy.pdf)" });
+    const costs = tabs.find((t) => t.slug === "costs") as NonNullable<(typeof tabs)[number]>;
+    const blocks = areaPageBlocks(costs, files);
+    expect(pageLinkBase(costs, blocks, "areas/car/status.md")).toBe("areas/car/pages/costs.md");
+    // A page the dashboard cannot show falls back to the tab's usual layout, which is status.md's text.
+    expect(pageLinkBase(costs, areaPageBlocks(costs, new Map()), "areas/car/status.md")).toBe("areas/car/status.md");
+    const plain = tabs.find((t) => t.slug !== "costs") as NonNullable<(typeof tabs)[number]>;
+    expect(pageLinkBase(plain, areaPageBlocks(plain, files), "areas/car/status.md")).toBe("areas/car/status.md");
+    expect(pageLinkBase(undefined, undefined, "areas/car/status.md")).toBe("areas/car/status.md");
   });
 });

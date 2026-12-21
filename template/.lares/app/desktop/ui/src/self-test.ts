@@ -9,7 +9,11 @@
 import { buildSnapshot, type ChartRow, readVaultFiles } from "@lares/core";
 import { type ComponentType, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { checkSeriesTooltips } from "./chart-tooltip-self-test.tsx";
+import { scanOutline } from "./components/PageOutline.tsx";
 import { DESKTOP, invoke } from "./ipc.ts";
+import { buildOutline } from "./lib/page-outline.ts";
+import { checkMarkdownWidths } from "./markdown-width-self-test.tsx";
 import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
@@ -977,6 +981,23 @@ async function checkHideBrain(root: HTMLElement): Promise<Check[]> {
   return checks;
 }
 
+/** Verify real button activation against Rust without opening an external viewer. */
+async function checkImageLinks(container: Element | null, names: string[]): Promise<string | null> {
+  if (!container) return "missing note";
+  const controls = container.querySelectorAll<HTMLButtonElement>("button[data-local-document]");
+  if (controls.length !== (DESKTOP ? names.length : 0)) return `found ${controls.length} document controls`;
+  if (!DESKTOP) return null;
+  for (const name of names) {
+    const chip = [...controls].find((item) => item.dataset["localDocument"] === `areas/hobby/receipts/${name}`);
+    if (!chip || chip.disabled || chip.tabIndex < 0) return `missing keyboard control for ${name}`;
+    chip.focus({ preventScroll: true });
+    if (chip.hasAttribute("data-document-checked")) return `early validation of ${name}`;
+    chip.click();
+    if (!(await waitFor(() => chip.hasAttribute("data-document-checked")))) return `refused ${name}`;
+  }
+  return null;
+}
+
 /** Mounts the real app and visits every view (spec/ui.md, Views), its dialogs, menus, tooltips and toasts. */
 export async function checkViews(root: HTMLElement, mount: () => void): Promise<Check[]> {
   const checks: Check[] = [];
@@ -1676,6 +1697,41 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
         : kinds,
       rows.join(" + "),
     );
+    const documents = blocks[0]?.querySelector("table");
+    const receipt = "areas/hobby/receipts/sample.pdf";
+    const button = documents?.querySelector<HTMLButtonElement>(`button[data-local-document="${receipt}"]`);
+    const purchaseLink = 'a[href="#/data/dataset/hobby-purchases"]';
+    const log = documents?.querySelector<HTMLAnchorElement>(purchaseLink);
+    const statusLog = root.querySelector(`[data-status-body] ${purchaseLink}`);
+    add(
+      "a composed page resolves table links from its own file and leaves unavailable documents as text",
+      !log || !documents || !statusLog
+        ? `purchase log link in page: ${!!log}, status: ${!!statusLog}`
+        : documents.querySelectorAll("a, button").length !== (DESKTOP ? 2 : 1) ||
+            !["Receipt", "Old receipt", "Drawing", "Caption"].every((label) => documents.textContent?.includes(label))
+          ? "unexpected links or missing table labels"
+          : DESKTOP &&
+              (!button?.textContent?.includes("sample.pdf") ||
+                button.getAttribute("aria-label") !== "Open sample.pdf" ||
+                button.hasAttribute("data-document-checked"))
+            ? "missing filename or document checked before activation"
+            : null,
+      DESKTOP ? "dataset and PDF" : "dataset only",
+    );
+    if (DESKTOP) {
+      button?.click();
+      const checked = await waitFor(() => button?.hasAttribute("data-document-checked"));
+      const refused = await rejects(invoke("open_local_document", { path: "areas/hobby/receipts/invalid.pdf" }));
+      add(
+        "a PDF click reaches the desktop validator without navigation and a renamed executable is refused",
+        !checked || window.location.hash !== "#/areas/hobby"
+          ? "click failed or navigated"
+          : refused === null
+            ? "wrong signature accepted"
+            : null,
+        "simulated open",
+      );
+    }
     const outline = await waitFor(() => root.querySelector("[data-page-outline]"));
     const fade = document.documentElement.hasAttribute("data-page-fade-bottom");
     add("the long Hobby page indicates more content below", fade ? null : "no bottom fade", "bottom fade");
@@ -1698,7 +1754,26 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     } else {
       add("a long page has an outline menu", outline?.querySelector("button") ? null : "missing menu", "Hobby");
     }
+    const status = root.querySelector<HTMLDetailsElement>("[data-status-body]");
+    if (status) status.open = true;
+    add(
+      "the status note resolves its own PNG link",
+      await checkImageLinks(status, ["scan.png"]),
+      DESKTOP ? "PNG checked" : "text only",
+    );
+    log?.click();
+    const reached = await waitFor(
+      () =>
+        window.location.hash === "#/data/dataset/hobby-purchases" &&
+        root.querySelector("main tbody")?.textContent?.includes("Tidewright"),
+    );
+    add(
+      "the purchase log link opens the dataset with its rows",
+      reached ? null : "dataset not reached",
+      "Hobby purchases",
+    );
   }
+  checks.push(...(await guarded("Markdown widths", checkMarkdownWidths)));
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title, chart] of [
     ["#/views/games-by-status", "Games by status", null],
@@ -1789,6 +1864,17 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     const onCosts = window.location.hash;
     const charts =
       (await waitFor(() => root.querySelectorAll('[data-area-tab-views="costs"] [data-chart] svg').length)) ?? 0;
+    // Scan the real cards even when this viewport is too tall to display the outline rail.
+    const costs = root.querySelector('[data-area-tab-views="costs"]');
+    const titles = Array.from(costs?.querySelectorAll('[data-page-kind="view"]') ?? [], (el) =>
+      el.getAttribute("data-page-block"),
+    );
+    const entries = costs ? buildOutline(scanOutline(costs).candidates).map((item) => item.label) : [];
+    add(
+      "the outline lists each chart once in the Costs tab",
+      titles.length === 2 && entries.join("|") === titles.join("|") ? null : `outline: ${entries.join("|")}`,
+      "two chart cards",
+    );
     const current = root.querySelector('[data-area-tabs] a[aria-current="page"]')?.getAttribute("data-area-tab");
     history.back();
     await pause(200);
@@ -2009,6 +2095,33 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "an area's colour tints its icon from the chart palette in the sidebar, the card and the header, in light and dark",
       tintProblem("sidebar and card", listTint) ?? tintProblem("sidebar and header", headerTint),
       `${listTint.palette.light} (light), ${listTint.palette.dark} (dark)`,
+    );
+
+    // Switch icons in the same header without resizing. Measure the first letter, not the h1 box.
+    const offsets: number[] = [];
+    for (const name of ["career", "hobby", "career"]) {
+      sidebar?.querySelector<HTMLAnchorElement>(`a[href="#/areas/${name}"]`)?.click();
+      const page = await settled(root, `#/areas/${name}`);
+      if (page.failed !== null || window.location.hash !== `#/areas/${name}`) break;
+      const title = root.querySelector("main header h1");
+      const icon = title?.querySelector("[data-area-icon]");
+      const back = root.querySelector("main header [data-page-back]");
+      if (!title || !icon || !back) break;
+      const text = document.createTreeWalker(title, NodeFilter.SHOW_TEXT).nextNode();
+      if (!text?.textContent) break;
+      const first = document.createRange();
+      first.setStart(text, 0);
+      first.setEnd(text, 1);
+      const centers = [icon, back, first].map((item) => {
+        const rect = item.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      });
+      offsets.push(Math.max(...centers) - Math.min(...centers));
+    }
+    add(
+      "Back, area icon and title stay aligned across sidebar clicks without a resize",
+      offsets.length === 3 && offsets.every((delta) => delta < 6) ? null : `vertical offsets: ${offsets.join(", ")}`,
+      "Career, Hobby, Career",
     );
 
     // The Views page: groups follow the same area order, and each group lists its views as its area's tabs do.
@@ -2232,6 +2345,11 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   {
     const page = await visit(root, "#/notes/areas/side-projects/inkweather.md");
     const body = root.querySelector("[data-note-body]");
+    add(
+      "a note resolves JPEG and WebP alongside external links",
+      await checkImageLinks(body, ["scan.jpeg", "scan.webp"]),
+      DESKTOP ? "JPEG and WebP checked" : "text only",
+    );
     const chips = [...(body?.querySelectorAll<HTMLAnchorElement>("a[data-external-link]") ?? [])];
     const services = new Set(chips.map((c) => c.dataset["externalLink"]));
     const labels = chips.map((c) => c.textContent ?? "");
@@ -2339,6 +2457,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       { name: "a chart tooltip check ran", ok: false, detail: e instanceof Error ? e.message : String(e) },
     ])),
   );
+  checks.push(...(await guarded("Chart swatches", () => checkSeriesTooltips(Chart))));
   const reach = await probeCompiler().catch((e: unknown) => ({ error: String(e) }) as Record<string, string>);
   const allowed = Object.entries(reach).filter(([k, v]) => k !== "sessionStorage" && !v.startsWith("refused"));
   checks.push({

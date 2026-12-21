@@ -6,6 +6,7 @@ import {
   MAX_VALUE,
   noTooltip,
   placeTooltip,
+  type SwatchSource,
   type TooltipEnv,
   tooltipContent,
 } from "../src/lib/chart-tooltip.ts";
@@ -312,5 +313,141 @@ describe("createChartTooltip", () => {
     const handler = { element: () => ({ setAttribute: (...args: unknown[]) => calls.push(args) }) };
     noTooltip(handler, move(), { tooltip: "a" }, "a");
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("tooltip swatches", () => {
+  const rows = { Experience: "45k", Fun: "30k", Month: "Jan" };
+  const swatchesOf =
+    (colors: Record<string, string | null>): SwatchSource =>
+    (labels) =>
+      labels.map((l) => colors[l] ?? null);
+  const dts = (node: FakeNode | undefined) => node?.children[0]?.children.filter((c) => c.tag === "dt") ?? [];
+
+  test("a matched label gets an aria-hidden swatch with the colour set through CSSOM; the others keep the room", () => {
+    const { env, body } = harness();
+    createChartTooltip(env, swatchesOf({ Experience: "#3f6c9e", Fun: "#b8742a" })).handler(null, move(), {}, rows);
+    const [node] = body.children;
+    const list = node?.children[0];
+    expect(list?.attributes.has("data-swatches")).toBe(true);
+    const [experience, fun, month] = dts(node);
+    for (const [dt, label, color] of [
+      [experience, "Experience", "#3f6c9e"],
+      [fun, "Fun", "#b8742a"],
+    ] as const) {
+      const [swatch, text] = dt?.children ?? [];
+      expect(swatch?.attributes.get("aria-hidden")).toBe("true");
+      expect(swatch?.attributes.has("data-chart-swatch")).toBe(true);
+      expect(swatch?.style["backgroundColor"]).toBe(color);
+      expect(swatch?.children).toHaveLength(0);
+      expect(swatch?.textContent).toBeNull();
+      expect(text?.tag).toBe("span");
+      expect(text?.textContent).toBe(label);
+    }
+    const [gap, text] = month?.children ?? [];
+    expect(gap?.attributes.get("aria-hidden")).toBe("true");
+    expect(gap?.attributes.has("data-chart-swatch-gap")).toBe(true);
+    expect(gap?.attributes.has("data-chart-swatch")).toBe(false);
+    expect(gap?.style["backgroundColor"]).toBeUndefined();
+    expect(text?.textContent).toBe("Month");
+    expect(node?.text()).toEqual(["", "Experience", "45k", "", "Fun", "30k", "", "Month", "Jan"]);
+  });
+
+  test("with no match, no source, a throwing source or text content the tooltip is unchanged", () => {
+    const plain = [
+      ["dt", "Experience"],
+      ["dd", "45k"],
+      ["dt", "Fun"],
+      ["dd", "30k"],
+      ["dt", "Month"],
+      ["dd", "Jan"],
+    ];
+    const throwing: SwatchSource = () => {
+      throw new Error("scale is gone");
+    };
+    for (const source of [undefined, swatchesOf({}), swatchesOf({ Other: "#3f6c9e" }), throwing]) {
+      const { env, body } = harness();
+      createChartTooltip(env, source).handler(null, move(), {}, rows);
+      const list = body.children[0]?.children[0];
+      expect(list?.attributes.has("data-swatches")).toBe(false);
+      expect(list?.children.map((c) => [c.tag, c.textContent])).toEqual(plain);
+    }
+    const { env, body } = harness();
+    createChartTooltip(env, () => ["#3f6c9e"]).handler(null, move(), {}, "Experience");
+    expect(body.children[0]?.children[0]?.tag).toBe("div");
+    expect(body.children[0]?.text()).toEqual(["Experience"]);
+  });
+
+  test("only a plain colour is applied: urls, variables and declarations are refused", () => {
+    for (const bad of [
+      "url(https://x.example/a.png)",
+      "var(--primary)",
+      "red; position: absolute",
+      "transparent",
+      "",
+    ]) {
+      const { env, body } = harness();
+      createChartTooltip(env, swatchesOf({ Experience: bad })).handler(null, move(), {}, rows);
+      expect(body.children[0]?.children[0]?.attributes.has("data-swatches")).toBe(false);
+      expect(body.children[0]?.children[0]?.children[0]?.textContent).toBe("Experience");
+    }
+    const { env, body } = harness();
+    createChartTooltip(env, swatchesOf({ Experience: "url(x)", Fun: "#b8742a" })).handler(null, move(), {}, rows);
+    const [experience, fun] = dts(body.children[0]);
+    expect(experience?.children[0]?.attributes.has("data-chart-swatch")).toBe(false);
+    expect(experience?.children[0]?.style["backgroundColor"]).toBeUndefined();
+    expect(fun?.children[0]?.style["backgroundColor"]).toBe("#b8742a");
+  });
+
+  test("the source gets the labels (never the summary row) and the hovered item", () => {
+    const calls: unknown[][] = [];
+    const { env } = harness();
+    const item = { fill: "#111111" };
+    const many = Object.fromEntries(Array.from({ length: MAX_ROWS + 3 }, (_, i) => [`f${i}`, i]));
+    createChartTooltip(env, (labels, hovered) => {
+      calls.push([labels, hovered]);
+      return labels.map(() => "#3f6c9e");
+    }).handler(null, move(), item, many);
+    const [labels, hovered] = calls[0] ?? [];
+    expect(hovered).toBe(item);
+    expect((labels as string[]).slice(0, 2)).toEqual(["f0", "f1"]);
+    expect((labels as string[]).at(-1)).toBe("");
+  });
+
+  test("the summary row never gets a swatch, even from a source that colours every label", () => {
+    const { env, body } = harness();
+    const many = Object.fromEntries(Array.from({ length: MAX_ROWS + 3 }, (_, i) => [`f${i}`, i]));
+    createChartTooltip(env, (labels) => labels.map(() => "#3f6c9e")).handler(null, move(), {}, many);
+    const all = dts(body.children[0]);
+    expect(all).toHaveLength(MAX_ROWS + 1);
+    expect(all.at(-1)?.children[0]?.attributes.has("data-chart-swatch")).toBe(false);
+    expect(all.at(-1)?.children[1]?.textContent).toBe("…");
+    expect(all[0]?.children[0]?.attributes.has("data-chart-swatch")).toBe(true);
+  });
+
+  test("a change of colour under the same text rebuilds the tooltip; the same colour only repositions", () => {
+    const { env, body, created } = harness();
+    let color = "#3f6c9e";
+    const tip = createChartTooltip(env, (labels) => labels.map((l) => (l === "Experience" ? color : null)));
+    tip.handler(null, move(), {}, rows);
+    const count = created.length;
+    tip.handler(null, move(90, 90), {}, rows);
+    expect(created).toHaveLength(count);
+    color = "#7aa6d6";
+    tip.handler(null, move(90, 90), {}, rows);
+    expect(dts(body.children[0])[0]?.children[0]?.style["backgroundColor"]).toBe("#7aa6d6");
+    expect(body.children).toHaveLength(1);
+  });
+
+  test("a short window keeps whole rows, each with its swatch or gap", () => {
+    const { env, body } = harness();
+    const tip = createChartTooltip(env, swatchesOf({ A: "#3f6c9e", B: "#b8742a", C: "#5a8757" }));
+    tip.handler(null, move(), {}, "first");
+    const node = body.children[0];
+    if (!node) throw new Error("Missing tooltip");
+    node.clientHeight = 60;
+    tip.handler(null, move(), {}, { A: 1, B: 2, C: 3, D: 4, E: 5 });
+    expect(node.text()).toEqual(["", "A", "1", "", "B", "2", "", "…", "3 more"]);
+    expect(dts(node).map((dt) => dt.children[0]?.attributes.has("data-chart-swatch"))).toEqual([true, true, false]);
   });
 });

@@ -14,7 +14,7 @@ mod macos;
 
 use lares_vault_access::external::{check_external_url, open_external};
 use lares_vault_access::settings::{check_settings, read_settings, write_settings};
-use lares_vault_access::{AccessError, Commit, EntryKind, Vault};
+use lares_vault_access::{AccessError, Commit, EntryKind, LocalDocument, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -220,6 +220,47 @@ fn open_external_link(launch: State<'_, Launch>, url: String) -> Result<bool, St
     }
     open_external(&url)?;
     Ok(true)
+}
+
+/// What the UI gets for every refused document, whatever the reason: it never learns whether a private or
+/// protected file exists, only that this link does not open.
+const DOCUMENT_REFUSED: &str = "this document cannot be opened";
+
+/// The rules and the opener for `open_local_document`, with the opener injected so tests can stub it.
+/// A self-test checks the request and returns `false` without ever calling the opener; otherwise `true`
+/// means the opener was started. Every error is the same generic message.
+fn local_document_result(
+    vault: &Vault,
+    path: &str,
+    self_test: bool,
+    opener: impl FnOnce(&LocalDocument) -> Result<(), AccessError>,
+) -> Result<bool, String> {
+    if self_test {
+        return vault
+            .local_document(path)
+            .map(|_| false)
+            .map_err(|_| DOCUMENT_REFUSED.to_string());
+    }
+    vault
+        .open_local_document_with(path, opener)
+        .map(|_| true)
+        .map_err(|_| DOCUMENT_REFUSED.to_string())
+}
+
+/// Opens a PDF or image linked from a note in the system's default application (LARES-110). The path is
+/// vault-relative and passes `vault-access/src/document.rs`; anything else is refused with one generic message.
+/// It runs off the main thread: the check reads the file's first bytes, which may be on a slow disk.
+#[tauri::command]
+async fn open_local_document(launch: State<'_, Launch>, path: String) -> Result<bool, String> {
+    let vault = launch.vault.clone();
+    let self_test = launch.self_test;
+    tauri::async_runtime::spawn_blocking(move || {
+        local_document_result(&vault, &path, self_test, |document| {
+            lares_vault_access::document::open_with_system(document)
+        })
+    })
+    .await
+    .map_err(|_| DOCUMENT_REFUSED.to_string())?
 }
 
 /// The dashboard window stays on its own embedded pages: any other navigation (a link that escaped the UI's
@@ -489,6 +530,7 @@ fn main() -> ExitCode {
             settings_read,
             settings_write,
             open_external_link,
+            open_local_document,
             self_test_report
         ])
         .build(tauri::generate_context!());
@@ -496,12 +538,12 @@ fn main() -> ExitCode {
         Ok(app) => {
             app.run(|_app, _event| {
                 #[cfg(target_os = "macos")]
-                if let tauri::RunEvent::Reopen { .. } = _event {
-                    if let Some(window) = _app.get_webview_window("main") {
-                        let _ = window.unminimize();
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
+                if let tauri::RunEvent::Reopen { .. } = _event
+                    && let Some(window) = _app.get_webview_window("main")
+                {
+                    let _ = window.unminimize();
+                    let _ = window.show();
+                    let _ = window.set_focus();
                 }
             });
             ExitCode::SUCCESS
@@ -567,6 +609,147 @@ mod tests {
         ] {
             assert!(web_self_test_url(&bad).is_err(), "{bad}");
         }
+    }
+
+    /// A fictional vault with one PDF, one renamed program, one private PDF and one link, and a stub opener.
+    fn document_vault() -> (std::path::PathBuf, Vault) {
+        let dir = std::env::temp_dir().join(format!("lares-dashboard-doc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = dir.join("vault");
+        for (path, bytes) in [
+            (".lares/manifest.yaml", b"lares: 0.0.0\n".as_slice()),
+            ("areas/home/manual.pdf", b"%PDF-1.7\n%%EOF\n"),
+            ("areas/home/tool.pdf", b"#!/bin/sh\necho hi\n"),
+            ("private/diary.pdf", b"%PDF-1.7\n%%EOF\n"),
+        ] {
+            std::fs::create_dir_all(vault.join(path).parent().unwrap()).unwrap();
+            std::fs::write(vault.join(path), bytes).unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            vault.join("areas/home/manual.pdf"),
+            vault.join("areas/home/link.pdf"),
+        )
+        .unwrap();
+        let opened = Vault::open(&vault, &[".".to_string()]).unwrap();
+        (dir, opened)
+    }
+
+    #[test]
+    fn open_local_document_opens_checks_only_in_self_test_and_refuses_with_one_message() {
+        let (dir, vault) = document_vault();
+        let calls = std::cell::RefCell::new(Vec::new());
+        let stub = |d: &LocalDocument| {
+            calls.borrow_mut().push(d.path.clone());
+            Ok(())
+        };
+        // Normal run: the stub is the opener, and `true` means it was started once.
+        assert_eq!(
+            local_document_result(&vault, "areas/home/manual.pdf", false, stub),
+            Ok(true)
+        );
+        assert_eq!(calls.borrow().len(), 1);
+        assert!(calls.borrow()[0].ends_with("areas/home/manual.pdf"));
+        // Self-test: the same rules run, nothing is launched, and the answer is `false`.
+        assert_eq!(
+            local_document_result(&vault, "areas/home/manual.pdf", true, stub),
+            Ok(false)
+        );
+        assert_eq!(calls.borrow().len(), 1);
+        // Every refusal is the same generic message, in both modes, and never reaches the opener.
+        let mut refused = vec![
+            "private/diary.pdf",
+            "areas/home/missing.pdf",
+            "areas/home/tool.pdf",
+            "../manual.pdf",
+            "/etc/hosts",
+            "file:///etc/hosts",
+            "areas/home",
+        ];
+        if cfg!(unix) {
+            refused.push("areas/home/link.pdf");
+        }
+        for path in refused {
+            for self_test in [false, true] {
+                assert_eq!(
+                    local_document_result(&vault, path, self_test, stub),
+                    Err(DOCUMENT_REFUSED.to_string()),
+                    "{path} self-test={self_test}"
+                );
+            }
+        }
+        assert_eq!(
+            calls.borrow().len(),
+            1,
+            "refused documents never reach the opener"
+        );
+        // A failing opener is the same generic error: no program name or system detail reaches the UI.
+        let failing = |_: &LocalDocument| Err(AccessError::Io("/usr/bin/open: boom".into()));
+        assert_eq!(
+            local_document_result(&vault, "areas/home/manual.pdf", false, failing),
+            Err(DOCUMENT_REFUSED.to_string())
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The command ACL, from the sources: every command build.rs declares is registered in the invoke handler
+    /// and granted by the one capability, and the capability grants nothing else (no plugin permission).
+    #[test]
+    fn the_capability_grants_exactly_the_declared_commands() {
+        let quoted = |text: &str| -> Vec<String> {
+            text.lines()
+                .filter_map(|l| l.trim().strip_suffix(','))
+                .filter_map(|l| l.strip_prefix('"'))
+                .filter_map(|l| l.strip_suffix('"'))
+                .map(String::from)
+                .collect()
+        };
+        let build = include_str!("../build.rs");
+        let list = &build[build.find("let commands = &[").unwrap()..];
+        let declared = quoted(&list[..list.find("];").unwrap()]);
+        assert!(declared.contains(&"open_local_document".to_string()));
+
+        let source = include_str!("main.rs");
+        let handler = &source[source.find("tauri::generate_handler![").unwrap()..];
+        let handler = &handler[..handler.find("])").unwrap()];
+        let mut registered: Vec<String> = handler
+            .lines()
+            .skip(1)
+            .map(|l| l.trim().trim_end_matches(',').to_string())
+            .filter(|l| !l.is_empty())
+            .collect();
+        let mut sorted = declared.clone();
+        sorted.sort();
+        registered.sort();
+        assert_eq!(
+            registered, sorted,
+            "invoke handler and build.rs list the same commands"
+        );
+
+        let capability: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/main.json")).unwrap();
+        assert_eq!(capability["windows"], serde_json::json!(["main"]));
+        let mut granted: Vec<String> = capability["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap().to_string())
+            .collect();
+        let mut expected: Vec<String> = declared
+            .iter()
+            .map(|c| format!("allow-{}", c.replace('_', "-")))
+            .collect();
+        granted.sort();
+        expected.sort();
+        assert_eq!(
+            granted, expected,
+            "the capability grants each own command and nothing more"
+        );
+        assert!(
+            granted
+                .iter()
+                .all(|p| p.starts_with("allow-") && !p.contains(':'))
+        );
     }
 
     /// What `tauri build` would produce, checked on the compiled context of this `cargo build`:

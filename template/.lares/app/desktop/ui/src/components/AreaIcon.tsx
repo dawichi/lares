@@ -125,3 +125,13 @@ export function AreaIcon(props: {
     />
   );
 }
+
+/** Keep the icon out of balanced line breaking when WebKit reuses the heading on navigation. */
+export function AreaTitle(props: { readonly icon?: unknown; readonly color?: unknown; readonly title: string }) {
+  return (
+    <span className="flex items-start gap-2.5">
+      <AreaIcon icon={props.icon} color={props.color} size={24} className="h-[1lh]" />
+      <span className="min-w-0 wrap-anywhere">{props.title}</span>
+    </span>
+  );
+}

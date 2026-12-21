@@ -21,11 +21,15 @@ import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
 import { sourceLabel } from "../lib/agenda-model.ts";
 import { type FileHistory, fileHistory } from "../lib/history.ts";
+import { resolveLocalDocument } from "../lib/local-documents.ts";
 import { humanize, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { linkTargets } from "../lib/vault-model.ts";
-import { Markdown } from "../markdown.tsx";
+import { type LinkResolver, Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
+import { useVault } from "../vault.tsx";
+
+const NO_DOCUMENTS: ReadonlySet<string> = new Set();
 
 /** The record behind an item, as field → text, plus a note body when the item comes from a note. */
 export function itemRecord(
@@ -128,7 +132,19 @@ export function ItemSheet(props: {
   const copy = useCopy();
   const [action, setAction] = useState<ItemAction | null>(null);
   const record = item === null ? { fields: [] } : itemRecord(item, props.snapshot, props.files);
+  const { state } = useVault();
+  const documents = state.kind === "ready" ? state.documents : NO_DOCUMENTS;
   const targets = useMemo(() => linkTargets(props.snapshot), [props.snapshot]);
+  // Links in the note are relative to the note's own file, never to another page.
+  const links = useMemo<LinkResolver | undefined>(
+    () =>
+      item === null
+        ? undefined
+        : Object.assign((target: string) => resolveLink(item.path, target, targets), {
+            document: (target: string) => resolveLocalDocument(item.path, target, documents),
+          }),
+    [item, targets, documents],
+  );
   const { onClose } = props;
   // A row number may identify a different item after an external edit.
   const source = useRef<string | undefined>(undefined);
@@ -279,10 +295,7 @@ export function ItemSheet(props: {
                 >
                   Note
                 </h3>
-                <Markdown
-                  text={record.body}
-                  links={(target) => (item === null ? null : resolveLink(item.path, target, targets))}
-                />
+                <Markdown text={record.body} {...(links !== undefined ? { links } : {})} />
               </section>
             )}
 

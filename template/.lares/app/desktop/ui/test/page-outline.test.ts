@@ -42,6 +42,10 @@ describe("building the outline", () => {
     const items = buildOutline([block(0, "Costs", 300), block(1, "Costs", 304, 2), block(2, "Costs", 900)]);
     expect(items.map((i) => i.id)).toEqual([0, 2]);
   });
+  test("two view cards with the same title on one row remain separate destinations", () => {
+    const cards = [0, 1].map((id) => ({ ...block(id, "Costs", 300), viewBlock: true }));
+    expect(buildOutline(cards)).toEqual(cards);
+  });
   test("two different blocks with the same top are both kept, in the order found", () => {
     expect(buildOutline([block(0, "Summary", 50), block(1, "Overview", 50)]).map((i) => i.label)).toEqual([
       "Summary",

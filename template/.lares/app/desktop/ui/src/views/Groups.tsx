@@ -8,7 +8,7 @@
 import type { VaultPath, VaultSnapshot } from "@lares/core";
 import FolderOpen from "lucide-react/icons/folder-open";
 import { useMemo } from "react";
-import { AreaIcon } from "../components/AreaIcon.tsx";
+import { AreaTitle } from "../components/AreaIcon.tsx";
 import { Empty, PageHeader } from "../components/common.tsx";
 import { NodeIconView } from "../components/NodeIcon.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
@@ -75,12 +75,7 @@ export function GroupPage(props: {
   return (
     <>
       <PageHeader
-        title={
-          <>
-            <AreaIcon icon={page.icon} size={24} className="mr-2.5 inline-block align-[-0.12em]" />
-            {page.label}
-          </>
-        }
+        title={<AreaTitle icon={page.icon} title={page.label} />}
         description={`${page.members.length} ${page.members.length === 1 ? "place" : "places"} in this group`}
       />
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-group-cards={page.slug}>

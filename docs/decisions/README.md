@@ -27,3 +27,4 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0021](0021-unsigned-releases-tag-pinning-and-agent-review.md) | Unsigned releases for the beta: tag and commit pinning, and the agent's review | Accepted |
 | [0022](0022-durable-recall.md) | Durable recall and audience boundaries | Accepted |
 | [0023](0023-workspaces-and-portability.md) | One memory across independent tools | Accepted |
+| [0024](0024-open-linked-local-documents.md) | Open linked local documents from the desktop dashboard | Accepted |

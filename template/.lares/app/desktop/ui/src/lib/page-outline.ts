@@ -29,6 +29,8 @@ export interface Candidate {
   readonly level: Level;
   /** Distance from the top of the document, in pixels. */
   readonly top: number;
+  /** A view owns its heading. Separate cards can share a title and a grid row. */
+  readonly viewBlock?: boolean;
 }
 
 export type OutlineItem = Candidate;
@@ -50,7 +52,11 @@ export function buildOutline(candidates: readonly Candidate[], max = MAX_ITEMS):
   const kept: Candidate[] = [];
   for (const candidate of sorted) {
     const repeated = kept.some(
-      (k) => k.label === candidate.label && Math.abs(k.top - candidate.top) <= SAME_BLOCK_DISTANCE,
+      (k) =>
+        !candidate.viewBlock &&
+        !k.viewBlock &&
+        k.label === candidate.label &&
+        Math.abs(k.top - candidate.top) <= SAME_BLOCK_DISTANCE,
     );
     if (!repeated) kept.push(candidate);
   }

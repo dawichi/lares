@@ -46,7 +46,8 @@ import {
 const NEVER =
   "table, [role='dialog'], [role='alertdialog'], [data-sidebar], [data-page-outline], [data-outline-skip], [aria-hidden='true'], [hidden]";
 /** Headings and groups inside these are parts of a card or a board, not sections of the page. */
-const PARTS = "[data-view-card], [data-view-board]";
+const VIEW_BLOCK = '[data-page-block][data-page-kind="view"]';
+const PARTS = `[data-view-card], [data-view-board], ${VIEW_BLOCK}`;
 /** The current block is the last one whose top has passed this line (never lower than a quarter of the window). */
 const LINE = 160;
 /** A page change settles this long before the page is scanned again. */
@@ -92,7 +93,7 @@ interface Scan {
 }
 
 /** Reads the blocks of the page: the only place that knows which elements count. */
-function scan(root: Element): Scan {
+export function scanOutline(root: Element): Scan {
   const elements: Element[] = [];
   const candidates: Candidate[] = [];
   const seen = new Set<Element>();
@@ -102,7 +103,7 @@ function scan(root: Element): Scan {
     if (label === "") return;
     seen.add(element);
     const top = element.getBoundingClientRect().top + window.scrollY;
-    candidates.push({ id: elements.length, label, level, top });
+    candidates.push({ id: elements.length, label, level, top, viewBlock: element.matches(VIEW_BLOCK) });
     elements.push(element);
   };
   const allowed = (element: Element, parts: boolean) =>
@@ -124,7 +125,7 @@ function scan(root: Element): Scan {
     add(element, element.textContent, clamp((element.tagName === "H2" ? 1 : 2) + nested(element)));
   }
   for (const element of root.querySelectorAll("[data-view-stat]")) {
-    if (!allowed(element, false)) continue;
+    if (!allowed(element, false) || element.closest(VIEW_BLOCK)) continue;
     // A card that has its own title is listed by that title.
     if (element.closest("[data-view-kind]")?.querySelector("h2, h3") != null) continue;
     add(element, element.getAttribute("aria-label") ?? "Key figures", clamp(2 + nested(element)));
@@ -198,7 +199,7 @@ function useOutline(): Outline {
       }
       tries = 0;
       observe(root);
-      const found = scan(root);
+      const found = scanOutline(root);
       elements.current = found.elements;
       const doc = document.documentElement;
       const built = buildOutline(found.candidates);

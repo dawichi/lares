@@ -4,6 +4,8 @@
 
 ## Releases
 
+Before tagging any release, including a patch, complete the [release checklist](../quality/testing.md#release-checklist) for the exact commit being published.
+
 - Upstream publishes **tagged releases only** (semver, `vX.Y.Z`). One version covers the whole repository (spec, template, app, catalog). Each module also carries its own version in `module.yaml` (Decided). `/setup` and `/upgrade` MUST install a tag, never `main`.
 - Each release has a `migrations/<version>.md` written for agents: what changed, the files affected, manual steps, and how to verify.
 - **Implemented (LARES-067, [ADR 0021](../decisions/0021-unsigned-releases-tag-pinning-and-agent-review.md)):** releases are not signed. The maintainer creates and pushes an annotated tag; there is no allowed-signers file. Fresh setup and upgrade targets must be an annotated tag object that names the release and points at a commit (`ReleaseCache.checkTag` in `cli/src/release.ts`). Setup installs only the commit the user's agent reviewed (`lares setup --commit <sha>`, refused if the tag moved) and records it in `upstream.lock`. Upgrade accepts only a named, newer tag, and its base must still resolve to the locked commit with matching hashes. The trust that remains is the maintainer's GitHub account (two-factor authentication), HTTPS and the agent's review ([setup guide, step 3](../../setup/SETUP.md#3-fetch-and-review-the-release)).
@@ -106,6 +108,8 @@ An upgrade plan lists locally modified `.lares/app/` files that a release also c
 **Upgrading from v0.4.6 to v0.4.7 requires terminal confirmation.** The installed planner flags `core/src/index.ts`, which updates the version and exports area ordering helpers. Review the complete plan, including changes to the dashboard and any local overlaps, then use `lares upgrade apply --tag v0.4.7 --terminal`. See [the guide](../../migrations/v0.4.7.md).
 
 **Upgrading from v0.5.0 to v0.5.1 requires terminal confirmation.** The installed planner flags `core/src/index.ts`, which updates the version, and `desktop/vault-access/src/settings.rs`, whose settings check now lets a start route begin with `groups` (the page of a sidebar group). The thumbnail fix is in `desktop/ui/src/lib/chart-theme.ts`, and the group pages are in the interface and in `core/src/sidebar.ts`. Review the complete plan and any local overlap with those files, then use `lares upgrade apply --tag v0.5.1 --terminal`. See [the guide](../../migrations/v0.5.1.md).
+
+**Upgrading from v0.5.1 to v0.5.2 requires terminal confirmation.** The installed planner flags `core/src/index.ts`, which updates the version, and the desktop crate and shell (`desktop/vault-access/` and `desktop/src-tauri/`: a new `open_local_document` command, its declaration and its capability), as they change what the dashboard may do. Review the complete plan and any local overlap with the interface files, then use `lares upgrade apply --tag v0.5.2 --terminal`. See [the guide](../../migrations/v0.5.2.md).
 
 ## Local first, upstream optional
 

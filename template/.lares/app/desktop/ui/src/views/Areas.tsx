@@ -25,7 +25,7 @@ import History from "lucide-react/icons/history";
 import Maximize2 from "lucide-react/icons/maximize-2";
 import Sparkles from "lucide-react/icons/sparkles";
 import { type ReactNode, useMemo, useState } from "react";
-import { AreaIcon } from "../components/AreaIcon.tsx";
+import { AreaIcon, AreaTitle } from "../components/AreaIcon.tsx";
 import { AreaPageBlocks } from "../components/AreaPageBlocks.tsx";
 import { Empty, PageHeader, SectionTitle, SourceRef, useShowReferences } from "../components/common.tsx";
 import { PromptButton, PromptDialog } from "../components/PromptDialog.tsx";
@@ -53,12 +53,13 @@ import { NativeSelect } from "../components/ui/input.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
 import { relative } from "../dates.ts";
-import { areaPageBlocks, routeParam } from "../lib/area-page-model.ts";
+import { areaPageBlocks, pageLinkBase, routeParam } from "../lib/area-page-model.ts";
+import { resolveLocalDocument } from "../lib/local-documents.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize, leadingTitle, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { type Area, areas, linkTargets, noteBody, tables, viewSpansRow } from "../lib/vault-model.ts";
 import { areaTabRoute } from "../lib/view-groups.ts";
-import { Markdown } from "../markdown.tsx";
+import { type LinkResolver, Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
@@ -104,13 +105,20 @@ function FileMenu(props: { readonly path: string; readonly label: string; readon
   );
 }
 
-function useLinks(from: string) {
+/**
+ * The links of the Markdown in the file at `from`: pages and tables open inside the dashboard and, on the desktop,
+ * local documents open as chips, all relative to that file's own folder (a composed page's folder, not the area's).
+ */
+function useLinks(from: string): LinkResolver {
   const { state } = useVault();
-  const targets = useMemo(
-    () => (state.kind === "ready" ? linkTargets(state.snapshot) : { notes: new Set<string>(), tables: new Map() }),
-    [state],
-  );
-  return (target: string) => resolveLink(from, target, targets);
+  return useMemo(() => {
+    const targets =
+      state.kind === "ready" ? linkTargets(state.snapshot) : { notes: new Set<string>(), tables: new Map() };
+    const documents = state.kind === "ready" ? state.documents : new Set<string>();
+    return Object.assign((target: string) => resolveLink(from, target, targets), {
+      document: (target: string) => resolveLocalDocument(from, target, documents),
+    });
+  }, [state, from]);
 }
 
 /** A view on an area page: the chart in a card, with "Customize this view" in its menu. */
@@ -266,6 +274,8 @@ function AreaDetail(props: {
   // An approved page (v0.5.0) composes its tab; without a page the dashboard can read, the tab is shown as before.
   const pageBlocks =
     current === undefined || current.kind === "data" ? undefined : areaPageBlocks(current, props.files);
+  // A composed page's text resolves its links from the page's own file; the status note keeps its own folder.
+  const pageLinks = useLinks(pageLinkBase(current, pageBlocks, area.note.path));
   // A tab whose page is declared but cannot be shown (missing, private, unreadable) and has no views of its own.
   const pageDeclared =
     current !== undefined && readPages(area.note.frontmatter).pages.some((p) => p.slug === current.slug);
@@ -277,12 +287,7 @@ function AreaDetail(props: {
     <>
       <PageHeader
         back={{ href: href({ view: "areas" }), label: "Back to Areas" }}
-        title={
-          <>
-            <AreaIcon icon={area.icon} color={area.color} size={24} className="mr-2.5 inline-block align-[-0.12em]" />
-            {area.title}
-          </>
-        }
+        title={<AreaTitle icon={area.icon} color={area.color} title={area.title} />}
         {...(area.updated !== undefined
           ? {
               description: `Updated ${dates.date(area.updated, { weekday: false })} · ${relative(props.today, area.updated)}`,
@@ -329,7 +334,7 @@ function AreaDetail(props: {
           )}
           {pageBlocks !== undefined ? (
             <div className="flex flex-col gap-8" data-area-page={current?.slug} data-page-title={current?.label}>
-              <AreaPageBlocks blocks={pageBlocks} links={links} renderView={renderView} />
+              <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} />
               {body.trim() !== "" && (
                 // The status note stays one click away on a custom Overview.
                 <details
@@ -376,7 +381,7 @@ function AreaDetail(props: {
         <DataTab tab={current} snapshot={snapshot} />
       ) : pageBlocks !== undefined ? (
         <div data-area-page={current.slug} data-page-title={current.label}>
-          <AreaPageBlocks blocks={pageBlocks} links={links} renderView={renderView} />
+          <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} />
         </div>
       ) : current.views.length === 0 && pageDeclared ? (
         <Empty icon={<FileText />} title={`${current.label} has nothing to show`}>

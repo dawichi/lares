@@ -11,6 +11,7 @@ fn main() {
         "settings_read",
         "settings_write",
         "open_external_link",
+        "open_local_document",
         "self_test_report",
     ];
     tauri_build::try_build(

@@ -124,6 +124,13 @@ function hobbyPage(): string {
     "",
     "Where the money went, by kind and by month.",
     "",
+    "| Record | Document |",
+    "| --- | --- |",
+    "| [Purchase log](../data/purchases.csv) | [Receipt](../receipts/sample.pdf) |",
+    "| Missing | [Old receipt](../receipts/missing.pdf) |",
+    "| Unsupported | [Drawing](../receipts/drawing.svg) |",
+    "| Text | [Caption](../receipts/caption.txt) |",
+    "",
     "```lares-view",
     "hobby-spend-by-kind",
     "hobby-spend-by-month",
@@ -158,11 +165,26 @@ function personalize(dir: string): void {
   const carTabs = "tabs: [Overview, Costs, Table]\n";
   edit(dir, "areas/car/status.md", carTabs, `${carTabs}view_order:\n  Costs: [car-costs-by-month]\n`);
   const hobbySummary = "summary: Nine purchases and returns recorded, including five games.\n";
-  edit(dir, "areas/hobby/status.md", hobbySummary, `${hobbySummary}pages:\n  Overview: overview.md\n`);
+  edit(dir, "areas/hobby/status.md", hobbySummary, `${hobbySummary}icon: house\npages:\n  Overview: overview.md\n`);
   writeFileSync(join(dir, ".lares/views/hobby-spend-by-month.view.yaml"), HOBBY_MONTH_VIEW);
   writeFileSync(join(dir, ".lares/views/hobby-purchases-by-count.view.yaml"), HOBBY_COUNT_VIEW);
   mkdirSync(join(dir, "areas/hobby/pages"), { recursive: true });
   writeFileSync(join(dir, "areas/hobby/pages/overview.md"), hobbyPage());
+  // Only the signature is needed. The self-test runs the Rust checks without launching a viewer.
+  const receipts = join(dir, "areas/hobby/receipts");
+  mkdirSync(receipts, { recursive: true });
+  writeFileSync(join(receipts, "sample.pdf"), "%PDF-1.4\n% Fictional receipt\n%%EOF\n");
+  writeFileSync(join(receipts, "caption.txt"), "Fictional caption");
+  writeFileSync(join(receipts, "drawing.svg"), "<svg/>");
+  writeFileSync(join(receipts, "invalid.pdf"), "MZ - wrong signature");
+  writeFileSync(join(receipts, "scan.png"), Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
+  writeFileSync(join(receipts, "scan.jpeg"), Buffer.from("ffd8ffe000104a464946000101000000", "hex"));
+  writeFileSync(join(receipts, "scan.webp"), Buffer.from("524946461a0000005745425056503820", "hex"));
+  appendFileSync(join(dir, "areas/hobby/status.md"), "\n[Purchase scan](receipts/scan.png)\n");
+  appendFileSync(
+    join(dir, "areas/side-projects/inkweather.md"),
+    "\n[Sample photo](../hobby/receipts/scan.jpeg) and [Sample image](../hobby/receipts/scan.webp).\n",
+  );
 }
 
 const DEMO = realpathSync(fileURLToPath(new URL("../demo-vault", import.meta.url)));

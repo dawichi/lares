@@ -1,6 +1,7 @@
 /** core's VaultReader port over the desktop app's Rust commands (`vault_list`, `vault_read_text`). */
 import { isRelevantFile, toVaultPath, type VaultPath, type VaultReader } from "@lares/core";
-import { type Entry, invoke } from "./ipc.ts";
+import { DESKTOP, type Entry, invoke } from "./ipc.ts";
+import { isLocalDocumentPath } from "./lib/local-documents.ts";
 
 /** Folders core never needs: not walked, so large trees (framework code, build output) cost nothing. */
 function worthWalking(dir: string): boolean {
@@ -14,20 +15,35 @@ function worthWalking(dir: string): boolean {
 }
 
 export class TauriVaultReader implements VaultReader {
+  /**
+   * The PDF and image files the last walk saw, from the listing's metadata alone (their bytes are never
+   * read). Links to them become chips that open them (components/LocalDocumentChip.tsx).
+   */
+  documents: ReadonlySet<string> = new Set();
+
   async listFiles(): Promise<readonly VaultPath[]> {
     const files: VaultPath[] = [];
-    const walk = async (dir: string): Promise<void> => {
+    const documents = new Set<string>();
+    const walk = async (dir: string, sourcesOnly = false): Promise<void> => {
       const entries = await invoke<Entry[]>("vault_list", { path: dir });
       for (const entry of entries) {
-        if (entry.kind === "directory") {
+        // The Rust listing omits sources unless a subfolder was explicitly allowed. Only collect
+        // document metadata there, never feed source files to the content reader.
+        if (sourcesOnly || entry.path === "sources") {
+          if (!DESKTOP || !entry.path.startsWith(dir === "" ? "sources" : `${dir}/`)) continue;
+          if (entry.kind === "directory") await walk(entry.path, true);
+          else if (isLocalDocumentPath(entry.path)) documents.add(entry.path);
+        } else if (entry.kind === "directory") {
           if (worthWalking(entry.path)) await walk(entry.path);
         } else {
           const path = toVaultPath(entry.path);
           if (path.ok && isRelevantFile(path.path)) files.push(path.path);
+          else if (path.ok && isLocalDocumentPath(path.path)) documents.add(path.path);
         }
       }
     };
     await walk("");
+    this.documents = documents;
     return files;
   }
 

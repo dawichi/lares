@@ -42,6 +42,7 @@ Use the first layer that meets the need.
 | Declarative views | Charts, tables, KPI tiles, boards, area tabs | `.lares/views/*.view.yaml` ([spec](../../spec/views.md), `lares-views` skill) | Yes |
 | Sidebar layout (v0.5.0) | Which built-in pages show, their order, promoted areas, groups and pinned pages | `dashboard.sidebar` in `.lares/manifest.yaml` (this computer's hidden pages and start page are set by the owner in Settings, outside the brain) | Yes (brain file) |
 | Area pages (v0.5.0) | Text and a reading order around the views of one area tab | `pages:` in the area's `status.md` and `areas/<area>/pages/<file>.md` | Yes (brain files) |
+| Linked documents (v0.5.2) | A relative link to a PDF, PNG, JPEG or WebP file in the brain, which the desktop app opens in the default application after a click ([ADR 0024](../decisions/0024-open-linked-local-documents.md)) | An ordinary Markdown link in a note, status page, area page or table cell; no setting, and web mode keeps plain text | Yes (brain files) |
 | Schemas and typed notes | What a record holds | `.lares/schemas/`, notes with a `type` | Yes (vault-owned) |
 | Custom skills | Routines the owner repeats | `.lares/skills/local-<name>/` | Yes (not an upstream path) |
 | Area rules | How one area is written | the area's `AGENTS.md` | Merged by upgrade |

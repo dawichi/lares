@@ -463,7 +463,12 @@ body::after {
   font-variant-numeric: tabular-nums;
 }
 
-/* A chart's tooltip (lib/chart-tooltip.ts): placed by script, never takes the pointer, same look as the app's tooltips. */
+/*
+ * A chart's tooltip (lib/chart-tooltip.ts): placed by script, never takes the pointer, same look as the app's tooltips.
+ * It is as wide as its content up to 22rem (or the window). Past that, the two columns share the room: a label that
+ * fits stays whole ("Experience" beside "45k"), words wrap before anything breaks, and only a word wider than its
+ * column is broken.
+ */
 [data-chart-tooltip] {
   position: fixed;
   width: max-content;
@@ -483,7 +488,7 @@ body::after {
 }
 [data-chart-tooltip] dl {
   display: grid;
-  grid-template-columns: fit-content(45%) minmax(0, 1fr);
+  grid-template-columns: auto auto;
   gap: 0.125rem 0.75rem;
   margin: 0;
 }
@@ -494,6 +499,27 @@ body::after {
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+/*
+ * The swatch before a label (lib/chart-swatch.ts): the colour is set by script from the chart's own scale. Labels
+ * without one keep an empty gap of the same size, so every label in the list starts at the same place.
+ */
+[data-chart-tooltip] dl[data-swatches] dt {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+}
+[data-chart-tooltip] [data-chart-swatch],
+[data-chart-tooltip] [data-chart-swatch-gap] {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: 0.275rem;
+  border-radius: 2px;
+}
+[data-chart-tooltip] [data-chart-swatch] {
+  forced-color-adjust: none;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--background) 70%, transparent);
 }
 
 /* Motion (spec/ui.md): at most 150 ms, and none when the system asks for reduced motion. */
@@ -564,4 +590,15 @@ body::after {
 }
 [data-area-icon][data-area-color="teal"] {
   color: var(--chart-6);
+}
+
+/*
+ * The reading measure of a Markdown note (markdown.tsx) is set as 72ch on the note and registered as a length, so
+ * it is resolved once, at the note's own text size, and every block inherits that width. Without this a heading,
+ * which is set larger, would resolve 72ch against its own size and run wider than the paragraphs around it.
+ */
+@property --md-measure {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
 }

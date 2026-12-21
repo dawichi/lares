@@ -44,6 +44,7 @@ See **"Current state"** at the top of [`work/TODO.md`](work/TODO.md): milestones
 6. **The dashboard never writes to the vault** and has no network access. Do not add a write path, a network permission or a CDN asset to it.
 7. **Hook logic lives only in `lares hook <event>` commands.** Agent adapters (Claude Code, Codex) are thin mappings. Anything that must always hold is enforced by Git hooks (the security floor).
 8. **Tests are deterministic.** Inject the clock (`today`), the platform (path style, OS checks) and the filesystem. No network in unit tests.
+9. **Test every behaviour change, including patch fixes.** Read [Change coverage](quality/testing.md#change-coverage) before implementation. Ship a reproducible regression test with each fix. Exercise new features through their user-visible outcome and check affected existing flows. Reviewers must identify missing coverage. Follow the [release checklist](quality/testing.md#release-checklist) before tagging, even for a one-line fix.
 
 ## Agent safety rules (maintainer)
 

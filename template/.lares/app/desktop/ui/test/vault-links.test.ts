@@ -45,6 +45,19 @@ describe("links between vault pages", () => {
     expect(resolveLink("areas/car/status.md", "%E0%A4%A", targets)).toBeNull();
   });
 
+  test("a composed page resolves its links from the page file, not from status.md", () => {
+    const composed: LinkTargets = {
+      notes: new Set(["areas/car/status.md", "areas/car/pages/costs.md", "areas/car/pages/detail.md"]),
+      tables: new Map([["areas/car/data/costs.csv", { kind: "dataset" as const, name: "car.costs" }]]),
+    };
+    const page = "areas/car/pages/costs.md";
+    expect(resolveLink(page, "detail.md", composed)).toBe("#/notes/areas/car/pages/detail.md");
+    expect(resolveLink("areas/car/status.md", "detail.md", composed)).toBeNull();
+    expect(resolveLink(page, "../status.md", composed)).toBe("#/areas/car");
+    expect(resolveLink(page, "../data/costs.csv", composed)).toBe("#/data/dataset/car.costs");
+    expect(resolveLink(page, "data/costs.csv", composed)).toBeNull();
+  });
+
   test("titles", () => {
     expect(humanize("finance-ledger")).toBe("Finance ledger");
     expect(leadingTitle("\n# Car\n\nText")).toBe("Car");

@@ -14,9 +14,10 @@
 //! - Text reads are capped (20 MB by default) and must be valid UTF-8.
 //!
 //! There is no vault write, rename or delete function, by design. The [`settings`] module writes only the
-//! dashboard's own preferences file, outside the vault. The only program it runs is `git`, with fixed
-//! arguments and no shell, for the Changes view ([`Vault::git_log`], [`Vault::git_commit`],
-//! [`Vault::git_diff`]; rules in the `git` module).
+//! dashboard's own preferences file, outside the vault. The programs it runs are `git`, with fixed arguments
+//! and no shell, for the Changes view ([`Vault::git_log`], [`Vault::git_commit`], [`Vault::git_diff`]; rules in
+//! the `git` module), the system's URL opener for a checked https link ([`external`]) and the system's file
+//! opener for a checked PDF or image in the vault ([`Vault::open_local_document`]; rules in [`document`]).
 
 use std::fmt;
 use std::fs;
@@ -60,6 +61,11 @@ pub enum AccessError {
     NotARepository,
     /// Git could not run, failed, timed out or printed something unexpected.
     Git(String),
+    /// A symbolic link or reparse point on the way to a local document, or a path that is not its own
+    /// canonical form.
+    Link(String),
+    /// A local document whose extension or first bytes are not one of the four allowed types.
+    Unsupported(String),
 }
 
 impl fmt::Display for AccessError {
@@ -82,6 +88,8 @@ impl fmt::Display for AccessError {
             Self::InvalidCommit(c) => write!(f, "{c}: not a full commit id"),
             Self::NotARepository => write!(f, "the vault is not a Git repository (no .git folder)"),
             Self::Git(m) => write!(f, "{m}"),
+            Self::Link(p) => write!(f, "{p}: a link, or not its own canonical path"),
+            Self::Unsupported(p) => write!(f, "{p}: not a PDF, PNG, JPEG or WebP document"),
         }
     }
 }
@@ -107,6 +115,8 @@ impl AccessError {
             Self::InvalidCommit(_) => "invalid-commit",
             Self::NotARepository => "not-a-repository",
             Self::Git(_) => "git",
+            Self::Link(_) => "link",
+            Self::Unsupported(_) => "unsupported-document",
         }
     }
 }
@@ -343,9 +353,11 @@ impl Vault {
     }
 }
 
+pub mod document;
 pub mod external;
 mod git;
 pub mod settings;
+pub use document::{DocumentKind, LocalDocument};
 pub use git::{
     ChangedFile, Commit, CommitDetail, DIFF_MAX_BYTES, Diff, FILES_MAX, FileStatus, LOG_MAX, Log,
 };

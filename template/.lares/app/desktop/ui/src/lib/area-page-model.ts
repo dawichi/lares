@@ -22,6 +22,18 @@ export function areaPageBlocks(tab: AreaTab, files: ReadonlyMap<VaultPath, strin
   return read.ok ? composePage(withoutLeadingTitle(read.body), tab.views) : undefined;
 }
 
+/**
+ * The file a tab's Markdown text belongs to, which its relative links are resolved from: the page file when the tab
+ * shows a composed page, else the area's `status.md`. The status note shown beside a page keeps `status.md`.
+ */
+export function pageLinkBase(
+  tab: Pick<AreaTab, "page"> | undefined,
+  blocks: readonly PageBlock[] | undefined,
+  statusPath: string,
+): string {
+  return blocks !== undefined && tab?.page !== undefined ? tab.page.path : statusPath;
+}
+
 /** A dashboard route as the sidebar actions take it: the address without the leading `#/`. */
 export function routeParam(address: string): string {
   return address.replace(/^#\/?/, "");

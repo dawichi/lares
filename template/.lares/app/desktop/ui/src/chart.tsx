@@ -7,13 +7,16 @@
  * - Vega runs in the page with its expression interpreter (`ast: true`): no eval, no 'unsafe-eval'. Its loader
  *   refuses every request; the renderer is SVG.
  * - Tooltips use a custom handler (lib/chart-tooltip.ts): text nodes only, no native `title`, none on thumbnails.
+ *   A label that is a value of the chart's own colour scale gets a swatch in that scale's live colour
+ *   (lib/chart-swatch.ts).
  */
 import type { ChartRow } from "@lares/core";
 import { useEffect, useRef, useState } from "react";
 import { parse, View } from "vega";
 import { expressionInterpreter } from "vega-interpreter";
+import { colorEntries, colorScaleNames, swatchColors } from "./lib/chart-swatch.ts";
 import { type ChartTokens, themedSpec } from "./lib/chart-theme.ts";
-import { createChartTooltip, noTooltip } from "./lib/chart-tooltip.ts";
+import { createChartTooltip, noTooltip, type SwatchSource } from "./lib/chart-tooltip.ts";
 import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
 
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
@@ -124,8 +127,20 @@ export default function Chart(props: {
     let view: View | null = null;
     let cancelled = false;
     const thumbnail = props.thumbnail === true;
+    // The colour scales the finished chart paints marks with; read from the live view at each tooltip, so the swatch
+    // is the colour the chart has now.
+    let colorScales: string[] = [];
+    const swatches: SwatchSource = (labels, item) => {
+      const live = view;
+      if (live === null || colorScales.length === 0) return [];
+      return swatchColors(
+        labels,
+        colorEntries(colorScales, (name) => live.scale(name)),
+        item,
+      );
+    };
     // Thumbnails show no tooltip, not even Vega's native `title`; a view's chart shows one themed element.
-    const tooltip = thumbnail ? null : createChartTooltip();
+    const tooltip = thumbnail ? null : createChartTooltip(undefined, swatches);
     const spec = {
       ...themedSpec(props.chart, props.rows, {
         tokens: tokens(),
@@ -137,6 +152,7 @@ export default function Chart(props: {
     compileInWorker(spec)
       .then((compiled) => {
         if (cancelled) return;
+        colorScales = colorScaleNames(compiled);
         const runtime = parse(vegaWithRows(compiled, props.rows) as never, undefined, { ast: true });
         view = new View(runtime, {
           expr: expressionInterpreter,

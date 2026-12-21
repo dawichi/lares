@@ -1,6 +1,36 @@
 # Testing and CI Strategy
 
-**Status:** M1 implemented: unit, property, contract-fixture and CLI integration tests run with `bun run test`; Linux CI runs on every push (first run green on 2026-12-07). E2E and install tests are still proposed.
+The [development guide](../development.md) gives the commands and isolation requirements. The following rules apply to contributors, reviewers and release agents.
+
+## Change coverage
+
+1. **Map the impact first.** List the affected journeys, entry points and consumers of shared code. For each changed behaviour, name the observable outcome, the most likely failure and an adjacent behaviour that must stay intact. Use representative combinations where features interact.
+2. **Turn reports into permanent tests.** Recreate each reported bug with the smallest fictional fixture. Run the test against the broken behaviour and confirm it fails for the reported reason, then verify the fix. If the original environment is unavailable, record that limitation and test the closest reproducible boundary. Never copy a personal brain into a fixture.
+3. **Cover new features in the same change.** Automate the main journey, a meaningful edge or failure case and compatibility with existing behaviour. Include the default with the feature absent when adding optional configuration. For refactors, verify existing tests protect the affected paths and fill gaps before changing them.
+4. **Test where failure is observable.** Keep data permutations in fast unit or contract tests. Exercise wiring in the built dashboard self-test or CLI integration suite. A handler, a valid URL or a successful compile alone cannot prove the user reached the intended result.
+5. **Keep tests reliable.** Use deterministic inputs, wait for observable state and assert specific results. Investigate intermittent failures. Do not remove assertions, skip tests or extend timeouts just to obtain a pass.
+
+Use the relevant rows below when choosing coverage. These are examples of what to test, not a claim that every combination is covered.
+
+| Surface | Automated evidence to collect |
+|---|---|
+| Pages, links, menus and shortcuts | Activate the real control, check the destination and distinctive content or side effect. Exercise Back, focus or Escape where relevant. Include missing targets and alternate entry points such as search. |
+| Charts and previews | Exercise both the full view and thumbnail when they share logic. Compile Vega-Lite, attach fixture rows and run Vega's parser. Check rendered marks in the built app for rendering changes. Include relevant empty, null, zero, negative, single-row, layered or interactive cases. |
+| Tables, boards, stats and Markdown | Check visible values, order and counts with representative data. Test empty and malformed input, escaping, filtering and fallback without silently losing or duplicating content. |
+| Personalization and modules | Compare fresh and customized brains, installed and absent modules, changed or stale routes and local overrides. Verify settings isolation and that existing content remains intact. |
+| CLI, storage and upgrades | Run the real command against throwaway fixtures. Assert exit status, output and resulting files. Exercise refusal and recovery, including preservation of previous data on failure. |
+
+For changes crossing surfaces, follow the journey across them. For example, open a group, select a member, verify its page, go Back and check that the full Areas page still includes areas outside that group. For privacy-sensitive paths, assert excluded content stays absent from results, previews and diagnostics.
+
+## Release checklist
+
+These checks apply equally to patch and feature releases. The release agent records the evidence in the review or handoff. This checklist requires human or agent review alongside CI.
+
+- [ ] Compare the candidate with the previous release. Map each fix and feature to named automated tests and their observed outcomes. Review shared consumers for regressions. Add missing tests before shipping.
+- [ ] Run the [full local suite](../development.md#4-the-full-local-suite-gitfull-suitesh) on stable sources. For dashboard changes rebuild and run both desktop and web self-tests. For setup, upgrade or backup changes run the isolated end-to-end rehearsal. Repeat affected checks after edits.
+- [ ] Record the candidate SHA, CI run link, required job outcomes, local results and remaining platform or manual gaps. Identify the specific risk and any manual verification when automation cannot reproduce an environment. A test count alone is insufficient.
+- [ ] Verify the push workflow succeeded for that exact commit on `main`. Check Linux and macOS validation, both dashboard jobs and Rust path rules individually. A skipped, pending or failed required job blocks publication. Report experimental Windows failures separately.
+- [ ] Stop for unresolved regressions or missing evidence on changed behaviour. Recheck the remote head before tagging. Tag only the verified commit with maintainer authorization.
 
 ## Demo vault
 
@@ -27,6 +57,16 @@ The pre-commit check at design scale is about 3× under the budget. Re-measure w
 On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bun 1.4.4, five contract-doctor runs took 29–31 ms in-process and 50–60 ms wall clock. Three self-test runs per mode reached Agenda in 115–121 ms from React mount in desktop and 102–114 ms in web mode. These numbers include snapshot loading and the self-test's 50 ms poll interval. Since LARES-062 the Raw data table pages through every row, newest first, so no record is hidden.
 
 **Dashboard UI checks (LARES-062).** Pure presentation logic has unit tests in `desktop/ui/test/` (agenda board and month grid, date formats, link resolution, table queries, and WCAG AA contrast of every token pair read from `styles.css`). Both self-tests cover every page, the sidebar, dialogs, menus, tooltips, toasts and settings persistence, the bundled fonts, the agenda item sheet and the chart theme (LARES-063), area tabs, table/stat/board views with their record sheet, the chart defaults on Car costs by kind, status colours and calendar pills (LARES-064), and fail on any CSP violation or injected `<style>` element. That full walkthrough asserts the demo vault's content, so it runs only on the demo vault; on any other vault, such as a fresh one from `/setup`, `--self-test` runs the checks every vault passes (startup, every page every vault has, local folder scope, settings, CSP), bounded well inside the app's 120 s limit (LARES-067, `desktop/ui/src/self-test-scope.ts` and its test). `selftest:desktop` runs both: the demo copy and a fresh vault built from the template. `desktop/ui/test/chart-theme.test.ts` checks the theme's rules on plain specs, and the thumbnails of hover bands and parameter filters through Vega-Lite's compiler and Vega's parser, which is where a dangling parameter shows up (v0.5.1), and `desktop/ui/test/chart-tooltip.test.ts` the chart tooltip's text-only content, limits, placement and dismissal against a stand-in document (v0.4.7). The demo walkthrough hovers a real Vega mark and checks text-only rendering, dismissal and thumbnail suppression. It also checks Back and Escape after expansion. A temporary copy sets area and view order and a tinted icon for checks in both themes, and a sidebar with two groups for the group pages (v0.5.1): the walkthrough checks that a group's name links to its page and opens it while its arrow only toggles, that the page for Money (Career then Finance) holds exactly those two Areas cards in that order while the Areas page still lists every area, that a tab placed in Household is a card with its label and origin, that Back from either member returns to the group, that Cmd/Ctrl+K finds the group, and that the start-page choice lists it and an unknown group is not found. `ui/test/{sidebar-model,start-route,dashboard-search,route-label,group-route}.test.ts` and `core/test/{sidebar,brain-settings}.test.ts` cover the addresses, members, owners, duplicates, fallbacks, search, route and schema, and `fixtures/conformance/settings.json` runs the same `groups/<slug>` start-route cases in Rust and TS. Screenshot generation skips these fixture changes. `scripts/dashboard-screenshots.ts` captures every page in light and dark mode at 1440×900 in a headless Chrome or Chromium (`LARES_CHROME`), on a Git copy of the demo vault, for a design review; it is a review aid, not part of the suite.
+
+**Evidence for v0.5.2 (linked local documents; each item is observed on the release commit by the release checklist).** Use fictional fixtures only, in a throwaway vault, and a stub launcher that records its calls. Cover the user-visible journey and each refusal, not only the pure helpers:
+
+- *The chip:* a note, a status page, a composed area page and a table cell each link to a PDF, PNG, JPEG and WebP file; the built app shows a control with the real file name, takes keyboard and pointer activation, and the stub is called once, with the checked path, only after the click. Loading, hovering, focusing, searching and walking every page call it zero times, and no file content is read before the click (the existing reads are the only ones).
+- *Refusals in Rust, with the same cases through the command:* absolute, `..`, `.`, empty-segment, backslash, `:` and NUL paths; a link as the file and as a folder above it; `.git`, `node_modules`, `private` and `workspaces`; `sources/` without and with opt-in; a folder, and where the platform allows it a pipe; an extension without its signature, a signature with another extension, a truncated or empty file, a polyglot-looking name and an unsupported type. Each starts nothing. Missing files and unsupported extensions stay plain text. A listed file with a mismatched signature fails on activation, `file:` is still refused, `https://` chips and note links are unchanged, and web mode renders plain text with no endpoint.
+- *Self-tests never launch:* `--self-test` returns the outcome and the stub records no call. The capability list contains the new command and no `core:`, `shell`, `fs` or `opener` permission.
+- *Link base:* a composed page's relative note, area and document links resolve from the page file; a status page and an ordinary note keep their base; a stale link falls back to plain text.
+- *Readable Markdown and layout:* in the built app at a wide and a narrow window, prose is no wider than 72ch and a table and a code block use the available width and scroll inside their own box (the page itself has no horizontal scroll). The outline lists each Costs chart once and preserves separate charts that share a title; the area and group icon, Back arrow and first letter stay aligned across consecutive sidebar clicks in WebKit.
+- *Chart tooltips:* compare each matching swatch with a rendered line in both themes. Check short and long labels, non-series rows, no categorical scale, field text containing markup, thumbnail suppression and the unchanged content security policy.
+- *Residual risks to record, not to claim as tested:* the race between the checks and the launch, the content of a valid file and the behaviour of the owner's viewer, and Linux and Windows launchers.
 
 **Web self-test report channel (v0.4.7, test-only).** The web self-test's full walkthrough reports 100+ checks, more than a request line carries (Bun rejected a 16 KiB query with 431 before reaching the server), so the UI sends them as a body: `PUT /api/self-test-report` with `Content-Type: application/json`, through the same `web()` helper that saves settings (`desktop/ui/src/ipc.ts`). `lares serve` accepts that request **only when started with `selfTest: true`** (`scripts/selftest-web.ts`). It keeps the same token, `Host`, `Origin` and `Sec-Fetch-Site` rules, and then checks the body: a JSON array of one or more checks, each exactly `{ name, ok, detail }` (non-empty string, boolean, string), at most 5000 checks, 4 MiB in all (read with a cap, so a body without a declared length is cut off too), names up to 1000 and details up to 64 KiB characters. Any other body is refused (415, 400 or 413) and delivers nothing. An accepted report is resolved in memory for the harness and never written to disk. Normal mode is unchanged: the route is not a PUT target (405 like every other write, `Allow: GET`), and `GET /api/self-test-report` stays an unknown API (404); the report's old query-string form is gone. No limit was lowered and no check dropped. `cli/test/serve-self-test.test.ts` covers a report over 32 KiB, the normal-mode refusal, auth and the invalid-request cases.
 
@@ -62,18 +102,15 @@ On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bu
 
 Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no dependence on the host's Git config (tests set `user.name`, `core.hooksPath` and `init.defaultBranch` explicitly).
 
-## CI (Decided scope: Linux-only while private)
+## CI jobs
 
 GitHub Actions on every push and PR, configured in `.github/workflows/ci.yml`:
 
-- **Linux (required once branch protection exists):** `bun install --frozen-lockfile`, `bun run check` (Biome with `--error-on-warnings`, links, demo sync, crate age, licenses, audit-ignore review dates), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`, the end-to-end setup and backup test; and the desktop path rules (fmt, clippy, tests), crate age and `cargo audit`.
+- **Linux (required):** `bun install --frozen-lockfile`, `bun run check` (Biome with `--error-on-warnings`, links, demo sync, crate age, licenses, audit-ignore review dates), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`, the end-to-end setup and backup test; and the desktop path rules (fmt, clippy, tests), crate age and `cargo audit`.
 - **macOS and Linux, public only (LARES-090):** `validate-macos` (typecheck, tests, doctor, the end-to-end test) and `desktop` (the UI and Tauri builds, `selftest:desktop` and `selftest:web`; Linux under `xvfb`). They run only when the repository is public, or on a manual run (`workflow_dispatch`).
 - **Windows, experimental (LARES-081):** tests, the UI and Tauri builds and `--self-test`, with `continue-on-error`: never required, and a failure doesn't fail the run.
 
-Branch protection (required checks, CI-004) is not available for private repositories on the current plan; the maintainer sets it up after the switch to public ([maintainer-only steps](../delivery-plan.md#maintainer-only-steps-in-order)). Least-privilege `permissions: contents: read`, job timeouts, Bun cache (CI-005/006).
-
-**Deferred:** a macOS and Windows matrix, including Tauri builds, switches on when the repository goes public (Actions minutes become free). Until then macOS is verified locally during development, and Windows support is kept cheap through tested adapters.
-
+The workflow uses read-only repository permissions and job timeouts. Check the actual run before tagging, including jobs conditional on repository visibility.
 
 ## Focused evolution tests
 

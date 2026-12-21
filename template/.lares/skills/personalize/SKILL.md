@@ -27,7 +27,7 @@ Read `about/profile.md`, `lares today --json` and the existing views in `.lares/
 | Theme, density, date format, week start, agenda mode | Preferences | `dashboard.preferences` in `.lares/manifest.yaml`; keep every other key |
 | A chart, table, numbers or a pipeline | Declarative view | A file in `.lares/views/`; follow the `lares-views` skill |
 | Which pages the sidebar shows, in what order, and which areas stand out (v0.5.0) | Sidebar layout | `dashboard.sidebar` in `.lares/manifest.yaml`; see [dashboard.md](dashboard.md), "Sidebar". Hiding or opening on a page for one computer is the owner's, in the dashboard's Settings |
-| Words and a reading order around the views of one area tab (v0.5.0) | Area page | `pages:` in the area's `status.md` and a file under `areas/<area>/pages/`; see [dashboard.md](dashboard.md), "Area pages" |
+| Words and a reading order around the views of one area tab (v0.5.0) | Area page | `pages:` in the area's `status.md` and a file under `areas/<area>/pages/`; see [dashboard.md](dashboard.md), "Area pages". Since v0.5.2 its relative links resolve from the page file, and a link to a PDF, PNG, JPEG or WebP file in the brain opens on the desktop app after a click |
 | Recurring structure for a kind of thing | Typed notes or a registry field | A schema in `.lares/schemas/` (see `.lares/skills/lares-memory/workflows.md`, "Choose a shape") |
 | A routine the owner repeats ("do my Friday review") | Custom skill | `.lares/skills/local-<name>/SKILL.md`, see section 4 |
 | A rule for one area | Area instructions | That area's `AGENTS.md`; the owner approves the wording |

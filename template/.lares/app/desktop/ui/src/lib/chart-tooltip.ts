@@ -5,10 +5,13 @@
  * - is built only from text nodes (`textContent`), never markup, so a vault value can't inject anything;
  * - is positioned with CSSOM properties (allowed under `style-src 'self'`), fixed, clamped to the viewport;
  * - is `pointer-events: none`, so it never steals the pointer from the chart (no flicker);
- * - listens for dismissal (Escape, scroll, window blur) only while it is visible, and removes everything on `destroy`.
+ * - listens for dismissal (Escape, scroll, window blur) only while it is visible, and removes everything on `destroy`;
+ * - marks a label with a colour swatch when the chart tells it the label's series colour (lib/chart-swatch.ts).
  *
  * The pure parts (content, placement) are unit-tested without a DOM (test/chart-tooltip.test.ts).
  */
+
+import { safeColor } from "./chart-swatch.ts";
 
 /** The longest a value or a field name is shown, in characters. */
 export const MAX_VALUE = 120;
@@ -104,6 +107,12 @@ export type VegaTooltipHandler = (
 /** Vega's hide event; the show event is `pointermove`. */
 const HIDE_EVENT = "mouseout";
 
+/**
+ * The swatch colour of each label (null for none), asked per tooltip and per hovered mark. A label that matches no
+ * series of the chart must get null. Anything it throws only means no swatches.
+ */
+export type SwatchSource = (labels: readonly string[], item: object | null) => readonly (string | null)[];
+
 /** The parts of the page the tooltip uses, so a test can supply a stand-in. */
 export interface TooltipEnv {
   readonly document: Document;
@@ -121,7 +130,7 @@ export interface ChartTooltip {
 /** A handler for charts that show no tooltip (thumbnails): it also keeps Vega from writing a native `title`. */
 export const noTooltip: VegaTooltipHandler = () => {};
 
-export function createChartTooltip(env: TooltipEnv = { document, window }): ChartTooltip {
+export function createChartTooltip(env: TooltipEnv = { document, window }, swatches?: SwatchSource): ChartTooltip {
   const { document: doc, window: win } = env;
   let node: HTMLElement | null = null;
   let shown = false;
@@ -149,7 +158,19 @@ export function createChartTooltip(env: TooltipEnv = { document, window }): Char
     win.removeEventListener("scroll", onDismiss, scrolling);
   }
 
-  function build(content: TooltipContent): HTMLElement {
+  /** One colour (or null) per row; the "… N more" summary row never has one. */
+  function colorsOf(content: TooltipContent, item: object | null): (string | null)[] {
+    if (content.kind !== "rows" || swatches === undefined) return [];
+    try {
+      const labels = content.rows.map((row) => (row.field === "…" ? "" : row.field));
+      const colors = swatches(labels, item);
+      return labels.map((label, i) => (label === "" ? null : (colors[i] ?? null)));
+    } catch {
+      return [];
+    }
+  }
+
+  function build(content: TooltipContent, colors: readonly (string | null)[]): HTMLElement {
     if (node === null) {
       node = doc.createElement("div");
       node.setAttribute("role", "tooltip");
@@ -162,9 +183,24 @@ export function createChartTooltip(env: TooltipEnv = { document, window }): Char
       children.push(line);
     } else {
       const list = doc.createElement("dl");
-      for (const row of content.rows) {
+      // Once any label has a swatch, every label gets the same room for one, so the labels stay aligned.
+      const aligned = colors.some((color) => safeColor(color) !== null);
+      if (aligned) list.setAttribute("data-swatches", "");
+      for (const [i, row] of content.rows.entries()) {
         const name = doc.createElement("dt");
-        name.textContent = row.field;
+        if (aligned) {
+          // Whatever the source returns, only a plain colour is ever applied as a style.
+          const color = safeColor(colors[i]);
+          const swatch = doc.createElement("span");
+          swatch.setAttribute("aria-hidden", "true");
+          swatch.setAttribute(color === null ? "data-chart-swatch-gap" : "data-chart-swatch", "");
+          if (color !== null) swatch.style.backgroundColor = color;
+          const label = doc.createElement("span");
+          label.textContent = row.field;
+          name.append(swatch, label);
+        } else {
+          name.textContent = row.field;
+        }
         const value = doc.createElement("dd");
         value.textContent = row.value;
         list.append(name, value);
@@ -195,7 +231,9 @@ export function createChartTooltip(env: TooltipEnv = { document, window }): Char
       hide();
       return;
     }
-    const next = JSON.stringify(content);
+    const itemObject = typeof item === "object" ? item : null;
+    const colors = colorsOf(content, itemObject);
+    const next = JSON.stringify([content, colors]);
     if (!shown) {
       win.addEventListener("keydown", onKey);
       win.addEventListener("blur", onDismiss);
@@ -203,7 +241,7 @@ export function createChartTooltip(env: TooltipEnv = { document, window }): Char
     }
     if (!shown || next !== key) {
       // Rebuild and measure only when the content changes; moving along a mark just repositions.
-      const element = build(content);
+      const element = build(content, colors);
       element.style.left = "0px";
       element.style.top = "0px";
       if (!shown) doc.body.append(element);
@@ -213,7 +251,7 @@ export function createChartTooltip(env: TooltipEnv = { document, window }): Char
         while (limit > 0 && element.scrollHeight > element.clientHeight) {
           limit = Math.max(0, Math.min(limit - 1, Math.floor((limit * element.clientHeight) / element.scrollHeight)));
           const shorter = tooltipContent(raw, limit);
-          if (shorter) build(shorter);
+          if (shorter) build(shorter, colorsOf(shorter, itemObject));
         }
       }
       const box = element.getBoundingClientRect();

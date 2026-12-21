@@ -1,6 +1,7 @@
 /** Refreshes the vault through the Rust reader and shares the snapshot with every view (read-only). */
 import { buildSnapshot, readVaultFiles, type VaultPath, type VaultSnapshot } from "@lares/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { DESKTOP } from "./ipc.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
 export type VaultState =
@@ -11,6 +12,8 @@ export type VaultState =
       readonly snapshot: VaultSnapshot;
       /** The text of every file read (for Markdown bodies). */
       readonly files: ReadonlyMap<VaultPath, string>;
+      /** PDF and image files in the brain (paths only, never read): the targets of document chips. */
+      readonly documents: ReadonlySet<string>;
       readonly name: string;
       /** Today in the vault's timezone (manifest.yaml `vault.timezone`). */
       readonly today: string;
@@ -40,9 +43,17 @@ export function todayIn(timezone: string, now = new Date()): string {
   }
 }
 
+/** The previous document set when nothing changed (so links keep their identity), else the new one. */
+function sameSet(previous: VaultState | undefined, next: ReadonlySet<string>): ReadonlySet<string> {
+  const before = previous?.kind === "ready" ? previous.documents : undefined;
+  return before !== undefined && before.size === next.size && [...next].every((p) => before.has(p)) ? before : next;
+}
+
 export async function loadVault(previous?: VaultState): Promise<VaultState> {
   try {
-    const files = await readVaultFiles(new TauriVaultReader());
+    const reader = new TauriVaultReader();
+    const files = await readVaultFiles(reader);
+    const documents = DESKTOP ? sameSet(previous, reader.documents) : new Set<string>();
     const now = new Date();
     if (
       previous?.kind === "ready" &&
@@ -54,6 +65,7 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
         kind: "ready",
         name: previous.name,
         files: previous.files,
+        documents,
         snapshot: previous.snapshot,
         today: todayIn(timezone, now),
         checked: now.getTime(),
@@ -61,7 +73,7 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
     }
     const snapshot = buildSnapshot(files);
     const { name, timezone } = manifestVault(snapshot);
-    return { kind: "ready", snapshot, files, name, today: todayIn(timezone, now), checked: now.getTime() };
+    return { kind: "ready", snapshot, files, documents, name, today: todayIn(timezone, now), checked: now.getTime() };
   } catch (error) {
     return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
   }

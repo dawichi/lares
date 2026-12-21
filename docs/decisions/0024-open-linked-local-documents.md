@@ -1,0 +1,32 @@
+# ADR 0024 — Open linked local documents from the desktop dashboard
+
+Accepted for v0.5.2 on 2026-12-21, with the maintainer's explicit approval of the desktop capability, the threat-model change and this record. Extends ADR 0005 and ADR 0020 (links in notes). Replaces no decision: the dashboard still writes nothing to the vault and still makes no network request. The implementation is unreleased until the [release checklist](../quality/testing.md#release-checklist) has passed for the exact commit.
+
+## Context
+
+A note, an area page or a table cell can mention a file the owner keeps in the vault: a statement, a scan, a photo. Until now the dashboard showed such a link as plain text, so the owner had to find the file by hand. [ADR 0020](0020-work-and-freelance-vaults-backup-choice-and-links.md) made an `https://` link a chip that starts the system browser, through the only command that starts another program. Opening a local file is a second, different capability: the input is a path in the vault instead of a public URL, and the program that receives it is whichever application the owner's system associates with that file type.
+
+## Decision
+
+- **One narrow, explicit command.** The desktop app adds `open_local_document({ path })`. It runs only when the owner activates a chip. Page load, render, hover, focus and search never call it. The self-test can validate a request but never launches a viewer.
+- **The chip shows the real file name.** A link in desktop Markdown (a note, a status page, a composed area page or a table cell) whose target is an existing PDF, PNG, JPEG or WebP file in an allowed place becomes an accessible chip labelled with the file's own name (the last segment of the resolved path), never the link's text, so the text cannot disguise what opens. Its accessible name is `Open <filename>`. A distinct link label appears beside the chip. The decision uses only metadata the dashboard already holds from its existing directory reads. The renderer never receives the file bytes. Rust reads up to 16 bytes per signature check on activation.
+- **Rust decides, whatever the UI sent.** The command accepts a vault-relative path that is already clean and normalized (`/` separators, no empty, `.` or `..` segment, no absolute or drive path, backslash, `:` or NUL). It then requires, before anything starts:
+  - the path lies under the launch allow-list (`dashboard.allow`), and under `sources/` only for a subfolder the owner opted into;
+  - no protected name on the way, ignoring case: any hidden (dot-prefixed) segment, which includes `.git` and `.lares`; `node_modules`; the `private`, `restricted` and `local-only` folders that context and search skip; a top-level `workspaces`; a folder that is an application or package bundle; and names that are unsafe on Windows, wherever the vault lives, so that a synced vault stays safe;
+  - no symbolic link in the file or in any folder from the vault root down (stricter than the read commands, which only refuse links that escape), and the canonical path equals the requested one;
+  - a regular file (not a folder, device, socket or pipe);
+  - an extension and a leading signature that agree, for exactly four types: PDF (`.pdf`, `%PDF-` followed by a digit), PNG (`.png`, PNG signature and IHDR header), JPEG (`.jpg` or `.jpeg`, `FF D8 FF`) and WebP (`.webp`, `RIFF` and `WEBP`). Reading the first bytes to check the signature is the only content read, and it never leaves Rust.
+- **No shell.** The system's own launcher for default applications starts directly, with the checked path as one argument that cannot be taken for an option, without waiting. No `shell`, `fs` or `opener` plugin is added, and no `file:` URL is ever produced or accepted.
+- **Everything else stays as it is.** Unlisted targets and unsupported extensions stay plain text. A listed file can still fail validation when activated. A note link, a table link and an `https://` chip behave as before, and `file:` stays refused. **Web mode** (`lares serve`) keeps the same links as plain text: it has no endpoint that opens anything, and remains a read-only API.
+- **Self-tests never launch.** In `--self-test` the command applies every check and returns the outcome without starting an application. Tests drive the real checks with a stub launcher, on fictional fixtures.
+- **Relative links in composed area pages resolve from the page file itself** (`areas/<area>/pages/<name>.md`), so a link to a neighbouring document works where the author wrote it. A status page and an ordinary note keep their existing base. This is a behaviour change for links already written in composed pages, described in the migration guide.
+
+## Consequences
+
+The dashboard gains its second way to start another program. The capability list is `launch_info`, `vault_*`, `settings_*`, `open_external_link` and `open_local_document`, with no `core:` permission. The threat model records what it does and does not protect against.
+
+- **Not a safety guarantee about content.** A signature and extension prove the kind of file, not that its content is harmless. A crafted PDF or image can still target the viewer that opens it, and that application runs outside Lares' hardening. A vault written by a compromised agent can contain such a file. Mitigations are the real file name on the chip, the explicit click, the closed list of four types, and the owner's own viewer settings. Opening an unexpected file remains the owner's decision.
+- **Check and use are not atomic.** Between the checks and the launcher's own open, a local process that can write inside the vault could replace the file or swap a folder for a link. The checks run twice, the second time immediately before the launch with the file's identity and length required to be unchanged, and the launcher receives the canonical path, which narrows the window and does not close it. Such a process can already read the whole plain-text vault, so the accepted residual risk is a different file opening in the owner's viewer.
+- **Viewer behaviour is outside Lares.** The default application may follow links inside a document, ask for a network resource, or be misconfigured so that a type opens in an unexpected program. Lares does not choose or sandbox it.
+- **Desktop only and platform scope.** The command is tested on macOS. Linux and Windows remain experimental and have no extra claim.
+- The release checklist has to show, with fixtures and a stub launcher, that each refusal holds and that the chip, the click and the stub's single call are wired together.
