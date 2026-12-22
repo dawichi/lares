@@ -2,7 +2,9 @@
  * A disposable local index. The command line and the dashboard search the same records.
  *
  * Search is a lookup over what the vault says, not a judgment about what is true now: results are ranked by
- * how well they match, never by date, and every hit cites the file and line to read.
+ * how well they match, never by date, and every hit cites the file and line to read. Two small nudges keep the
+ * current state ahead of the dated past on a tie: an area's `status.md` gains 2 points and its `history.md` gives
+ * up 6 unless the query names history (v0.5.3). They only reorder; no hit is dropped, and a clearly better match in history still comes first.
  */
 import { parseMarkdown } from "./frontmatter.ts";
 import { parseFirstTable } from "./registry-table.ts";
@@ -418,8 +420,20 @@ function termScore(doc: Indexed, term: Term): number {
   return places === 0 ? 0 : best + places - 1;
 }
 
+/** An area's dated history (`areas/<area>/history.md`): it says how things got here, not where they stand. */
+const HISTORY_NOTE = /^areas\/[^/]+\/history\.md$/;
+/** Points a history note gives up, and a status note gains (+2), so the current state leads a tie. A hit is never removed. */
+const HISTORY_PENALTY = 6;
+
 /** Null when the entry does not have everything the query asks for. */
 function rank(entry: Entry, doc: Indexed, units: readonly Unit[], words: readonly string[]): number | null {
+  const score = rankText(entry, doc, units, words);
+  return score !== null && entry.kind === "note" && HISTORY_NOTE.test(entry.path) && !words.includes("history")
+    ? Math.max(score - HISTORY_PENALTY, 1)
+    : score;
+}
+
+function rankText(entry: Entry, doc: Indexed, units: readonly Unit[], words: readonly string[]): number | null {
   let score = entry.path.endsWith("/status.md") ? 2 : 0;
   for (const unit of units) {
     let direct = 0;

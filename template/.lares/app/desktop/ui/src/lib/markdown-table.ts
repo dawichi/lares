@@ -4,16 +4,18 @@
  * squeezed. A long cell, such as a description, is the one that wraps, and the table scrolls sideways in its
  * wrapper once even that is not enough.
  */
+import { inlineText, parseInline } from "./markdown-inline.ts";
 
 /** The longest visible text, in characters, that a cell keeps on one line. */
 export const COMPACT_CELL_MAX = 32;
 
-/** The text a reader sees for a cell: emphasis and code marks are dropped, a link keeps only its words. */
+/**
+ * The text a reader sees for a cell, read the way the renderer reads it: marks (bold, emphasis, strike) and code
+ * marks are dropped, a link keeps its words (and an https address its short label), and punctuation that is only
+ * text, such as the `_` of `snake_case` or a lone `~`, counts.
+ */
 export function visibleCellText(cell: string): string {
-  return cell
-    .replace(/\[([^\]]+)\]\([^)\s]+\)/g, "$1")
-    .replace(/[`*_]/g, "")
-    .trim();
+  return inlineText(parseInline(cell)).trim();
 }
 
 /** True when the cell is short enough to stay on one line. An empty cell counts as short. */

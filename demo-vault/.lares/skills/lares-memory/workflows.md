@@ -8,7 +8,7 @@ Search the person, organisation and topic. Give, on one screen: what the meeting
 
 ## Debrief
 
-Take the owner's account as it comes. Pull out outcomes, decisions, commitments and open points, ask at most one or two questions that change a record, then file and reconcile. Draft a follow-up message only if asked; the owner sends it.
+Take the owner's account as it comes. Pull out outcomes, decisions, commitments and open points, ask at most one or two questions that change a record, then file and reconcile: rewrite what changed in the area's `status.md`, and add the dated meeting entry to its `history.md` only if it is worth keeping (see `status-history.md` beside this file). Draft a follow-up message only if asked; the owner sends it.
 
 ## Handoff
 

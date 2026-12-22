@@ -86,6 +86,8 @@ export const ISSUE_CODES = {
     "A `lares-view` block in an area page names a view placed on another tab, area or page (warning: the name is skipped)",
   "framework.page-view-duplicate":
     "A `lares-view` block in an area page places the same view more than once (warning: the first place wins)",
+  "status.accumulated-history":
+    "An area's status.md reads like a log: many dated entries, with a long page or struck-through and superseded lines (warning, a hint: keep the current state there and move dated entries to history.md; nothing is moved automatically)",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",
 } as const;
 

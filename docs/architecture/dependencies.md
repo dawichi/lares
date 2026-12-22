@@ -55,7 +55,7 @@ Direct crates are pinned exactly in `Cargo.toml`. No Tauri plugins.
 |---|---|---|---|
 | `tauri` | 2.12.7 (`custom-protocol` always on) | Desktop shell ([0005](../decisions/0005-tauri-desktop-with-hardened-web-fallback.md)) | **Installed** (LARES-040) |
 | `tauri-build` | 2.7.6 (build) | Embeds the config, the UI and the capability ACL | **Installed** (LARES-040) |
-| `serde` / `serde_json` | 1.0.228 / 1.0.154 | IPC types. `serde` 1.0.229 (with `serde_core` and `serde_derive`) was yanked upstream on 2026-12-09 and `cargo audit --deny warnings` refused it; pinned back to 1.0.228 (2025-09-27), the newest non-yanked release at least 14 days old (1.0.230 was a day old). Move forward once a release passes the 14-day rule | **Installed** (LARES-040) |
+| `serde` / `serde_json` | 1.0.228 / 1.0.157 | IPC types. `serde` 1.0.229 (with `serde_core` and `serde_derive`) was yanked upstream on 2026-12-09 and `cargo audit --deny warnings` refused it; pinned back to 1.0.228 (2025-09-27), the newest non-yanked release at least 14 days old (1.0.230 was a day old). Move forward once a release passes the 14-day rule | **Installed** (LARES-040) |
 | `lares-vault-access` | path crate, std only | All path and allow-list rules | **Implemented** (LARES-040) |
 
 The resolved tree has about 440 crates (`Cargo.lock`, committed; every build uses `--locked`).
@@ -80,8 +80,7 @@ Installed in LARES-040, for the dashboard UI: `vite` 8.3.8, `@vitejs/plugin-reac
   - every crates.io package in `desktop/Cargo.lock` must appear in `scripts/data/crate-dates.json` (publish dates from crates.io) and have been published at least 14 days before the lock last changed;
   - `bun run check` runs it offline, and CI also re-fetches 20 random records from crates.io to catch a tampered record;
   - `--refresh` adds the dates of new crates, and `--fix` pins each too-new crate to the newest semver-compatible release that is old enough (`cargo update --precise`).
-- **Exceptions** (security fixes newer than 14 days), listed with their reason in `scripts/data/crate-age-exceptions.json`:
-  - `pin-project-lite` 0.2.19 (2026-12-02), a soundness fix. Every 0.2.7–0.2.18 release is yanked, so no older usable 0.2.x exists. The entry is removed once the release is 14 days old.
+- The release age exceptions in `scripts/data/crate-age-exceptions.json` are empty as of 2026-12-22. The lock now uses `serde_json` 1.0.157 and no longer needs its three advisory ignores.
 - **Crate advisories:** CI runs `cargo audit` from the official `cargo-audit` 0.23.0 release binary, pinned by SHA-256. RustSec publishes no checksum file, so the hash was recorded from the downloaded release.
 - **Advisory ignores (`scripts/data/audit-ignores.json`):** every advisory fails CI unless it has a dated ignore with a reason, a review date and who approved it; `scripts/audit-ignores.ts` fails once a review date passes or Tauri changes. Standing rule (maintainer, 2026-12-08):
   - an agent may add an ignore itself only when **all three** hold: (a) the crate already has a maintainer-approved ignore; (b) the fix exists but is under 14 days old; (c) the reason states why Lares isn't exposed. It reports each one to the maintainer afterwards;

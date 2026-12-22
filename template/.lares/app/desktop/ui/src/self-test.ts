@@ -13,10 +13,13 @@ import { checkSeriesTooltips } from "./chart-tooltip-self-test.tsx";
 import { scanOutline } from "./components/PageOutline.tsx";
 import { DESKTOP, invoke } from "./ipc.ts";
 import { buildOutline } from "./lib/page-outline.ts";
+import { checkRichMarkdown } from "./markdown-rich-self-test.tsx";
 import { checkMarkdownWidths } from "./markdown-width-self-test.tsx";
 import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
+
+import { checkZoom } from "./zoom-self-test.tsx";
 
 export interface Check {
   readonly name: string;
@@ -2483,6 +2486,8 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     ])),
   );
   checks.push(...(await guarded("Chart swatches", () => checkSeriesTooltips(Chart))));
+  checks.push(...(await guarded("Rich Markdown", checkRichMarkdown)));
+  checks.push(...(await guarded("Zoom", () => checkZoom(root, Chart))));
   const reach = await probeCompiler().catch((e: unknown) => ({ error: String(e) }) as Record<string, string>);
   const allowed = Object.entries(reach).filter(([k, v]) => k !== "sessionStorage" && !v.startsWith("refused"));
   checks.push({

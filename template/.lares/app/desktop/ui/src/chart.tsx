@@ -6,6 +6,9 @@
  * - The page validates the result as plain JSON shaped like a Vega spec (vega-spec.ts), then attaches rows.
  * - Vega runs in the page with its expression interpreter (`ast: true`): no eval, no 'unsafe-eval'. Its loader
  *   refuses every request; the renderer is SVG.
+ * - The theme makes choices from the container's width when the chart is drawn (the cap on a bar, whether labels lie
+ *   flat, how many ticks), and Vega only stretches the finished chart on a resize. So the chart is drawn again when
+ *   its container ends up `REDRAW_PX` wider or narrower than it was drawn for: a zoom, a window resize or the sidebar.
  * - Tooltips use a custom handler (lib/chart-tooltip.ts): text nodes only, no native `title`, none on thumbnails.
  *   A label that is a value of the chart's own colour scale gets a swatch in that scale's live colour
  *   (lib/chart-swatch.ts).
@@ -21,6 +24,11 @@ import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
 
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
 document.dispatchEvent(new Event("lares:chart-module-loaded"));
+
+/** How much the container's width may change, in CSS pixels, before the chart is drawn again for the new width. */
+export const REDRAW_PX = 8;
+/** A resize is acted on once it has been still for this long, so a drag redraws once, not on every frame. */
+const REDRAW_AFTER_MS = 150;
 
 const refused = () => Promise.reject(new Error("Lares views can't load data: the rows come from your brain."));
 const noLoading = { load: refused, sanitize: refused, http: refused, file: refused };
@@ -121,9 +129,30 @@ export default function Chart(props: {
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // The width the chart was drawn for, and a counter that asks for another drawing when the container's width moved on.
+  const drawnFor = useRef(0);
+  const [redraw, setRedraw] = useState(0);
+  useEffect(() => {
+    const element = container.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    let timer: number | undefined;
+    const observer = new ResizeObserver(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (Math.abs(element.clientWidth - drawnFor.current) >= REDRAW_PX) setRedraw((n) => n + 1);
+      }, REDRAW_AFTER_MS);
+    });
+    observer.observe(element);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `redraw` only asks for another drawing, at the container's width now.
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
+    drawnFor.current = element.clientWidth || 600;
     let view: View | null = null;
     let cancelled = false;
     const thumbnail = props.thumbnail === true;
@@ -144,7 +173,7 @@ export default function Chart(props: {
     const spec = {
       ...themedSpec(props.chart, props.rows, {
         tokens: tokens(),
-        width: element.clientWidth || 600,
+        width: drawnFor.current,
         ...(thumbnail ? { thumbnail: true } : {}),
       }),
       data: { name: DATA_NAME },
@@ -172,7 +201,7 @@ export default function Chart(props: {
       view?.finalize();
       tooltip?.destroy();
     };
-  }, [props.chart, props.rows, props.thumbnail]);
+  }, [props.chart, props.rows, props.thumbnail, redraw]);
   if (error !== null) {
     return (
       <p role="alert" className="font-mono text-xs text-danger">

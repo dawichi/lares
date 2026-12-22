@@ -246,3 +246,123 @@ describe("ranking and citations", () => {
     }
   });
 });
+
+// v0.5.3: an area's `status.md` is the current state and its optional `history.md` says how it got there. Search
+// nudges the current state ahead on a tie, and never drops a hit. All data below is fictional.
+describe("current status and area history", () => {
+  const STATUS = [
+    "---",
+    "type: status",
+    "area: garden",
+    "updated: 2026-12-01",
+    "summary: The garden plan.",
+    "---",
+    "# Garden",
+    "",
+    "Raised cedar beds along the south fence.",
+    "",
+    "Dated changes: [history.md](history.md).",
+    "",
+  ].join("\n");
+  const HISTORY = [
+    "# History",
+    "",
+    "2026-11-02: Considered ground beds along the south fence.",
+    "2026-11-20: Chose raised cedar beds; ground beds dropped.",
+    "",
+  ].join("\n");
+  const garden = (history = HISTORY, historyPath = "areas/garden/history.md") =>
+    vault({ "areas/garden/status.md": STATUS, [historyPath]: history });
+  const paths = (hits: ReturnType<typeof findContext>): string[] => hits.map((h) => `${h.path}`);
+
+  test("the current state leads a tie, and the dated past is still listed after it", () => {
+    const hits = findContext(garden(), "cedar beds");
+    expect(paths(hits)).toEqual(["areas/garden/status.md", "areas/garden/history.md"]);
+    expect(hits[0]?.score).toBeGreaterThan(hits[1]?.score ?? Number.POSITIVE_INFINITY);
+    // The same text under another file name scores exactly the 6 points more that the history note gives up.
+    const control = findContext(garden(HISTORY, "areas/garden/log.md"), "cedar beds");
+    const plain = control.find((h) => h.path === "areas/garden/log.md")?.score ?? 0;
+    expect(plain - (hits[1]?.score ?? 0)).toBe(6);
+    expect(control.find((h) => h.path === "areas/garden/status.md")?.score).toBe(hits[0]?.score);
+  });
+
+  test("an explicit history question keeps the dated past in the results and the current state beside it", () => {
+    // A query that names the history file puts it first.
+    expect(paths(findContext(garden(), "history"))).toEqual(["areas/garden/history.md", "areas/garden/status.md"]);
+    // The status note links to its history and both match the words, so both are returned, none lost.
+    expect(paths(findContext(garden(), "garden history"))).toEqual([
+      "areas/garden/history.md",
+      "areas/garden/status.md",
+    ]);
+    // A dated fact exists only in history; a query for it finds it, with its own line.
+    expect(where(findContext(garden(), "2026-11-02"))).toEqual(["areas/garden/history.md:3"]);
+    expect(paths(findContext(garden(), "ground beds"))).toEqual(["areas/garden/history.md"]);
+  });
+
+  test("a clearly better match in history outranks a weak one in the current status", () => {
+    const status = STATUS.replace("Dated changes", "Ground beds were discussed. Dated changes");
+    const history = HISTORY.replace("# History", "# Ground beds");
+    const hits = findContext(
+      vault({ "areas/garden/status.md": status, "areas/garden/history.md": history }),
+      "ground beds",
+    );
+    expect(paths(hits)).toEqual(["areas/garden/history.md", "areas/garden/status.md"]);
+  });
+
+  test("the nudge only reorders: the same hits come back with and without a history file name", () => {
+    const set = (entries: ReturnType<typeof vault>, query: string) =>
+      findContext(entries, query)
+        .map((h) => `${h.path.replace(/history\.md$|log\.md$/, "X")}:${h.line}`)
+        .sort();
+    for (const query of ["cedar beds", "beds", "south", "fence", "dropped", "raised cedar", "2026-11-20", "garden"]) {
+      expect(set(garden(), query)).toEqual(set(garden(HISTORY, "areas/garden/log.md"), query));
+    }
+  });
+
+  test("a history hit with only a weak match is kept, never scored away", () => {
+    const history = "# Notes\n\nSomething about a pergola was once discussed.\n";
+    const hits = findContext(garden(history), "pergola");
+    expect(where(hits)).toEqual(["areas/garden/history.md:3"]);
+    expect(hits[0]?.score).toBeGreaterThanOrEqual(1);
+  });
+
+  test("only an area's own history note is nudged", () => {
+    const text = "# Notes\n\nCedar beds along the south fence.\n";
+    const entries = vault({
+      "areas/garden/status.md": `${STATUS}`,
+      "areas/garden/history.md": text,
+      "areas/garden/pages/history.md": text,
+      "areas/garden/archive/history.md": text,
+      "knowledge/history.md": text,
+      "history.md": text,
+    });
+    const scores = new Map<string, number>(findContext(entries, "cedar beds").map((h) => [`${h.path}`, h.score]));
+    expect(scores.size).toBe(6);
+    const plain = scores.get("knowledge/history.md") ?? 0;
+    expect(scores.get("areas/garden/pages/history.md")).toBe(plain);
+    expect(scores.get("areas/garden/archive/history.md")).toBe(plain);
+    expect(scores.get("history.md")).toBeGreaterThanOrEqual(plain);
+    expect(scores.get("areas/garden/history.md")).toBeLessThan(plain);
+  });
+
+  test("a registry row is found beside the history note and keeps its own, higher score", () => {
+    const entries = vault({
+      ...SCHEMAS,
+      "areas/garden/status.md": STATUS,
+      "areas/garden/history.md": HISTORY,
+      "loops.md": registry("loops", "| id | title |", "| L-001 | Cedar beds quote |"),
+    });
+    const hits = findContext(entries, "cedar beds");
+    expect(paths(hits)).toContain("loops.md");
+    expect(paths(hits)).toContain("areas/garden/history.md");
+    expect(hits.find((h) => h.path === "areas/garden/history.md")?.score).toBeLessThan(
+      hits.find((h) => h.path === "loops.md")?.score ?? 0,
+    );
+  });
+
+  test("the order is stable whatever order the entries arrive in", () => {
+    const forward = garden();
+    const backward = [...forward].reverse();
+    expect(where(findContext(backward, "cedar beds"))).toEqual(where(findContext(forward, "cedar beds")));
+  });
+});

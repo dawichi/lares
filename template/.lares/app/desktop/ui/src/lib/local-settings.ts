@@ -1,6 +1,7 @@
 /**
  * What the dashboard's own settings file holds (spec/ui.md, Settings; docs/operations/sidebar-settings.md): the
- * preferences, the sidebar's state and, per brain, the sidebar pages it hides and the page it opens on. The file
+ * preferences, the sidebar's state and, per brain, the sidebar pages it hides, the page it opens on and, in the
+ * desktop app, how far its window is zoomed. The file
  * itself is reached only through the `SettingsStore` a caller passes (`settings.tsx` gives it the two IPC commands).
  */
 import {
@@ -14,8 +15,10 @@ import {
   parseBrainKey,
   parseHiddenPages,
   parsePreferences,
+  parseZoom,
   SETTINGS_MAX_BYTES,
   SETTINGS_MAX_ENTRIES,
+  ZOOM_DEFAULT,
 } from "@lares/core";
 
 /** One brain's local choices; an absent field means "no local choice". */
@@ -24,6 +27,8 @@ export interface BrainSettings {
   readonly hidden?: readonly HideablePage[];
   /** The route the dashboard opens on, without `#/` (`areas/health/charts`). */
   readonly start?: string;
+  /** The desktop window's zoom in percent (50 to 200 in steps of 10). The UI never stores 100, but a stored 100 is kept as it is. */
+  readonly zoom?: number;
 }
 
 export interface LocalSettings {
@@ -51,7 +56,9 @@ export function parseLocalSettings(text: string): LocalSettings {
         parsed.scope,
         parsed.setting === "hide"
           ? { ...current, hidden: parseHiddenPages(raw as string) ?? [] }
-          : { ...current, start: raw as string },
+          : parsed.setting === "zoom"
+            ? { ...current, zoom: parseZoom(raw as string) ?? ZOOM_DEFAULT }
+            : { ...current, start: raw as string },
       );
     }
     return { preferences, sidebar, brains };
@@ -65,6 +72,7 @@ function entries(settings: LocalSettings): Record<string, string> {
   for (const [scope, brain] of settings.brains) {
     if (brain.hidden !== undefined) result[brainKey(scope, "hide")] = formatHiddenPages(brain.hidden);
     if (brain.start !== undefined) result[brainKey(scope, "start")] = brain.start;
+    if (brain.zoom !== undefined) result[brainKey(scope, "zoom")] = String(brain.zoom);
   }
   return result;
 }
@@ -94,15 +102,24 @@ export function brainOf(settings: LocalSettings, scope: string | null): BrainSet
 export function withBrain(
   settings: LocalSettings,
   scope: string,
-  change: { readonly hidden?: readonly HideablePage[] | undefined; readonly start?: string | undefined },
+  change: {
+    readonly hidden?: readonly HideablePage[] | undefined;
+    readonly start?: string | undefined;
+    readonly zoom?: number | undefined;
+  },
 ): LocalSettings {
   const current = brainOf(settings, scope);
   const hidden = "hidden" in change ? change.hidden : current.hidden;
   const start = "start" in change ? change.start : current.start;
+  const zoom = "zoom" in change ? change.zoom : current.zoom;
   const brains = new Map(settings.brains);
   brains.delete(scope);
-  if (hidden !== undefined || start !== undefined)
-    brains.set(scope, { ...(hidden !== undefined ? { hidden } : {}), ...(start !== undefined ? { start } : {}) });
+  if (hidden !== undefined || start !== undefined || zoom !== undefined)
+    brains.set(scope, {
+      ...(hidden !== undefined ? { hidden } : {}),
+      ...(start !== undefined ? { start } : {}),
+      ...(zoom !== undefined ? { zoom } : {}),
+    });
   return { ...settings, brains };
 }
 
@@ -135,6 +152,7 @@ export function brainChange(scope: string, change: Parameters<typeof withBrain>[
   const targets = [
     ...("hidden" in change ? [brainKey(scope, "hide")] : []),
     ...("start" in change ? [brainKey(scope, "start")] : []),
+    ...("zoom" in change ? [brainKey(scope, "zoom")] : []),
   ];
   return { targets, apply: (settings) => withBrain(settings, scope, change) };
 }

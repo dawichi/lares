@@ -11,11 +11,12 @@ import {
   type PreferenceKey,
   type Preferences,
   vaultPreferences,
+  ZOOM_DEFAULT,
 } from "@lares/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useToast } from "./components/ui/toast.tsx";
 import { type DateFormat, formatDate, formatLongDate, formatMonth } from "./dates.ts";
-import { invoke } from "./ipc.ts";
+import { DESKTOP, invoke } from "./ipc.ts";
 import { type BrainScope, validatedBrainScope } from "./lib/brain-scope.ts";
 import {
   brainChange,
@@ -30,6 +31,7 @@ import {
   sidebarChange,
   type withBrain,
 } from "./lib/local-settings.ts";
+import { type ZoomAction, ZoomController, zoomAction } from "./lib/zoom.ts";
 import { useVault } from "./vault.tsx";
 
 export { EMPTY_SETTINGS, type LocalSettings, parseLocalSettings, serializeLocalSettings };
@@ -76,6 +78,23 @@ interface SettingsValue {
   readonly restoreBrainDefaults: () => void;
   /** "saved" once the file was written; "failed" while a choice isn't saved: it applies until the dashboard closes. */
   readonly persistence: "idle" | "saved" | "failed";
+  /**
+   * The desktop window's zoom for this brain, in percent (50 to 200 in steps of 10; 100 when there is no choice). It is
+   * the zoom last asked for, and goes back to the saved one when a save fails: the window zooms when the choice is saved.
+   */
+  readonly zoom: number;
+  /** False in web mode (the browser zooms itself) and while this brain can't be told apart. */
+  readonly zoomAvailable: boolean;
+  /** Sets the zoom to a step of the range; anything else is ignored. */
+  readonly setZoom: (percent: number) => void;
+  readonly zoomBy: (action: ZoomAction) => void;
+  /** The last zoom asked for and a counter that grows with every ask, so the indicator shows again at an end of the range. */
+  readonly zoomNotice: ZoomNotice | null;
+}
+
+export interface ZoomNotice {
+  readonly percent: number;
+  readonly seq: number;
 }
 
 const SettingsContext = createContext<SettingsValue | null>(null);
@@ -140,6 +159,51 @@ export function SettingsProvider(props: {
 
   const scopeId = scope.kind === "ready" ? scope.id : null;
   const brain = useMemo(() => brainOf(local, scopeId), [local, scopeId]);
+
+  // Zoom (docs/operations/sidebar-settings.md): applied by the app when the choice is saved, so unlike the other choices
+  // it can't "apply until the dashboard closes": a failed save puts it back at the saved zoom (lib/zoom.ts).
+  const [zoom, setZoomState] = useState(() => brainOf(props.initial, scopeId).zoom ?? ZOOM_DEFAULT);
+  const [zoomNotice, setZoomNotice] = useState<ZoomNotice | null>(null);
+  const zoomSeq = useRef(0);
+  const zoomer = useMemo(() => {
+    if (!DESKTOP || scopeId === null) return null;
+    const initial = brainOf(props.initial, scopeId).zoom ?? ZOOM_DEFAULT;
+    return new ZoomController(
+      initial,
+      // 100 is the default: it is stored as no entry at all.
+      async (percent) => {
+        const result = await saveSettings(
+          brainChange(scopeId, { zoom: percent === ZOOM_DEFAULT ? undefined : percent }),
+        );
+        return result.ok ? result : { ok: false, message: result.message };
+      },
+      (event) => {
+        setZoomState(event.percent);
+        zoomSeq.current += 1;
+        setZoomNotice({ percent: event.percent, seq: zoomSeq.current });
+        if (event.kind === "failed")
+          toast({
+            title: "Couldn't change the zoom",
+            description: `The window stays at ${event.percent}%. ${event.message}`,
+            tone: "danger",
+          });
+      },
+    );
+  }, [scopeId, props.initial, toast]);
+  const setZoom = useCallback((percent: number) => zoomer?.set(percent), [zoomer]);
+  const zoomBy = useCallback((action: ZoomAction) => zoomer?.apply(action), [zoomer]);
+  // The keyboard works wherever the focus is, as in a browser; web mode has no listener, so the browser keeps its own.
+  useEffect(() => {
+    if (zoomer === null) return;
+    const onKey = (event: KeyboardEvent) => {
+      const action = zoomAction(event);
+      if (action === null) return;
+      event.preventDefault();
+      zoomer.apply(action);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [zoomer]);
   const setBrain = useCallback(
     (delta: Parameters<typeof withBrain>[2]) => {
       if (scopeId !== null) change(brainChange(scopeId, delta));
@@ -169,6 +233,11 @@ export function SettingsProvider(props: {
       setStartPage,
       restoreBrainDefaults,
       persistence,
+      zoom,
+      zoomAvailable: zoomer !== null,
+      setZoom,
+      zoomBy,
+      zoomNotice,
     }),
     [
       preferences,
@@ -182,6 +251,11 @@ export function SettingsProvider(props: {
       setStartPage,
       restoreBrainDefaults,
       persistence,
+      zoom,
+      zoomer,
+      setZoom,
+      zoomBy,
+      zoomNotice,
     ],
   );
   return <SettingsContext.Provider value={value}>{props.children}</SettingsContext.Provider>;

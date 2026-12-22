@@ -1,5 +1,5 @@
 {
-  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A closed allow-list: only the keys of desktop/vault-access/src/settings-allow.txt (core SETTINGS_ALLOW), each with one of its values, and the per-brain keys b.<16 hex>.hide and b.<16 hex>.start of core brain-settings.ts with their one value shape each; anything else is refused before it is written. A case may give `repeat` (that many key/value pairs) or `repeatSegment` (a start route whose second segment has that many characters).",
+  "description": "The dashboard's own settings file, outside the vault (spec/ui.md, Settings). The same cases run in Rust (desktop/vault-access) and TS (cli/src/serve/settings.ts). A closed allow-list: only the keys of desktop/vault-access/src/settings-allow.txt (core SETTINGS_ALLOW), each with one of its values, and the per-brain keys b.<16 hex>.hide, b.<16 hex>.start and b.<16 hex>.zoom of core brain-settings.ts with their one value shape each; anything else is refused before it is written. A case may give `repeat` (that many key/value pairs) or `repeatSegment` (a start route whose second segment has that many characters).",
   "cases": [
     { "name": "empty object", "text": "{}", "ok": true },
     {
@@ -130,6 +130,106 @@
       "text": "{\"b.0123456789abcdef.hide\":[\"agenda\"]}",
       "ok": false
     },
-    { "name": "a per-brain key without its prefix", "text": "{\"0123456789abcdef.hide\":\"none\"}", "ok": false }
+    { "name": "a per-brain key without its prefix", "text": "{\"0123456789abcdef.hide\":\"none\"}", "ok": false },
+    {
+      "name": "a brain's zoom",
+      "text": "{\"b.0123456789abcdef.zoom\":\"130\"}",
+      "ok": true
+    },
+    {
+      "name": "the smallest zoom",
+      "text": "{\"b.0123456789abcdef.zoom\":\"50\"}",
+      "ok": true
+    },
+    {
+      "name": "the largest zoom",
+      "text": "{\"b.0123456789abcdef.zoom\":\"200\"}",
+      "ok": true
+    },
+    {
+      "name": "the default zoom is accepted",
+      "text": "{\"b.0123456789abcdef.zoom\":\"100\"}",
+      "ok": true
+    },
+    {
+      "name": "a zoom beside the other per-brain choices",
+      "text": "{\"b.0123456789abcdef.hide\":\"agenda\",\"b.0123456789abcdef.start\":\"daily\",\"b.0123456789abcdef.zoom\":\"80\",\"b.fedcba9876543210.zoom\":\"150\"}",
+      "ok": true
+    },
+    {
+      "name": "a zoom below the range",
+      "text": "{\"b.0123456789abcdef.zoom\":\"40\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom above the range",
+      "text": "{\"b.0123456789abcdef.zoom\":\"210\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom that is not a step of 10",
+      "text": "{\"b.0123456789abcdef.zoom\":\"125\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with a percent sign",
+      "text": "{\"b.0123456789abcdef.zoom\":\"100%\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom as a fraction",
+      "text": "{\"b.0123456789abcdef.zoom\":\"1.5\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with a leading zero",
+      "text": "{\"b.0123456789abcdef.zoom\":\"050\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with a sign",
+      "text": "{\"b.0123456789abcdef.zoom\":\"+90\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with a space",
+      "text": "{\"b.0123456789abcdef.zoom\":\" 90\"}",
+      "ok": false
+    },
+    {
+      "name": "an empty zoom",
+      "text": "{\"b.0123456789abcdef.zoom\":\"\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom in words",
+      "text": "{\"b.0123456789abcdef.zoom\":\"large\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom that is a number",
+      "text": "{\"b.0123456789abcdef.zoom\":120}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with a short scope",
+      "text": "{\"b.0123456789abcde.zoom\":\"120\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom with an uppercase scope",
+      "text": "{\"b.0123456789ABCDEF.zoom\":\"120\"}",
+      "ok": false
+    },
+    {
+      "name": "a zoom key with a suffix",
+      "text": "{\"b.0123456789abcdef.zoom.x\":\"120\"}",
+      "ok": false
+    },
+    {
+      "name": "a global zoom key",
+      "text": "{\"zoom\":\"120\"}",
+      "ok": false
+    }
   ]
 }

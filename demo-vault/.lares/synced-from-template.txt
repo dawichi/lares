@@ -35,6 +35,7 @@ skills/adopt/SKILL.md
 skills/evolve/SKILL.md
 skills/lares-doctor/SKILL.md
 skills/lares-memory/SKILL.md
+skills/lares-memory/status-history.md
 skills/lares-memory/workflows.md
 skills/lares-today/SKILL.md
 skills/lares-trackers/SKILL.md

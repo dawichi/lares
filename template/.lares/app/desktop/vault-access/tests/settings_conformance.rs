@@ -89,3 +89,63 @@ fn brain_entries_are_checked_without_json() {
     assert!(!ok("b.0123456789abcdef.theme", Some("dark")));
     assert!(!ok("b.0123456789abcde.hide", Some("none")));
 }
+
+#[test]
+fn zoom_is_a_percent_from_50_to_200_in_steps_of_10() {
+    use lares_vault_access::settings::{
+        ZOOM_DEFAULT, brain_zoom, check_brain_entry as ok, parse_zoom,
+    };
+    let key = "b.0123456789abcdef.zoom";
+    for percent in (50..=200).step_by(10) {
+        assert!(ok(key, Some(&percent.to_string())), "{percent}");
+        assert_eq!(parse_zoom(&percent.to_string()), Some(percent));
+    }
+    for bad in [
+        "", "0", "40", "49", "51", "125", "210", "1000", "050", "+90", "-90", " 90", "90 ", "9e1",
+        "1.5", "100%", "९०",
+    ] {
+        assert!(!ok(key, Some(bad)), "{bad:?}");
+        assert_eq!(parse_zoom(bad), None, "{bad:?}");
+    }
+    assert!(!ok(key, None), "a value that is not a string");
+    assert!(!ok("b.0123456789abcdef.zooms", Some("90")));
+    assert!(!ok("b.0123456789abcde.zoom", Some("90")), "a short scope");
+    assert!(
+        !ok("zoom", Some("90")),
+        "zoom is per brain, never a global key"
+    );
+
+    let entries = [
+        ("theme", Some("dark")),
+        ("b.fedcba9876543210.zoom", Some("60")),
+        ("b.0123456789abcdef.hide", Some("none")),
+        ("b.0123456789abcdef.zoom", Some("130")),
+    ];
+    assert_eq!(brain_zoom("0123456789abcdef", entries.iter().copied()), 130);
+    assert_eq!(brain_zoom("fedcba9876543210", entries.iter().copied()), 60);
+    assert_eq!(
+        brain_zoom("1111111111111111", entries.iter().copied()),
+        ZOOM_DEFAULT
+    );
+    assert_eq!(
+        brain_zoom(
+            "0123456789abcdef",
+            [("b.0123456789abcdef.zoom", Some("300"))].into_iter()
+        ),
+        ZOOM_DEFAULT
+    );
+    assert_eq!(
+        brain_zoom(
+            "0123456789abcdef",
+            [("b.0123456789abcdef.zoom", None)].into_iter()
+        ),
+        ZOOM_DEFAULT
+    );
+    assert_eq!(
+        brain_zoom(
+            "0123456789abcdef",
+            [("b.0123456789abcdef.start", Some("daily"))].into_iter()
+        ),
+        ZOOM_DEFAULT
+    );
+}

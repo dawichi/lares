@@ -10,10 +10,15 @@ import {
   type PreferenceKey,
   type Preferences,
   readSidebar,
+  ZOOM_DEFAULT,
+  ZOOM_MAX,
+  ZOOM_MIN,
 } from "@lares/core";
 import Ellipsis from "lucide-react/icons/ellipsis";
+import Minus from "lucide-react/icons/minus";
 import Monitor from "lucide-react/icons/monitor";
 import Moon from "lucide-react/icons/moon";
+import Plus from "lucide-react/icons/plus";
 import RotateCcw from "lucide-react/icons/rotate-ccw";
 import Save from "lucide-react/icons/save";
 import Sun from "lucide-react/icons/sun";
@@ -32,6 +37,7 @@ import {
 } from "../components/ui/dropdown-menu.tsx";
 import { NativeSelect } from "../components/ui/input.tsx";
 import { formatDate } from "../dates.ts";
+import { DESKTOP } from "../ipc.ts";
 import { PAGE_LABELS } from "../lib/sidebar-model.ts";
 import { availablePages, type StartOption, startOptions, startRoute } from "../lib/start-route.ts";
 import { useSettings } from "../settings.tsx";
@@ -75,6 +81,72 @@ const GROUPS: readonly { readonly title: string; readonly keys: readonly Prefere
   { title: "Agenda", keys: ["agenda_view", "agenda_range"] },
   { title: "Details", keys: ["source_references"] },
 ];
+
+/**
+ * The desktop window's zoom for this brain (docs/operations/sidebar-settings.md, "Desktop zoom"). Not in web mode:
+ * the browser keeps its own zoom there. The window zooms when the choice is saved, so a failed save leaves it where it was.
+ */
+function ZoomSetting() {
+  const { zoom, zoomAvailable, zoomBy } = useSettings();
+  if (!DESKTOP) return null;
+  return (
+    <li
+      className="grid gap-x-6 gap-y-3 border-b px-5 py-4 last:border-b-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
+      data-zoom-setting=""
+    >
+      <div className="min-w-0">
+        <p className="font-medium">Zoom</p>
+        <p className="text-[0.8125rem] text-muted-foreground">
+          {zoomAvailable
+            ? "Make this brain's window larger or smaller, from 50% to 200%. Command (Ctrl on Linux and Windows) with +, − or 0 does the same from the keyboard."
+            : "This brain can't be told apart right now, so its zoom is off."}
+        </p>
+        {zoom !== ZOOM_DEFAULT && (
+          <p className="mt-1.5">
+            <Badge tone="primary" className="font-normal">
+              Set on this computer
+            </Badge>
+          </p>
+        )}
+      </div>
+      <fieldset aria-label="Zoom" className="m-0 flex min-w-0 items-center gap-1.5 border-0 p-0">
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label="Zoom out"
+          data-zoom-action="out"
+          disabled={!zoomAvailable || zoom <= ZOOM_MIN}
+          onClick={() => zoomBy("out")}
+        >
+          <Minus aria-hidden="true" size={16} />
+        </Button>
+        <output data-zoom-value="" className="min-w-[4.5ch] text-center text-sm font-medium tabular-nums">
+          {zoom}%
+        </output>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label="Zoom in"
+          data-zoom-action="in"
+          disabled={!zoomAvailable || zoom >= ZOOM_MAX}
+          onClick={() => zoomBy("in")}
+        >
+          <Plus aria-hidden="true" size={16} />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          data-zoom-action="reset"
+          disabled={!zoomAvailable || zoom === ZOOM_DEFAULT}
+          onClick={() => zoomBy("reset")}
+        >
+          <RotateCcw aria-hidden="true" />
+          Reset
+        </Button>
+      </fieldset>
+    </li>
+  );
+}
 
 function Preference<K extends PreferenceKey>(props: { readonly name: K }) {
   const { preferences, local, vault, set } = useSettings();
@@ -324,6 +396,7 @@ export function SettingsPage() {
                 {group.keys.map((key) => (
                   <Preference key={key} name={key} />
                 ))}
+                {group.title === "Appearance" && <ZoomSetting />}
               </ul>
             </Card>
           </section>

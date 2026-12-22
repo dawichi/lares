@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
 import { Shell } from "./components/Shell.tsx";
 import { Toaster } from "./components/ui/toast.tsx";
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
+import { ZoomIndicator } from "./components/ZoomIndicator.tsx";
 import { identity } from "./lib/identity.ts";
 import { routeLabel } from "./lib/route-label.ts";
 import { homeRoute, startRoute } from "./lib/start-route.ts";
@@ -95,11 +96,14 @@ function OwnerDashboard() {
     document.title = name;
   }, [name]);
   return (
-    <ErrorBoundary fallback={() => <Page />}>
-      <Surface>
-        <Page />
-      </Surface>
-    </ErrorBoundary>
+    <>
+      <ErrorBoundary fallback={() => <Page />}>
+        <Surface>
+          <Page />
+        </Surface>
+      </ErrorBoundary>
+      <ZoomIndicator />
+    </>
   );
 }
 

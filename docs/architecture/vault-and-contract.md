@@ -15,7 +15,7 @@
 ├── loops.md             registry: open things (status, review date)
 ├── reminders.md         registry: dated items
 ├── decisions.md         registry: life decisions with date and source
-├── areas/<module>/      AGENTS.md, status.md, module content (data/*.csv, logs, notes)
+├── areas/<module>/      AGENTS.md, status.md (current state), optional history.md (dated past), module content (data/*.csv, logs, notes)
 ├── knowledge/           synthesized knowledge
 ├── sources/<area>/      immutable raw material; sources/_drop/ is the inbox
 └── derived/             git-ignored output of `lares build`

@@ -31,6 +31,7 @@ Read `about/profile.md`, `lares today --json` and the existing views in `.lares/
 | Recurring structure for a kind of thing | Typed notes or a registry field | A schema in `.lares/schemas/` (see `.lares/skills/lares-memory/workflows.md`, "Choose a shape") |
 | A routine the owner repeats ("do my Friday review") | Custom skill | `.lares/skills/local-<name>/SKILL.md`, see section 4 |
 | A rule for one area | Area instructions | That area's `AGENTS.md`; the owner approves the wording |
+| An area's note has become a log (v0.5.3) | Status and history | Keep `status.md` as the current state and move dated entries to an optional `history.md`; see `.lares/skills/lares-memory/status-history.md`. Only when the owner asks, one area at a time, with the plan shown first; Lares never rewrites a note for you. An area's `AGENTS.md` may restate the one-line rule "status is rewritten, history is appended" if the owner wants it there |
 | A different layout, navigation or look the declarative views cannot express | Custom interface | Section 5 (reviewed UI drafts, trusted code) |
 
 Use the first layer that works. Run `.lares/bin/lares doctor` after each change and fix what it reports.

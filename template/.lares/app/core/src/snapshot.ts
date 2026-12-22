@@ -18,6 +18,7 @@ import { checkInstalledModules, loadModules, type ModuleManifest, moduleManifest
 import { parseFirstTable, type TableRow } from "./registry-table.ts";
 import { type DatasetDeclaration, loadSchemas, type SchemaSet } from "./schemas.ts";
 import { sidebarIssues } from "./sidebar.ts";
+import { statusHistoryIssues } from "./status-history.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
 import type { VaultPath } from "./vault-path.ts";
 import { readViews, type ViewRecord } from "./views.ts";
@@ -535,5 +536,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   issues.push(...sidebarIssues(snapshot));
   // Approved area pages (`pages:` in a status note) are checked against the views and the page files.
   issues.push(...pageIssues(snapshot, files));
+  // A status note that reads like a log is only a hint (v0.5.3); nothing is moved for the owner.
+  issues.push(...statusHistoryIssues(files));
   return snapshot;
 }

@@ -198,7 +198,7 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-export const CORE_VERSION = "0.5.2";
+export const CORE_VERSION = "0.5.3";
 export { AREA_ICONS } from "./area-identity.ts";
 export * from "./area-order.ts";
 export * from "./area-pages.ts";
@@ -218,6 +218,7 @@ export * from "./external-links.ts";
 export * from "./finance-ledger.ts";
 export * from "./import-mapping.ts";
 export * from "./preferences.ts";
+export * from "./status-history.ts";
 export * from "./vault-use.ts";
 export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 export * from "./view-kinds.ts";

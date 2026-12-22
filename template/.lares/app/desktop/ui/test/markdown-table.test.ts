@@ -22,6 +22,22 @@ describe("which table cells stay on one line", () => {
     expect(isCompactCell(`[Budget](areas/car/budget-notes-for-the-whole-year.md)`)).toBe(true);
   });
 
+  test("what the reader sees is what counts: strike, nested marks, names with underscores, https chips", () => {
+    const edge = "x".repeat(COMPACT_CELL_MAX);
+    expect(visibleCellText("~~old~~ and ~30")).toBe("old and ~30");
+    expect(isCompactCell(`~~${edge}~~`)).toBe(true);
+    expect(isCompactCell(`**[${edge}](notes/a.md)**`)).toBe(true);
+    expect(isCompactCell(`*${edge}* \`z\``)).toBe(false);
+    // An underscore inside a name is text and counts; the marks around a word do not.
+    expect(visibleCellText("invoice_2026_q1.pdf")).toBe("invoice_2026_q1.pdf");
+    expect(isCompactCell(`${"a_".repeat(16)}b`)).toBe(false);
+    // A link to a service is its words and the chip's short label, not its address.
+    expect(visibleCellText("[Ticket](https://github.com/example-org/example-repo/issues/12)")).toBe(
+      "Ticket example-org/example-repo#12",
+    );
+    expect(isCompactCell("https://github.com/example-org/example-repo/issues/12")).toBe(true);
+  });
+
   test("characters outside the basic plane count once", () => {
     expect(isCompactCell("🙂".repeat(COMPACT_CELL_MAX))).toBe(true);
   });

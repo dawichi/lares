@@ -6,9 +6,10 @@
 //! - a closed allow-list: each key must be one of `settings-allow.txt` (the dashboard's preferences and the
 //!   sidebar state) and each value a string among that key's allowed values. The TS side reads the same list
 //!   from core (`SETTINGS_ALLOW`), and a test checks the two are identical;
-//! - besides those, two per-brain keys, `b.<scope>.hide` and `b.<scope>.start` (`<scope>` is 16 lowercase hex
-//!   characters), whose values have one fixed shape each (see [`check_brain_entry`]): a list of built-in page
-//!   names, and a startup route of at most three `[a-z0-9_-]` segments that begins with a built-in page name or `groups`.
+//! - besides those, three per-brain keys, `b.<scope>.hide`, `b.<scope>.start` and `b.<scope>.zoom` (`<scope>` is 16
+//!   lowercase hex characters), whose values have one fixed shape each (see [`check_brain_entry`]): a list of
+//!   built-in page names, a startup route of at most three `[a-z0-9_-]` segments that begins with a built-in page
+//!   name or `groups`, and the window zoom in percent (50 to 200 in steps of 10, see [`brain_zoom`]).
 //!   Core's `brain-settings.ts` has the same rules, and the shared cases run in both;
 //! - the file is replaced atomically (written next to it, then renamed).
 //!
@@ -57,7 +58,7 @@ const ROUTE_MAX: usize = 160;
 const SEGMENT_MAX: usize = 64;
 const SEGMENTS_MAX: usize = 3;
 
-/// The setting (`hide` or `start`) of a well-formed per-brain key `b.<16 lowercase hex>.<setting>`.
+/// The setting (`hide`, `start` or `zoom`) of a well-formed per-brain key `b.<16 lowercase hex>.<setting>`.
 fn brain_setting(key: &str) -> Option<&str> {
     let rest = key.strip_prefix("b.")?;
     let (scope, setting) = rest.split_once('.')?;
@@ -65,15 +66,57 @@ fn brain_setting(key: &str) -> Option<&str> {
         && scope
             .bytes()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    (hex && (setting == "hide" || setting == "start")).then_some(setting)
+    (hex && matches!(setting, "hide" | "start" | "zoom")).then_some(setting)
+}
+
+/// The window zoom range in percent: 50 to 200 in steps of 10. 100 is the default (the UI never stores it).
+const ZOOM_MIN: u16 = 50;
+const ZOOM_MAX: u16 = 200;
+const ZOOM_STEP: u16 = 10;
+/// The zoom of a brain with no stored choice.
+pub const ZOOM_DEFAULT: u16 = 100;
+
+/// The percent a stored zoom value holds: a plain decimal (no sign, no leading zero) from 50 to 200 in steps of 10.
+pub fn parse_zoom(value: &str) -> Option<u16> {
+    if !(2..=3).contains(&value.len()) || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let percent: u16 = value.parse().ok()?;
+    (value.as_bytes()[0] != b'0'
+        && (ZOOM_MIN..=ZOOM_MAX).contains(&percent)
+        && (percent - ZOOM_MIN).is_multiple_of(ZOOM_STEP))
+    .then_some(percent)
+}
+
+/// The zoom, in percent, that the settings entries hold for the brain `scope` (16 lowercase hex characters):
+/// [`ZOOM_DEFAULT`] when there is no entry or its value is not a valid zoom. Other brains' entries are not read.
+pub fn brain_zoom<'a>(
+    scope: &str,
+    mut entries: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+) -> u16 {
+    entries
+        .find_map(|(key, value)| {
+            // A well-formed key is ASCII, so its scope is the 16 bytes after `b.`.
+            let ours = brain_setting(key) == Some("zoom") && key[2..18] == *scope;
+            if ours {
+                value.and_then(parse_zoom)
+            } else {
+                None
+            }
+        })
+        .unwrap_or(ZOOM_DEFAULT)
 }
 
 /// A per-brain entry: `hide` holds `none` or distinct built-in page names separated by commas; `start` holds a
-/// route that begins with a built-in page name or `groups`, with at most three segments of `[a-z0-9_-]`.
+/// route that begins with a built-in page name or `groups`, with at most three segments of `[a-z0-9_-]`; `zoom`
+/// holds a percent from 50 to 200 in steps of 10 (see [`parse_zoom`]).
 pub fn check_brain_entry(key: &str, value: Option<&str>) -> bool {
     let (Some(setting), Some(value)) = (brain_setting(key), value) else {
         return false;
     };
+    if setting == "zoom" {
+        return parse_zoom(value).is_some();
+    }
     if setting == "hide" {
         if value == "none" {
             return true;

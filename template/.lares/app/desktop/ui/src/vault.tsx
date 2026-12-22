@@ -21,7 +21,8 @@ export type VaultState =
       readonly stale?: string;
     };
 
-const VaultContext = createContext<{ state: VaultState; reload: () => void }>({
+/** Exported for the built-app checks, which show views over a vault they make up (markdown-rich-self-test.tsx). */
+export const VaultContext = createContext<{ state: VaultState; reload: () => void }>({
   state: { kind: "loading" },
   reload: () => {},
 });

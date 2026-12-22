@@ -6,7 +6,7 @@ import { parseArgs, run, wrongVault } from "../src/main.ts";
 import { failureReason } from "../src/process.ts";
 
 test("--version prints the core version", async () => {
-  expect(await run(["--version"])).toEqual({ code: 0, out: "0.5.2" });
+  expect(await run(["--version"])).toEqual({ code: 0, out: "0.5.3" });
 });
 
 test("unknown commands and bad arguments exit with code 2", async () => {

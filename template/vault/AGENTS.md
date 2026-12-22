@@ -30,6 +30,7 @@ Start every first response with `✅ vault router loaded`.
 ## How this brain works
 
 - **Agents write, the owner reads.** Write facts into the right file and record each fact's absolute date (`YYYY-MM-DD`) and its source. A typical fact: "{{example-fact}}".
+- **Status is rewritten, history is appended.** An area's `status.md` holds only the current state: when something changes, rewrite that line instead of adding a dated bullet or leaving the old claim beside the new one. Dated changes worth keeping go in the area's optional `history.md`, appended and never rewritten. Record each fact once (a decision in `decisions.md`, a chase in `loops.md`) and cite its ID. Keep every source, link and privacy rule, and set `updated` when the current state is written or confirmed. See `.lares/skills/lares-memory/status-history.md`. Doctor's "reads like a log" hint is only a suggestion: never split an existing note without the owner's yes.
 - **Language:** write notes in {{language}} unless the owner asks otherwise. Follow owner-approved language rules in each area's AGENTS.md.
 - **Sources are immutable.** Never edit files under `sources/` except `sources/_drop/`, where raw files wait to be filed. Notes not filed yet go in `knowledge/inbox/`, one file each.
 - **Structured facts follow the contract** in `.lares/schemas/`. Run `lares doctor` after changes; `lares today` shows what is due.

@@ -13,7 +13,7 @@
 mod macos;
 
 use lares_vault_access::external::{check_external_url, open_external};
-use lares_vault_access::settings::{check_settings, read_settings, write_settings};
+use lares_vault_access::settings::{brain_zoom, check_settings, read_settings, write_settings};
 use lares_vault_access::{AccessError, Commit, EntryKind, LocalDocument, Vault};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -197,9 +197,29 @@ fn settings_read(app: AppHandle) -> Result<String, String> {
     Ok(read_settings(&settings_dir(&app)?))
 }
 
-/// Replaces the preferences file. The only write the dashboard makes, and never inside the vault.
+/// The page zoom this brain's settings ask for, as the factor the webview takes (1.0 is 100%). The value was already
+/// checked (`check_settings`): the grammar of `b.<scope>.zoom` allows 50 to 200 in steps of 10, and no entry, a brain
+/// that can't be identified or any other brain's entry is the default.
+fn zoom_factor(scope: Option<&str>, settings: &serde_json::Map<String, serde_json::Value>) -> f64 {
+    let percent = scope.map_or(100, |scope| {
+        brain_zoom(
+            scope,
+            settings.iter().map(|(k, v)| (k.as_str(), v.as_str())),
+        )
+    });
+    f64::from(percent) / 100.0
+}
+
+/// Replaces the preferences file. The only write the dashboard makes, and never inside the vault. The window's zoom
+/// is a per-brain setting of this file, so a saved file also sets the zoom of the window that saved it: the page
+/// can't zoom itself (the capability has no webview permission), and no command exists only for that.
 #[tauri::command]
-fn settings_write(app: AppHandle, settings: String) -> Result<(), String> {
+fn settings_write(
+    app: AppHandle,
+    launch: State<'_, Launch>,
+    window: tauri::WebviewWindow,
+    settings: String,
+) -> Result<(), String> {
     let value: serde_json::Value = serde_json::from_str(&settings).map_err(|e| e.to_string())?;
     let map = value.as_object().ok_or("settings must be a JSON object")?;
     check_settings(
@@ -207,7 +227,24 @@ fn settings_write(app: AppHandle, settings: String) -> Result<(), String> {
         map.iter().map(|(k, v)| (k.as_str(), v.as_str())),
     )?;
     let text = serde_json::to_string(map).map_err(|e| e.to_string())?;
-    write_settings(&settings_dir(&app)?, &text)
+    write_settings(&settings_dir(&app)?, &text)?;
+    let scope = brain_scope(launch.vault.root());
+    // A zoom that can't be applied leaves the saved choice in place; the next start applies it.
+    let _ = window.set_zoom(zoom_factor(scope.as_deref(), map));
+    Ok(())
+}
+
+/// The saved zoom of this brain, applied to the window before the page asks for anything. The file is the app's
+/// own but anyone can edit it, so the zoom is read entry by entry, the way the page reads it: this brain's `zoom`
+/// entry counts only if its key and value pass the grammar (`brain_zoom`), whatever else the file holds. A file
+/// that can't be read or isn't an object leaves the default.
+fn apply_saved_zoom(app: &AppHandle, window: &tauri::WebviewWindow, vault: &Vault) {
+    let Ok(dir) = settings_dir(app) else { return };
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str(&read_settings(&dir)) else {
+        return;
+    };
+    let scope = brain_scope(vault.root());
+    let _ = window.set_zoom(zoom_factor(scope.as_deref(), &map));
 }
 
 /// Opens an https link from a note in the system browser (ADR 0020). The URL must pass the shared rule
@@ -511,12 +548,15 @@ fn main() -> ExitCode {
     let result = tauri::Builder::default()
         .setup(move |app| {
             // The one dashboard window: the embedded UI, no persistent web data (incognito).
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title(title)
-                .on_navigation(is_app_url)
-                .inner_size(1100.0, 760.0)
-                .incognito(true)
-                .build()?;
+            let window =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                    .title(title)
+                    .on_navigation(is_app_url)
+                    .inner_size(1100.0, 760.0)
+                    .incognito(true)
+                    .build()?;
+            // This brain's saved zoom, before the page's first paint (Settings, Appearance).
+            apply_saved_zoom(app.handle(), &window, &app.state::<Launch>().vault);
             Ok(())
         })
         .manage(launch)
@@ -558,6 +598,34 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zoom_follows_the_settings_of_this_brain_only() {
+        let settings = |text: &str| -> serde_json::Map<String, serde_json::Value> {
+            serde_json::from_str::<serde_json::Value>(text)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .clone()
+        };
+        let mine = Some("0123456789abcdef");
+        let file = settings(
+            r#"{"theme":"dark","b.0123456789abcdef.zoom":"130","b.fedcba9876543210.zoom":"60"}"#,
+        );
+        assert!((zoom_factor(mine, &file) - 1.3).abs() < f64::EPSILON);
+        assert!((zoom_factor(Some("fedcba9876543210"), &file) - 0.6).abs() < f64::EPSILON);
+        assert!((zoom_factor(Some("1111111111111111"), &file) - 1.0).abs() < f64::EPSILON);
+        assert!((zoom_factor(None, &file) - 1.0).abs() < f64::EPSILON);
+        assert!((zoom_factor(mine, &settings("{}")) - 1.0).abs() < f64::EPSILON);
+        // A value outside the grammar is the default, never a factor the webview would take.
+        for bad in ["40", "210", "125", "0", "-100", "1e2", "abc", ""] {
+            let file = settings(&format!(r#"{{"b.0123456789abcdef.zoom":"{bad}"}}"#));
+            assert!(
+                (zoom_factor(mine, &file) - 1.0).abs() < f64::EPSILON,
+                "{bad}"
+            );
+        }
+    }
 
     #[test]
     fn arguments() {

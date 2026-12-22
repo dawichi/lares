@@ -23,7 +23,7 @@ import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import TrendingDown from "lucide-react/icons/trending-down";
 import TrendingUp from "lucide-react/icons/trending-up";
 import XIcon from "lucide-react/icons/x";
-import { lazy, type ReactNode, Suspense, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { Empty, SourceRef, useShowReferences } from "../components/common.tsx";
 import { ErrorBoundary } from "../components/ErrorBoundary.tsx";
 import { LinkChip } from "../components/LinkChip.tsx";
@@ -37,10 +37,12 @@ import { STATUS_DOT, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize } from "../lib/vault-links.ts";
 import { viewSource } from "../lib/vault-model.ts";
+import { InlineText, type LinkResolver } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates, useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
 import { History } from "./ItemSheet.tsx";
+import { useRowLinks } from "./row-links.ts";
 
 const Chart = lazy(() => import("../chart.tsx"));
 
@@ -118,15 +120,21 @@ function useFormat() {
 
 const looksLikeStatus = (field: string) => /^(status|state)$/i.test(field);
 
-/** A value in a table cell, card or sheet: a status badge, a link chip (https only), a list of those, or text. */
-function ValueView(props: {
+/**
+ * A value in a table cell, card or sheet: a status badge, a link chip (https only), a list of those, or text. With
+ * `links`, the text of a registry's cell is Markdown (a Markdown table's cell is written as such): bold, code,
+ * strike and links, resolved from the registry file. A dataset's or a note's value stays literal.
+ */
+export function ValueView(props: {
   readonly field: string;
   readonly value: Value;
   readonly auto: { readonly format: ValueFormat; readonly currency?: string | undefined };
   readonly format: (value: Value, format: ValueFormat, currency?: string) => string;
   readonly chipClass: string;
-  /** Show an https value as plain text (the first column of a row that opens a sheet). */
+  /** Show an https value as plain text and draw no link (the first column of a row that opens a sheet). */
   readonly plain?: boolean;
+  /** Read a text value as inline Markdown whose relative links resolve with this (registry rows only). */
+  readonly links?: LinkResolver | undefined;
 }) {
   const { field, value, auto, format } = props;
   const one = (v: string) => {
@@ -154,6 +162,8 @@ function ValueView(props: {
   }
   if (typeof value === "string" && value !== "") {
     if (looksLikeStatus(field) || chipFor(value) !== null) return <>{one(value)}</>;
+    if (props.links !== undefined && auto.format === "text")
+      return <InlineText text={value} links={props.links} plain={props.plain === true} />;
   }
   return <>{format(value, auto.format, auto.currency)}</>;
 }
@@ -202,11 +212,21 @@ export function RecordSheet(props: {
   const { state } = useVault();
   const format = useFormat();
   const copy = useCopy();
+  const rowLinks = useRowLinks();
   const [asking, setAsking] = useState(false);
-  const { record } = props;
+  const { record, onClose } = props;
+  // A link to another vault page navigates; the sheet closes so the page underneath is the one shown.
+  const open = record !== null;
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("hashchange", onClose);
+    return () => window.removeEventListener("hashchange", onClose);
+  }, [open, onClose]);
   const types = state.kind === "ready" ? fieldTypes(props.view, state.snapshot) : new Map<string, string>();
   const reference = record === null ? "" : `${record.path}${record.line > 1 ? `:${record.line}` : ""}`;
   const isNote = "notes" in props.view.source;
+  // A Markdown registry's text is Markdown; a dataset's and a note's values are data.
+  const markdown = "registry" in props.view.source;
   return (
     <Sheet open={record !== null} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent
@@ -218,7 +238,9 @@ export function RecordSheet(props: {
           <div className="flex flex-col gap-6 p-6">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col gap-1.5">
-                <SheetTitle className="text-xl leading-snug font-semibold">{props.title}</SheetTitle>
+                <SheetTitle className="text-xl leading-snug font-semibold">
+                  {markdown ? <InlineText text={props.title} plain /> : props.title}
+                </SheetTitle>
                 <SheetDescription className="font-mono text-[0.8125rem] text-muted-foreground">
                   {props.view.title} · {viewSource(props.view)}
                 </SheetDescription>
@@ -237,7 +259,14 @@ export function RecordSheet(props: {
                     <div key={field} className="contents">
                       <dt className="text-muted-foreground">{humanize(field)}</dt>
                       <dd className={cn("min-w-0 break-words", auto.format !== "text" && "tabular")}>
-                        <ValueView field={field} value={value} auto={auto} format={format} chipClass="mx-0" />
+                        <ValueView
+                          field={field}
+                          value={value}
+                          auto={auto}
+                          format={format}
+                          chipClass="mx-0"
+                          links={markdown ? rowLinks(record.path) : undefined}
+                        />
                       </dd>
                     </div>
                   );
@@ -295,6 +324,7 @@ export function RecordSheet(props: {
 function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot; readonly compact?: boolean }) {
   const spec = props.view.table;
   const format = useFormat();
+  const rowLinks = useRowLinks();
   const [open, setOpen] = useState<ViewRecordRow | null>(null);
   const records = useMemo(() => viewRecords(props.view, props.snapshot), [props.view, props.snapshot]);
   if (spec === undefined) return null;
@@ -309,6 +339,8 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
   const titleField = columns.find((c) => c.format === "text")?.field ?? columns[0]?.field ?? "";
   const detail = spec.detail !== false && props.compact !== true;
   const isNote = "notes" in props.view.source;
+  // A Markdown registry's text is Markdown (links resolve from its own file); a dataset's values are data.
+  const markdown = "registry" in props.view.source;
   const numeric = (f: ValueFormat) => f === "money" || f === "number" || f === "integer" || f === "percent";
   const rowsOf = (rows: readonly ViewRecordRow[]) =>
     rows.map((row) => (
@@ -332,7 +364,15 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
         {columns.map((c, i) => {
           const value = row.values[c.field];
           const cell = (
-            <ValueView field={c.field} value={value} auto={c} format={format} chipClass="mx-0" plain={i === 0} />
+            <ValueView
+              field={c.field}
+              value={value}
+              auto={c}
+              format={format}
+              chipClass="mx-0"
+              plain={i === 0}
+              links={markdown ? rowLinks(row.path) : undefined}
+            />
           );
           return (
             <td

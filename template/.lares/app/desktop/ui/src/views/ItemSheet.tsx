@@ -21,10 +21,10 @@ import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
 import { sourceLabel } from "../lib/agenda-model.ts";
 import { type FileHistory, fileHistory } from "../lib/history.ts";
-import { resolveLocalDocument } from "../lib/local-documents.ts";
-import { humanize, resolveLink, withoutLeadingTitle } from "../lib/vault-links.ts";
+import { pathLinks } from "../lib/path-links.ts";
+import { humanize, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { linkTargets } from "../lib/vault-model.ts";
-import { type LinkResolver, Markdown } from "../markdown.tsx";
+import { InlineText, type LinkResolver, Markdown } from "../markdown.tsx";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
@@ -73,6 +73,19 @@ function Field(props: { readonly label: string; readonly children: ReactNode }) 
       <dd className="min-w-0 break-words">{props.children}</dd>
     </div>
   );
+}
+
+/**
+ * The text of one field of the record behind an item. A Markdown registry's text is Markdown (bold, code, strike and
+ * links that resolve from the registry's own file); a dataset's value and a note's field are data, shown as they are.
+ */
+export function FieldText(props: {
+  readonly kind: AgendaItem["source"]["kind"];
+  readonly value: string;
+  readonly links?: LinkResolver | undefined;
+}) {
+  if (props.kind !== "registry") return <>{props.value}</>;
+  return <InlineText text={props.value} {...(props.links !== undefined ? { links: props.links } : {})} />;
 }
 
 export function History(props: { readonly path: string }) {
@@ -135,14 +148,9 @@ export function ItemSheet(props: {
   const { state } = useVault();
   const documents = state.kind === "ready" ? state.documents : NO_DOCUMENTS;
   const targets = useMemo(() => linkTargets(props.snapshot), [props.snapshot]);
-  // Links in the note are relative to the note's own file, never to another page.
+  // Links in the note, and in a registry row's text, are relative to the file they are in, never to another page.
   const links = useMemo<LinkResolver | undefined>(
-    () =>
-      item === null
-        ? undefined
-        : Object.assign((target: string) => resolveLink(item.path, target, targets), {
-            document: (target: string) => resolveLocalDocument(item.path, target, documents),
-          }),
+    () => (item === null ? undefined : pathLinks(item.path, targets, documents)),
     [item, targets, documents],
   );
   const { onClose } = props;
@@ -268,7 +276,9 @@ export function ItemSheet(props: {
                     .filter(([k, v]) => v !== "" && !shown.has(k))
                     .map(([k, v]) => (
                       <Field key={k} label={humanize(k)}>
-                        <span className="whitespace-pre-wrap">{v}</span>
+                        <span className="whitespace-pre-wrap">
+                          <FieldText kind={item.source.kind} value={v} links={links} />
+                        </span>
                       </Field>
                     ))}
                   {record.fields.every(([k, v]) => v === "" || shown.has(k)) && (

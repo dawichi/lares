@@ -3,27 +3,6 @@
   "tauri": "2.12.7",
   "ignores": [
     {
-      "id": "RUSTSEC-2026-0649",
-      "crate": "serde_json 1.0.154",
-      "reason": "RawValue from a Map skips JSON validation. Fixed in 1.0.157, published 2026-12-07: too new for the 14-day rule. Exposure is near zero: IPC JSON comes only from the bundled UI under a strict CSP with no network. Upgrade once 1.0.157 is 14 days old.",
-      "review": "2026-12-21",
-      "approved": "maintainer 2026-12-07"
-    },
-    {
-      "id": "RUSTSEC-2026-0650",
-      "crate": "serde_json 1.0.154",
-      "reason": "Parsing untrusted input can overflow the stack. Same fix, release date and exposure as RUSTSEC-2026-0649.",
-      "review": "2026-12-21",
-      "approved": "maintainer 2026-12-07"
-    },
-    {
-      "id": "RUSTSEC-2026-0659",
-      "crate": "serde_json 1.0.154",
-      "reason": "Deserializing a bool map key can produce a non-UTF-8 error message (advisory 2026-12-06). Fixed in 1.0.156 (2026-12-06), also too new for the 14-day rule; 1.0.157 fixes all three serde_json advisories. Same exposure as RUSTSEC-2026-0649 (no such maps in Lares' IPC).",
-      "review": "2026-12-21",
-      "approved": "agent 2026-12-08 under the standing policy (same crate, fix under 14 days old, no exposure); reported 2026-12-08"
-    },
-    {
       "id": "RUSTSEC-2026-0543",
       "crate": "chrono 0.4.45",
       "reason": "Unmaintained (warning), pulled in by Tauri's dependencies; no fixed upgrade within tauri 2.x.",

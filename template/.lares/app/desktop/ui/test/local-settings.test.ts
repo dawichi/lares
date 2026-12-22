@@ -300,3 +300,148 @@ describe("saving a change", () => {
     expect(brainChange(A, { hidden: undefined, start: undefined }).targets).toEqual([`b.${A}.hide`, `b.${A}.start`]);
   });
 });
+
+describe("a brain's zoom", () => {
+  test("is read by scope beside the other choices, and written back in the same order", () => {
+    const text = `{"theme":"dark","b.${A}.hide":"agenda","b.${A}.zoom":"130","b.${B}.zoom":"60","b.${A}.start":"daily","sidebar":"collapsed"}`;
+    const settings = parseLocalSettings(text);
+    expect(brainOf(settings, A)).toEqual({ hidden: ["agenda"], start: "daily", zoom: 130 });
+    expect(brainOf(settings, B)).toEqual({ zoom: 60 });
+    expect(JSON.parse(serializeLocalSettings(settings))).toEqual(JSON.parse(text));
+  });
+
+  test("a value outside the grammar is ignored, and the brain's other choices are kept", () => {
+    for (const bad of ["40", "210", "125", "100%", "050", "+90", "", "large"]) {
+      const settings = parseLocalSettings(`{"b.${A}.hide":"daily","b.${A}.zoom":"${bad}"}`);
+      expect(brainOf(settings, A)).toEqual({ hidden: ["daily"] });
+    }
+    expect(brainOf(parseLocalSettings(`{"b.${A}.zoom":130}`), A)).toEqual({});
+    expect(brainOf(parseLocalSettings(`{"zoom":"130"}`), A)).toEqual({});
+  });
+
+  test("a stored 100 is read as it is, and kept by an edit that doesn't touch it", () => {
+    const settings = parseLocalSettings(`{"b.${A}.zoom":"100"}`);
+    expect(brainOf(settings, A)).toEqual({ zoom: 100 });
+    expect(JSON.parse(serializeLocalSettings(withBrain(settings, A, { hidden: ["views"] })))).toMatchObject({
+      [`b.${A}.zoom`]: "100",
+    });
+  });
+
+  test("a zoom change keeps the brain's other choices, and every other brain", () => {
+    const before = parseLocalSettings(
+      `{"theme":"dark","b.${A}.hide":"daily","b.${A}.start":"agenda","b.${B}.zoom":"70"}`,
+    );
+    const after = withBrain(before, A, { zoom: 150 });
+    expect(brainOf(after, A)).toEqual({ hidden: ["daily"], start: "agenda", zoom: 150 });
+    expect(brainOf(after, B)).toEqual({ zoom: 70 });
+    expect(after.preferences).toEqual(before.preferences);
+  });
+
+  test("changing the sidebar or the start page, or restoring those defaults, keeps the zoom", () => {
+    let settings = withBrain(EMPTY_SETTINGS, A, { zoom: 120 });
+    settings = withBrain(settings, A, { hidden: ["views"] });
+    settings = withBrain(settings, A, { start: "agenda" });
+    expect(brainOf(settings, A)).toEqual({ hidden: ["views"], start: "agenda", zoom: 120 });
+    settings = withBrain(settings, A, { hidden: undefined, start: undefined });
+    expect(brainOf(settings, A)).toEqual({ zoom: 120 });
+    expect(serializeLocalSettings(settings)).toContain(`"b.${A}.zoom":"120"`);
+  });
+
+  test("going back to the default removes the entry, and a brain with nothing left has none", () => {
+    let settings = withBrain(EMPTY_SETTINGS, A, { zoom: 120, start: "agenda" });
+    settings = withBrain(settings, A, { zoom: undefined });
+    expect(brainOf(settings, A)).toEqual({ start: "agenda" });
+    settings = withBrain(settings, A, { start: undefined });
+    expect(settings.brains.size).toBe(0);
+    expect(serializeLocalSettings(withBrain(withBrain(EMPTY_SETTINGS, A, { zoom: 80 }), A, { zoom: undefined }))).toBe(
+      '{"sidebar":"expanded"}',
+    );
+  });
+
+  test("every step of the range is written as an entry the shared rules accept", () => {
+    for (let percent = 50; percent <= 200; percent += 10) {
+      const text = serializeLocalSettings(withBrain(EMPTY_SETTINGS, A, { zoom: percent }));
+      expect(
+        isBrainSetting(brainKey(A, "zoom"), (JSON.parse(text) as Record<string, string>)[brainKey(A, "zoom")]),
+      ).toBe(true);
+      expect(fits(parseLocalSettings(text))).toBe(true);
+    }
+  });
+
+  test("a change names the key it makes", () => {
+    expect(brainChange(A, { zoom: 120 }).targets).toEqual([`b.${A}.zoom`]);
+    expect(brainChange(A, { zoom: undefined }).targets).toEqual([`b.${A}.zoom`]);
+  });
+});
+
+describe("saving a zoom", () => {
+  test("saves 130 for this brain and nothing else in the file changes", async () => {
+    const original = `{"theme":"dark","agenda_range":"90","sidebar":"collapsed","b.${A}.hide":"agenda","b.${A}.start":"daily","b.${B}.zoom":"60"}`;
+    const { state, store } = fakeStore(original);
+    expect(await createSettingsSaver(store)(brainChange(A, { zoom: 130 }))).toEqual({ ok: true });
+    expect(stored(state)).toEqual({ ...JSON.parse(original), [`b.${A}.zoom`]: "130" });
+  });
+
+  test("the default is saved as no entry, and the other keys stay", async () => {
+    const { state, store } = fakeStore(`{"theme":"dark","sidebar":"expanded","b.${A}.zoom":"130","b.${B}.zoom":"60"}`);
+    expect(await createSettingsSaver(store)(brainChange(A, { zoom: undefined }))).toEqual({ ok: true });
+    expect(stored(state)).toEqual({ theme: "dark", sidebar: "expanded", [`b.${B}.zoom`]: "60" });
+  });
+
+  test("other edits keep every brain's zoom, even one this dashboard never changed", async () => {
+    const { state, store } = fakeStore(`{"b.${A}.zoom":"130","b.${B}.zoom":"60"}`);
+    const save = createSettingsSaver(store);
+    await save(preferenceChange("theme", "dark"));
+    await save(sidebarChange(false));
+    await save(brainChange(A, { hidden: ["views"] }));
+    await save(brainChange(B, { start: "issues" }));
+    await save(brainChange(A, { hidden: undefined, start: undefined }));
+    expect(stored(state)).toEqual({
+      theme: "dark",
+      sidebar: "collapsed",
+      [`b.${A}.zoom`]: "130",
+      [`b.${B}.zoom`]: "60",
+      [`b.${B}.start`]: "issues",
+    });
+  });
+
+  test("quick zoom saves queued with other edits all land, in order", async () => {
+    const { state, store } = fakeStore("{}");
+    const slow: SettingsStore = {
+      read: async () => {
+        await Promise.resolve();
+        return store.read();
+      },
+      write: async (text) => {
+        await new Promise((resolve) => setTimeout(resolve, 3));
+        return store.write(text);
+      },
+    };
+    const save = createSettingsSaver(slow);
+    await Promise.all([
+      save(brainChange(A, { zoom: 110 })),
+      save(preferenceChange("theme", "dark")),
+      save(brainChange(A, { zoom: 120 })),
+      save(brainChange(A, { hidden: ["views"] })),
+      save(brainChange(A, { zoom: 130 })),
+    ]);
+    expect(state.writes).toHaveLength(5);
+    expect(stored(state)).toMatchObject({ theme: "dark", [`b.${A}.hide`]: "views", [`b.${A}.zoom`]: "130" });
+  });
+
+  test("an unreadable file, a failed write and a full file are failures that leave the file as it was", async () => {
+    const full = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`b.${scope(i + 1)}.start`, "daily"]));
+    const { state, store } = fakeStore(JSON.stringify(full));
+    const save = createSettingsSaver(store);
+    // Full: the zoom would be the 33rd entry.
+    expect(await save(brainChange(A, { zoom: 120 }))).toMatchObject({ ok: false, reason: "full" });
+    state.text = `{"b.${A}.zoom":"110"}`;
+    state.readError = new Error("denied");
+    expect(await save(brainChange(A, { zoom: 120 }))).toMatchObject({ ok: false, reason: "read" });
+    state.readError = null;
+    state.writeError = new Error("disk full");
+    expect(await save(brainChange(A, { zoom: 120 }))).toEqual({ ok: false, reason: "write", message: "disk full" });
+    expect(state.writes).toHaveLength(0);
+    expect(state.text).toBe(`{"b.${A}.zoom":"110"}`);
+  });
+});

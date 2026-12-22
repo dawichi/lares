@@ -12,4 +12,4 @@ publish.workspace = true
 
 # Test-only: reads the shared conformance suite (fixtures/conformance/vault-access.json). Same pinned version as the app.
 [dev-dependencies]
-serde_json = "=1.0.154"
+serde_json = "=1.0.157"

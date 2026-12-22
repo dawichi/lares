@@ -16,6 +16,7 @@ Use judgment and evidence from the brain and current conversation. Examples, not
 - a question the owner asks in most sessions that no view or note answers;
 - a dashboard page or view the owner never opens and says is noisy (only if they said so);
 - a custom skill that the owner works around;
+- an area's `status.md` that Doctor says reads like a log (`status.accumulated-history`), or that the owner says is hard to follow. The suggestion is the split described in `.lares/skills/lares-memory/status-history.md`: the current state stays in `status.md`, dated entries go to an optional `history.md`. Name the file and the counts Doctor gave, never copy the note's text, offer it once, and apply it only after a yes, one area at a time;
 - (v0.5.0) only what the owner says or the brain shows: built-in sidebar pages they say they never use or find noisy, an area they ask to reach first in most sessions, or the views of one area tab they ask to have explained or read in a set order. The dashboard keeps no usage record, so never infer it from how the sidebar is used.
 
 Use `.lares/bin/lares context`, `lares today --json` and `git log` for the brain to count occurrences. Do **not** read any agent's history to find evidence: that happens only inside the `personalize` skill, when the owner asks for exactly that. Describe the evidence honestly. Never invent counts or assume telemetry exists.

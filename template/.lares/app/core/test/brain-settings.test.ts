@@ -2,21 +2,28 @@ import { describe, expect, test } from "bun:test";
 import {
   brainKey,
   formatHiddenPages,
+  formatZoom,
   HIDEABLE_PAGES,
   isBrainKey,
   isBrainSetting,
   isStartRoute,
   parseBrainKey,
   parseHiddenPages,
+  parseZoom,
   START_PAGES,
+  ZOOM_DEFAULT,
+  ZOOM_MAX,
+  ZOOM_MIN,
+  ZOOM_STEP,
 } from "../src/brain-settings.ts";
 
 const SCOPE = "0123456789abcdef";
 
 describe("per-brain settings keys", () => {
-  test("a key is b.<16 lowercase hex>.<hide|start>", () => {
+  test("a key is b.<16 lowercase hex>.<hide|start|zoom>", () => {
     expect(parseBrainKey(brainKey(SCOPE, "hide"))).toEqual({ scope: SCOPE, setting: "hide" });
     expect(parseBrainKey(brainKey(SCOPE, "start"))).toEqual({ scope: SCOPE, setting: "start" });
+    expect(parseBrainKey(brainKey(SCOPE, "zoom"))).toEqual({ scope: SCOPE, setting: "zoom" });
     for (const key of [
       "theme",
       "b.0123456789abcde.hide",
@@ -24,6 +31,10 @@ describe("per-brain settings keys", () => {
       "b.0123456789ABCDEF.hide",
       "b.0123456789abcdef.theme",
       "b.0123456789abcdef.hide.x",
+      "b.0123456789abcdef.zoom.x",
+      "b.0123456789abcdef.zooms",
+      "b.0123456789ABCDEF.zoom",
+      "zoom",
       "b./etc/passwd.hide",
     ])
       expect(parseBrainKey(key)).toBeNull();
@@ -118,5 +129,60 @@ describe("startup routes", () => {
     expect(parseHiddenPages("groups")).toBeNull();
     expect(isBrainSetting(brainKey(SCOPE, "hide"), ["none"])).toBe(false);
     expect(isBrainSetting("theme", "dark")).toBe(false);
+  });
+});
+
+describe("desktop zoom", () => {
+  test("the range is 50 to 200 percent in steps of 10, and 100 is the default", () => {
+    expect([ZOOM_MIN, ZOOM_MAX, ZOOM_STEP, ZOOM_DEFAULT]).toEqual([50, 200, 10, 100]);
+    expect((ZOOM_DEFAULT - ZOOM_MIN) % ZOOM_STEP).toBe(0);
+  });
+
+  test("every step of the range is a zoom, written as plain decimal text", () => {
+    for (let percent = ZOOM_MIN; percent <= ZOOM_MAX; percent += ZOOM_STEP) {
+      expect(parseZoom(String(percent))).toBe(percent);
+      expect(isBrainSetting(brainKey(SCOPE, "zoom"), String(percent))).toBe(true);
+    }
+  });
+
+  test("anything else is refused", () => {
+    for (const bad of [
+      "",
+      "0",
+      "40",
+      "49",
+      "51",
+      "125",
+      "210",
+      "1000",
+      "050",
+      "+90",
+      "-90",
+      " 90",
+      "90 ",
+      "9e1",
+      "1.5",
+      "100%",
+      "९०",
+      "large",
+    ]) {
+      expect(parseZoom(bad)).toBeNull();
+      expect(isBrainSetting(brainKey(SCOPE, "zoom"), bad)).toBe(false);
+    }
+    expect(isBrainSetting(brainKey(SCOPE, "zoom"), 120)).toBe(false);
+    expect(isBrainSetting(brainKey(SCOPE, "zoom"), ["120"])).toBe(false);
+    expect(isBrainSetting("zoom", "120")).toBe(false);
+  });
+
+  test("a zoom is not a hide list or a start route, and the other settings are not zooms", () => {
+    expect(isBrainSetting(brainKey(SCOPE, "hide"), "100")).toBe(false);
+    expect(isBrainSetting(brainKey(SCOPE, "start"), "100")).toBe(false);
+    expect(isBrainSetting(brainKey(SCOPE, "zoom"), "agenda")).toBe(false);
+  });
+
+  test("the default is never stored", () => {
+    expect(formatZoom(100)).toBeNull();
+    expect(formatZoom(130)).toBe("130");
+    expect(formatZoom(50)).toBe("50");
   });
 });

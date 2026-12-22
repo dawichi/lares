@@ -1,7 +1,7 @@
 /**
  * A safe Markdown subset rendered to React elements (spec/ui.md, Markdown text): headings, paragraphs, lists
- * (with task boxes), tables, code, emphasis and links. Raw HTML is never rendered: everything is text content, so
- * nothing in a note can run or load anything. A link to another vault page opens inside the dashboard
+ * (with task boxes), tables, block quotes, code, emphasis, strike and links. Raw HTML is never rendered: everything
+ * is text content, so nothing in a note can run or load anything. A link to another vault page opens inside the dashboard
  * (lib/vault-links.ts). An https link (written as a link, as `<https://…>` or bare) is a chip that opens the
  * system browser (components/LinkChip.tsx, ADR 0020). In the desktop app, a link to a local PDF or
  * image file is a chip that opens it with the system's viewer (components/LocalDocumentChip.tsx). Any other link
@@ -14,6 +14,7 @@ import { LinkChip } from "./components/LinkChip.tsx";
 import { LocalDocumentChip } from "./components/LocalDocumentChip.tsx";
 import { documentFileName } from "./lib/local-documents.ts";
 import { type Block, parseBlocks } from "./lib/markdown-blocks.ts";
+import { type Inline, type InlineOptions, parseInline } from "./lib/markdown-inline.ts";
 import { isCompactCell } from "./lib/markdown-table.ts";
 import { cn } from "./lib/utils.ts";
 
@@ -29,7 +30,7 @@ export interface LinkResolver {
 
 const Links = createContext<LinkResolver>(() => null);
 
-function InlineLink(props: { readonly text: string; readonly target: string; readonly k: string }) {
+function InlineLink(props: { readonly text: string; readonly target: string; readonly children: ReactNode }) {
   const resolve = useContext(Links);
   const external = externalLink(props.target);
   if (external !== null) {
@@ -37,7 +38,7 @@ function InlineLink(props: { readonly text: string; readonly target: string; rea
     const own = props.text !== props.target && props.text !== external.label;
     return (
       <>
-        {own && <span>{inline(props.text, props.k)} </span>}
+        {own && <span>{props.children} </span>}
         <LinkChip link={external} />
       </>
     );
@@ -48,52 +49,80 @@ function InlineLink(props: { readonly text: string; readonly target: string; rea
     const own = props.text !== props.target && props.text !== documentFileName(document);
     return (
       <>
-        {own && <span>{inline(props.text, props.k)} </span>}
+        {own && <span>{props.children} </span>}
         <LocalDocumentChip path={document} />
       </>
     );
   }
   return to === null ? (
-    <span>{inline(props.text, props.k)}</span>
+    <span>{props.children}</span>
   ) : (
     <a href={to} className="font-medium text-primary underline-offset-4 hover:underline">
-      {inline(props.text, props.k)}
+      {props.children}
     </a>
   );
 }
 
-/** A bare URL ends before whitespace or brackets; trailing sentence punctuation is not part of it. */
-const BARE_URL_END = /[.,;:!?'"]+$/;
-
-/** Inline: `code`, **strong**, *em* / _em_, [text](target), <https://…> and bare https://… URLs. */
-export function inline(text: string, key = ""): ReactNode[] {
-  const out: ReactNode[] = [];
-  const pattern =
-    /`([^`]+)`|\*\*([^*]+)\*\*|<(https:\/\/[^\s<>]+)>|(https:\/\/[^\s<>()[\]`]+)|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(([^)\s]+)\)/g;
-  let last = 0;
-  let n = 0;
-  for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) {
-    if (m.index > last) out.push(text.slice(last, m.index));
-    const k = `${key}-${n++}`;
-    if (m[1] !== undefined)
-      out.push(
+function renderNode(node: Inline, k: string): ReactNode {
+  switch (node.kind) {
+    case "text":
+      return node.text;
+    case "code":
+      return (
         <code key={k} className="rounded bg-muted px-1 py-px font-mono text-[0.8em]">
-          {m[1]}
-        </code>,
+          {node.text}
+        </code>
       );
-    else if (m[2] !== undefined) out.push(<strong key={k}>{m[2]}</strong>);
-    else if (m[3] !== undefined) out.push(<InlineLink key={k} k={k} text={m[3]} target={m[3]} />);
-    else if (m[4] !== undefined) {
-      const url = m[4].replace(BARE_URL_END, "");
-      out.push(<InlineLink key={k} k={k} text={url} target={url} />);
-      last = m.index + url.length;
-      continue;
-    } else if (m[5] !== undefined || m[6] !== undefined) out.push(<em key={k}>{m[5] ?? m[6]}</em>);
-    else if (m[7] !== undefined && m[8] !== undefined) out.push(<InlineLink key={k} k={k} text={m[7]} target={m[8]} />);
-    last = m.index + m[0].length;
+    case "strong":
+      return <strong key={k}>{renderInline(node.children, k)}</strong>;
+    case "em":
+      return <em key={k}>{renderInline(node.children, k)}</em>;
+    case "del":
+      return (
+        <del key={k} className="text-muted-foreground">
+          {renderInline(node.children, k)}
+        </del>
+      );
+    case "link":
+      return (
+        <InlineLink key={k} text={node.text} target={node.target}>
+          {renderInline(node.children, k)}
+        </InlineLink>
+      );
+    case "url":
+      return (
+        <InlineLink key={k} text={node.url} target={node.url}>
+          {node.url}
+        </InlineLink>
+      );
   }
-  if (last < text.length) out.push(text.slice(last));
-  return out;
+}
+
+function renderInline(nodes: readonly Inline[], key: string): ReactNode[] {
+  return nodes.map((node, n) => renderNode(node, `${key}-${n}`));
+}
+
+/**
+ * Inline: `code`, **strong**, *em* / _em_, ~~strike~~, [text](target), <https://…> and bare https://… URLs, nested
+ * as lib/markdown-inline.ts reads them. With `links: false` (inside a button or a link) no link is drawn.
+ */
+export function inline(text: string, key = "", options?: InlineOptions): ReactNode[] {
+  return renderInline(parseInline(text, options), key);
+}
+
+const NO_LINKS: LinkResolver = () => null;
+
+/**
+ * Inline Markdown as a run of text, for a value outside a Markdown page: a registry's cell in a table or a sheet.
+ * `links` resolve relative to the file the text comes from; with `plain` no link is drawn, for a cell that sits
+ * inside a button.
+ */
+export function InlineText(props: { readonly text: string; readonly links?: LinkResolver; readonly plain?: boolean }) {
+  return (
+    <Links.Provider value={props.links ?? NO_LINKS}>
+      {inline(props.text, "t", props.plain === true ? { links: false } : undefined)}
+    </Links.Provider>
+  );
 }
 
 function ListItem(props: { readonly text: string; readonly k: string }) {
@@ -127,6 +156,11 @@ const PROSE = "max-w-(--md-measure) wrap-anywhere";
 /** A short cell (a date, a file name) stays on one line; a long one (a description) is the one that wraps. */
 function cellClass(base: string, cell: string): string {
   return cn(base, isCompactCell(cell) ? "whitespace-nowrap" : "min-w-[18ch] wrap-break-word");
+}
+
+/** Whether a quotation holds a table or code, at any depth: blocks that are not prose. */
+function holdsWide(blocks: readonly Block[]): boolean {
+  return blocks.some((b) => b.kind === "table" || b.kind === "pre" || (b.kind === "quote" && holdsWide(b.blocks)));
 }
 
 const HEAD_CELL = "px-3 py-2 text-left text-xs font-medium text-muted-foreground";
@@ -197,6 +231,20 @@ function renderBlock(block: Block, key: string): ReactNode {
         </div>
       );
     }
+    case "quote":
+      return (
+        // A quotation keeps the reading measure; one that holds a table or code takes the room they need, and its
+        // own paragraphs and lists keep the measure.
+        <blockquote
+          key={key}
+          className={cn(
+            holdsWide(block.blocks) ? "max-w-full" : PROSE,
+            "flex min-w-0 flex-col gap-2 border-l-2 pl-4 text-muted-foreground",
+          )}
+        >
+          {block.blocks.map((inner, j) => renderBlock(inner, `${key}-${j}`))}
+        </blockquote>
+      );
     case "pre":
       return (
         <pre key={key} className="max-w-full overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs">
