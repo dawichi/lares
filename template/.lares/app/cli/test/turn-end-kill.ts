@@ -10,9 +10,11 @@ import { runProcess } from "../src/process.ts";
 const [vault, session] = process.argv.slice(2);
 if (vault === undefined || session === undefined) throw new Error("usage: turn-end-kill.ts <vault> <session>");
 
-await hook("turn-end", JSON.stringify({ session }), {
+const seen: string[] = [];
+const answer = await hook("turn-end", JSON.stringify({ session }), {
   vault,
   run: async (cmd, options) => {
+    seen.push(cmd.slice(0, 6).join(" "));
     const result = await runProcess(cmd, options);
     if (cmd[3] === "commit") {
       // An outside `kill -9`, as an agent's timeout does: `process.kill(process.pid, ...)` does not end a Bun process
@@ -23,3 +25,5 @@ await hook("turn-end", JSON.stringify({ session }), {
     return result;
   },
 });
+// Only reached when nothing was killed: say what happened, so a test that expects the kill can show it.
+process.stdout.write(`${JSON.stringify({ answer, seen })}\n`);
