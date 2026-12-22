@@ -531,7 +531,9 @@ describe("a turn-end killed from outside", () => {
         stderr: "ignore",
       });
       await child.exited;
-      expect(child.signalCode).toBe("SIGKILL");
+      // A process that kills itself is reported as the signal on macOS and without one on Linux (CI saw `null`), so
+      // the check is that it did not end normally; the lock and record it leaves behind are checked below.
+      expect(child.signalCode !== null || child.exitCode !== 0).toBe(true);
 
       // What the kill left: the commit is in Git, the index is behind, the lock and the record are still there.
       expect(log(dir)).toEqual(["lares: update notes/a.md", "init"]);
