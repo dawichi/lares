@@ -57,12 +57,15 @@ export const runProcess: Runner = async (cmd, options = {}) => {
       stderr: "pipe",
       timeout: options.timeoutMs ?? PROBE_TIMEOUT_MS,
     });
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]);
-    if (proc.signalCode !== null) return null;
+    const output = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
+    const code = await proc.exited;
+    // Stopped by the timeout or another signal. A child of the stopped program (a Git hook, for one) may still hold
+    // the pipes open and outlive it: waiting for them would hold this call far past its timeout, so it does not wait.
+    if (proc.signalCode !== null) {
+      output.catch(() => undefined);
+      return null;
+    }
+    const [stdout, stderr] = await output;
     return { code, stdout, stderr };
   } catch {
     return null;

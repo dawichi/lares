@@ -360,6 +360,32 @@ const NOTE = [
   "~~€40~~ €35, about ~30 items.",
 ].join("\n");
 
+const WRAPPED_LIST = [
+  "- Check the **garden",
+  "  gate** while a",
+  "  [follow-up](notes/follow-up.md) is open.",
+  "- Walk through",
+  "the orchard.",
+  "- A third item.",
+  "",
+  "1. First step and",
+  "   its second line",
+  "2. Second step",
+  "",
+  "- [x] Done and",
+  "  checked",
+  "- [ ] Open and",
+  "  waiting",
+  "",
+  "> - Quoted item",
+  ">   that wraps",
+  "> - Another one",
+  "",
+  "## After the list",
+  "",
+  "A paragraph after a blank line.",
+].join("\n");
+
 const QUOTED_TABLE = [
   "> | One | Two | Three | Four | Five |",
   "> |---|---|---|---|---|",
@@ -436,6 +462,58 @@ export async function checkRichMarkdown(): Promise<RichMarkdownCheck[]> {
         const raw = /\*\*|~~~|\]\(|^>/m.exec(text(f.stage));
         if (raw !== null) return `raw markup left on the page: "${raw[0]}"`;
         if (!text(f.stage).includes("about ~30 items")) return "a single ~ was changed";
+        return null;
+      },
+    ),
+  );
+
+  // A list item that is wrapped over several lines is one item (v0.5.4), in a note and in a quotation.
+  results.push(
+    await run(
+      "a wrapped list item is one item with its marks and checkbox; blank lines and blocks end the list",
+      900,
+      <Markdown text={WRAPPED_LIST} links={links} />,
+      (f) => {
+        const lists = all(f.stage, "ul, ol");
+        const bullets = lists.find((l) => l.tagName === "UL" && text(l).includes("garden"));
+        if (bullets === undefined) return `no bulleted list among ${lists.length} lists`;
+        const items = all(bullets, ":scope > li");
+        if (items.length !== 3) return `the wrapped bullets are ${items.length} items, not 3`;
+        if (text(items[0]).trim() !== "Check the garden gate while a follow-up is open.")
+          return `the first bullet reads "${text(items[0])}"`;
+        if (text(items[0]?.querySelector("strong")) !== "garden gate") return "bold does not span the wrap";
+        if (items[0]?.querySelector(noteLink) === null) return "the link that spans the wrap is not a link";
+        if (text(items[1]).trim() !== "Walk through the orchard.") return `the lazy line reads "${text(items[1])}"`;
+        const steps = lists.find((l) => l.tagName === "OL");
+        if (steps === undefined || all(steps, ":scope > li").length !== 2) return "the ordered list is not two items";
+        if (text(all(steps, ":scope > li")[0]).trim() !== "First step and its second line")
+          return `the first step reads "${text(all(steps, ":scope > li")[0])}"`;
+        const tasks = lists.find((l) => l.querySelector('[role="img"]') !== null && l !== bullets);
+        const boxes = tasks === undefined ? [] : all(tasks, '[role="img"]');
+        if (
+          boxes.length !== 2 ||
+          boxes[0]?.getAttribute("aria-label") !== "done" ||
+          boxes[1]?.getAttribute("aria-label") !== "not done"
+        )
+          return `the task list has ${boxes.length} boxes`;
+        const taskItems = tasks === undefined ? [] : all(tasks, ":scope > li").map((li) => text(li).trim());
+        if (taskItems.join("|") !== "Done and checked|Open and waiting")
+          return `the task list reads "${taskItems.join("|")}"`;
+        const quote = f.stage.querySelector("blockquote");
+        const quoted = quote === null ? [] : all(quote, "li");
+        if (
+          quoted.length !== 2 ||
+          text(quoted[0]).trim() !== "Quoted item that wraps" ||
+          text(quoted[1]).trim() !== "Another one"
+        )
+          return `the quoted list is "${quoted.map((li) => text(li)).join(" | ")}"`;
+        if (all(f.stage, "li").some((li) => li.parentElement?.parentElement?.closest("li")))
+          return "an item is nested in another";
+        const after = Array.from(f.stage.querySelectorAll("h2, h3, p")).map((e) => `${e.tagName}:${text(e).trim()}`);
+        if (!after.includes("H3:After the list")) return `the heading after the list is missing: ${after.join(" | ")}`;
+        if (!after.includes("P:A paragraph after a blank line."))
+          return `the paragraph after the list is missing: ${after.join(" | ")}`;
+        if (/(^|\s)[-*] |\*\*|\]\(/.test(text(f.stage))) return "raw list or mark syntax left on the page";
         return null;
       },
     ),

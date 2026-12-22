@@ -2,7 +2,9 @@
  * The block structure of the safe Markdown subset (markdown.tsx renders it): headings, lists, tables, paragraphs,
  * block quotes and code, with fenced code read by markdown-fence.ts. Pure and total: every pass moves forward, so
  * malformed input cannot loop. A quote parses only its own lines, which are fewer than the whole, and quotes nest at
- * most `MAX_QUOTE_DEPTH` deep; a `>` line deeper than that stays a paragraph, as typed.
+ * most `MAX_QUOTE_DEPTH` deep; a `>` line deeper than that stays a paragraph, as typed. A list item keeps the lines
+ * that wrap it (indented or not, as in CommonMark) and joins them with one space, as a paragraph does; sub-items stay
+ * in the same flat list.
  */
 import { splitTableLine } from "@lares/core";
 import { openingFence, readFencedCode } from "./markdown-fence.ts";
@@ -21,6 +23,11 @@ const QUOTE = /^ {0,3}> ?/;
 /** What ends a paragraph: a heading, a table row, a list item, and, where a quote may start, a `>` line. */
 const ENDS_PARAGRAPH = /^(#{1,6}\s|\s*\||\s*([-*+]|\d+[.)])\s)/;
 const ENDS_PARAGRAPH_OR_QUOTE = /^(#{1,6}\s|\s*\||\s*([-*+]|\d+[.)])\s| {0,3}>)/;
+
+/** Whether a line starts a block of its own, so it can neither continue a paragraph nor wrap a list item. */
+function startsBlock(line: string, quoting: boolean): boolean {
+  return openingFence(line) !== undefined || (quoting ? ENDS_PARAGRAPH_OR_QUOTE : ENDS_PARAGRAPH).test(line);
+}
 
 /** How many quotes may nest. */
 export const MAX_QUOTE_DEPTH = 4;
@@ -59,19 +66,25 @@ export function parseBlocks(markdown: string, depth = 0): Block[] {
     } else if (LIST.test(line)) {
       const ordered = /^\s*\d/.test(line);
       const items: string[] = [];
-      for (; i < lines.length && LIST.test(lines[i] ?? ""); i++) items.push((lines[i] ?? "").replace(LIST, ""));
+      // Collect each item once, including lazy continuations. Repeatedly trimming the
+      // accumulated string would copy the whole prefix on every line of a long item.
+      while (i < lines.length && LIST.test(lines[i] ?? "")) {
+        const first = (lines[i++] ?? "").replace(LIST, "");
+        const parts = [first];
+        while (i < lines.length) {
+          const next = lines[i] ?? "";
+          if (next.trim() === "" || startsBlock(next, quoting)) break;
+          parts.push(next.trim());
+          i++;
+        }
+        if (parts.length > 1) parts[0] = first.trimEnd();
+        items.push(parts.join(" ").trimStart());
+      }
       blocks.push({ kind: "list", ordered, items });
     } else {
       // The first line always belongs to the paragraph, so every pass moves forward.
       const body: string[] = [line];
-      for (
-        i++;
-        i < lines.length &&
-        (lines[i] ?? "").trim() !== "" &&
-        openingFence(lines[i] ?? "") === undefined &&
-        !(quoting ? ENDS_PARAGRAPH_OR_QUOTE : ENDS_PARAGRAPH).test(lines[i] ?? "");
-        i++
-      ) {
+      for (i++; i < lines.length && (lines[i] ?? "").trim() !== "" && !startsBlock(lines[i] ?? "", quoting); i++) {
         body.push(lines[i] ?? "");
       }
       blocks.push({ kind: "paragraph", text: body.join(" ") });

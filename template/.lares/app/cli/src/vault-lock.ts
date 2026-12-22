@@ -17,8 +17,26 @@ export interface VaultLockOptions {
   readonly pollMs?: number;
 }
 
+/** Who holds a lock that could not be taken, for callers that word their own message. */
+export interface LockBusyDetail {
+  /** The lock file, relative to the vault (`.lares/state/<name>.lock`). */
+  readonly lock: string;
+  /** True when the holder ran on this computer and is gone: the lock was left behind, not waited on. */
+  readonly stale: boolean;
+  readonly pid?: number;
+  readonly host?: string;
+  readonly since?: string;
+}
+
 /** The lock could not be taken: the message says why and what the owner can do. */
-export class VaultLockBusy extends Error {}
+export class VaultLockBusy extends Error {
+  constructor(
+    message: string,
+    readonly detail?: LockBusyDetail,
+  ) {
+    super(message);
+  }
+}
 
 function alive(pid: number): boolean {
   try {
@@ -51,6 +69,14 @@ function describe(holder: Holder | null): string {
   return ` (process ${holder.pid} on ${holder.host || "an unknown computer"}${holder.since ? `, since ${holder.since}` : ""})`;
 }
 
+function detailOf(lock: string, holder: Holder | null, stale: boolean): LockBusyDetail {
+  return {
+    lock,
+    stale,
+    ...(holder === null ? {} : { pid: holder.pid, host: holder.host, since: holder.since }),
+  };
+}
+
 /** Runs `fn` while holding the vault's `name` lock. Throws `VaultLockBusy` when it can't be taken. */
 export async function withVaultLock<T>(
   vault: string,
@@ -81,11 +107,13 @@ export async function withVaultLock<T>(
       if (holder !== null && holder.host === hostname() && !alive(holder.pid)) {
         throw new VaultLockBusy(
           `A lares command that stopped before finishing left ${lock}${describe(holder)}. Nothing was written. ${recovery}`,
+          detailOf(lock, holder, true),
         );
       }
       if (Date.now() > deadline) {
         throw new VaultLockBusy(
           `Another lares command is still writing to this vault${describe(holder)}: ${lock} is held. Wait for it to finish, then retry. If that command is gone (for example a closed terminal), ${recovery.charAt(0).toLowerCase()}${recovery.slice(1)}`,
+          detailOf(lock, holder, false),
         );
       }
       await Bun.sleep(pollMs + Math.floor(Math.random() * pollMs));

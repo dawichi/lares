@@ -394,13 +394,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.5.3, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.5.4, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.5.3", "v0.5.3"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.5.3.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.5.4", "v0.5.4"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.5.4.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -445,10 +445,10 @@ process.exit(result.code);
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.5.3 tag with the repository's own migrations/v0.5.3.md",
+    "setup installs the real v0.5.4 tag with the repository's own migrations/v0.5.4.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.5.3.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.5.3"'),
+      readFileSync(join(asIsClone, "migrations/v0.5.4.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.5.4"'),
     asIs.out.slice(-500),
   );
 
@@ -476,7 +476,7 @@ process.exit(result.code);
   check(
     "owner label stays separate from the vault id",
     readFileSync(join(destination, ".lares/manifest.yaml"), "utf8").includes("Field Notes") &&
-      candidate("--version").trim() === "0.5.3",
+      candidate("--version").trim() === "0.5.4",
   );
   check(
     "personalization skills reach both agents",
@@ -502,7 +502,7 @@ process.exit(result.code);
     "a replaced dashboard builds and leaves memory and upstream intact",
     JSON.parse(candidate("doctor", "--json")).summary.errors === 0 &&
       candidate("today", "--json").length > 0 &&
-      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.5.3"'),
+      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.5.4"'),
   );
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {

@@ -365,6 +365,10 @@ A named file is therefore reviewable code the owner approves, not a blanket righ
 
 The inline parser handles nested marks and protects code spans and URL targets. It limits nesting to four levels and leaves excess delimiters literal. The same parsed text determines compact table cells. Consecutive lines beginning with `>` form a quotation. A quotation can contain lists, tables and code.
 
+### Wrapped list items (v0.5.4)
+
+`ui/src/lib/markdown-blocks.ts` reads a list item as its marker line plus the lines that wrap it. In the list branch of `parseBlocks`, a non-blank line that is not itself an item and does not start another block (`startsBlock`, shared with the paragraph branch: a heading, a table row, an opening fence, and a `>` line while quotations may still start) is appended to the last item with one space, after trimming its indent and trailing spaces. Indented and lazy lines are treated the same, since CommonMark accepts both. The first line always matches the list marker, so every pass still moves forward and malformed input cannot loop. The inline parser then reads the joined text, so a mark, strike, code span or link that spans the line break renders as one run, and a task item's `[ ]` or `[x]` is read from the joined text. A blank line, a heading, a table row, a fence and an unquoted line inside a quotation still end the list or the quotation. Nested lists and loose lists stay out of scope: sub-items share one flat list, each joined with its own wrapped lines. Tests: `ui/test/markdown-blocks.test.ts`, `ui/test/markdown-render.test.tsx`, and the built-app check in `ui/src/markdown-rich-self-test.tsx`. No dependency, permission or CSP change.
+
 Registry table cells and detail panels resolve relative links from the registry file. In the first column of an interactive row the button owns the click, so formatting survives but links render as labels. In other cells the link handles its own click. CSV fields stay literal. Sorting and filtering use original values.
 
 ## Upgrade to v0.5.3

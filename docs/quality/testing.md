@@ -4,6 +4,10 @@ The [development guide](../development.md) gives the commands and isolation requ
 
 ## Change coverage
 
+For turn-end changes, exercise a slow pre-commit, a stop before Git moves HEAD and a stop after it moves HEAD. Check the commit tree, working files and real index independently. Stage a different version of the same path during the commit and compare its staged blob after the hook. Include unrelated staged files and a second invocation to catch duplicate commits and stale pending state. Run these checks in throwaway repositories only.
+
+For multiline Markdown, inspect both the parsed blocks and the built dashboard. Check the count and text of list items, the formatting across a wrap and the next block outside the list. Include a task, a numbered item, a quoted list and an unindented continuation.
+
 1. **Map the impact first.** List the affected journeys, entry points and consumers of shared code. For each changed behaviour, name the observable outcome, the most likely failure and an adjacent behaviour that must stay intact. Use representative combinations where features interact.
 2. **Turn reports into permanent tests.** Recreate each reported bug with the smallest fictional fixture. Run the test against the broken behaviour and confirm it fails for the reported reason, then verify the fix. If the original environment is unavailable, record that limitation and test the closest reproducible boundary. Never copy a personal brain into a fixture.
 3. **Cover new features in the same change.** Automate the main journey, a meaningful edge or failure case and compatibility with existing behaviour. Include the default with the feature absent when adding optional configuration. For refactors, verify existing tests protect the affected paths and fill gaps before changing them.

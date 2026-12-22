@@ -87,6 +87,44 @@ describe("block quotes render", () => {
   });
 });
 
+describe("a wrapped list item renders as one item (v0.5.4)", () => {
+  test("hard-wrapped bullets are two items, each one paragraph of text, with their marks across the wrap", async () => {
+    const out = await html(
+      [
+        "- Check the **garden",
+        "  gate** while a",
+        "  [follow-up](notes/follow-up.md) is open.",
+        "- Walk to the shed",
+        "through the orchard.",
+      ].join("\n"),
+    );
+    expect(out.match(/<ul/g)?.length).toBe(1);
+    expect(out.match(/<li/g)?.length).toBe(2);
+    expect(out).toContain("<strong>garden gate</strong>");
+    expect(out).toContain('<a href="#/notes/areas/example/notes/follow-up.md"');
+    expect(out).toContain("Walk to the shed through the orchard.");
+    expect(out).not.toContain("<p");
+  });
+
+  test("an ordered item and a task item join their wrapped lines, and the task keeps its box", async () => {
+    const ordered = await html("1. first step and\n   its second line\n2. next");
+    expect(ordered).toContain("<ol");
+    expect(ordered.match(/<li/g)?.length).toBe(2);
+    expect(ordered).toContain("first step and its second line");
+    const task = await html("- [x] done and\n  checked\n- [ ] open");
+    expect(task.match(/<li/g)?.length).toBe(2);
+    expect(task).toContain('aria-label="done"');
+    expect(task).toContain("done and checked");
+  });
+
+  test("a heading after a wrapped item is not part of it", async () => {
+    const out = await html("- one\n  wrapped\n## Next");
+    expect(out.match(/<li/g)?.length).toBe(1);
+    expect(out).toContain("<h3");
+    expect(out).toContain("one wrapped");
+  });
+});
+
 describe("table cells measure by what is visible", () => {
   test("a bold or linked cell that is short to read stays on one line", async () => {
     const out = await html(
