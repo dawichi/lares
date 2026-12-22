@@ -527,6 +527,7 @@ describe("a turn-end killed from outside", () => {
 
       const child = Bun.spawn([process.execPath, join(import.meta.dir, "turn-end-kill.ts"), dir, "s1"], {
         cwd: import.meta.dir,
+        env: { ...process.env }, // the test Git identity (git-vault.ts) is set on process.env, which Bun does not pass on by itself
         stdout: "pipe",
         stderr: "pipe",
       });
