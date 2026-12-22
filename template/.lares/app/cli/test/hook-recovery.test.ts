@@ -527,13 +527,16 @@ describe("a turn-end killed from outside", () => {
 
       const child = Bun.spawn([process.execPath, join(import.meta.dir, "turn-end-kill.ts"), dir, "s1"], {
         cwd: import.meta.dir,
-        stdout: "ignore",
-        stderr: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
       });
       await child.exited;
-      // A process that kills itself is reported as the signal on macOS and without one on Linux (CI saw `null`), so
-      // the check is that it did not end normally; the lock and record it leaves behind are checked below.
-      expect(child.signalCode !== null || child.exitCode !== 0).toBe(true);
+      if (child.signalCode !== "SIGKILL") {
+        const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
+        throw new Error(
+          `the helper was not killed: signal ${child.signalCode}, exit ${child.exitCode}\n${out}\n${err}`,
+        );
+      }
 
       // What the kill left: the commit is in Git, the index is behind, the lock and the record are still there.
       expect(log(dir)).toEqual(["lares: update notes/a.md", "init"]);

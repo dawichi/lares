@@ -14,7 +14,12 @@ await hook("turn-end", JSON.stringify({ session }), {
   vault,
   run: async (cmd, options) => {
     const result = await runProcess(cmd, options);
-    if (cmd[3] === "commit") process.kill(process.pid, "SIGKILL");
+    if (cmd[3] === "commit") {
+      // An outside `kill -9`, as an agent's timeout does: `process.kill(process.pid, ...)` does not end a Bun process
+      // with the signal on Linux. The sleep keeps this process from going on before the signal arrives.
+      Bun.spawnSync(["kill", "-9", String(process.pid)]);
+      Bun.sleepSync(30_000);
+    }
     return result;
   },
 });
