@@ -22,7 +22,10 @@ export const ISSUE_CODES = {
   "csv.ragged-row": "A record has a different field count than the header (only that record is skipped)",
   "csv.duplicate-column": "Two CSV header fields have the same name",
   "dataset.missing-file": "A declared dataset's CSV file does not exist",
-  "dataset.header-mismatch": "The CSV header does not match the dataset's declared fields",
+  "dataset.header-mismatch":
+    "The CSV header lacks a required field's column or has an undeclared one (the rows are then not validated)",
+  "dataset.missing-column":
+    "The CSV header lacks an optional field's column (warning: the field reads as empty in every row)",
   "dataset.type-mismatch": "A value cannot be read as its field type",
   "dataset.constraint-violation": "A value breaks a constraint (required, enum, pattern, min/max, length, unique)",
   "dataset.duplicate-primary-key": "A primary key repeats (reported on the later row)",

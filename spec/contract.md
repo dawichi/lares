@@ -71,7 +71,9 @@ Markdown without a `type:` key is prose and is not validated. `sources/`, `.lare
 - **Descriptor keys:** `name`, `path`, `title`, `description`, `schema` and `lares:import` (below).
 - **Links (`lares:links`, LARES-050):** a `string` field with `"lares:links": true` holds space-separated references `<dataset>:<key>` to rows of other datasets (or its own), for example `media-log.games:G-003`. `<key>` is the target row's primary-key value as written; the target needs a single-field primary key. Doctor reports `link.invalid` (not `<dataset>:<key>`, or no single-field primary key), `link.unknown-dataset` and `link.unknown-row`, on the row. Links go one way: the target dataset knows nothing about them, and no `depends` entry is needed. A link to an unreadable dataset is not checked.
 - **Import targets (`lares:import`, LARES-050):** `"lares:import": { "key": "<field>", "source": "<field>" }` marks a dataset that `lares import` may append to, naming the string fields that store each row's dedupe key and its provenance ([finance-ledger](finance-ledger.md), Imports). A name that isn't a declared string field makes the descriptor `schema.invalid`.
-- **Header:** must contain exactly the declared fields, in any order. Missing or undeclared columns are a `dataset.header-mismatch` and the rows are not validated.
+- **Header:** the declared fields, in any order.
+  - A missing column of a required or primary-key field, or an undeclared column, is a `dataset.header-mismatch` and the rows are not validated. A misspelled column is an undeclared one, so it is always an error.
+  - A missing column of an optional field is a `dataset.missing-column` **warning** that names it, and the field is absent in every row (LARES-112). A module can so add an optional field without breaking the files vaults already have, and a column lost by accident is still reported. Making a field required, renaming it or removing it still needs a migration.
 - **Failure isolation:**
   - A malformed CSV is not validated further, and foreign keys pointing at it are not checked.
   - A ragged record is skipped with `csv.ragged-row`.

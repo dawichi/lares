@@ -1,0 +1,4 @@
+{
+  "description": "A misspelled optional column is an undeclared column: an error, never a silent empty field.",
+  "issues": [{ "code": "dataset.header-mismatch", "path": "areas/media-log/data/games.csv", "line": 1 }]
+}

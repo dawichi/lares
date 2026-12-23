@@ -6,6 +6,7 @@
  * snapshot the read API and allow-list already served; nothing vault-specific is coded here.
  */
 import {
+  type Budget,
   type BudgetCategory,
   type BudgetTransaction,
   budget,
@@ -298,6 +299,45 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[]; read
   );
 }
 
+/** Named in the note about spending no limit counts; the rest is a count, and the total covers all of it. */
+const UNLIMITED_SHOWN = 5;
+
+/** What the limits above don't show, so no money of the month is hidden: nothing here is part of the totals. */
+function OutsideLimits(props: { readonly result: Budget }) {
+  const { unlimited, uncategorized } = props.result;
+  const currencies = [...new Set(unlimited.map((u) => u.currency))];
+  const spent = uncategorized.filter((u) => num(u.spent) !== 0).map((u) => money(u.spent, u.currency));
+  const received = uncategorized.filter((u) => num(u.received) !== 0).map((u) => money(u.received, u.currency));
+  return (
+    <>
+      {currencies.map((currency) => {
+        const items = unlimited.filter((u) => u.currency === currency);
+        const more = items.length - UNLIMITED_SHOWN;
+        return (
+          <p key={currency} data-unlimited="">
+            Spent outside any limit this month: {money(sum(items.map((u) => u.spent)), currency)} (
+            {items
+              .slice(0, UNLIMITED_SHOWN)
+              .map((u) => `${u.name} ${money(u.spent, currency)}`)
+              .join(", ")}
+            {more > 0 ? ` and ${more} more` : ""}).
+          </p>
+        );
+      })}
+      {(spent.length > 0 || received.length > 0) && (
+        <p data-uncategorized="">
+          Without a category this month:{" "}
+          {[
+            ...(spent.length > 0 ? [`${spent.join(", ")} spent`] : []),
+            ...(received.length > 0 ? [`${received.join(", ")} received`] : []),
+          ].join("; ")}
+          .
+        </p>
+      )}
+    </>
+  );
+}
+
 function CategoryRow(props: {
   readonly category: BudgetCategory;
   readonly points: readonly MonthPoint[];
@@ -515,10 +555,15 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
         />
       </Toolbar>
       {result.categories.length === 0 ? (
-        <Empty icon={<PiggyBank />} title="No category has a monthly limit">
-          Set <code className="font-mono">monthly_limit</code> and <code className="font-mono">currency</code> in{" "}
-          <code className="font-mono">categories.csv</code>.
-        </Empty>
+        <>
+          <Empty icon={<PiggyBank />} title="No category has a monthly limit">
+            Set <code className="font-mono">monthly_limit</code> and <code className="font-mono">currency</code> in{" "}
+            <code className="font-mono">categories.csv</code>.
+          </Empty>
+          <div className="mt-3 flex flex-col gap-1 text-[0.8125rem] text-muted-foreground">
+            <OutsideLimits result={result} />
+          </div>
+        </>
       ) : (
         <div className="flex flex-col gap-8">
           <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -606,12 +651,7 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
                   {result.jointAccounts.map((id) => accountNames.get(id) ?? id).join(", ")}.
                 </p>
               )}
-              {result.uncategorized.length > 0 && (
-                <p>
-                  Without a category this month:{" "}
-                  {result.uncategorized.map((u) => money(u.spent, u.currency)).join(", ")}.
-                </p>
-              )}
+              <OutsideLimits result={result} />
             </div>
           </section>
           {shared.length > 0 && (

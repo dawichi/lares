@@ -22,6 +22,25 @@ for (const kind of ["invalid", "valid"]) {
   });
 }
 
+test("an optional column missing from a dataset's header is a warning that names it, and its rows are read", async () => {
+  const snapshot = buildSnapshot(await composeFixture("valid", "missing-optional-column"));
+  const issues = snapshot.issues.filter((i) => i.code.startsWith("dataset."));
+  expect(issues.map((i) => [i.code, i.severity, i.path as string, i.line, i.message])).toEqual([
+    [
+      "dataset.missing-column",
+      "warning",
+      "areas/media-log/data/games.csv",
+      1,
+      "Optional columns missing from the header, read as empty: started, rating",
+    ],
+  ]);
+  const rows = snapshot.datasets.get("media-log.games")?.rows ?? [];
+  expect(rows.map((r) => [r.values.get("id")?.key, r.values.has("rating")])).toEqual([
+    ["G-001", false],
+    ["G-002", false],
+  ]);
+});
+
 test("the demo vault has no issues at all (errors or warnings)", async () => {
   expect(buildSnapshot(await readTree(DEMO_VAULT)).issues).toEqual([]);
 });

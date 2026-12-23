@@ -162,6 +162,65 @@ describe("budget figures", () => {
     ]);
   });
 
+  test("spending no limit counts is listed, not hidden", () => {
+    // The limit on groceries is removed: the category leaves the list, its spending doesn't.
+    const s = edited({
+      "categories.csv": (t) => t.replace("groceries,Groceries,expense,320.00,EUR", "groceries,Groceries,expense,,"),
+    });
+    const b = budget(s, { month: "2026-11" });
+    expect(b.categories.map((c) => c.id)).not.toContain("groceries");
+    expect(b.unlimited).toContainEqual({ id: "groceries", name: "Groceries", currency: "EUR", spent: "230.00" });
+    // Income is not spending, and a category with a limit is counted by it.
+    expect(b.unlimited.map((u) => u.id)).not.toContain("salary");
+    expect(budget(demoSnapshot, { month: "2026-11" }).unlimited.map((u) => u.id)).not.toContain("groceries");
+    // The same filters apply.
+    expect(budget(s, { month: "2026-11", holder: "P-02" }).unlimited).toEqual([
+      { id: "groceries", name: "Groceries", currency: "EUR", spent: "148.60" },
+    ]);
+  });
+
+  test("another currency is outside a category's limit: not in its figure or its transactions, but listed", () => {
+    const s = edited({
+      "accounts.csv": (t) => `${t.trimEnd()}\nACC-90,Travel card,personal,USD,Demo Bank\n`,
+      "account-holders.csv": (t) => `${t.trimEnd()}\nACC-90,P-01,1\n`,
+      "transactions.csv": (t) => `${t.trimEnd()}\nT-9001,ACC-90,2026-11-20,-99.00,Airport shop,groceries,,,,,Robin\n`,
+    });
+    expect(codes(s)).toEqual([]);
+    const listed = categoryMonth(s, "groceries", { month: "2026-11" });
+    expect(listed.map((t) => t.id)).not.toContain("T-9001");
+    expect(listed).toEqual(categoryMonth(demoSnapshot, "groceries", { month: "2026-11" }));
+    expect(category(s, "2026-11", "groceries")?.spent).toBe("230.00");
+    expect(budget(s, { month: "2026-11" }).unlimited).toContainEqual({
+      id: "groceries",
+      name: "Groceries",
+      currency: "USD",
+      spent: "99.00",
+    });
+  });
+
+  test("without a category, money in is not shown as negative spending", () => {
+    const s = edited({
+      "transactions.csv": (t) =>
+        `${t.trimEnd()}\nT-9001,ACC-01,2026-11-20,500.00,Money in,,,,,,Robin\nT-9002,ACC-01,2026-11-21,-12.50,Money out,,,,,,Robin\n`,
+    });
+    expect(budget(s, { month: "2026-11" }).uncategorized).toEqual([
+      { currency: "EUR", spent: "12.50", received: "500.00" },
+    ]);
+  });
+
+  test("a ledger file without an optional column still counts every row, with a warning", () => {
+    const s = edited({
+      "transactions.csv": (t) =>
+        t
+          // links, the third column from the end (an earlier field may hold a quoted comma).
+          .split("\n")
+          .map((l) => l.replace(/,[^,]*(,[^,]*,[^,]*)$/, "$1"))
+          .join("\n"),
+    });
+    expect(s.issues.map((i) => [i.code, i.severity, i.line])).toEqual([["dataset.missing-column", "warning", 1]]);
+    expect(budget(s, { month: "2026-11" })).toEqual(budget(demoSnapshot, { month: "2026-11" }));
+  });
+
   test("nothing is hard-coded: a vault without the module has no budget categories", () => {
     const files = new Map([...demo].filter(([p]) => !p.includes("finance-ledger")));
     const s = buildSnapshot(files);

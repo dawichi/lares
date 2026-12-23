@@ -1,0 +1,4 @@
+{
+  "description": "A dataset file without two optional columns is read; doctor only warns.",
+  "issues": []
+}

@@ -262,7 +262,12 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
 
   const fields = resource.schema.fields;
   const declared = fields.map((f) => f.name);
-  const missing = declared.filter((name) => !table.header.includes(name));
+  const primaryKey = new Set(resource.schema.primaryKey);
+  const required = new Set(
+    fields.filter((f) => f.constraints?.required === true || primaryKey.has(f.name)).map((f) => f.name),
+  );
+  const absent = declared.filter((name) => !table.header.includes(name));
+  const missing = absent.filter((name) => required.has(name));
   const extra = table.header.filter((name) => !declared.includes(name));
   if (missing.length > 0 || extra.length > 0) {
     const detail = [
@@ -276,9 +281,21 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
     );
     return empty;
   }
+  // An optional field may come without its column, so a release can add one without breaking existing files. It
+  // is still reported: a column lost by accident must not go unnoticed. A misspelled one is undeclared, above.
+  if (absent.length > 0) {
+    issues.push(
+      issue(
+        "dataset.missing-column",
+        csvPath,
+        `Optional ${absent.length === 1 ? "column" : "columns"} missing from the header, read as empty: ${absent.join(", ")}`,
+        { line: 1 },
+        "warning",
+      ),
+    );
+  }
 
   const missingValues = new Set(resource.schema.missingValues);
-  const primaryKey = new Set(resource.schema.primaryKey);
   const rows: DatasetRow[] = [];
   const invalidRows: { line: number; values: Readonly<Record<string, string>> }[] = [];
   const seenUnique = new Map<string, Set<string>>();
@@ -294,8 +311,7 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
     for (const field of fields) {
       const raw = row.values[field.name];
       if (raw === undefined || missingValues.has(raw)) {
-        if (field.constraints?.required === true || primaryKey.has(field.name))
-          fail("dataset.constraint-violation", field.name, "a value is required");
+        if (required.has(field.name)) fail("dataset.constraint-violation", field.name, "a value is required");
         continue;
       }
       const value = castValue(field.type, raw);

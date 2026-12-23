@@ -18,6 +18,7 @@ import {
   formatRows,
   type ImportMapping,
   type ImportResult,
+  importedFields,
   moduleOf,
   parseCsv,
   parseMapping,
@@ -165,6 +166,20 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
   if (target.rows === null) return fail(1, `${target.path} can't be read: run lares doctor`);
   const mismatch = checkMapping(mapping, target.resource);
   if (mismatch.length > 0) return fail(2, `${mappingPath} doesn't fit ${mapping.target}:\n  ${mismatch.join("\n  ")}`);
+  // The file may lack an optional column (dataset.missing-column). One the import fills must be there: its values
+  // would be dropped, and without the dedupe key a second import would repeat every row.
+  const csvPath = join(vault, target.path);
+  const current = readFileSync(csvPath, "utf8");
+  const parsed = parseCsv(current);
+  const header = parsed.ok ? parsed.records[0]?.fields.map((name) => name.trim()) : undefined;
+  if (header === undefined) return fail(1, `${target.path} has no header: run lares doctor`);
+  const absent = importedFields(mapping, target.resource).filter((field) => !header.includes(field));
+  if (absent.length > 0) {
+    return fail(
+      1,
+      `${target.path} has no column for ${absent.join(", ")}, which this import fills: add it to the header and an empty value to every row, then run again`,
+    );
+  }
 
   // The input: a file inside sources/, after resolving links.
   let input: string;
@@ -229,11 +244,6 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
   // the rows would be committed by whichever session ends its turn first.
   const chosen = resolveSession(vault, args.session, args.env ?? process.env, now());
   if ("error" in chosen) return fail(2, `${report}\n\nNothing was written: ${chosen.error}`);
-  const csvPath = join(vault, target.path);
-  const current = readFileSync(csvPath, "utf8");
-  const parsed = parseCsv(current);
-  const header = parsed.ok ? parsed.records[0]?.fields : undefined;
-  if (header === undefined) return fail(1, `${target.path} has no header: run lares doctor`);
   const next = `${current === "" || current.endsWith("\n") ? current : `${current}\n`}${formatRows(header, result.rows)}`;
   const denied = IMPORT_CHECKS.writeProblems(vault, [{ path: target.path, content: next }]);
   if (denied.length > 0) return fail(1, `${report}\n\nNot written, the write was refused:\n${denied.join("\n")}`);

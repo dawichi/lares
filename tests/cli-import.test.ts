@@ -94,6 +94,26 @@ describe("lares import", () => {
     }
   });
 
+  test("a column the import fills must be in the file: it refuses instead of dropping the dedupe key", async () => {
+    const dir = vault();
+    const path = join(dir, LEDGER);
+    // import_key is optional in the schema: without its column the file is readable, but not importable.
+    const at = (readFileSync(path, "utf8").split("\n")[0] ?? "").split(",").indexOf("import_key");
+    const imported = /,[0-9a-f]{64},/;
+    const text = readFileSync(path, "utf8")
+      .split("\n")
+      .filter((l) => !imported.test(l) && !l.includes('"'))
+      .map((l) => (l === "" ? l : l.split(",").toSpliced(at, 1).join(",")))
+      .join("\n");
+    writeFileSync(path, text);
+    for (const write of [false, true]) {
+      const r = await imp(dir, { write });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("has no column for import_key, which this import fills");
+    }
+    expect(readFileSync(path, "utf8")).toBe(text);
+  });
+
   test("a row that fails stops the whole import, even with --write", async () => {
     const dir = vault();
     const before = readFileSync(join(dir, LEDGER), "utf8");

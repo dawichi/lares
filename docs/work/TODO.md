@@ -1,6 +1,6 @@
 # Work Queue
 
-Last updated: 2026-12-22. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-23. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
 
@@ -318,12 +318,62 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-13
 
+### [LARES-112] [P1] [fix] Budget: show what no limit counts; optional dataset columns
+
+- **Status:** Done (2026-12-23), not released
+- **Origin:** field use of the budget page with many detailed categories
+- **Done:**
+  - Spending in a category without a limit, or in a currency other than its limit's, was not shown anywhere. It is now stated under the list.
+  - A month's transactions included other currencies, shown in the category's currency. They now match the figure.
+  - Money received without a category was shown as negative spending. It is now stated as received.
+  - **Contract (approved by the maintainer, 2026-12-23):** a missing optional column is the warning `dataset.missing-column`, not a `dataset.header-mismatch`. Without it, any optional field added to a module empties the dataset of every existing vault until its CSV is edited. A warning and not silence, because losing a column such as `transfer` changes the figures.
+  - `lares import` refuses a target file without a column the import fills. Without `import_key`, a second import would repeat every row.
+- **Tests:** `tests/finance-ledger.test.ts`, `tests/contract-fixtures.test.ts` with three fixtures, `tests/cli-import.test.ts`, the dashboard self-test.
+- **Next action:** Repeat `bun run selftest:desktop` on the demo vault in an active macOS session before the release. On 2026-12-23 it timed out there with the screen session inactive; a fresh vault passed, and so did the web self-test in Chrome.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-23
+
+### [LARES-113] [P1] [feat] finance-ledger: an accounting period on transactions
+
+- **Status:** Proposed
+- **Goal:** a transaction can count for a month other than its bank date's. A rent payment charged on the 2nd for the month before otherwise shows one month double and the next one empty.
+- **Design:** `transactions.period`, an optional `yearmonth`. The month a row counts for is `period`, else the month of `date`.
+  - **Uses it:** every budget figure, average, month list and click-through.
+  - **Keeps the bank date:** reconciliation, transfers and shared balances.
+  - The click-through shows the bank date and, when it differs, the month the row counts for.
+  - Doctor warns when `period` is more than 12 months from `date`: averages start at the first month with data, so one typo would change all of them.
+- **Not in scope:** a budget month that starts on another day (for example payday). It is a setting for the whole ledger; `period` would override it row by row, so the two can coexist.
+- **Acceptance criteria:** without `period` in the file every figure is unchanged; a late charge moves between months, including the averages; reconciliation is unchanged; tests for each.
+- **Dependencies:** LARES-112.
+- **Owner:** implementation agent
+
+### [LARES-114] [P1] [feat] finance-ledger: budgets that group categories, with sub-limits and limit history
+
+- **Status:** Proposed
+- **Goal:** detailed categories for analysis and a few limits for control, without choosing between them.
+- **Design:** three optional additions.
+  - `budgets`: `id`, `name`, `currency`, `parent?` (→ `budgets`), `kind?` (`variable`, the default; `fixed`; `excluded`).
+  - `budget-limits`: `budget`, `from` (`yearmonth`), `limit?`; primary key (`budget`, `from`). A row holds from that month until the next one; an empty limit ends it. Changing a limit doesn't rewrite past months.
+  - `categories.budget?` (→ `budgets`): a category belongs to at most one budget, the most specific.
+- **Sub-limits:** a budget with a `parent` counts toward it. For example, `eating-out` (three categories, 150) inside `leisure` (300): what is spent eating out lowers both. The page nests it under its parent, and only top-level budgets add to the totals. One level for now, checked by doctor; the format allows more later.
+- **`categories.monthly_limit` keeps working.** Alone it is its own row, as today. In a category with a `budget` it is a sub-limit shown inside that budget.
+- **`kind`:** `fixed` and `variable` only split the page into sections; nothing is left out of a figure. `excluded` is not budgeted on purpose, so it is not listed as spending outside any limit. A sub-budget has its parent's kind.
+- **Rejected:** limits on a category-name prefix. They depend on a naming style, can overlap, break on a rename, and a foreign key can't check them. Also rejected: a plain `group` text on the category, which has no name, currency or history and turns a typo into a new group.
+- **Page:** one row per budget; the limit of each month in its bars and trend; the category on each transaction of a month.
+- **Doctor:** a parent that has a parent, a budget and its parent in different currencies.
+- **To decide:** the two new files. An upgrade doesn't create a module's new scaffold files, so an existing vault would get `dataset.missing-file`. Proposed: a descriptor annotation marks a dataset as optional (no file means no rows), never the default, because a deleted `transactions.csv` must stay an error.
+- **Acceptance criteria:** a vault without budgets is unchanged; nested spending is never counted twice; a changed limit leaves past months alone; the demo vault keeps working with single-category limits and gains one group; tests for each.
+- **Dependencies:** LARES-113 (both change the same figures), maintainer approval of the format.
+- **Owner:** implementation agent
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
 
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
+| LARES-115 | P2 | Views over a dataset can use the month a transaction counts for and its budget, so charts agree with the Budget page. A view reads one dataset, so this needs fields computed by core. Design the general mechanism, not a ledger special case | Follow-up to LARES-114 | LARES-113, LARES-114 |
+| LARES-116 | P1 | `lares import --session <id>` is documented and its error message asks for it, but the command line rejects the option (`parseImportArgs`). With several active sessions only `LARES_SESSION` works. The existing test calls the function directly, so test the real command | Found during LARES-112 | None |
 | LARES-111 | P1 | Flag changes to `hook-recovery.ts` and `vault-lock.ts` individually in the upgrade planner. Test helper-only plans. The v0.5.4 plan already requires terminal review through the accompanying hook changes. | Follow-up to LARES-099 | Maintainer approval for upgrade review rules |
 | LARES-109 | P2 | Check planned module `lares` ranges before upgrade writes. Today `lares upgrade plan` can succeed when the release does not widen an installed stock module's range to include the target version, and Doctor reports `framework.module-incompatible` only after apply (`tests/upgrade.test.ts`, "the release forgets to widen it"). Proposed: report the incompatibility in the plan, before anything is written. No upgrade logic change is approved; the release flow is a safe-change boundary | v0.5.0 follow-up | Maintainer approval (release and upgrade flow) |
 | LARES-107 | P3 | Evaluate release signing separately, including signer verification, rotation and recovery. | Independent of v0.4.5 | Maintainer decision |

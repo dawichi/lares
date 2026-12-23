@@ -306,6 +306,19 @@ export function runMapping(options: {
   return { rows, duplicates, errors };
 }
 
+/** Every target field an import with this mapping writes: the mapped ones and those the import fills itself. */
+export function importedFields(mapping: ImportMapping, target: DatasetResource): string[] {
+  const it = target.importTarget;
+  return [
+    ...new Set([
+      ...Object.keys(mapping.columns),
+      ...(mapping.account !== undefined ? ["account"] : []),
+      ...(it !== null ? [it.key, it.source] : []),
+      ...autoId(target),
+    ]),
+  ];
+}
+
 /** The CSV text to append for these rows, in the order of the target file's header. */
 export function formatRows(header: readonly string[], rows: readonly ImportRow[]): string {
   return rows.map((r) => `${formatCsvRecord(header.map((h) => r.values[h] ?? ""))}\n`).join("");

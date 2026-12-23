@@ -1353,6 +1353,33 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
               ? `a month showed no transactions (${month === null ? "no month button" : "month pressed"})`
               : null);
     const exceptional = root.querySelector("[data-exceptional]");
+    // What no limit counts is said under the list: October has a tax payment (a category without a limit) and a
+    // contribution without a category, which is money in and not negative spending.
+    const months = [...root.querySelectorAll<HTMLSelectElement>("select")].find((el) =>
+      [...el.options].some((o) => o.value === "2026-10"),
+    );
+    const shownMonth = months?.value;
+    const chooseMonth = async (value: string) => {
+      if (months === undefined) return;
+      months.value = value;
+      months.dispatchEvent(new Event("change", { bubbles: true }));
+      await pause();
+    };
+    await chooseMonth("2026-10");
+    const unlimited = root.querySelector("[data-unlimited]")?.textContent ?? "";
+    const uncategorized = root.querySelector("[data-uncategorized]")?.textContent ?? "";
+    add(
+      "the budget page names spending outside any limit, and money in without a category as received",
+      months === undefined
+        ? "no month picker with October 2026"
+        : !unlimited.includes("Freelance tax payments €185.00")
+          ? `unlimited: "${unlimited}"`
+          : uncategorized !== "Without a category this month: €660.00 received."
+            ? `uncategorized: "${uncategorized}"`
+            : null,
+      `${unlimited} ${uncategorized}`,
+    );
+    if (shownMonth !== undefined) await chooseMonth(shownMonth);
     // Filtering by a holder of a joint account says that joint accounts count at their full amount.
     const holder = [...root.querySelectorAll<HTMLSelectElement>("select")].find((el) =>
       [...el.options].some((o) => o.text === "Everyone"),

@@ -1,0 +1,4 @@
+{
+  "description": "A dataset file without a required column is not read.",
+  "issues": [{ "code": "dataset.header-mismatch", "path": "areas/media-log/data/games.csv", "line": 1 }]
+}

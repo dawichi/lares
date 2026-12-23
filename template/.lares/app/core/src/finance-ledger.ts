@@ -261,11 +261,25 @@ export interface BudgetCategory {
   readonly months: readonly { readonly month: string; readonly spent: string }[];
 }
 
+/** Spending in one category and currency that no limit counts. */
+export interface UnlimitedSpending {
+  readonly id: string;
+  readonly name: string;
+  readonly currency: string;
+  readonly spent: string;
+}
+
 export interface Budget {
   readonly month: string;
   readonly categories: readonly BudgetCategory[];
-  /** Spending in the selected month without a category (shown so nothing is hidden). */
-  readonly uncategorized: readonly { readonly currency: string; readonly spent: string }[];
+  /**
+   * Spending in the selected month that has a category but no limit counting it: the category has none, or its
+   * limit is in another currency. Largest first; income categories are left out. With `categories` and
+   * `uncategorized`, every expense of the month is accounted for.
+   */
+  readonly unlimited: readonly UnlimitedSpending[];
+  /** The selected month's rows without a category, money out and money in kept apart. */
+  readonly uncategorized: readonly { readonly currency: string; readonly spent: string; readonly received: string }[];
   /** The months that have transactions, for the month picker. */
   readonly availableMonths: readonly string[];
   /**
@@ -312,11 +326,14 @@ export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
   const spentIn = (list: readonly DatasetRow[]) =>
     negateDecimal(sumDecimals(list.map((r) => dec(r, "amount") ?? ZERO)));
   const categories: BudgetCategory[] = [];
+  const limited = new Set<string>();
+  const categoryAndCurrency = (category: string, cur: string) => JSON.stringify([category, cur]);
   for (const c of rowsOf(snapshot.datasets, "categories")) {
     const limit = dec(c, "monthly_limit");
     const cur = str(c, "currency");
     if (str(c, "kind") !== "expense" || limit === undefined || cur === undefined) continue;
     const id = str(c, "id") ?? "";
+    limited.add(categoryAndCurrency(id, cur));
     const mine = rows.filter((r) => str(r, "category") === id && currency.get(str(r, "account") ?? "") === cur);
     const perMonth = span.map((m) => ({ month: m, spent: spentIn(mine.filter((r) => month(str(r, "date")) === m)) }));
     const selected = mine.filter((r) => month(str(r, "date")) === filter.month);
@@ -341,16 +358,47 @@ export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
       months: perMonth.map((m) => ({ month: m.month, spent: money(m.spent) })),
     });
   }
-  const uncategorized = new Map<string, DatasetRow[]>();
+  const byId = new Map(rowsOf(snapshot.datasets, "categories").map((c) => [str(c, "id"), c]));
+  const uncategorized = new Map<string, { out: DatasetRow[]; in: DatasetRow[] }>();
+  const unlimited = new Map<string, { id: string; cur: string; rows: DatasetRow[] }>();
   for (const r of rows) {
-    if (month(str(r, "date")) !== filter.month || str(r, "category") !== undefined) continue;
+    if (month(str(r, "date")) !== filter.month) continue;
     const cur = currency.get(str(r, "account") ?? "") ?? "";
-    uncategorized.set(cur, [...(uncategorized.get(cur) ?? []), r]);
+    const id = str(r, "category");
+    if (id === undefined) {
+      const entry = uncategorized.get(cur) ?? { out: [], in: [] };
+      (dec(r, "amount")?.negative === true ? entry.out : entry.in).push(r);
+      uncategorized.set(cur, entry);
+      continue;
+    }
+    const key = categoryAndCurrency(id, cur);
+    const category = byId.get(id);
+    if (limited.has(key) || (category !== undefined && str(category, "kind") === "income")) continue;
+    const entry = unlimited.get(key) ?? { id, cur, rows: [] };
+    entry.rows.push(r);
+    unlimited.set(key, entry);
   }
   return {
     month: filter.month,
     categories,
-    uncategorized: [...uncategorized].map(([cur, list]) => ({ currency: cur, spent: money(spentIn(list)) })),
+    unlimited: [...unlimited.values()]
+      .map((u) => ({ ...u, spent: spentIn(u.rows) }))
+      .filter((u) => compareDecimal(u.spent, ZERO) !== 0)
+      .sort((a, b) => compareDecimal(b.spent, a.spent) || (a.id < b.id ? -1 : 1))
+      .map((u) => {
+        const category = byId.get(u.id);
+        return {
+          id: u.id,
+          name: (category && str(category, "name")) ?? u.id,
+          currency: u.cur,
+          spent: money(u.spent),
+        };
+      }),
+    uncategorized: [...uncategorized].map(([cur, list]) => ({
+      currency: cur,
+      spent: money(spentIn(list.out)),
+      received: money(sumDecimals(list.in.map((r) => dec(r, "amount") ?? ZERO))),
+    })),
     availableMonths,
     jointAccounts,
   };
@@ -368,11 +416,17 @@ function transaction(r: DatasetRow): BudgetTransaction {
   };
 }
 
-/** A category's transactions in one month, for the budget page's click-through (same filter, no transfers). */
+/**
+ * A category's transactions in one month, for the budget page's click-through: the ones its figure counts (same
+ * filter, no transfers, and only the category's currency when it has one).
+ */
 export function categoryMonth(snapshot: VaultSnapshot, category: string, filter: BudgetFilter): BudgetTransaction[] {
-  const { rows } = filteredTransactions(snapshot, filter);
+  const { rows, currency } = filteredTransactions(snapshot, filter);
+  const row = rowsOf(snapshot.datasets, "categories").find((c) => str(c, "id") === category);
+  const cur = row === undefined ? undefined : str(row, "currency");
   return rows
     .filter((r) => str(r, "category") === category && month(str(r, "date")) === filter.month)
+    .filter((r) => cur === undefined || currency.get(str(r, "account") ?? "") === cur)
     .map(transaction)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.line - b.line));
 }

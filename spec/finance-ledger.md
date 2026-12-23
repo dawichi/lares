@@ -38,6 +38,7 @@ A dataset field annotated `"lares:links": true` holds space-separated references
 Two documented paths, both ending in the same schema validation and `lares doctor`:
 
 1. **Mappings** for regular bank CSV exports, run by `lares import`.
+   The target file must have a column for every field the import fills, optional ones included (the dedupe key is one): otherwise the import is refused.
 2. **The user's agent** for anything a mapping can't express (PDF, XLS, odd layouts): it writes rows directly, through the pre-write hook like any other write.
 
 ### Mapping files (`*.mapping.yaml`)
@@ -78,6 +79,7 @@ dedupe: [date, amount, description]
 A v1 exception (ADR 0015 amendment): the page is framework code in `desktop/ui`, registered only when finance-ledger is installed, and it reads only through the same read API and allow-list as every other view. Nothing vault-specific is hard-coded.
 
 - Per expense category with a `monthly_limit`, for the selected month (default: the last complete month): spent vs the limit; the 3-month, 6-month and all-time monthly averages; exceptional expenses flagged, with "this month without them".
-- Clicking a month shows that month's transactions for the category.
+- Clicking a month shows that month's transactions for the category: the ones its figure counts, so only those in the category's currency.
+- **Nothing is hidden (LARES-112).** Under the list, the page states the month's spending that no limit counts, by category (the category has no limit, or its limit is in another currency), and the rows without a category, money spent and money received apart. Neither is part of the totals. Income categories are not spending.
 - Filters by holder and account type; totals per currency; transfers excluded; refunds netted.
 - With a holder filter, a joint account counts at its full amount, not the holder's share, and the page says so, naming the joint accounts it includes. A share-weighted view is LARES-095 (v1.x).
