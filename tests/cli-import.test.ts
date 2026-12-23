@@ -114,6 +114,23 @@ describe("lares import", () => {
     expect(readFileSync(path, "utf8")).toBe(text);
   });
 
+  test("a ledger from before the period column still imports: the rows fit its own header", async () => {
+    const dir = vault();
+    const path = join(dir, LEDGER);
+    const old = readFileSync(path, "utf8")
+      .split("\n")
+      .filter((l) => !l.includes(`,${STATEMENT}:`))
+      .map((l) => l.replace(/,[^,]*$/, ""))
+      .join("\n");
+    writeFileSync(path, old);
+    const r = await imp(dir, { write: true });
+    expect(r.code).toBe(0);
+    const after = readFileSync(path, "utf8");
+    expect(after.startsWith(old)).toBe(true);
+    expect(after.split("\n")[0]).not.toContain("period");
+    expect((await imp(dir)).out).toContain("0 new rows, 6 duplicates skipped");
+  });
+
   test("a row that fails stops the whole import, even with --write", async () => {
     const dir = vault();
     const before = readFileSync(join(dir, LEDGER), "utf8");

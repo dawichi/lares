@@ -130,6 +130,23 @@ export function ledgerIssues(datasets: ReadonlyMap<string, DatasetRecord>): Data
     }
   }
 
+  // A period far from the bank date is usually a typo: the money leaves the month it belongs to unseen.
+  for (const row of tx) {
+    const period = str(row, "period");
+    const date = str(row, "date");
+    if (period === undefined || date === undefined) continue;
+    if (Math.abs(monthNumber(period) - monthNumber(date)) <= PERIOD_MONTHS) continue;
+    issues.push(
+      issue(
+        "ledger.period-far",
+        transactions.path,
+        `${str(row, "id")}: period ${period} is more than ${PERIOD_MONTHS} months from its date, ${date}`,
+        { line: row.line, field: "period" },
+        "warning",
+      ),
+    );
+  }
+
   // Shared balances are between two different people.
   const shared = datasets.get(name("shared"));
   for (const s of shared?.rows ?? []) {
@@ -163,6 +180,18 @@ export function ledgerIssues(datasets: ReadonlyMap<string, DatasetRecord>): Data
 }
 
 const month = (date: string | undefined) => (date ?? "").slice(0, 7);
+
+/** Doctor accepts a `period` up to this many months before or after the bank date. */
+const PERIOD_MONTHS = 12;
+
+/** A month (or a date's month) as a count of months, to measure distances. */
+const monthNumber = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+
+/**
+ * The month a transaction counts for in the budget (LARES-113): its `period`, else its bank date's month.
+ * Reconciliation, transfers and shared balances follow the bank date instead.
+ */
+const countedMonth = (r: DatasetRow): string => str(r, "period") ?? month(str(r, "date"));
 
 function nextMonth(m: string): string {
   const [y, mm] = m.split("-").map(Number) as [number, number];
@@ -235,7 +264,10 @@ export interface BudgetFilter {
 
 export interface BudgetTransaction {
   readonly id: string;
+  /** The bank date. */
   readonly date: string;
+  /** The month it counts for, `YYYY-MM`: the bank date's, unless the row has a `period`. */
+  readonly month: string;
   readonly account: string;
   readonly amount: string;
   readonly description: string;
@@ -257,7 +289,7 @@ export interface BudgetCategory {
   readonly average3: string;
   readonly average6: string;
   readonly averageAll: string;
-  /** Every month with data up to the selected one, oldest first. */
+  /** Every month from the ledger's first bank date up to the selected one, oldest first. */
   readonly months: readonly { readonly month: string; readonly spent: string }[];
 }
 
@@ -280,7 +312,7 @@ export interface Budget {
   readonly unlimited: readonly UnlimitedSpending[];
   /** The selected month's rows without a category, money out and money in kept apart. */
   readonly uncategorized: readonly { readonly currency: string; readonly spent: string; readonly received: string }[];
-  /** The months that have transactions, for the month picker. */
+  /** The months that transactions count for, for the month picker. */
   readonly availableMonths: readonly string[];
   /**
    * With a holder filter: the included accounts that have more than one holder. v1 counts them at their full
@@ -318,11 +350,15 @@ function filteredTransactions(
 /** The budget page's figures (spec/finance-ledger.md, Budget view). */
 export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
   const { rows, currency, jointAccounts } = filteredTransactions(snapshot, filter);
+  const all = rowsOf(snapshot.datasets, "transactions");
+  // A transfer counts for no month, so its `period` opens none.
   const availableMonths = [
-    ...new Set(rowsOf(snapshot.datasets, "transactions").map((r) => month(str(r, "date")))),
+    ...new Set(all.map((r) => (str(r, "transfer") === undefined ? countedMonth(r) : month(str(r, "date"))))),
   ].sort();
-  const first = availableMonths[0] ?? filter.month;
-  const span = monthsBetween(first, filter.month);
+  // Averages start at the first bank month. A late charge for the month before the ledger starts would otherwise
+  // add an almost empty month to every category's average; that month is still shown when it is selected.
+  const firstBank = [filter.month, ...all.map((r) => month(str(r, "date")))].sort()[0] ?? filter.month;
+  const span = monthsBetween(firstBank, filter.month);
   const spentIn = (list: readonly DatasetRow[]) =>
     negateDecimal(sumDecimals(list.map((r) => dec(r, "amount") ?? ZERO)));
   const categories: BudgetCategory[] = [];
@@ -335,8 +371,8 @@ export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
     const id = str(c, "id") ?? "";
     limited.add(categoryAndCurrency(id, cur));
     const mine = rows.filter((r) => str(r, "category") === id && currency.get(str(r, "account") ?? "") === cur);
-    const perMonth = span.map((m) => ({ month: m, spent: spentIn(mine.filter((r) => month(str(r, "date")) === m)) }));
-    const selected = mine.filter((r) => month(str(r, "date")) === filter.month);
+    const perMonth = span.map((m) => ({ month: m, spent: spentIn(mine.filter((r) => countedMonth(r) === m)) }));
+    const selected = mine.filter((r) => countedMonth(r) === filter.month);
     const spent = spentIn(selected);
     const exceptional = selected.filter((r) => bool(r, "exceptional"));
     const average = (n: number) => {
@@ -362,7 +398,7 @@ export function budget(snapshot: VaultSnapshot, filter: BudgetFilter): Budget {
   const uncategorized = new Map<string, { out: DatasetRow[]; in: DatasetRow[] }>();
   const unlimited = new Map<string, { id: string; cur: string; rows: DatasetRow[] }>();
   for (const r of rows) {
-    if (month(str(r, "date")) !== filter.month) continue;
+    if (countedMonth(r) !== filter.month) continue;
     const cur = currency.get(str(r, "account") ?? "") ?? "";
     const id = str(r, "category");
     if (id === undefined) {
@@ -408,6 +444,7 @@ function transaction(r: DatasetRow): BudgetTransaction {
   return {
     id: str(r, "id") ?? "",
     date: str(r, "date") ?? "",
+    month: countedMonth(r),
     account: str(r, "account") ?? "",
     amount: money(dec(r, "amount") ?? ZERO),
     description: str(r, "description") ?? "",
@@ -425,7 +462,7 @@ export function categoryMonth(snapshot: VaultSnapshot, category: string, filter:
   const row = rowsOf(snapshot.datasets, "categories").find((c) => str(c, "id") === category);
   const cur = row === undefined ? undefined : str(row, "currency");
   return rows
-    .filter((r) => str(r, "category") === category && month(str(r, "date")) === filter.month)
+    .filter((r) => str(r, "category") === category && countedMonth(r) === filter.month)
     .filter((r) => cur === undefined || currency.get(str(r, "account") ?? "") === cur)
     .map(transaction)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.line - b.line));

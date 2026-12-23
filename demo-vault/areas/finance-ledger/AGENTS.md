@@ -8,6 +8,7 @@ One household ledger. Data lives in `data/` as CSV and follows `.lares/schemas/d
   - **A transfer between the user's own accounts** is two rows, each with `transfer` set to the other row's id. Transfers are not income or spending.
   - **A refund** keeps the category of what was bought, with a positive amount: it lowers that category's spending. It is not income.
   - **A one-off expense** (a new appliance, a repair) gets `exceptional: true`.
+  - **`period`** (`YYYY-MM`) is the month a transaction counts for in the budget, only when it isn't the month of its `date`: rent for October charged on 2 November gets `2026-10`. Leave it empty otherwise, never change `date` for this, and ask the user when the month isn't clear. Imported rows can have it too. If the file has no `period` column yet, add it at the end of the header and an empty value to every row.
   - **`links`** may reference rows of other datasets, `<dataset>:<key>` separated by spaces (for example `media-log.games:G-001`).
 - **Checkpoints** (`data/checkpoints.csv`) are statement balances at the end of a day. `lares doctor` checks that the transactions between two checkpoints add up to the difference. When they don't, find the missing or wrong row; never add a balancing row without the user's say-so.
 - **Shared balances** (`data/shared.csv`): a `share` row means the debtor owes the creditor that amount; a `settlement` row records a payment back. Balances carry over month to month: never reset or write one off unless the user asks.

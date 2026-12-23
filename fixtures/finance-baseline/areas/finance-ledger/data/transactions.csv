@@ -1,46 +1,46 @@
-id,account,date,amount,description,category,transfer,exceptional,links,import_key,source
-T-0001,ACC-01,2026-08-01,2100.00,Salary August,salary,,,,,Robin
-T-0002,ACC-01,2026-08-03,-64.20,Corner Market,groceries,,,,,Robin
-T-0003,ACC-01,2026-08-09,-38.50,Trattoria Sol,eating-out,,,,,Robin
-T-0004,ACC-01,2026-08-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0005,ACC-01,2026-08-15,-300.00,To household account,,T-0006,,,,Robin
-T-0006,ACC-02,2026-08-15,300.00,From everyday account,,T-0005,,,,Robin
-T-0007,ACC-02,2026-08-18,-142.80,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0008,ACC-03,2026-08-20,850.00,"Invoice 2026-07, design work",freelance,,,,,Robin
-T-0009,ACC-01,2026-08-24,-71.35,Corner Market,groceries,,,,,Robin
-T-0010,ACC-01,2026-08-30,-9.99,"Paper Comets, game store",games,,,media-log.games:G-004,,Robin
-T-0011,ACC-01,2026-09-01,2100.00,Salary September,salary,,,,,Robin
-T-0012,ACC-01,2026-09-04,-88.10,Corner Market,groceries,,,,,Robin
-T-0013,ACC-01,2026-09-10,-52.00,Noodle Bar,eating-out,,,,,Robin
-T-0014,ACC-01,2026-09-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0015,ACC-01,2026-09-15,-300.00,To household account,,T-0016,,,,Robin
-T-0016,ACC-02,2026-09-15,300.00,From everyday account,,T-0015,,,,Robin
-T-0017,ACC-02,2026-09-19,-156.40,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0018,ACC-01,2026-09-26,-640.00,Washing machine,home,,true,,,Robin
-T-0019,ACC-03,2026-09-28,1200.00,"Invoice 2026-08, illustrations",freelance,,,,,Robin
-T-0020,ACC-01,2026-10-01,2100.00,Salary October,salary,,,,,Robin
-T-0021,ACC-01,2026-10-05,-74.90,Corner Market,groceries,,,,,Robin
-T-0022,ACC-01,2026-10-11,-96.30,"Birthday dinner, Trattoria Sol",eating-out,,,,,Robin
-T-0023,ACC-01,2026-10-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0024,ACC-01,2026-10-15,-300.00,To household account,,T-0025,,,,Robin
-T-0025,ACC-02,2026-10-15,300.00,From everyday account,,T-0024,,,,Robin
-T-0026,ACC-02,2026-10-17,-131.25,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0027,ACC-01,2026-10-22,24.90,Refund: returned cookware,home,,,,,Robin
-T-0028,ACC-01,2026-10-25,-59.90,Shelf and brackets,home,,,,,Robin
-T-0029,ACC-03,2026-10-30,-29.00,Design software subscription,business-tools,,,,,Robin
-T-0030,ACC-01,2026-11-01,2100.00,Salary November,salary,,,,,Robin
-T-0031,ACC-01,2026-11-06,-81.40,Corner Market,groceries,,,,,Robin
-T-0032,ACC-01,2026-11-12,-45.00,Monthly transit pass,transport,,,,,Robin
-T-0033,ACC-01,2026-11-14,-61.75,Noodle Bar,eating-out,,,,,Robin
-T-0034,ACC-01,2026-11-15,-300.00,To household account,,T-0035,,,,Robin
-T-0035,ACC-02,2026-11-15,300.00,From everyday account,,T-0034,,,,Robin
-T-0036,ACC-01,2026-11-15,-19.99,"Lanterns of Vell, game store",games,,,media-log.games:G-001,,Robin
-T-0037,ACC-02,2026-11-21,-148.60,Fresh Grocer weekly shop,groceries,,,,,Robin
-T-0038,ACC-03,2026-11-25,950.00,"Invoice 2026-10, design work",freelance,,,,,Robin
-T-0039,ACC-03,2026-11-29,-29.00,Design software subscription,business-tools,,,,,Robin
-IMP-e1ac49a615ae,ACC-01,2026-12-01,2100.00,Salary December,salary,,,,e1ac49a615ae6a87945f2bc549d540ccbf7b39955171e77568dea0345893c5dd,sources/demo-bank/2026-12-07.csv:4
-IMP-1136a5a4900b,ACC-01,2026-12-03,-58.30,Corner Market,groceries,,,,1136a5a4900bf2fd6f0f7bd504f9d0e85e4370885b055ab4e4eed7e84fdd31e8,sources/demo-bank/2026-12-07.csv:5
-IMP-3466422e03ef,ACC-01,2026-12-04,-45.00,Monthly transit pass,transport,,,,3466422e03ef3358514d3663afc798e6ea249ad8c683efa87d0be332f1633c0a,sources/demo-bank/2026-12-07.csv:6
-IMP-1308aafbcc80,ACC-01,2026-12-05,-44.10,Noodle Bar,eating-out,,,,1308aafbcc80923f0ee5db163c52f6842ed66e5332b2770fe654b602891c5754,sources/demo-bank/2026-12-07.csv:7
-IMP-dffcad7f861a,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,dffcad7f861a4b0954a04e218bf4da51e44590f34c60739bf14a03ab922665f7,sources/demo-bank/2026-12-07.csv:8
-IMP-f0e9e32859b3,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,f0e9e32859b31425ca66496c47d33aa1de7f1786dafc3fd3bf12fcf4032673c3,sources/demo-bank/2026-12-07.csv:9
+id,account,date,amount,description,category,transfer,exceptional,links,import_key,source,period
+T-0001,ACC-01,2026-08-01,2100.00,Salary August,salary,,,,,Robin,
+T-0002,ACC-01,2026-08-03,-64.20,Corner Market,groceries,,,,,Robin,
+T-0003,ACC-01,2026-08-09,-38.50,Trattoria Sol,eating-out,,,,,Robin,
+T-0004,ACC-01,2026-08-12,-45.00,Monthly transit pass,transport,,,,,Robin,
+T-0005,ACC-01,2026-08-15,-300.00,To household account,,T-0006,,,,Robin,
+T-0006,ACC-02,2026-08-15,300.00,From everyday account,,T-0005,,,,Robin,
+T-0007,ACC-02,2026-08-18,-142.80,Fresh Grocer weekly shop,groceries,,,,,Robin,
+T-0008,ACC-03,2026-08-20,850.00,"Invoice 2026-07, design work",freelance,,,,,Robin,
+T-0009,ACC-01,2026-08-24,-71.35,Corner Market,groceries,,,,,Robin,
+T-0010,ACC-01,2026-08-30,-9.99,"Paper Comets, game store",games,,,media-log.games:G-004,,Robin,
+T-0011,ACC-01,2026-09-01,2100.00,Salary September,salary,,,,,Robin,
+T-0012,ACC-01,2026-09-04,-88.10,Corner Market,groceries,,,,,Robin,
+T-0013,ACC-01,2026-09-10,-52.00,Noodle Bar,eating-out,,,,,Robin,
+T-0014,ACC-01,2026-09-12,-45.00,Monthly transit pass,transport,,,,,Robin,
+T-0015,ACC-01,2026-09-15,-300.00,To household account,,T-0016,,,,Robin,
+T-0016,ACC-02,2026-09-15,300.00,From everyday account,,T-0015,,,,Robin,
+T-0017,ACC-02,2026-09-19,-156.40,Fresh Grocer weekly shop,groceries,,,,,Robin,
+T-0018,ACC-01,2026-09-26,-640.00,Washing machine,home,,true,,,Robin,
+T-0019,ACC-03,2026-09-28,1200.00,"Invoice 2026-08, illustrations",freelance,,,,,Robin,
+T-0020,ACC-01,2026-10-01,2100.00,Salary October,salary,,,,,Robin,
+T-0021,ACC-01,2026-10-05,-74.90,Corner Market,groceries,,,,,Robin,
+T-0022,ACC-01,2026-10-11,-96.30,"Birthday dinner, Trattoria Sol",eating-out,,,,,Robin,
+T-0023,ACC-01,2026-10-12,-45.00,Monthly transit pass,transport,,,,,Robin,
+T-0024,ACC-01,2026-10-15,-300.00,To household account,,T-0025,,,,Robin,
+T-0025,ACC-02,2026-10-15,300.00,From everyday account,,T-0024,,,,Robin,
+T-0026,ACC-02,2026-10-17,-131.25,Fresh Grocer weekly shop,groceries,,,,,Robin,
+T-0027,ACC-01,2026-10-22,24.90,Refund: returned cookware,home,,,,,Robin,
+T-0028,ACC-01,2026-10-25,-59.90,Shelf and brackets,home,,,,,Robin,
+T-0029,ACC-03,2026-10-30,-29.00,Design software subscription,business-tools,,,,,Robin,
+T-0030,ACC-01,2026-11-01,2100.00,Salary November,salary,,,,,Robin,
+T-0031,ACC-01,2026-11-06,-81.40,Corner Market,groceries,,,,,Robin,
+T-0032,ACC-01,2026-11-12,-45.00,Monthly transit pass,transport,,,,,Robin,
+T-0033,ACC-01,2026-11-14,-61.75,Noodle Bar,eating-out,,,,,Robin,
+T-0034,ACC-01,2026-11-15,-300.00,To household account,,T-0035,,,,Robin,
+T-0035,ACC-02,2026-11-15,300.00,From everyday account,,T-0034,,,,Robin,
+T-0036,ACC-01,2026-11-15,-19.99,"Lanterns of Vell, game store",games,,,media-log.games:G-001,,Robin,
+T-0037,ACC-02,2026-11-21,-148.60,Fresh Grocer weekly shop,groceries,,,,,Robin,
+T-0038,ACC-03,2026-11-25,950.00,"Invoice 2026-10, design work",freelance,,,,,Robin,
+T-0039,ACC-03,2026-11-29,-29.00,Design software subscription,business-tools,,,,,Robin,
+IMP-e1ac49a615ae,ACC-01,2026-12-01,2100.00,Salary December,salary,,,,e1ac49a615ae6a87945f2bc549d540ccbf7b39955171e77568dea0345893c5dd,sources/demo-bank/2026-12-07.csv:4,
+IMP-1136a5a4900b,ACC-01,2026-12-03,-58.30,Corner Market,groceries,,,,1136a5a4900bf2fd6f0f7bd504f9d0e85e4370885b055ab4e4eed7e84fdd31e8,sources/demo-bank/2026-12-07.csv:5,
+IMP-3466422e03ef,ACC-01,2026-12-04,-45.00,Monthly transit pass,transport,,,,3466422e03ef3358514d3663afc798e6ea249ad8c683efa87d0be332f1633c0a,sources/demo-bank/2026-12-07.csv:6,
+IMP-1308aafbcc80,ACC-01,2026-12-05,-44.10,Noodle Bar,eating-out,,,,1308aafbcc80923f0ee5db163c52f6842ed66e5332b2770fe654b602891c5754,sources/demo-bank/2026-12-07.csv:7,
+IMP-dffcad7f861a,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,dffcad7f861a4b0954a04e218bf4da51e44590f34c60739bf14a03ab922665f7,sources/demo-bank/2026-12-07.csv:8,
+IMP-f0e9e32859b3,ACC-01,2026-12-05,-3.20,Coffee Cart,eating-out,,,,f0e9e32859b31425ca66496c47d33aa1de7f1786dafc3fd3bf12fcf4032673c3,sources/demo-bank/2026-12-07.csv:9,

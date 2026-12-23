@@ -1379,6 +1379,35 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
             : null,
       `${unlimited} ${uncategorized}`,
     );
+    // August's energy bill was charged on 2 September: it is listed in August, naming the month it counts for.
+    await chooseMonth("2026-09");
+    const utilities = root.querySelector<HTMLElement>('[data-category="utilities"]');
+    [...(utilities?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+      .find((b) => b.textContent?.trim() === "Details")
+      ?.click();
+    await pause();
+    const listed = async (label: string) => {
+      const bar = [...(utilities?.querySelectorAll<HTMLButtonElement>("button[aria-pressed]") ?? [])].find((b) =>
+        b.getAttribute("aria-label")?.startsWith(label),
+      );
+      if (bar?.getAttribute("aria-pressed") === "false") bar.click();
+      await pause();
+      return [...(utilities?.querySelectorAll("[data-month-transactions] li") ?? [])];
+    };
+    const august = await listed("August 2026");
+    const notes = august.map((li) => li.querySelector("[data-counted-month]")?.textContent ?? "");
+    const september = await listed("September 2026");
+    add(
+      "a late charge is listed in the month it counts for, and says so",
+      august.length !== 2 || september.length !== 2
+        ? `${august.length} rows in August, ${september.length} in September`
+        : notes.join("|") !== "|counts for August 2026"
+          ? `notes: "${notes.join("|")}"`
+          : september.some((li) => li.querySelector("[data-counted-month]") !== null)
+            ? "a September row is marked"
+            : null,
+      notes.join(" "),
+    );
     if (shownMonth !== undefined) await chooseMonth(shownMonth);
     // Filtering by a holder of a joint account says that joint accounts count at their full amount.
     const holder = [...root.querySelectorAll<HTMLSelectElement>("select")].find((el) =>

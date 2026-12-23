@@ -77,6 +77,11 @@
         "constraints": {
           "required": true
         }
+      },
+      {
+        "name": "period",
+        "type": "yearmonth",
+        "description": "The month the transaction counts for in the budget (YYYY-MM), when it is not the month of its date"
       }
     ],
     "missingValues": [""],

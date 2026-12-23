@@ -183,7 +183,7 @@ describe("budget figures", () => {
     const s = edited({
       "accounts.csv": (t) => `${t.trimEnd()}\nACC-90,Travel card,personal,USD,Demo Bank\n`,
       "account-holders.csv": (t) => `${t.trimEnd()}\nACC-90,P-01,1\n`,
-      "transactions.csv": (t) => `${t.trimEnd()}\nT-9001,ACC-90,2026-11-20,-99.00,Airport shop,groceries,,,,,Robin\n`,
+      "transactions.csv": (t) => `${t.trimEnd()}\nT-9001,ACC-90,2026-11-20,-99.00,Airport shop,groceries,,,,,Robin,\n`,
     });
     expect(codes(s)).toEqual([]);
     const listed = categoryMonth(s, "groceries", { month: "2026-11" });
@@ -201,7 +201,7 @@ describe("budget figures", () => {
   test("without a category, money in is not shown as negative spending", () => {
     const s = edited({
       "transactions.csv": (t) =>
-        `${t.trimEnd()}\nT-9001,ACC-01,2026-11-20,500.00,Money in,,,,,,Robin\nT-9002,ACC-01,2026-11-21,-12.50,Money out,,,,,,Robin\n`,
+        `${t.trimEnd()}\nT-9001,ACC-01,2026-11-20,500.00,Money in,,,,,,Robin,\nT-9002,ACC-01,2026-11-21,-12.50,Money out,,,,,,Robin,\n`,
     });
     expect(budget(s, { month: "2026-11" }).uncategorized).toEqual([
       { currency: "EUR", spent: "12.50", received: "500.00" },
@@ -212,13 +212,100 @@ describe("budget figures", () => {
     const s = edited({
       "transactions.csv": (t) =>
         t
-          // links, the third column from the end (an earlier field may hold a quoted comma).
+          // links, the fourth column from the end (an earlier field may hold a quoted comma).
           .split("\n")
-          .map((l) => l.replace(/,[^,]*(,[^,]*,[^,]*)$/, "$1"))
+          .map((l) => l.replace(/,[^,]*(,[^,]*,[^,]*,[^,]*)$/, "$1"))
           .join("\n"),
     });
     expect(s.issues.map((i) => [i.code, i.severity, i.line])).toEqual([["dataset.missing-column", "warning", 1]]);
     expect(budget(s, { month: "2026-11" })).toEqual(budget(demoSnapshot, { month: "2026-11" }));
+  });
+
+  test("a charge with a period counts for that month in the figures, the averages and the transactions", () => {
+    // October's design software, charged on 2 November; November's keeps its date.
+    const late = (period: string) =>
+      edited({
+        "categories.csv": (t) => t.replace(/^(business-tools,.*,expense),.*$/m, "$1,40.00,EUR"),
+        "transactions.csv": (t) =>
+          t.replace(
+            /T-0029,ACC-03,2026-10-30,(.*),\n/,
+            (_, rest: string) => `T-0029,ACC-03,2026-11-02,${rest},${period}\n`,
+          ),
+      });
+    const spent = (s: VaultSnapshot) => category(s, "2026-11", "business-tools")?.months.map((m) => m.spent);
+    expect(spent(late(""))).toEqual(["0.00", "0.00", "0.00", "58.00"]);
+    const s = late("2026-10");
+    expect(spent(s)).toEqual(["0.00", "0.00", "29.00", "29.00"]);
+    expect(category(s, "2026-10", "business-tools")).toMatchObject({ spent: "29.00", average3: "9.67" });
+    expect(category(late(""), "2026-10", "business-tools")?.average3).toBe("0.00");
+    // The bank date stays visible next to the month it counts for.
+    expect(
+      categoryMonth(s, "business-tools", { month: "2026-10" }).map((t) => [t.id, t.date, t.month, t.amount]),
+    ).toEqual([["T-0029", "2026-11-02", "2026-10", "-29.00"]]);
+    expect(categoryMonth(s, "business-tools", { month: "2026-11" }).map((t) => t.id)).toEqual(["T-0039"]);
+  });
+
+  test("a period also moves spending no limit counts and rows without a category", () => {
+    const s = edited({
+      "categories.csv": (t) => t.replace("groceries,Groceries,expense,320.00,EUR", "groceries,Groceries,expense,,"),
+      "transactions.csv": (t) =>
+        `${t.trimEnd()}\nT-9001,ACC-01,2027-01-02,-10.00,Late shop,groceries,,,,,Robin,2026-12\nT-9002,ACC-01,2027-01-03,-5.00,Late charge,,,,,,Robin,2026-12\n`,
+    });
+    const december = budget(s, { month: "2026-12" });
+    expect(december.unlimited.find((u) => u.id === "groceries")?.spent).toBe("68.30");
+    expect(december.uncategorized).toEqual([{ currency: "EUR", spent: "5.00", received: "0.00" }]);
+    expect(december.availableMonths.at(-1)).toBe("2026-12");
+    expect(budget(s, { month: "2027-01" })).toMatchObject({ unlimited: [], uncategorized: [] });
+  });
+
+  test("a period before the ledger starts can be selected, and leaves every other month's averages alone", () => {
+    const s = edited({
+      "transactions.csv": (t) =>
+        `${t.trimEnd()}\nT-9001,ACC-01,2026-08-02,-50.00,July shop,groceries,,,,,Robin,2026-07\n`,
+    });
+    expect(budget(s, { month: "2026-07" }).availableMonths[0]).toBe("2026-07");
+    expect(category(s, "2026-07", "groceries")).toMatchObject({ spent: "50.00", averageAll: "50.00" });
+    expect(category(s, "2026-11", "groceries")).toEqual(category(demoSnapshot, "2026-11", "groceries"));
+  });
+
+  test("reconciliation, transfers and shared balances keep the bank date", () => {
+    const withPeriods = edited({
+      "transactions.csv": (t) => t.replace(/^(T-00(?:0[5-9]|1\d),.*),$/gm, "$1,2026-10"),
+    });
+    expect(
+      withPeriods.datasets.get("finance-ledger.transactions")?.rows?.filter((r) => r.values.has("period")),
+    ).toHaveLength(15);
+    expect(codes(withPeriods)).toEqual([]);
+    expect(sharedBalances(withPeriods, "2026-12")).toEqual(sharedBalances(demoSnapshot, "2026-12"));
+    // A transfer is not spending in any month, so its period opens none.
+    const transfer = edited({
+      "transactions.csv": (t) => t.replace(/^(T-000[56],.*),$/gm, "$1,2027-03"),
+    });
+    expect(budget(transfer, { month: "2026-11" })).toEqual(budget(demoSnapshot, { month: "2026-11" }));
+  });
+
+  test("a period more than 12 months from the date is a warning, in either direction", () => {
+    const at = (period: string) =>
+      edited({ "transactions.csv": (t) => t.replace(/^(T-0021,.*),$/m, `$1,${period}`) }).issues.map((i) => [
+        i.code,
+        i.severity,
+        i.line,
+        i.field,
+      ]);
+    // T-0021 is dated 2026-10-05.
+    const far = [["ledger.period-far", "warning", 22, "period"]];
+    expect(at("2025-10")).toEqual([]);
+    expect(at("2027-10")).toEqual([]);
+    expect(at("2025-09")).toEqual(far);
+    expect(at("2027-11")).toEqual(far);
+  });
+
+  test("a ledger from before the period column has the same figures", () => {
+    const s = edited({ "transactions.csv": (t) => t.replace(/,(period)?$/gm, "") });
+    expect(s.issues.map((i) => [i.code, i.severity])).toEqual([["dataset.missing-column", "warning"]]);
+    for (const month of ["2026-08", "2026-10", "2026-12"]) {
+      expect(budget(s, { month })).toEqual(budget(demoSnapshot, { month }));
+    }
   });
 
   test("nothing is hard-coded: a vault without the module has no budget categories", () => {

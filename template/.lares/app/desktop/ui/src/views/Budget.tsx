@@ -39,7 +39,7 @@ import { Card } from "../components/ui/card.tsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../components/ui/collapsible.tsx";
 import { NativeSelect } from "../components/ui/input.tsx";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/ui/tooltip.tsx";
-import { monthInitial } from "../dates.ts";
+import { defaultMonth, monthInitial } from "../dates.ts";
 import { cn } from "../lib/utils.ts";
 import { useDates } from "../settings.tsx";
 
@@ -59,13 +59,6 @@ function money(amount: string, currency: string): string {
   } catch {
     return `${amount} ${currency}`;
   }
-}
-
-/** The month before today's, when it has data; otherwise the latest month with data. */
-function defaultMonth(available: readonly string[], today: string): string | undefined {
-  const [y, m] = today.slice(0, 7).split("-").map(Number) as [number, number];
-  const previous = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
-  return available.includes(previous) ? previous : available.at(-1);
 }
 
 function people(snapshot: VaultSnapshot): { id: string; name: string }[] {
@@ -282,6 +275,11 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[]; read
             {dates.date(t.date, { year: false })}
           </span>
           <span className="min-w-0 flex-1 truncate">{t.description}</span>
+          {!t.date.startsWith(t.month) && (
+            <span data-counted-month="" className="shrink-0 text-xs text-muted-foreground">
+              counts for {dates.month(t.month, true)}
+            </span>
+          )}
           {references && (
             <span className="hidden font-mono text-xs text-muted-foreground lg:inline">
               {reference(TRANSACTIONS, t.line)}

@@ -329,23 +329,23 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
   - **Contract (approved by the maintainer, 2026-12-23):** a missing optional column is the warning `dataset.missing-column`, not a `dataset.header-mismatch`. Without it, any optional field added to a module empties the dataset of every existing vault until its CSV is edited. A warning and not silence, because losing a column such as `transfer` changes the figures.
   - `lares import` refuses a target file without a column the import fills. Without `import_key`, a second import would repeat every row.
 - **Tests:** `tests/finance-ledger.test.ts`, `tests/contract-fixtures.test.ts` with three fixtures, `tests/cli-import.test.ts`, the dashboard self-test.
-- **Next action:** Repeat `bun run selftest:desktop` on the demo vault in an active macOS session before the release. On 2026-12-23 it timed out there with the screen session inactive; a fresh vault passed, and so did the web self-test in Chrome.
+- **Next action:** None. Both self-tests passed on 2026-12-23, with LARES-113 included.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-23
 
 ### [LARES-113] [P1] [feat] finance-ledger: an accounting period on transactions
 
-- **Status:** Proposed
+- **Status:** Done (2026-12-23), not released
 - **Goal:** a transaction can count for a month other than its bank date's. A rent payment charged on the 2nd for the month before otherwise shows one month double and the next one empty.
-- **Design:** `transactions.period`, an optional `yearmonth`. The month a row counts for is `period`, else the month of `date`.
-  - **Uses it:** every budget figure, average, month list and click-through.
-  - **Keeps the bank date:** reconciliation, transfers and shared balances.
-  - The click-through shows the bank date and, when it differs, the month the row counts for.
-  - Doctor warns when `period` is more than 12 months from `date`: averages start at the first month with data, so one typo would change all of them.
+- **Done:** `transactions.period`, an optional `yearmonth` and the file's last column, so an existing file gains it by appending to each line. Rules in [`spec/finance-ledger.md`](../../spec/finance-ledger.md) ("Accounting period").
+  - Averages start at the first bank month, not at the first month a row counts for: a late charge for the month before the ledger starts would otherwise lower every average.
+  - The page no longer opens on a future month when the last complete one has no data.
+  - The demo vault has one late energy bill (August 2026, charged on 2 September).
 - **Not in scope:** a budget month that starts on another day (for example payday). It is a setting for the whole ledger; `period` would override it row by row, so the two can coexist.
-- **Acceptance criteria:** without `period` in the file every figure is unchanged; a late charge moves between months, including the averages; reconciliation is unchanged; tests for each.
-- **Dependencies:** LARES-112.
+- **Tests:** `tests/finance-ledger.test.ts`, `tests/cli-import.test.ts`, `desktop/ui/test/budget-month.test.ts`, the dashboard self-test.
+- **Next action:** None. Both self-tests passed on 2026-12-23.
 - **Owner:** implementation agent
+- **Last updated:** 2026-12-23
 
 ### [LARES-114] [P1] [feat] finance-ledger: budgets that group categories, with sub-limits and limit history
 

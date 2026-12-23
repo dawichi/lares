@@ -56,6 +56,8 @@ export const ISSUE_CODES = {
     "finance-ledger: a transfer's pair doesn't point back, has the same sign, or (in one currency) a different amount",
   "ledger.unreconciled":
     "finance-ledger: a statement checkpoint differs from the previous one plus the transactions between them",
+  "ledger.period-far":
+    "finance-ledger: a transaction's period is more than 12 months from its date, usually a typo (warning)",
   "ledger.holder-shares": "finance-ledger: the holder shares of an account don't add up to 1",
   "ledger.shared-self": "finance-ledger: a shared-balance row has the same person as creditor and debtor",
   "ledger.limit-currency": "finance-ledger: a category has a monthly_limit but no currency",

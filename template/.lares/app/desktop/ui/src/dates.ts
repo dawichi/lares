@@ -105,3 +105,14 @@ export function monthInitial(month: string): string {
 }
 
 export const WEEKDAY_NAMES = WEEKDAYS;
+
+/**
+ * The month the Budget page opens on: the one before today's, when it has data; otherwise the latest one with data that isn't in the future (a
+ * payment made ahead can count for a month to come).
+ */
+export function defaultMonth(available: readonly string[], today: string): string | undefined {
+  const [y, m] = today.slice(0, 7).split("-").map(Number) as [number, number];
+  const previous = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  if (available.includes(previous)) return previous;
+  return available.filter((month) => month <= today.slice(0, 7)).at(-1) ?? available.at(-1);
+}

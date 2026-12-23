@@ -36,6 +36,7 @@ type Transaction = {
   links?: string;
   key?: string;
   source?: string;
+  period?: string;
 };
 
 const categories = [
@@ -149,7 +150,11 @@ export async function writeLedger(out: RehearsalOutput) {
     add(household, day(5), -115000, "Flat rent", "rent");
     move(day(6), everyday, savings, 16000, "Reserve contribution");
     move(day(8), savings, investment, 7000, "Investment contribution");
-    const utility = add(household, day(10), -(6200 + roll(7700)), "Mothwire Energy bill", "utilities");
+    // August's bill is charged late, in September: `period` keeps it in August's budget.
+    const late = i === 8;
+    const billed = late ? `${monthAt(i + 1)}-02` : day(10);
+    const utility = add(household, billed, -(6200 + roll(7700)), "Mothwire Energy bill", "utilities");
+    if (late) utility.period = month;
     if (i === 10) document("energy", "Mothwire Energy bill", utility);
     add(household, day(13), -3400, "Flintcoil home internet", "utilities");
     add(everyday, day(5), -840, "Pencilmere cloud storage", "subscriptions");
@@ -442,6 +447,7 @@ export async function writeLedger(out: RehearsalOutput) {
         "links",
         "import_key",
         "source",
+        "period",
       ],
       ...transactions
         .sort(byDate)
@@ -457,6 +463,7 @@ export async function writeLedger(out: RehearsalOutput) {
           r.links ?? "",
           r.key ?? "",
           r.source ?? "Robin",
+          r.period ?? "",
         ]),
     ]),
   );
