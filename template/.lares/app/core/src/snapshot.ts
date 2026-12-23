@@ -10,7 +10,7 @@ import { areaOrderIssues } from "./area-order.ts";
 import { pageIssues } from "./area-pages.ts";
 import { viewOrderIssues } from "./area-tabs.ts";
 import { readCsvTable } from "./csv.ts";
-import { ledgerIssues } from "./finance-ledger.ts";
+import { LEDGER_OPTIONAL_DATASETS, ledgerIssues } from "./finance-ledger.ts";
 import { parseMarkdown } from "./frontmatter.ts";
 import { type DataIssue, issue } from "./issues.ts";
 import type { CompiledSchema, SchemaViolation } from "./json-schema.ts";
@@ -247,9 +247,13 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
   const { resource, csvPath, declaredIn } = declaration;
   const empty: DatasetRecord = { name: resource.name, path: csvPath, resource, rows: null, invalidRows: [] };
   if (text === undefined) {
-    // A core dataset (events) and one marked `lares:optional` are optional data: no file means no rows. Any other
+    // A core dataset (events), the ledger's budgets and one marked `lares:optional` are optional data: no file means no rows. Any other
     // must exist, so a file deleted by accident is reported.
-    if (resource.optional || (RESERVED_SCHEMA_NAMES.datasets as readonly string[]).includes(resource.name)) {
+    if (
+      resource.optional ||
+      LEDGER_OPTIONAL_DATASETS.has(resource.name) ||
+      (RESERVED_SCHEMA_NAMES.datasets as readonly string[]).includes(resource.name)
+    ) {
       return { ...empty, rows: [] };
     }
     issues.push(

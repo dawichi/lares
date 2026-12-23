@@ -352,7 +352,7 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Status:** Done (2026-12-23), not released. Design approved by the maintainer on 2026-12-23
 - **Goal:** detailed categories for analysis and a few limits for control, without choosing between them.
 - **Done:** `budgets`, `budget-limits` and `categories.budget`; the rules are in [`spec/finance-ledger.md`](../../spec/finance-ledger.md) ("Budgets").
-  - **Contract:** `lares:optional` on a dataset descriptor lets its file be absent. Never the default: a deleted `transactions.csv` stays an error.
+  - **Contract:** `lares:optional` on a dataset descriptor lets its file be absent. Never the default: a deleted `transactions.csv` stays an error. The ledger's own two files are named in core instead, because v0.5.4 can't plan an upgrade to a module descriptor with a new key (found by LARES-117).
   - Spending in `excluded` budgets is named on the page, apart from spending outside any limit, so no money is hidden.
   - A parent that has a parent is reported and not followed, so a loop can't hide spending.
   - The demo vault has Leisure (with a sub-budget and a category sub-limit) and Housing (`fixed`); most categories keep their own limit.
@@ -368,6 +368,17 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Origin:** found during LARES-112
 - **Done:** the help and the "several agent sessions are active" refusal ask for `--session <id>`, but the command line rejected it as an unknown option, so only `LARES_SESSION` worked. It is now read as in `lares record`.
 - **Tests:** `tests/cli-import.test.ts` runs the real command. The earlier test called the function directly and missed it.
+- **Next action:** None.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-23
+
+### [LARES-117] [P1] [test] Upgrade a published release's vault to the working tree
+
+- **Status:** Done (2026-12-23), not released
+- **Goal:** know before a release that it doesn't break the vaults people have. `e2e:setup` upgrades between two copies of the same code, so it can't tell.
+- **Done:** `bun run e2e:upgrade` and a step in the Linux CI job; what it checks is in [`docs/quality/testing.md`](../quality/testing.md).
+  - Its first run found that no vault with finance-ledger could have upgraded: v0.5.4 refused the new `lares:optional` key. Fixed in LARES-114's code before any release.
+  - Passed from v0.3.0, v0.4.0, v0.4.7, v0.5.0 and v0.5.4 on 2026-12-23.
 - **Next action:** None.
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-23

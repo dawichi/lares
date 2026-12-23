@@ -19,6 +19,12 @@ import type { CellValue } from "./table-schema.ts";
 export const LEDGER_MODULE = "finance-ledger";
 const name = (n: string) => `${LEDGER_MODULE}.${n}`;
 
+/**
+ * The ledger's datasets whose file may not exist. Named here and not with `lares:optional` in their descriptors: an
+ * upgrade is planned by the installed release, and v0.5.4 and earlier refuse a descriptor key they don't know.
+ */
+export const LEDGER_OPTIONAL_DATASETS: ReadonlySet<string> = new Set([name("budgets"), name("budget-limits")]);
+
 const str = (row: DatasetRow, field: string): string | undefined => {
   const v = row.values.get(field);
   return v === undefined ? undefined : v.type === "string" || v.type === "date" ? String(v.value) : v.key;

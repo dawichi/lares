@@ -20,6 +20,7 @@
     "generate:demo": "bun scripts/generate-demo-vault.ts",
     "bench:doctor": "bun scripts/bench-doctor.ts",
     "e2e:setup": "bun scripts/e2e-setup.ts",
+    "e2e:upgrade": "bun scripts/e2e-upgrade.ts",
     "selftest:web": "bun scripts/selftest-web.ts",
     "selftest:desktop": "bun scripts/selftest-desktop.ts"
   },

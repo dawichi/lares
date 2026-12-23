@@ -1,0 +1,297 @@
+/**
+ * End-to-end upgrade test (LARES-117): sets up a vault with a published release, fills it with that release's demo
+ * data, upgrades it to the working tree as an owner would, and checks that nothing the owner had was lost.
+ * Network: it runs `bun install --frozen-lockfile`, so it is not part of `bun run test`.
+ * Usage: bun run e2e:upgrade [vX.Y.Z ...]   (default: the latest release tag of this checkout)
+ *
+ * What is checked is general, so a release needs no code here. A failure means the release breaks existing vaults,
+ * or its migration guide (migrations/unreleased.md before the release) doesn't say what they will see:
+ * - only framework files change, and an owner's edit in one of them survives;
+ * - every note, registry row and dataset row reads the same, and so do the budget's figures;
+ * - doctor finds no error, and the guide names every warning that is new;
+ * - the upgraded vault still imports a statement and commits through its hooks.
+ *
+ * Isolation (maintainer rule): everything happens under one new temporary directory, deleted at the end, with its
+ * own HOME, Git config and Bun cache. Tags are created only in a throwaway clone; nothing is pushed.
+ */
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CORE_VERSION, compareVersions, parseLock } from "../template/.lares/app/core/src/index.ts";
+
+const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
+const APP = "template/.lares/app";
+const LEDGER = "areas/finance-ledger/data/transactions.csv";
+const OWN_RULE = "- The owner's own rule: file receipts by month.";
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-e2e-upgrade-")));
+const env: Record<string, string> = {
+  PATH: [dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin"].join(":"),
+  TMPDIR: tmpdir(),
+  GIT_CONFIG_NOSYSTEM: "1",
+  BUN_INSTALL_CACHE_DIR: join(root, "bun-cache"),
+};
+
+function sh(cmd: string[], cwd: string): { code: number; out: string } {
+  const r = Bun.spawnSync(cmd, { cwd, env });
+  return { code: r.exitCode, out: `${r.stdout}${r.stderr}` };
+}
+function must(cmd: string[], cwd: string): string {
+  const r = sh(cmd, cwd);
+  if (r.code !== 0) throw new Error(`${cmd.join(" ")} (exit ${r.code}):\n${r.out}`);
+  return r.out;
+}
+const lines = (text: string) => text.split(/[\n\0]/).filter(Boolean);
+const newer = (a: string, b: string) => (compareVersions(a.slice(1), b.slice(1)) ?? 0) > 0;
+
+/** What an owner would notice, read by the vault's own core so each side uses its own release. */
+interface Reading {
+  readonly notes: readonly string[];
+  readonly registries: Readonly<Record<string, unknown>>;
+  /** Dataset → its rows (field → value) and how many could not be read; `null` rows: the file was refused. */
+  readonly datasets: Readonly<Record<string, { rows: Record<string, string>[] | null; invalid: number }>>;
+  /** Month → each limit's figures. */
+  readonly budget: Readonly<Record<string, unknown>>;
+  readonly issues: readonly { severity: string; code: string; path: string; message: string }[];
+}
+const READER = `
+const vault = process.argv[2];
+const core = await import(vault + "/.lares/app/core/src/index.ts");
+const { BunVaultReader } = await import(vault + "/.lares/app/cli/src/fs-reader.ts");
+const s = core.buildSnapshot(await core.readVaultFiles(new BunVaultReader(vault)));
+const flat = (l) => [l, ...(l.inside ?? []).flatMap(flat)];
+const figures = (month) => {
+  const b = core.budget(s, { month });
+  return (b.lines ?? b.categories).flatMap(flat).map((l) =>
+    [l.id, l.currency, l.limit, l.spent, l.spentWithoutExceptional, l.over, l.average3, l.average6, l.averageAll]);
+};
+console.log(JSON.stringify({
+  notes: s.notes.map((n) => n.path + ":" + n.type),
+  registries: Object.fromEntries(s.registries.map((r) => [r.path, r.rows.map((row) => row.cells)])),
+  datasets: Object.fromEntries([...s.datasets].map(([name, d]) => [name, {
+    rows: d.rows === null ? null : d.rows.map((r) => Object.fromEntries([...r.values].map(([f, v]) => [f, v.key]))),
+    invalid: d.invalidRows.length,
+  }])),
+  budget: Object.fromEntries(core.budget(s, { month: "2026-11" }).availableMonths.map((m) => [m, figures(m)])),
+  issues: s.issues.map(({ severity, code, path, message }) => ({ severity, code, path, message })),
+}));
+`;
+const SETUP_DRIVER = `import { parseSetupArgs, setup } from "./cli/src/setup.ts";
+const args = parseSetupArgs(Bun.argv.slice(2));
+if ("error" in args) throw new Error(args.error);
+const result = await setup({ ...args, confirm: async () => true, confirmTyped: async () => false });
+console.log(result.out);
+process.exit(result.code);
+`;
+// The old release's own upgrade code, as in the owner's vault. Only the question in the terminal is answered here.
+const UPGRADE_DRIVER = `import { evolve, parseEvolution } from "./cli/src/evolution.ts";
+const result = await evolve(parseEvolution("upgrade", Bun.argv.slice(2), process.cwd()), { confirm: async () => true });
+console.log(result.out);
+process.exit(result.code);
+`;
+
+/** The working tree, uncommitted work included, as the next release in a throwaway clone. */
+function releaseWorkingTree(latest: string): { clone: string; tag: string; guides: (from: string) => string } {
+  const clone = join(root, "release");
+  must(["git", "clone", "-q", "--no-hardlinks", REPO, clone], root);
+  must(["git", "remote", "remove", "origin"], clone);
+  must(["git", "checkout", "-q", "--detach"], clone);
+  must(["git", "rm", "-rq", "."], clone);
+  for (const file of lines(must(["git", "ls-files", "-z", "-co", "--exclude-standard"], REPO))) {
+    if (!existsSync(join(REPO, file))) continue;
+    mkdirSync(dirname(join(clone, file)), { recursive: true });
+    cpSync(join(REPO, file), join(clone, file), { verbatimSymlinks: true });
+  }
+  // While a release is prepared its version and guide are already there; before that, the notes are in unreleased.md.
+  const [major, minor, patch] = latest.slice(1).split(".").map(Number) as [number, number, number];
+  const tag = newer(`v${CORE_VERSION}`, latest) ? `v${CORE_VERSION}` : `v${major}.${minor}.${patch + 1}`;
+  const guide = join(clone, `migrations/${tag}.md`);
+  if (!existsSync(guide)) {
+    const notes = join(clone, "migrations/unreleased.md");
+    writeFileSync(guide, existsSync(notes) ? readFileSync(notes) : "# Unreleased\n");
+  }
+  must(["git", "add", "-A"], clone);
+  must(["git", "commit", "-q", "--allow-empty", "-m", "The working tree as a release"], clone);
+  must(["git", "tag", "-a", "-m", tag, tag], clone);
+  const guides = (from: string) =>
+    lines(must(["git", "ls-files", "migrations"], clone))
+      .map((path) => ({ path, version: /^migrations\/(v\d.*)\.md$/.exec(path)?.[1] }))
+      .filter((g) => g.version !== undefined && newer(g.version, from) && !newer(g.version, tag))
+      .map((g) => readFileSync(join(clone, g.path), "utf8"))
+      .join("\n");
+  return { clone, tag, guides };
+}
+
+function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree>): void {
+  console.log(`\n${base} → working tree (as ${release.tag})`);
+  const check = (name: string, ok: boolean, detail: unknown = ""): void => {
+    if (!ok) throw new Error(`✗ ${name}\n${typeof detail === "string" ? detail : JSON.stringify(detail, null, 2)}`);
+    console.log(`✓ ${name}`);
+  };
+  const work = join(root, base);
+  const home = join(work, "home");
+  const old = join(work, "release");
+  const vault = join(home, "brain");
+  mkdirSync(home, { recursive: true });
+  Object.assign(env, {
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_CACHE_HOME: join(home, ".cache"),
+    XDG_DATA_HOME: join(home, ".local/share"),
+    GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
+  });
+  writeFileSync(join(home, ".gitconfig"), "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
+
+  // 1. The published release, set up by its own code.
+  must(["git", "clone", "-q", "--no-hardlinks", release.clone, old], work);
+  must(["git", "remote", "remove", "origin"], old);
+  must(["git", "checkout", "-q", "--detach", base], old);
+  const commit = must(["git", "rev-parse", "HEAD"], old).trim();
+  must(["bun", "install", "--frozen-lockfile"], join(old, APP));
+  writeFileSync(join(old, APP, "e2e-setup-driver.ts"), SETUP_DRIVER);
+  writeFileSync(join(old, APP, "e2e-upgrade-driver.ts"), UPGRADE_DRIVER);
+  const choices = {
+    "--vault": vault,
+    "--commit": commit,
+    "--source": old,
+    "--name": "brain",
+    "--timezone": "UTC",
+    "--use": "personal",
+    "--language": "en",
+    "--modules": "media-log,finance-ledger",
+    "--agents": "claude-code,codex",
+    "--date": "2026-12-07",
+    "--backup": "external",
+  };
+  const setup = sh(["bun", join(old, APP, "e2e-setup-driver.ts"), ...Object.entries(choices).flat()], work);
+  check("the published release sets up a vault", setup.code === 0, setup.out);
+
+  // 2. That release's demo data, plus an owner's edit in a file the framework also maintains.
+  const lockOf = () => {
+    const lock = parseLock(readFileSync(join(vault, ".lares/upstream.lock"), "utf8"));
+    if (!lock.ok) throw new Error("upstream.lock can't be read");
+    return [...lock.lock.files.keys()] as string[];
+  };
+  const before = lockOf();
+  const demo = join(old, "demo-vault");
+  const framework = new Set([
+    ...before,
+    ...lines(readFileSync(join(demo, ".lares/synced-from-template.txt"), "utf8")).map((p) => `.lares/${p}`),
+    ".lares/synced-from-template.txt",
+    ".lares/manifest.yaml",
+    "AGENTS.md",
+    "CLAUDE.md",
+  ]);
+  const data = lines(must(["git", "ls-files", "-z"], demo)).filter((p) => !framework.has(p));
+  for (const path of data) {
+    mkdirSync(dirname(join(vault, path)), { recursive: true });
+    cpSync(join(demo, path), join(vault, path));
+  }
+  const edited = "areas/finance-ledger/AGENTS.md";
+  writeFileSync(join(vault, edited), `${readFileSync(join(vault, edited), "utf8").trimEnd()}\n${OWN_RULE}\n`);
+  must(["git", "add", "-A"], vault);
+  const filled = sh(["git", "commit", "-q", "-m", "A year of notes and data"], vault);
+  check(`its demo data commits through the vault's hooks (${data.length} files)`, filled.code === 0, filled.out);
+  const reader = join(root, "read.ts");
+  writeFileSync(reader, READER);
+  const read = () => JSON.parse(must(["bun", reader, vault], join(vault, ".lares/app"))) as Reading;
+  const was = read();
+  check(
+    "the vault starts healthy, with ledger rows and budget figures to compare",
+    was.issues.every((i) => i.severity !== "error") &&
+      (was.datasets["finance-ledger.transactions"]?.rows?.length ?? 0) > 500 &&
+      Object.values(was.budget).flat().length > 0,
+    was.issues,
+  );
+  const start = must(["git", "rev-parse", "HEAD"], vault).trim();
+
+  // 3. The upgrade, run by the old release's code: security-relevant changes need the owner's terminal.
+  const upgrade = (...args: string[]) =>
+    sh(
+      [
+        "bun",
+        join(old, APP, "e2e-upgrade-driver.ts"),
+        ...[...args, "--tag", release.tag, "--source", release.clone, "--vault", vault],
+      ],
+      old,
+    );
+  const plan = upgrade("plan");
+  check("the upgrade can be planned, with no conflict", plan.code === 0, plan.out);
+  const applied = upgrade("apply", "--terminal");
+  check("the upgrade applies and commits through the hooks", applied.code === 0, applied.out);
+
+  // 4. Nothing of the owner's changed.
+  const allowed = new Set([...before, ...lockOf(), ".lares/manifest.yaml", ".lares/upstream.lock"]);
+  const changed = lines(must(["git", "diff", "--name-only", "-z", "--no-renames", start, "HEAD"], vault));
+  const foreign = changed.filter((p) => !allowed.has(p) && !/^\.(claude|codex|agents)\//.test(p));
+  check(`only framework files changed (${changed.length})`, changed.length > 0 && foreign.length === 0, foreign);
+  check("the owner's line in a framework file is kept", readFileSync(join(vault, edited), "utf8").includes(OWN_RULE));
+  check("the vault is left clean", must(["git", "status", "--porcelain"], vault) === "");
+  const is = read();
+  check(
+    "every note and registry row reads the same",
+    Bun.deepEquals([was.notes, was.registries], [is.notes, is.registries]),
+  );
+  // A release may add a dataset. The ones the vault had keep every row and every value.
+  const lost = Object.entries(was.datasets).filter(([name, d]) => !Bun.deepEquals(d, is.datasets[name]));
+  check(
+    `every dataset row reads the same (${Object.keys(was.datasets).length} datasets)`,
+    lost.length === 0,
+    lost
+      .map(([name, d]) => `${name}: ${d.rows?.length} rows before, ${is.datasets[name]?.rows?.length} after`)
+      .join("\n"),
+  );
+  const months = Object.keys(was.budget);
+  const moved = months.filter((m) => !Bun.deepEquals(was.budget[m], is.budget[m]));
+  check(`every budget figure is the same (${months.length} months)`, moved.length === 0, moved);
+
+  // 5. What doctor says is nothing worse than what the guide announces.
+  const id = (i: Reading["issues"][number]) => `${i.severity} ${i.code} ${i.path}: ${i.message}`;
+  const known = new Set(was.issues.map(id));
+  const fresh = is.issues.filter((i) => !known.has(id(i)));
+  check("no errors after the upgrade", !fresh.some((i) => i.severity === "error"), fresh.map(id));
+  const guide = release.guides(base);
+  const untold = fresh.filter((i) => !guide.includes(`\`${i.code}\``) || !guide.includes(i.path));
+  check(
+    `the migration guide names every new warning and its file (${fresh.length})`,
+    untold.length === 0,
+    untold.map(id),
+  );
+  const lares = join(vault, ".lares/bin/lares");
+  const doctor = sh([lares, "doctor", "--only", "safety"], vault);
+  check("doctor's safety checks pass", doctor.code === 0, doctor.out);
+
+  // 6. The upgraded vault works with the files it had.
+  const statement = "sources/demo-bank/after-upgrade.csv";
+  writeFileSync(
+    join(vault, statement),
+    "Demo Bank\nEveryday account\nDate;Description;Amount;Balance\n09/12/2026;After the upgrade;-12,50;0\n",
+  );
+  const imported = sh([lares, "import", "demo-bank", statement, "--write"], vault);
+  check("a statement still imports", imported.code === 0 && imported.out.includes("Appended 1 rows"), imported.out);
+  const again = sh([lares, "import", "demo-bank", statement], vault);
+  check("importing it again finds the duplicate", again.out.includes("0 new rows, 1 duplicates skipped"), again.out);
+  must(["git", "add", "--", statement, LEDGER], vault);
+  const committed = sh(["git", "commit", "-q", "-m", "Import a statement"], vault);
+  check("the import commits through the upgraded hooks", committed.code === 0, committed.out);
+}
+
+try {
+  const releases = lines(must(["git", "tag", "--list", "v*"], REPO))
+    .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
+    .sort((a, b) => (newer(a, b) ? 1 : -1));
+  const latest = releases.at(-1);
+  if (latest === undefined) throw new Error("No release tags in this checkout: run git fetch --tags first.");
+  const bases = Bun.argv.length > 2 ? Bun.argv.slice(2) : [latest];
+  const unknown = bases.filter((b) => !releases.includes(b));
+  if (unknown.length > 0) throw new Error(`Not a release tag of this checkout: ${unknown.join(", ")}`);
+  writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
+  env["GIT_CONFIG_GLOBAL"] = join(root, "gitconfig");
+  const release = releaseWorkingTree(latest);
+  for (const base of bases) upgradeFrom(base, release);
+  console.log(`\nE2E upgrade: ${bases.join(", ")} → working tree passed.`);
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

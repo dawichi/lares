@@ -124,6 +124,7 @@ LARES_CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
 
 ```sh
 LARES_E2E_RESTIC="$LARES_DEV_DIR/restic/restic" bun run e2e:setup
+bun run e2e:upgrade          # from the latest release tag to the working tree; needs the tags (git fetch --tags)
 ```
 
 It clones the repository into a temporary folder, tags the clone locally with annotated tags (test tags only ever in such throwaway clones), runs `/setup` with a temporary HOME and the clone's commit as the reviewed `--commit`, and runs a full backup and restore against a throwaway Restic repository. Network: `bun install --frozen-lockfile` only. It never touches the real home, keychain, scheduler or any real repository.

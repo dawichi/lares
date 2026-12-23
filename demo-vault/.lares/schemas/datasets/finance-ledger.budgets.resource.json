@@ -1,7 +1,6 @@
 {
   "name": "finance-ledger.budgets",
   "path": "areas/finance-ledger/data/budgets.csv",
-  "lares:optional": true,
   "schema": {
     "fields": [
       {

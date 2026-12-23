@@ -1,7 +1,6 @@
 {
   "name": "finance-ledger.budget-limits",
   "path": "areas/finance-ledger/data/budget-limits.csv",
-  "lares:optional": true,
   "schema": {
     "fields": [
       {

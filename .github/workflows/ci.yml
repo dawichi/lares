@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the published release tags, for the upgrade test
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -66,6 +67,9 @@ jobs:
 
       - name: End-to-end setup and backup (throwaway clone, local tag, temporary HOME, real Restic)
         run: bun run e2e:setup
+
+      - name: End-to-end upgrade (the latest release with its demo data, to this commit)
+        run: bun run e2e:upgrade
 
   desktop-rules:
     name: Desktop path rules (Rust, no system packages)
