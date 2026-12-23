@@ -362,6 +362,16 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 - **Owner:** implementation agent
 - **Last updated:** 2026-12-23
 
+### [LARES-116] [P1] [fix] `lares import` accepts `--session`
+
+- **Status:** Done (2026-12-23), not released
+- **Origin:** found during LARES-112
+- **Done:** the help and the "several agent sessions are active" refusal ask for `--session <id>`, but the command line rejected it as an unknown option, so only `LARES_SESSION` worked. It is now read as in `lares record`.
+- **Tests:** `tests/cli-import.test.ts` runs the real command. The earlier test called the function directly and missed it.
+- **Next action:** None.
+- **Owner:** implementation agent
+- **Last updated:** 2026-12-23
+
 ## Later milestones: Proposed
 
 Each item is expanded to the full format when it becomes Ready.
@@ -369,7 +379,6 @@ Each item is expanded to the full format when it becomes Ready.
 | ID | Pri | Title | Milestone | Depends on / blocked by |
 |---|---|---|---|---|
 | LARES-115 | P2 | Views over a dataset can use the month a transaction counts for and its budget, so charts agree with the Budget page. A view reads one dataset, so this needs fields computed by core. Design the general mechanism, not a ledger special case | Follow-up to LARES-114 | LARES-113, LARES-114 |
-| LARES-116 | P1 | `lares import --session <id>` is documented and its error message asks for it, but the command line rejects the option (`parseImportArgs`). With several active sessions only `LARES_SESSION` works. The existing test calls the function directly, so test the real command | Found during LARES-112 | None |
 | LARES-111 | P1 | Flag changes to `hook-recovery.ts` and `vault-lock.ts` individually in the upgrade planner. Test helper-only plans. The v0.5.4 plan already requires terminal review through the accompanying hook changes. | Follow-up to LARES-099 | Maintainer approval for upgrade review rules |
 | LARES-109 | P2 | Check planned module `lares` ranges before upgrade writes. Today `lares upgrade plan` can succeed when the release does not widen an installed stock module's range to include the target version, and Doctor reports `framework.module-incompatible` only after apply (`tests/upgrade.test.ts`, "the release forgets to widen it"). Proposed: report the incompatibility in the plan, before anything is written. No upgrade logic change is approved; the release flow is a safe-change boundary | v0.5.0 follow-up | Maintainer approval (release and upgrade flow) |
 | LARES-107 | P3 | Evaluate release signing separately, including signer verification, rotation and recovery. | Independent of v0.4.5 | Maintainer decision |

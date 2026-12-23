@@ -17,7 +17,7 @@ import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import * as hookModule from "../template/.lares/app/cli/src/hook.ts";
 import { hook } from "../template/.lares/app/cli/src/hook.ts";
-import { IMPORT_CHECKS, importCommand, writeAtomic } from "../template/.lares/app/cli/src/import.ts";
+import { IMPORT_CHECKS, importCommand, parseImportArgs, writeAtomic } from "../template/.lares/app/cli/src/import.ts";
 import { readTurnState } from "../template/.lares/app/cli/src/turn-state.ts";
 import { updateTurnState } from "../template/.lares/app/cli/src/turn-update.ts";
 import { GIT_ENV, git } from "../template/.lares/app/cli/test/git-vault.ts";
@@ -291,6 +291,39 @@ describe("lares import", () => {
     expect(git(dir, "log", "-1", "--format=%B")).toContain(`Lares-Import: demo-bank ${sha}`);
     expect(readTurnState(dir, "sess-b").imports).toEqual([]);
   }, 30_000);
+
+  test("the command line takes --session, as the refusal and the help say", async () => {
+    const dir = vault();
+    await updateTurnState(dir, "sess-a", (s) => s);
+    await updateTurnState(dir, "sess-b", (s) => s);
+    const main = join(REPO, "template/.lares/app/cli/src/main.ts");
+    const { LARES_SESSION: _, ...env } = process.env;
+    const run = (...args: string[]) => {
+      const r = Bun.spawnSync(["bun", main, "import", "demo-bank", STATEMENT, "--write", "--vault", dir, ...args], {
+        env,
+      });
+      return { code: r.exitCode, out: `${r.stdout}${r.stderr}` };
+    };
+    const refused = run();
+    expect(refused.code).toBe(2);
+    expect(refused.out).toContain("Pass --session <id>");
+    const done = run("--session", "sess-b");
+    expect(done.out).toContain("Appended 6 rows");
+    expect(done.code).toBe(0);
+    expect(readTurnState(dir, "sess-b").paths).toEqual([LEDGER]);
+    expect(readTurnState(dir, "sess-a").paths).toEqual([]);
+  }, 30_000);
+
+  test("--session takes an id in either form, and refuses to go without one", () => {
+    const parse = (...args: string[]) => parseImportArgs(["demo-bank", "x.csv", ...args], "/vault");
+    expect(parse("--session", "s1", "--write")).toMatchObject({ session: "s1", write: true });
+    expect(parse("--session=s2")).toMatchObject({ session: "s2" });
+    expect(parse()).not.toHaveProperty("session");
+    for (const args of [["--session"], ["--session", "--write"], ["--session", " "]]) {
+      expect(parse(...args)).toEqual({ error: "--session needs an id" });
+    }
+    expect(parse("--session=")).toEqual({ error: "Unknown option: --session=" });
+  });
 
   test("an import by itself attributes to the vault's only active session, or LARES_SESSION", async () => {
     const dir = vault();

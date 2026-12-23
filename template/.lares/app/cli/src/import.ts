@@ -270,7 +270,7 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
   };
 }
 
-/** `lares import <mapping> <file> [--write] [--json] [--vault v]`. */
+/** `lares import <mapping> <file> [--write] [--session id] [--json] [--vault v]`. */
 export function parseImportArgs(argv: readonly string[], cwd: string): ImportArgs | { error: string } {
   let vault = cwd;
   let session: string | undefined;
@@ -285,6 +285,12 @@ export function parseImportArgs(argv: readonly string[], cwd: string): ImportArg
       const v = argv[++i];
       if (v === undefined || v.startsWith("--")) return { error: "--vault needs a value" };
       vault = v;
+    } else if (arg === "--session") {
+      const v = argv[++i];
+      if (v === undefined || v.startsWith("--") || v.trim() === "") return { error: "--session needs an id" };
+      session = v;
+    } else if (arg.startsWith("--session=") && arg.length > "--session=".length) {
+      session = arg.slice("--session=".length);
     } else if (arg.startsWith("--")) return { error: `Unknown option: ${arg}` };
     else positional.push(arg);
   }

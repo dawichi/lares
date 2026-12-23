@@ -29,3 +29,10 @@ Only for vaults with `finance-ledger`.
 - **To start using them,** ask the agent which categories to group. It creates the two files as `areas/finance-ledger/AGENTS.md` describes.
 - **Contract:** a dataset descriptor can carry `"lares:optional": true`, which lets its file be absent. A dataset without it must still have its file.
 - **Affected paths:** `.lares/app/` (`core/src/`, `desktop/ui/src/`), `.lares/modules/finance-ledger/`, `.lares/schemas/datasets/finance-ledger.*` (`categories`, and the new `budgets` and `budget-limits`), `areas/finance-ledger/AGENTS.md` (merged with local edits). Rebuild the dashboard.
+
+## `lares import --session` (LARES-116)
+
+No manual step is needed.
+
+- **`lares import`** accepts `--session <id>`, as its help and its error message already said. Before, with several agent sessions active, only the `LARES_SESSION` variable worked.
+- **Affected paths:** `.lares/app/cli/src/import.ts`.
