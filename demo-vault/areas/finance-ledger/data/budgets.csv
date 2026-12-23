@@ -1,0 +1,4 @@
+id,name,currency,parent,kind
+leisure,Leisure,EUR,,
+play,Games and hardware,EUR,leisure,
+housing,Housing,EUR,,fixed

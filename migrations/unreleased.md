@@ -19,3 +19,13 @@ Only for vaults with `finance-ledger`.
 - **Existing vaults:** every figure stays the same. Doctor shows one `dataset.missing-column` warning until `areas/finance-ledger/data/transactions.csv` has the column. To add it, ask the agent, or append `,period` to the header and a `,` to every row. `lares import` works either way.
 - **Doctor** warns (`ledger.period-far`) when a period is more than 12 months from its date.
 - **Affected paths:** `.lares/app/` (`core/src/`, `desktop/ui/src/`), `.lares/schemas/datasets/finance-ledger.transactions.resource.json`, `areas/finance-ledger/AGENTS.md` (merged with local edits). Rebuild the dashboard.
+
+## Budgets that group categories (LARES-114)
+
+Only for vaults with `finance-ledger`.
+
+- **Two optional datasets:** `budgets` (one limit for several categories, with sub-limits) and `budget-limits` (each budget's limit and the month it starts). `categories.budget` says which budget a category counts toward.
+- **Existing vaults:** nothing changes without them, and `monthly_limit` keeps working. The two files don't have to exist. Doctor shows one `dataset.missing-column` warning until `areas/finance-ledger/data/categories.csv` has the `budget` column: append `,budget` to the header and a `,` to every row, or ask the agent.
+- **To start using them,** ask the agent which categories to group. It creates the two files as `areas/finance-ledger/AGENTS.md` describes.
+- **Contract:** a dataset descriptor can carry `"lares:optional": true`, which lets its file be absent. A dataset without it must still have its file.
+- **Affected paths:** `.lares/app/` (`core/src/`, `desktop/ui/src/`), `.lares/modules/finance-ledger/`, `.lares/schemas/datasets/finance-ledger.*` (`categories`, and the new `budgets` and `budget-limits`), `areas/finance-ledger/AGENTS.md` (merged with local edits). Rebuild the dashboard.

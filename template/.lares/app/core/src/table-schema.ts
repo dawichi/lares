@@ -37,6 +37,7 @@ export interface FieldDescriptor {
 
 export const LINKS_KEY = "lares:links";
 export const IMPORT_KEY = "lares:import";
+export const OPTIONAL_KEY = "lares:optional";
 
 /** A dataset `lares import` may append to (spec/finance-ledger.md, Imports). */
 export interface ImportTarget {
@@ -71,6 +72,8 @@ export interface DatasetResource {
   readonly links: readonly string[];
   /** Set when the descriptor marks the dataset as an import target. */
   readonly importTarget: ImportTarget | null;
+  /** The descriptor says the file may not exist (`lares:optional`): no file means no rows. */
+  readonly optional: boolean;
 }
 
 /** `<module>.<name>` for a module's dataset, or `<name>` for a vault-owned one (core's or the user's). */
@@ -93,6 +96,7 @@ export const RESOURCE_DESCRIPTOR_SCHEMA = {
     path: { type: "string", minLength: 1 },
     title: { type: "string" },
     description: { type: "string" },
+    [OPTIONAL_KEY]: { const: true },
     [IMPORT_KEY]: {
       type: "object",
       required: ["key", "source"],
@@ -172,6 +176,7 @@ interface RawResource {
   title?: string;
   description?: string;
   "lares:import"?: { key: string; source: string };
+  "lares:optional"?: true;
   schema: {
     fields: FieldDescriptor[];
     primaryKey?: string | string[];
@@ -283,6 +288,7 @@ export function parseResourceDescriptor(value: unknown): { resource: DatasetReso
       agenda,
       links,
       importTarget: rawImport === undefined ? null : { key: rawImport.key, source: rawImport.source },
+      optional: raw[OPTIONAL_KEY] === true,
     },
     problems: [],
   };

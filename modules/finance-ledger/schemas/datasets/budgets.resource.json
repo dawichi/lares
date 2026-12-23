@@ -1,0 +1,56 @@
+{
+  "name": "finance-ledger.budgets",
+  "path": "areas/finance-ledger/data/budgets.csv",
+  "lares:optional": true,
+  "schema": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        }
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "currency",
+        "type": "string",
+        "constraints": {
+          "required": true,
+          "pattern": "^[A-Z]{3}$"
+        }
+      },
+      {
+        "name": "parent",
+        "type": "string",
+        "description": "The budget this one is part of: its spending counts toward both"
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "description": "variable (the default), fixed, or excluded: not budgeted on purpose",
+        "constraints": {
+          "enum": ["variable", "fixed", "excluded"]
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["id"],
+    "foreignKeys": [
+      {
+        "fields": "parent",
+        "reference": {
+          "resource": "",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

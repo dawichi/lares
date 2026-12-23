@@ -39,9 +39,23 @@
         "constraints": {
           "pattern": "^[A-Z]{3}$"
         }
+      },
+      {
+        "name": "budget",
+        "type": "string",
+        "description": "The budget this expense category counts toward: the most specific one"
       }
     ],
     "missingValues": [""],
-    "primaryKey": ["id"]
+    "primaryKey": ["id"],
+    "foreignKeys": [
+      {
+        "fields": "budget",
+        "reference": {
+          "resource": "finance-ledger.budgets",
+          "fields": "id"
+        }
+      }
+    ]
   }
 }

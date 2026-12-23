@@ -6,9 +6,11 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
+  type BudgetFilter,
+  type BudgetLine,
   budget,
   buildSnapshot,
-  categoryMonth,
+  limitMonth,
   sharedBalances,
   type VaultPath,
   type VaultSnapshot,
@@ -18,6 +20,11 @@ import { DEMO_VAULT, FIXTURES, readTree } from "./helpers.ts";
 const DATA = "areas/finance-ledger/data/";
 const rehearsal = await readTree(DEMO_VAULT);
 const demo = await readTree(join(FIXTURES, "finance-baseline"), new Map(rehearsal));
+// The small ledger has no budgets, as a vault from before they existed: the two files don't exist.
+for (const name of ["budgets.csv", "budget-limits.csv"]) demo.delete(`areas/finance-ledger/data/${name}` as VaultPath);
+
+const categoryMonth = (s: VaultSnapshot, id: string, filter: BudgetFilter) =>
+  limitMonth(s, { source: "category", id }, filter);
 
 /** The demo vault with some ledger files edited: `edit(path, text)` returns the new text. */
 function edited(changes: Record<string, (text: string) => string>): VaultSnapshot {
@@ -113,7 +120,7 @@ describe("shared balances", () => {
 
 describe("budget figures", () => {
   const category = (s: VaultSnapshot, month: string, id: string, filter: object = {}) =>
-    budget(s, { month, ...filter }).categories.find((c) => c.id === id);
+    budget(s, { month, ...filter }).lines.find((c) => c.id === id);
 
   test("spending vs limit with 3-month, 6-month and all-time averages; transfers are not spending", () => {
     const groceries = category(demoSnapshot, "2026-11", "groceries");
@@ -140,7 +147,7 @@ describe("budget figures", () => {
     expect(category(demoSnapshot, "2026-11", "groceries", { holder: "P-02" })?.spent).toBe("148.60");
     expect(category(demoSnapshot, "2026-11", "eating-out", { holder: "P-02" })?.spent).toBe("0.00");
     expect(
-      budget(demoSnapshot, { month: "2026-11", accountType: "business" }).categories.every((c) => c.spent === "0.00"),
+      budget(demoSnapshot, { month: "2026-11", accountType: "business" }).lines.every((c) => c.spent === "0.00"),
     ).toBe(true);
   });
 
@@ -168,7 +175,7 @@ describe("budget figures", () => {
       "categories.csv": (t) => t.replace("groceries,Groceries,expense,320.00,EUR", "groceries,Groceries,expense,,"),
     });
     const b = budget(s, { month: "2026-11" });
-    expect(b.categories.map((c) => c.id)).not.toContain("groceries");
+    expect(b.lines.map((c) => c.id)).not.toContain("groceries");
     expect(b.unlimited).toContainEqual({ id: "groceries", name: "Groceries", currency: "EUR", spent: "230.00" });
     // Income is not spending, and a category with a limit is counted by it.
     expect(b.unlimited.map((u) => u.id)).not.toContain("salary");
@@ -225,7 +232,7 @@ describe("budget figures", () => {
     // October's design software, charged on 2 November; November's keeps its date.
     const late = (period: string) =>
       edited({
-        "categories.csv": (t) => t.replace(/^(business-tools,.*,expense),.*$/m, "$1,40.00,EUR"),
+        "categories.csv": (t) => t.replace(/^(business-tools,.*,expense),.*$/m, "$1,40.00,EUR,"),
         "transactions.csv": (t) =>
           t.replace(
             /T-0029,ACC-03,2026-10-30,(.*),\n/,
@@ -311,7 +318,199 @@ describe("budget figures", () => {
   test("nothing is hard-coded: a vault without the module has no budget categories", () => {
     const files = new Map([...demo].filter(([p]) => !p.includes("finance-ledger")));
     const s = buildSnapshot(files);
-    expect(budget(s, { month: "2026-11" }).categories).toEqual([]);
+    expect(budget(s, { month: "2026-11" }).lines).toEqual([]);
     expect(sharedBalances(s, "2026-11")).toEqual([]);
+  });
+});
+
+describe("budgets that group categories", () => {
+  interface Groups {
+    readonly budgets: readonly string[];
+    readonly limits: readonly string[];
+    /** Category id → its budget. */
+    readonly members?: Readonly<Record<string, string>>;
+    /** Categories whose own `monthly_limit` is removed. */
+    readonly unlimited?: readonly string[];
+    readonly transactions?: readonly string[];
+    readonly accounts?: readonly string[];
+  }
+  function grouped(g: Groups): VaultSnapshot {
+    const files = new Map(demo);
+    const at = (name: string) => `${DATA}${name}` as VaultPath;
+    files.set(at("budgets.csv"), `${["id,name,currency,parent,kind", ...g.budgets].join("\n")}\n`);
+    files.set(at("budget-limits.csv"), `${["budget,from,limit", ...g.limits].join("\n")}\n`);
+    const categories = (files.get(at("categories.csv")) ?? "").trimEnd().split("\n");
+    files.set(
+      at("categories.csv"),
+      `${categories
+        .map((line, i) => {
+          const [id = "", name, kind, limit, currency] = line.split(",");
+          if (i === 0) return line;
+          const own = g.unlimited?.includes(id) ? ["", ""] : [limit, currency];
+          return [id, name, kind, ...own, g.members?.[id] ?? ""].join(",");
+        })
+        .join("\n")}\n`,
+    );
+    for (const [name, extra] of [
+      ["transactions.csv", g.transactions],
+      ["accounts.csv", g.accounts],
+    ] as const) {
+      if (extra) files.set(at(name), `${(files.get(at(name)) ?? "").trimEnd()}\n${extra.join("\n")}\n`);
+    }
+    return buildSnapshot(files);
+  }
+  const leisure: Groups = {
+    budgets: ["leisure,Leisure,EUR,,", "play,Play,EUR,leisure,"],
+    limits: ["leisure,2026-08,300", "leisure,2026-11,100", "play,2026-08,25"],
+    // Eating out keeps its own limit; transport has none, and counts only toward leisure.
+    members: { "eating-out": "leisure", transport: "leisure", games: "play" },
+    unlimited: ["transport", "games"],
+  };
+  const NOVEMBER = { month: "2026-11" };
+  const shape = (lines: readonly BudgetLine[]): unknown[] =>
+    lines.map((l) => [`${l.source}:${l.id}`, l.spent, l.limit, ...(l.inside.length > 0 ? [shape(l.inside)] : [])]);
+  const cents = (value: string) => Math.round(Number(value) * 100);
+
+  test("sub-limits are inside their budget: spending counts toward both, and once in the total", () => {
+    const s = grouped(leisure);
+    expect(codes(s)).toEqual([]);
+    const b = budget(s, NOVEMBER);
+    expect(shape(b.lines)).toEqual([
+      [
+        "budget:leisure",
+        "126.74",
+        "100.00",
+        [
+          ["budget:play", "19.99", "25.00"],
+          ["category:eating-out", "61.75", "120.00"],
+        ],
+      ],
+      ["category:groceries", "230.00", "320.00"],
+      ["category:home", "0.00", "150.00"],
+    ]);
+    expect(b.lines[0]).toMatchObject({ over: true, rest: "45.00", kind: "variable" });
+    // Every expense of the month is in exactly one place.
+    const spent = [...b.lines, ...b.unlimited].reduce((total, l) => total + cents(l.spent), 0);
+    const all = [...demo].find(([p]) => p.endsWith("transactions.csv"))?.[1].split("\n") ?? [];
+    const november = all
+      .filter((l) => l.includes(",2026-11-") && !/T-003[045],|T-0038,/.test(l))
+      .reduce((total, l) => total - cents(/,(-?\d+\.\d\d),/.exec(l)?.[1] ?? "0"), 0);
+    expect(spent).toBe(november);
+  });
+
+  test("a month of a budget lists the transactions of all its categories, naming each", () => {
+    const s = grouped(leisure);
+    expect(
+      limitMonth(s, { source: "budget", id: "leisure" }, NOVEMBER).map((t) => [t.id, t.category, t.amount]),
+    ).toEqual([
+      ["T-0032", "Transport", "-45.00"],
+      ["T-0033", "Eating out", "-61.75"],
+      ["T-0036", "Games", "-19.99"],
+    ]);
+    expect(limitMonth(s, { source: "budget", id: "play" }, NOVEMBER).map((t) => t.id)).toEqual(["T-0036"]);
+    expect(limitMonth(s, { source: "budget", id: "nothing" }, NOVEMBER)).toEqual([]);
+  });
+
+  test("a new limit leaves past months alone", () => {
+    const s = grouped(leisure);
+    const months = budget(s, NOVEMBER).lines[0]?.months.map((m) => m.limit);
+    expect(months).toEqual(["300.00", "300.00", "300.00", "100.00"]);
+    expect(budget(s, { month: "2026-10" }).lines[0]).toMatchObject({ id: "leisure", limit: "300.00", over: false });
+  });
+
+  test("without a limit that month, a budget counts nothing and its sub-limits stand on their own", () => {
+    for (const limits of [
+      ["leisure,2026-12,300", "play,2026-08,25"],
+      ["leisure,2026-08,300", "leisure,2026-11,", "play,2026-08,25"],
+    ]) {
+      const s = grouped({ ...leisure, limits });
+      expect(codes(s)).toEqual([]);
+      const b = budget(s, NOVEMBER);
+      expect(b.lines.map((l) => l.id)).toEqual(["play", "groceries", "eating-out", "home"]);
+      expect(b.unlimited.map((u) => [u.id, u.spent])).toEqual([
+        ["transport", "45.00"],
+        ["business-tools", "29.00"],
+      ]);
+    }
+  });
+
+  test("a sub-budget without categories yet is still inside its parent, so its limit isn't added to the total", () => {
+    const s = grouped({ ...leisure, members: { "eating-out": "leisure", transport: "leisure" } });
+    const b = budget(s, NOVEMBER);
+    expect(b.lines.map((l) => l.id)).not.toContain("play");
+    expect(b.lines[0]?.inside.map((l) => l.id)).toContain("play");
+  });
+
+  test("an excluded budget is named apart: not a limit, and not spending someone forgot to limit", () => {
+    const s = grouped({
+      budgets: ["work,Work,EUR,,excluded", "tools,Tools,EUR,work,"],
+      limits: [],
+      members: { "business-tools": "tools", transport: "work" },
+      unlimited: ["transport"],
+    });
+    expect(codes(s)).toEqual([]);
+    const b = budget(s, NOVEMBER);
+    expect(b.excluded.map((u) => [u.id, u.spent])).toEqual([
+      ["transport", "45.00"],
+      ["business-tools", "29.00"],
+    ]);
+    expect(b.unlimited).toEqual([]);
+    expect(b.lines.map((l) => l.source)).not.toContain("budget");
+  });
+
+  test("fixed and variable only sort the lines; a sub-limit has its budget's kind", () => {
+    const s = grouped({ ...leisure, budgets: ["leisure,Leisure,EUR,,fixed", "play,Play,EUR,leisure,"] });
+    const line = budget(s, NOVEMBER).lines[0];
+    expect([line, ...(line?.inside ?? [])].map((l) => l?.kind)).toEqual(["fixed", "fixed", "fixed"]);
+    expect(shape(budget(s, NOVEMBER).lines)).toEqual(shape(budget(grouped(leisure), NOVEMBER).lines));
+  });
+
+  test("spending in another currency is outside the budget, and listed", () => {
+    const s = grouped({
+      ...leisure,
+      accounts: ["ACC-90,Travel card,personal,USD,Demo Bank"],
+      transactions: ["T-9001,ACC-90,2026-11-20,-99.00,Airport bus,transport,,,,,Robin,"],
+    });
+    const b = budget(s, NOVEMBER);
+    expect(b.lines[0]?.spent).toBe("126.74");
+    expect(b.unlimited).toContainEqual({ id: "transport", name: "Transport", currency: "USD", spent: "99.00" });
+  });
+
+  test("doctor reports budgets that can't be read as written, and no spending disappears", () => {
+    const s = grouped({
+      budgets: [
+        "leisure,Leisure,EUR,play,",
+        "play,Play,EUR,leisure,",
+        "self,Self,EUR,self,",
+        "top,Top,EUR,,fixed",
+        "dollars,Dollars,USD,top,",
+        "odd,Odd,EUR,top,variable",
+        "off,Off,EUR,,excluded",
+        "empty,Empty,EUR,,",
+      ],
+      limits: ["leisure", "play", "self", "top", "dollars", "odd", "off"].map((id) => `${id},2026-08,50`),
+      members: { transport: "leisure", games: "play", salary: "top" },
+      unlimited: ["transport", "games"],
+    });
+    expect(s.issues.map((i) => [i.code, i.severity, i.path as string, i.line])).toEqual([
+      ...[2, 3, 4, 6, 7].map((line) => ["ledger.budget-parent", "error", `${DATA}budgets.csv`, line]),
+      ...[8, 9].map((line) => ["ledger.budget-limit", "warning", `${DATA}budgets.csv`, line]),
+      ["ledger.budget-income", "error", `${DATA}categories.csv`, 8],
+    ]);
+    const b = budget(s, NOVEMBER);
+    // A loop leaves both budgets on their own instead of hiding them inside each other.
+    expect(b.lines.filter((l) => cents(l.spent) > 0).map((l) => [l.id, l.spent])).toEqual([
+      ["leisure", "45.00"],
+      ["play", "19.99"],
+      ["groceries", "230.00"],
+      ["eating-out", "61.75"],
+    ]);
+  });
+
+  test("the two files are optional, but a category can't name a budget that isn't there", () => {
+    expect(codes(demoSnapshot)).toEqual([]);
+    const s = edited({ "categories.csv": (t) => t.replace(/^(games,.*),$/m, "$1,leisure") });
+    expect(codes(s)).toEqual([`dataset.foreign-key-violation ${DATA}categories.csv:5`]);
+    expect(budget(s, NOVEMBER)).toEqual(budget(demoSnapshot, NOVEMBER));
   });
 });

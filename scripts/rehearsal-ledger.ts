@@ -43,14 +43,14 @@ const categories = [
   ["groceries", "Groceries", 31000],
   ["eating-out", "Eating out", 30000],
   ["transport", "Local transport", 6500],
-  ["rent", "Rent", 115000],
+  ["rent", "Rent", 0],
   ["utilities", "Utilities and connectivity", 16000],
   ["home", "Home and repairs", 15000],
-  ["games", "Games", 4000],
-  ["hobby-hardware", "Hobby hardware", 5500],
+  ["games", "Games", 0],
+  ["hobby-hardware", "Hobby hardware", 0],
   ["fuel", "Fuel", 12500],
   ["car-care", "Car maintenance, insurance and tax", 6500],
-  ["subscriptions", "Subscriptions", 3000],
+  ["subscriptions", "Subscriptions", 0],
   ["wellbeing", "Wellbeing", 8500],
   ["giving", "Gifts and giving", 4500],
   ["business-tools", "Business tools", 8500],
@@ -59,6 +59,28 @@ const categories = [
   ["freelance", "Freelance income", null],
   ["interest", "Interest and distributions", null],
 ] as const;
+
+/** Budgets group categories: a sub-limit inside leisure, and the fixed costs apart. */
+const budgets = [
+  ["leisure", "Leisure", "", ""],
+  ["play", "Games and hardware", "leisure", ""],
+  ["housing", "Housing", "", "fixed"],
+] as const;
+const budgetLimits = [
+  ["leisure", "2025-12", 40000],
+  ["leisure", "2026-07", 43000],
+  ["play", "2025-12", 9500],
+  ["housing", "2025-12", 131000],
+] as const;
+/** Eating out and utilities keep their own limit, as a sub-limit of their budget. */
+const categoryBudget: Readonly<Record<string, string>> = {
+  "eating-out": "leisure",
+  subscriptions: "leisure",
+  games: "play",
+  "hobby-hardware": "play",
+  rent: "housing",
+  utilities: "housing",
+};
 
 const games = [
   ["G-002", "Tidewright", "2025-12-24", 3999],
@@ -405,15 +427,27 @@ export async function writeLedger(out: RehearsalOutput) {
   out.put(
     `${DATA}/categories.csv`,
     csv([
-      ["id", "name", "kind", "monthly_limit", "currency"],
+      ["id", "name", "kind", "monthly_limit", "currency", "budget"],
       ...categories.map(([id, name, limit]) => [
         id,
         name,
         limit === null ? "income" : "expense",
         limit ? money(limit) : "",
         limit ? "EUR" : "",
+        categoryBudget[id] ?? "",
       ]),
     ]),
+  );
+  out.put(
+    `${DATA}/budgets.csv`,
+    csv([
+      ["id", "name", "currency", "parent", "kind"],
+      ...budgets.map(([id, name, parent, kind]) => [id, name, "EUR", parent, kind]),
+    ]),
+  );
+  out.put(
+    `${DATA}/budget-limits.csv`,
+    csv([["budget", "from", "limit"], ...budgetLimits.map(([id, from, limit]) => [id, from, money(limit)])]),
   );
   out.put(`${DATA}/checkpoints.csv`, csv([["account", "date", "balance", "source"], ...checkpoints]));
   out.put(

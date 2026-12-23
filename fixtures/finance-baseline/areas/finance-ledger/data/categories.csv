@@ -1,9 +1,9 @@
-id,name,kind,monthly_limit,currency
-groceries,Groceries,expense,320.00,EUR
-eating-out,Eating out,expense,120.00,EUR
-transport,Transport,expense,60.00,EUR
-games,Games,expense,40.00,EUR
-home,Home,expense,150.00,EUR
-business-tools,Business tools,expense,,
-salary,Salary,income,,
-freelance,Freelance income,income,,
+id,name,kind,monthly_limit,currency,budget
+groceries,Groceries,expense,320.00,EUR,
+eating-out,Eating out,expense,120.00,EUR,
+transport,Transport,expense,60.00,EUR,
+games,Games,expense,40.00,EUR,
+home,Home,expense,150.00,EUR,
+business-tools,Business tools,expense,,,
+salary,Salary,income,,,
+freelance,Freelance income,income,,,

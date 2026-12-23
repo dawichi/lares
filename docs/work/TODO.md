@@ -349,22 +349,18 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
 
 ### [LARES-114] [P1] [feat] finance-ledger: budgets that group categories, with sub-limits and limit history
 
-- **Status:** Proposed
+- **Status:** Done (2026-12-23), not released. Design approved by the maintainer on 2026-12-23
 - **Goal:** detailed categories for analysis and a few limits for control, without choosing between them.
-- **Design:** three optional additions.
-  - `budgets`: `id`, `name`, `currency`, `parent?` (→ `budgets`), `kind?` (`variable`, the default; `fixed`; `excluded`).
-  - `budget-limits`: `budget`, `from` (`yearmonth`), `limit?`; primary key (`budget`, `from`). A row holds from that month until the next one; an empty limit ends it. Changing a limit doesn't rewrite past months.
-  - `categories.budget?` (→ `budgets`): a category belongs to at most one budget, the most specific.
-- **Sub-limits:** a budget with a `parent` counts toward it. For example, `eating-out` (three categories, 150) inside `leisure` (300): what is spent eating out lowers both. The page nests it under its parent, and only top-level budgets add to the totals. One level for now, checked by doctor; the format allows more later.
-- **`categories.monthly_limit` keeps working.** Alone it is its own row, as today. In a category with a `budget` it is a sub-limit shown inside that budget.
-- **`kind`:** `fixed` and `variable` only split the page into sections; nothing is left out of a figure. `excluded` is not budgeted on purpose, so it is not listed as spending outside any limit. A sub-budget has its parent's kind.
+- **Done:** `budgets`, `budget-limits` and `categories.budget`; the rules are in [`spec/finance-ledger.md`](../../spec/finance-ledger.md) ("Budgets").
+  - **Contract:** `lares:optional` on a dataset descriptor lets its file be absent. Never the default: a deleted `transactions.csv` stays an error.
+  - Spending in `excluded` budgets is named on the page, apart from spending outside any limit, so no money is hidden.
+  - A parent that has a parent is reported and not followed, so a loop can't hide spending.
+  - The demo vault has Leisure (with a sub-budget and a category sub-limit) and Housing (`fixed`); most categories keep their own limit.
 - **Rejected:** limits on a category-name prefix. They depend on a naming style, can overlap, break on a rename, and a foreign key can't check them. Also rejected: a plain `group` text on the category, which has no name, currency or history and turns a typo into a new group.
-- **Page:** one row per budget; the limit of each month in its bars and trend; the category on each transaction of a month.
-- **Doctor:** a parent that has a parent, a budget and its parent in different currencies.
-- **To decide:** the two new files. An upgrade doesn't create a module's new scaffold files, so an existing vault would get `dataset.missing-file`. Proposed: a descriptor annotation marks a dataset as optional (no file means no rows), never the default, because a deleted `transactions.csv` must stay an error.
-- **Acceptance criteria:** a vault without budgets is unchanged; nested spending is never counted twice; a changed limit leaves past months alone; the demo vault keeps working with single-category limits and gains one group; tests for each.
-- **Dependencies:** LARES-113 (both change the same figures), maintainer approval of the format.
+- **Tests:** `tests/finance-ledger.test.ts`, `tests/contract-fixtures.test.ts`, `tests/budget-page.test.ts`, the dashboard self-test.
+- **Next action:** None. Both self-tests passed on 2026-12-23. Views that follow the budget are LARES-115.
 - **Owner:** implementation agent
+- **Last updated:** 2026-12-23
 
 ## Later milestones: Proposed
 

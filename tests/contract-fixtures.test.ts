@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { buildSnapshot } from "../template/.lares/app/core/src/index.ts";
+import { buildSnapshot, type VaultPath, type VaultSnapshot } from "../template/.lares/app/core/src/index.ts";
 import { composeFixture, DEMO_VAULT, FIXTURES, readExpected, readTree } from "./helpers.ts";
 
 for (const kind of ["invalid", "valid"]) {
@@ -39,6 +39,27 @@ test("an optional column missing from a dataset's header is a warning that names
     ["G-001", false],
     ["G-002", false],
   ]);
+});
+
+test("only a dataset marked lares:optional may come without its file; it then has no rows", async () => {
+  const csv = "areas/media-log/data/games.csv" as VaultPath;
+  const descriptor = ".lares/schemas/datasets/media-log.games.resource.json" as VaultPath;
+  const files = new Map(await readTree(DEMO_VAULT));
+  files.delete(csv);
+  const about = (s: VaultSnapshot) => s.issues.filter((i) => i.path === descriptor).map((i) => [i.code, i.severity]);
+  const marked = (value: unknown) =>
+    buildSnapshot(
+      new Map(files).set(
+        descriptor,
+        JSON.stringify({ ...JSON.parse(files.get(descriptor) ?? ""), "lares:optional": value }),
+      ),
+    );
+  const required = buildSnapshot(files);
+  expect(about(required)).toEqual([["dataset.missing-file", "error"]]);
+  expect(required.datasets.get("media-log.games")?.rows).toBeNull();
+  expect(about(marked(true))).toEqual([]);
+  expect(marked(true).datasets.get("media-log.games")?.rows).toEqual([]);
+  expect(about(marked("yes"))).toEqual([["schema.invalid", "error"]]);
 });
 
 test("the demo vault has no issues at all (errors or warnings)", async () => {

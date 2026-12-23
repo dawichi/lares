@@ -247,8 +247,9 @@ function readDataset(declaration: DatasetDeclaration, text: string | undefined, 
   const { resource, csvPath, declaredIn } = declaration;
   const empty: DatasetRecord = { name: resource.name, path: csvPath, resource, rows: null, invalidRows: [] };
   if (text === undefined) {
-    // A core dataset (events) is optional data: no file means no rows. Module and user datasets must exist.
-    if ((RESERVED_SCHEMA_NAMES.datasets as readonly string[]).includes(resource.name)) {
+    // A core dataset (events) and one marked `lares:optional` are optional data: no file means no rows. Any other
+    // must exist, so a file deleted by accident is reported.
+    if (resource.optional || (RESERVED_SCHEMA_NAMES.datasets as readonly string[]).includes(resource.name)) {
       return { ...empty, rows: [] };
     }
     issues.push(

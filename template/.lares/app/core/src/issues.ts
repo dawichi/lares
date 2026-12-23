@@ -21,7 +21,8 @@ export const ISSUE_CODES = {
   "csv.malformed": "The CSV cannot be parsed (the dataset is then not validated)",
   "csv.ragged-row": "A record has a different field count than the header (only that record is skipped)",
   "csv.duplicate-column": "Two CSV header fields have the same name",
-  "dataset.missing-file": "A declared dataset's CSV file does not exist",
+  "dataset.missing-file":
+    "A declared dataset's CSV file does not exist, and its descriptor doesn't mark it `lares:optional`",
   "dataset.header-mismatch":
     "The CSV header lacks a required field's column or has an undeclared one (the rows are then not validated)",
   "dataset.missing-column":
@@ -60,6 +61,11 @@ export const ISSUE_CODES = {
     "finance-ledger: a transaction's period is more than 12 months from its date, usually a typo (warning)",
   "ledger.holder-shares": "finance-ledger: the holder shares of an account don't add up to 1",
   "ledger.shared-self": "finance-ledger: a shared-balance row has the same person as creditor and debtor",
+  "ledger.budget-parent":
+    "finance-ledger: a budget's parent is itself, has a parent of its own, or has another currency or kind",
+  "ledger.budget-income": "finance-ledger: an income category belongs to a budget; budgets count expenses only",
+  "ledger.budget-limit":
+    "finance-ledger: a budget has no limit, so it isn't shown, or is `excluded` and has one, which is ignored (warning)",
   "ledger.limit-currency": "finance-ledger: a category has a monthly_limit but no currency",
   "framework.area-order-unknown":
     "`dashboard.area_order` names an area that does not exist (warning: the name is skipped)",

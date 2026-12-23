@@ -1,0 +1,43 @@
+{
+  "name": "finance-ledger.budget-limits",
+  "path": "areas/finance-ledger/data/budget-limits.csv",
+  "lares:optional": true,
+  "schema": {
+    "fields": [
+      {
+        "name": "budget",
+        "type": "string",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "from",
+        "type": "yearmonth",
+        "description": "The first month the limit applies to; it holds until the budget's next row",
+        "constraints": {
+          "required": true
+        }
+      },
+      {
+        "name": "limit",
+        "type": "number",
+        "description": "Empty: no limit from this month on",
+        "constraints": {
+          "minimum": 0
+        }
+      }
+    ],
+    "missingValues": [""],
+    "primaryKey": ["budget", "from"],
+    "foreignKeys": [
+      {
+        "fields": "budget",
+        "reference": {
+          "resource": "finance-ledger.budgets",
+          "fields": "id"
+        }
+      }
+    ]
+  }
+}

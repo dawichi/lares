@@ -1326,7 +1326,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   {
     const page = await visit(root, "#/budget");
     const tiles = root.querySelectorAll("[data-budget-tile]").length;
-    const categories = root.querySelectorAll("[data-category]").length;
+    const categories = root.querySelectorAll("[data-category], [data-budget]").length;
     const bar = root.querySelector<HTMLButtonElement>("[data-category] [data-limit-bar]");
     // A tooltip on hover (the averages). Pointer events, so it doesn't depend on the window having focus.
     bar?.dispatchEvent(new PointerEvent("pointermove", { pointerType: "mouse", bubbles: true }));
@@ -1379,6 +1379,31 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
             : null,
       `${unlimited} ${uncategorized}`,
     );
+    // Budgets: a sub-limit is nested in its budget, fixed costs have their own list, and a budget's month names
+    // each transaction's category.
+    const leisure = root.querySelector<HTMLElement>('[data-budget="leisure"]');
+    const inside = [...(leisure?.querySelectorAll<HTMLElement>(":scope > div > [data-inside] > li") ?? [])].map(
+      (li) => li.dataset["budget"] ?? li.dataset["category"],
+    );
+    const fixedCosts = root.querySelector('section[aria-labelledby="fixed"] [data-budget="housing"]');
+    leisure?.querySelector<HTMLButtonElement>("[data-limit-bar]")?.click();
+    await pause();
+    leisure?.querySelector<HTMLButtonElement>("button[aria-pressed]")?.click();
+    await pause();
+    const named = new Set(
+      [...(leisure?.querySelectorAll("[data-transaction-category]") ?? [])].map((el) => el.textContent),
+    );
+    add(
+      "a budget nests its sub-limits, fixed costs are apart, and its transactions name their category",
+      inside.join() !== "play,eating-out"
+        ? `inside leisure: ${inside.join() || "nothing"}`
+        : fixedCosts === null
+          ? "housing isn't under Fixed"
+          : named.size < 2
+            ? `categories named: ${[...named].join() || "none"}`
+            : null,
+      `inside: ${inside.join(", ")}; ${[...named].join(", ")}`,
+    );
     // August's energy bill was charged on 2 September: it is listed in August, naming the month it counts for.
     await chooseMonth("2026-09");
     const utilities = root.querySelector<HTMLElement>('[data-category="utilities"]');
@@ -1428,7 +1453,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     add(
       "the budget page renders tiles and bars, and a month opens its transactions",
       problem,
-      `${tiles} tiles, ${categories} categories, ${rows} transactions${exceptional === null ? "" : ", exceptional marked"}`,
+      `${tiles} tiles, ${categories} limits, ${rows} transactions${exceptional === null ? "" : ", exceptional marked"}`,
     );
   }
 

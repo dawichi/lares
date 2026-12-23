@@ -4,5 +4,5 @@ version: 0.1.0
 lares: ">=0.0.0 <0.6.0-0"
 description: Accounts, holders, transactions, budgets, reconciliation and shared balances for a household.
 provides:
-  datasets: [people, accounts, account-holders, categories, transactions, checkpoints, shared]
+  datasets: [people, accounts, account-holders, categories, budgets, budget-limits, transactions, checkpoints, shared]
 depends: []

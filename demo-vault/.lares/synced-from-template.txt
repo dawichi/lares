@@ -17,6 +17,8 @@ modules/media-log/module.yaml
 schemas/datasets/events.resource.json
 schemas/datasets/finance-ledger.account-holders.resource.json
 schemas/datasets/finance-ledger.accounts.resource.json
+schemas/datasets/finance-ledger.budget-limits.resource.json
+schemas/datasets/finance-ledger.budgets.resource.json
 schemas/datasets/finance-ledger.categories.resource.json
 schemas/datasets/finance-ledger.checkpoints.resource.json
 schemas/datasets/finance-ledger.people.resource.json

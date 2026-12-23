@@ -1,20 +1,22 @@
 /**
  * Budget (LARES-050, spec/finance-ledger.md "Budget view"): finance-ledger's built-in page, a v1 exception
- * (ADR 0015 amendment). Chart first: summary tiles, then per category a bar against its limit and a trend over
- * the months, with exceptional spending marked and the figure without it. Details are on hover and in each
- * category's expandable panel, where a month opens its transactions. Every figure comes from core over the
+ * (ADR 0015 amendment). Chart first: summary tiles, then per limit (a budget or a category) a bar against it and a
+ * trend over the months, with exceptional spending marked and the figure without it. Sub-limits are nested under
+ * their budget and add to no total. Details are on hover and in each limit's expandable panel, where a month opens
+ * its transactions. Every figure comes from core over the
  * snapshot the read API and allow-list already served; nothing vault-specific is coded here.
  */
 import {
   type Budget,
-  type BudgetCategory,
+  type BudgetLine,
   type BudgetTransaction,
   budget,
-  categoryMonth,
   formatFixed,
+  limitMonth,
   parseDecimal,
   sharedBalances,
   sumDecimals,
+  type UnlimitedSpending,
   type VaultSnapshot,
   ZERO,
 } from "@lares/core";
@@ -72,18 +74,19 @@ interface MonthPoint {
   readonly month: string;
   readonly spent: number;
   readonly exceptional: number;
-  readonly exceptionalItems: readonly BudgetTransaction[];
+  /** The limit that month; `null` before the first one. */
+  readonly limit: number | null;
 }
 
 /** Each month's spending and its exceptional part (from core's transactions for that month). */
-function monthPoints(snapshot: VaultSnapshot, c: BudgetCategory, filter: Filter): MonthPoint[] {
-  return c.months.map((m) => {
-    const items = categoryMonth(snapshot, c.id, { month: m.month, ...filter }).filter((t) => t.exceptional);
+function monthPoints(snapshot: VaultSnapshot, line: BudgetLine, filter: Filter): MonthPoint[] {
+  return line.months.map((m) => {
+    const items = limitMonth(snapshot, line, { month: m.month, ...filter }).filter((t) => t.exceptional);
     return {
       month: m.month,
       spent: num(m.spent),
       exceptional: items.reduce((total, t) => total + Math.abs(num(t.amount)), 0),
-      exceptionalItems: items,
+      limit: m.limit === null ? null : num(m.limit),
     };
   });
 }
@@ -137,15 +140,28 @@ function LimitBar(props: { readonly spent: number; readonly limit: number; reado
   );
 }
 
+const isOver = (p: MonthPoint) => p.limit !== null && p.spent > p.limit;
+const highest = (points: readonly MonthPoint[]) => Math.max(...points.flatMap((p) => [p.spent, p.limit ?? 0]), 0.01);
+
 /** The trend over the months: spending as a line, the limit dashed, exceptional months as warning dots. */
-function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly limit: number; readonly label: string }) {
+function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly label: string }) {
   const w = 132;
   const h = 36;
   const pad = 3;
-  const max = Math.max(props.limit, ...props.points.map((p) => p.spent), 0.01);
+  const max = highest(props.points);
   const x = (i: number) => pad + (props.points.length <= 1 ? 0 : (i * (w - 2 * pad)) / (props.points.length - 1));
   const y = (v: number) => h - pad - (v / max) * (h - 2 * pad);
   const path = props.points.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.spent).toFixed(1)}`).join("");
+  // The limit steps halfway between two months when it changes.
+  const half = props.points.length <= 1 ? w / 2 - pad : (w - 2 * pad) / (props.points.length - 1) / 2;
+  const limits = props.points
+    .map((p, i) => {
+      if (p.limit === null) return "";
+      const joined = i > 0 && props.points[i - 1]?.limit != null;
+      const from = Math.max(pad, x(i) - half).toFixed(1);
+      return `${joined ? "L" : "M"}${from},${y(p.limit).toFixed(1)}H${Math.min(w - pad, x(i) + half).toFixed(1)}`;
+    })
+    .join("");
   const last = props.points.length - 1;
   return (
     <svg
@@ -156,11 +172,9 @@ function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly lim
       aria-label={props.label}
       className="shrink-0 overflow-visible"
     >
-      <line
-        x1={pad}
-        x2={w - pad}
-        y1={y(props.limit)}
-        y2={y(props.limit)}
+      <path
+        d={limits}
+        fill="none"
         className="stroke-muted-foreground"
         strokeWidth={1}
         strokeDasharray="3 3"
@@ -191,7 +205,7 @@ function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly lim
           cx={x(last)}
           cy={y(props.points[last].spent)}
           r={2.75}
-          className={props.points[last].spent > props.limit ? "fill-destructive" : "fill-primary"}
+          className={isOver(props.points[last]) ? "fill-destructive" : "fill-primary"}
         />
       )}
     </svg>
@@ -201,26 +215,27 @@ function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly lim
 /** The month bars in a category's details: each month is a button that opens its transactions. */
 function MonthBars(props: {
   readonly points: readonly MonthPoint[];
-  readonly limit: number;
   readonly currency: string;
   readonly open: string | null;
   readonly onOpen: (month: string | null) => void;
 }) {
   const dates = useDates();
-  const max = Math.max(props.limit, ...props.points.map((p) => p.spent), 0.01);
+  const max = highest(props.points);
   return (
-    <div className="relative">
-      <div
-        className="pointer-events-none absolute inset-x-0 border-t border-dashed border-muted-foreground/50"
-        style={{ bottom: `calc(1.25rem + ${(props.limit / max) * 6}rem)` }}
-        aria-hidden="true"
-      />
+    <div>
       <ul className="flex items-end gap-1" aria-label="Spending by month">
         {props.points.map((p) => {
           const pressed = props.open === p.month;
           const regular = p.spent - p.exceptional;
           return (
-            <li key={p.month} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <li key={p.month} className="relative flex min-w-0 flex-1 flex-col items-center gap-1">
+              {p.limit !== null && (
+                <span
+                  className="pointer-events-none absolute -inset-x-0.5 border-t border-dashed border-muted-foreground/50"
+                  style={{ bottom: `calc(1.25rem + ${(p.limit / max) * 6}rem)` }}
+                  aria-hidden="true"
+                />
+              )}
               <button
                 type="button"
                 aria-pressed={pressed}
@@ -241,7 +256,7 @@ function MonthBars(props: {
                   className={cn(
                     "w-full",
                     p.exceptional > 0 ? "" : "rounded-t-sm",
-                    p.spent > props.limit ? "bg-destructive/80" : pressed ? "bg-primary" : "bg-primary/55",
+                    isOver(p) ? "bg-destructive/80" : pressed ? "bg-primary" : "bg-primary/55",
                   )}
                   style={{ height: `${(Math.max(regular, 0) / max) * 6}rem` }}
                 />
@@ -259,7 +274,12 @@ function MonthBars(props: {
   );
 }
 
-function Transactions(props: { readonly rows: readonly BudgetTransaction[]; readonly currency: string }) {
+function Transactions(props: {
+  readonly rows: readonly BudgetTransaction[];
+  readonly currency: string;
+  /** Names each row's category, for a limit that counts several. */
+  readonly categories: boolean;
+}) {
   const dates = useDates();
   const references = useShowReferences();
   if (props.rows.length === 0)
@@ -275,6 +295,11 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[]; read
             {dates.date(t.date, { year: false })}
           </span>
           <span className="min-w-0 flex-1 truncate">{t.description}</span>
+          {props.categories && (
+            <span data-transaction-category="" className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">
+              {t.category}
+            </span>
+          )}
           {!t.date.startsWith(t.month) && (
             <span data-counted-month="" className="shrink-0 text-xs text-muted-foreground">
               counts for {dates.month(t.month, true)}
@@ -300,28 +325,33 @@ function Transactions(props: { readonly rows: readonly BudgetTransaction[]; read
 /** Named in the note about spending no limit counts; the rest is a count, and the total covers all of it. */
 const UNLIMITED_SHOWN = 5;
 
+/** One sentence per currency: the total, then the largest categories. */
+function spendingNotes(label: string, spending: readonly UnlimitedSpending[]): string[] {
+  return [...new Set(spending.map((u) => u.currency))].map((currency) => {
+    const items = spending.filter((u) => u.currency === currency);
+    const named = items.slice(0, UNLIMITED_SHOWN).map((u) => `${u.name} ${money(u.spent, currency)}`);
+    const more = items.length - named.length;
+    return `${label} this month: ${money(sum(items.map((u) => u.spent)), currency)} (${named.join(", ")}${more > 0 ? ` and ${more} more` : ""}).`;
+  });
+}
+
 /** What the limits above don't show, so no money of the month is hidden: nothing here is part of the totals. */
 function OutsideLimits(props: { readonly result: Budget }) {
-  const { unlimited, uncategorized } = props.result;
-  const currencies = [...new Set(unlimited.map((u) => u.currency))];
+  const { unlimited, excluded, uncategorized } = props.result;
   const spent = uncategorized.filter((u) => num(u.spent) !== 0).map((u) => money(u.spent, u.currency));
   const received = uncategorized.filter((u) => num(u.received) !== 0).map((u) => money(u.received, u.currency));
   return (
     <>
-      {currencies.map((currency) => {
-        const items = unlimited.filter((u) => u.currency === currency);
-        const more = items.length - UNLIMITED_SHOWN;
-        return (
-          <p key={currency} data-unlimited="">
-            Spent outside any limit this month: {money(sum(items.map((u) => u.spent)), currency)} (
-            {items
-              .slice(0, UNLIMITED_SHOWN)
-              .map((u) => `${u.name} ${money(u.spent, currency)}`)
-              .join(", ")}
-            {more > 0 ? ` and ${more} more` : ""}).
-          </p>
-        );
-      })}
+      {spendingNotes("Spent outside any limit", unlimited).map((note) => (
+        <p key={note} data-unlimited="">
+          {note}
+        </p>
+      ))}
+      {spendingNotes("Not budgeted on purpose", excluded).map((note) => (
+        <p key={note} data-excluded="">
+          {note}
+        </p>
+      ))}
       {(spent.length > 0 || received.length > 0) && (
         <p data-uncategorized="">
           Without a category this month:{" "}
@@ -336,13 +366,18 @@ function OutsideLimits(props: { readonly result: Budget }) {
   );
 }
 
-function CategoryRow(props: {
-  readonly category: BudgetCategory;
-  readonly points: readonly MonthPoint[];
+const lineKey = (line: BudgetLine) => `${line.source}:${line.id}`;
+/** A line and every one inside it. */
+const withInside = (line: BudgetLine): BudgetLine[] => [line, ...line.inside.flatMap(withInside)];
+
+function LimitRow(props: {
+  readonly line: BudgetLine;
+  readonly points: ReadonlyMap<string, readonly MonthPoint[]>;
   readonly month: string;
-  readonly rows: (month: string) => BudgetTransaction[];
+  readonly rows: (line: BudgetLine, month: string) => BudgetTransaction[];
 }) {
-  const c = props.category;
+  const c = props.line;
+  const points = props.points.get(lineKey(c)) ?? [];
   const dates = useDates();
   const [expanded, setExpanded] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
@@ -351,7 +386,10 @@ function CategoryRow(props: {
   const left = limit - spent;
   const exceptional = c.exceptional.length > 0;
   return (
-    <li data-category={c.id} className="border-b border-border-faint last:border-b-0">
+    <li
+      {...(c.source === "budget" ? { "data-budget": c.id } : { "data-category": c.id })}
+      className="border-b border-border-faint last:border-b-0"
+    >
       <Collapsible open={expanded} onOpenChange={setExpanded}>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-5 py-4 md:grid-cols-[minmax(9rem,13rem)_minmax(0,1fr)_auto_auto]">
           <div className="flex min-w-0 flex-col gap-1">
@@ -402,11 +440,7 @@ function CategoryRow(props: {
             </TooltipContent>
           </Tooltip>
           <div className="col-span-2 hidden md:col-span-1 md:block">
-            <Sparkline
-              points={props.points}
-              limit={limit}
-              label={`${c.name} by month, up to ${dates.month(props.month, true)}`}
-            />
+            <Sparkline points={points} label={`${c.name} by month, up to ${dates.month(props.month, true)}`} />
           </div>
         </div>
         {exceptional && (
@@ -423,7 +457,7 @@ function CategoryRow(props: {
         <CollapsibleContent>
           <div className="flex flex-col gap-4 border-t bg-muted/30 px-5 py-4">
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
-              <MonthBars points={props.points} limit={limit} currency={c.currency} open={open} onOpen={setOpen} />
+              <MonthBars points={points} currency={c.currency} open={open} onOpen={setOpen} />
               <dl className="tabular grid grid-cols-[1fr_auto] content-start gap-x-4 gap-y-1 text-[0.8125rem]">
                 <dt className="text-muted-foreground">Limit</dt>
                 <dd>{money(c.limit, c.currency)}</dd>
@@ -440,13 +474,41 @@ function CategoryRow(props: {
             ) : (
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-medium">{dates.month(open, true)}</p>
-                <Transactions rows={props.rows(open)} currency={c.currency} />
+                <Transactions rows={props.rows(c, open)} currency={c.currency} categories={c.source === "budget"} />
               </div>
             )}
           </div>
         </CollapsibleContent>
       </Collapsible>
+      {c.inside.length > 0 && (
+        <div className="mb-3 ml-5 border-l-2 border-border">
+          <ul data-inside="" aria-label={`Inside ${c.name}`}>
+            {c.inside.map((line) => (
+              <LimitRow key={lineKey(line)} line={line} points={props.points} month={props.month} rows={props.rows} />
+            ))}
+          </ul>
+          {num(c.rest) !== 0 && (
+            <p data-rest="" className="tabular px-5 py-2 text-[0.8125rem] text-muted-foreground">
+              Everything else in {c.name}: {money(c.rest, c.currency)}
+            </p>
+          )}
+        </div>
+      )}
     </li>
+  );
+}
+
+function Legend() {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground" />{" "}
+        limit
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden="true" className="size-2 rounded-full bg-warning" /> exceptional
+      </span>
+    </span>
   );
 }
 
@@ -466,7 +528,10 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
     [snapshot, month, filter],
   );
   const points = useMemo(
-    () => new Map((result?.categories ?? []).map((c) => [c.id, monthPoints(snapshot, c, filter)])),
+    () =>
+      new Map(
+        (result?.lines ?? []).flatMap(withInside).map((line) => [lineKey(line), monthPoints(snapshot, line, filter)]),
+      ),
     [snapshot, result, filter],
   );
   const shared = month === undefined ? [] : sharedBalances(snapshot, month);
@@ -500,15 +565,25 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
     );
   }
 
-  // Summary tiles in the currency most categories use.
+  // Summary tiles in the currency most limits use. Only the outer limits add up: the ones inside are part of them.
   const currencies = new Map<string, number>();
-  for (const c of result.categories) currencies.set(c.currency, (currencies.get(c.currency) ?? 0) + 1);
+  for (const c of result.lines) currencies.set(c.currency, (currencies.get(c.currency) ?? 0) + 1);
   const currency = [...currencies].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "EUR";
-  const inCurrency = result.categories.filter((c) => c.currency === currency);
+  const inCurrency = result.lines.filter((c) => c.currency === currency);
   const spent = sum(inCurrency.map((c) => c.spent));
   const limit = sum(inCurrency.map((c) => c.limit));
   const average = sum(inCurrency.map((c) => c.average6));
-  const over = result.categories.filter((c) => c.over);
+  const everyLine = result.lines.flatMap(withInside);
+  const over = everyLine.filter((c) => c.over);
+  // Fixed costs apart, when a budget says so. It only splits the list: every figure above includes them.
+  const fixed = result.lines.filter((c) => c.kind === "fixed");
+  const sections =
+    fixed.length === 0
+      ? [{ id: "limits", title: "Limits", lines: result.lines }]
+      : [
+          { id: "variable", title: "Variable", lines: result.lines.filter((c) => c.kind === "variable") },
+          { id: "fixed", title: "Fixed", lines: fixed },
+        ].filter((section) => section.lines.length > 0);
   const exceptional = inCurrency.flatMap((c) => c.exceptional);
   const exceptionalTotal = exceptional.reduce((t, x) => t + Math.abs(num(x.amount)), 0);
   const change = num(average) > 0 ? (num(spent) - num(average)) / num(average) : 0;
@@ -552,11 +627,13 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
           ]}
         />
       </Toolbar>
-      {result.categories.length === 0 ? (
+      {result.lines.length === 0 ? (
         <>
-          <Empty icon={<PiggyBank />} title="No category has a monthly limit">
-            Set <code className="font-mono">monthly_limit</code> and <code className="font-mono">currency</code> in{" "}
-            <code className="font-mono">categories.csv</code>.
+          <Empty icon={<PiggyBank />} title="No limits this month">
+            For one category, set <code className="font-mono">monthly_limit</code> and{" "}
+            <code className="font-mono">currency</code> in <code className="font-mono">categories.csv</code>. For a
+            group of them, add a budget in <code className="font-mono">budgets.csv</code> and its limit in{" "}
+            <code className="font-mono">budget-limits.csv</code>.
           </Empty>
           <div className="mt-3 flex flex-col gap-1 text-[0.8125rem] text-muted-foreground">
             <OutsideLimits result={result} />
@@ -568,7 +645,7 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
             <Tile
               label="Spent"
               value={money(spent, currency)}
-              detail={`of ${money(limit, currency)} across ${inCurrency.length} limits`}
+              detail={`of ${money(limit, currency)} across ${inCurrency.length} ${inCurrency.length === 1 ? "limit" : "limits"}`}
             >
               <div className="mt-2">
                 <LimitBar
@@ -580,8 +657,8 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
             </Tile>
             <Tile
               label="Over the limit"
-              value={`${over.length} of ${result.categories.length}`}
-              detail={over.length === 0 ? "Every category is within its limit" : over.map((c) => c.name).join(", ")}
+              value={`${over.length} of ${everyLine.length}`}
+              detail={over.length === 0 ? "Everything is within its limit" : over.map((c) => c.name).join(", ")}
               {...(over.length > 0 ? { tone: "danger" as const } : {})}
             />
             <Tile
@@ -609,39 +686,27 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
               {...(exceptional.length > 0 ? { tone: "warning" as const } : {})}
             />
           </section>
-          <section aria-labelledby="categories">
-            <SectionTitle
-              id="categories"
-              aside={
-                <span className="inline-flex items-center gap-3">
-                  <span className="inline-flex items-center gap-1">
-                    <span
-                      aria-hidden="true"
-                      className="inline-block h-0 w-4 border-t border-dashed border-muted-foreground"
-                    />{" "}
-                    limit
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-warning" /> exceptional
-                  </span>
-                </span>
-              }
-            >
-              Categories
-            </SectionTitle>
-            <Card className="overflow-hidden">
-              <ul>
-                {result.categories.map((c) => (
-                  <CategoryRow
-                    key={c.id}
-                    category={c}
-                    points={points.get(c.id) ?? []}
-                    month={month}
-                    rows={(m) => categoryMonth(snapshot, c.id, { month: m, ...filter })}
-                  />
-                ))}
-              </ul>
-            </Card>
+          <div className="flex flex-col gap-6">
+            {sections.map((section, i) => (
+              <section key={section.id} aria-labelledby={section.id}>
+                <SectionTitle id={section.id} {...(i === 0 ? { aside: <Legend /> } : {})}>
+                  {section.title}
+                </SectionTitle>
+                <Card className="overflow-hidden">
+                  <ul>
+                    {section.lines.map((line) => (
+                      <LimitRow
+                        key={lineKey(line)}
+                        line={line}
+                        points={points}
+                        month={month}
+                        rows={(l, m) => limitMonth(snapshot, l, { month: m, ...filter })}
+                      />
+                    ))}
+                  </ul>
+                </Card>
+              </section>
+            ))}
             <div className="mt-3 flex flex-col gap-1 text-[0.8125rem] text-muted-foreground">
               {result.jointAccounts.length > 0 && (
                 <p role="note" data-joint-note="">
@@ -651,7 +716,7 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
               )}
               <OutsideLimits result={result} />
             </div>
-          </section>
+          </div>
           {shared.length > 0 && (
             <section aria-labelledby="shared">
               <SectionTitle id="shared">Shared balances at the end of {dates.month(month, true)}</SectionTitle>

@@ -13,7 +13,9 @@ All in `areas/finance-ledger/data/`, declared as `finance-ledger.<name>`. Money 
 | `people` | id, name | Holders and the people in shared balances |
 | `accounts` | id, name, type (`personal` \| `business`), currency (ISO 4217), institution? | A joint account is one with several holders |
 | `account-holders` | account → accounts, person → people, share | Primary key (account, person). Shares of an account sum to 1 |
-| `categories` | id, name, kind (`expense` \| `income`), monthly_limit?, currency? | `monthly_limit` drives the budget view; it needs `currency` |
+| `categories` | id, name, kind (`expense` \| `income`), monthly_limit?, currency?, budget? → budgets | `monthly_limit` is a limit on this category alone; it needs `currency`. `budget` is the most specific budget it counts toward |
+| `budgets` | id, name, currency, parent? → budgets, kind? (`variable` \| `fixed` \| `excluded`) | Optional file. A limit over several categories (Budgets, below) |
+| `budget-limits` | budget → budgets, from (`YYYY-MM`), limit? | Optional file. Primary key (budget, from) |
 | `transactions` | id, account → accounts, date, amount, description, category? → categories, transfer? → transactions, exceptional?, links?, import_key?, source, period? | The import target (below). `period` (`YYYY-MM`) is the month the row counts for in the budget, when it isn't the month of `date` |
 | `checkpoints` | account → accounts, date, balance, source | Statement balances, end of day |
 | `shared` | id, date, creditor → people, debtor → people, amount, kind (`share` \| `settlement`), transaction? → transactions, description | Who owes whom |
@@ -31,8 +33,14 @@ All in `areas/finance-ledger/data/`, declared as `finance-ledger.<name>`. Money 
   - Averages start at the ledger's first **bank** month. A late charge for the month before it doesn't add an almost empty month to every average; that month can still be selected.
   - Doctor warns (`ledger.period-far`) when `period` is more than 12 months from `date`.
   - An import leaves it empty, and setting it afterwards doesn't change the dedupe key.
+- **Budgets (LARES-114)** put one limit on a group of categories, so categories can be detailed and limits few. A vault without them works as before.
+  - **Members:** `categories.budget` names one budget. Several categories can share it.
+  - **Sub-limits:** a budget with a `parent` is part of it, one level deep. What is spent in `eating-out` (150), inside `leisure` (300), counts toward both. A category's own `monthly_limit` is a sub-limit too when the category has a budget. Only the outer limits add up to a total.
+  - **History:** a `budget-limits` row holds from its month until the budget's next row, and an empty `limit` ends it. A new limit doesn't rewrite past months. In a month without a limit, a budget counts nothing and its sub-limits stand on their own.
+  - **Currency:** a budget counts only spending in its own currency.
+  - **`kind`:** `fixed` and `variable` (the default) only split the page. `excluded` means not budgeted on purpose: its limits are ignored and its spending is named apart. A sub-budget has its parent's kind.
 - **Currencies:** totals are per currency; there is no exchange-rate conversion in v1.
-- **Doctor issues** (on the row; errors, except the `ledger.period-far` warning): `ledger.transfer-mismatch`, `ledger.unreconciled` (with the difference), `ledger.holder-shares`, `ledger.shared-self` and `ledger.limit-currency`. Each checkpoint is checked against the one before it, so a mistake shows once, at the next statement.
+- **Doctor issues** (on the row; errors, except the `ledger.period-far` and `ledger.budget-limit` warnings): `ledger.transfer-mismatch`, `ledger.unreconciled` (with the difference), `ledger.holder-shares`, `ledger.shared-self`, `ledger.limit-currency`, `ledger.budget-parent` (a parent that is itself, has a parent, or has another currency or kind), `ledger.budget-income` (an income category in a budget) and `ledger.budget-limit` (no limit at all, or one on an excluded budget). Each checkpoint is checked against the one before it, so a mistake shows once, at the next statement.
 
 ## Links (`lares:links`, core contract)
 
@@ -83,9 +91,10 @@ dedupe: [date, amount, description]
 
 A v1 exception (ADR 0015 amendment): the page is framework code in `desktop/ui`, registered only when finance-ledger is installed, and it reads only through the same read API and allow-list as every other view. Nothing vault-specific is hard-coded.
 
-- Per expense category with a `monthly_limit`, for the selected month: spent vs the limit; the 3-month, 6-month and all-time monthly averages; exceptional expenses flagged, with "this month without them".
+- Per limit in force in the selected month (a budget, or a category with a `monthly_limit`): spent vs the limit; the 3-month, 6-month and all-time monthly averages; exceptional expenses flagged, with "this month without them".
+- Sub-limits are nested under their budget, followed by what the budget spent outside them. Each month's bar is judged against the limit it had. When a budget is `fixed`, the list is split into Variable and Fixed.
 - The page opens on the last complete month, or without data for it on the latest one that isn't in the future.
-- Clicking a month shows that month's transactions for the category: the ones its figure counts, so only those in the category's currency. A row shows its bank date and, when it counts for another month, which one.
-- **Nothing is hidden (LARES-112).** Under the list, the page states the month's spending that no limit counts, by category (the category has no limit, or its limit is in another currency), and the rows without a category, money spent and money received apart. Neither is part of the totals. Income categories are not spending.
+- Clicking a month shows that month's transactions for the limit: the ones its figure counts, so only those in its currency. In a budget, each names its category. A row shows its bank date and, when it counts for another month, which one.
+- **Nothing is hidden (LARES-112).** Under the list, the page states the month's spending that no limit counts, by category (neither the category nor its budget has a limit, or it is in another currency), the spending in `excluded` budgets, and the rows without a category, money spent and money received apart. None of it is part of the totals. Income categories are not spending.
 - Filters by holder and account type; totals per currency; transfers excluded; refunds netted.
 - With a holder filter, a joint account counts at its full amount, not the holder's share, and the page says so, naming the joint accounts it includes. A share-weighted view is LARES-095 (v1.x).
