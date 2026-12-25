@@ -34,6 +34,7 @@ import { runProcess } from "../template/.lares/app/cli/src/process.ts";
 import { hostPlatform } from "../template/.lares/app/cli/src/safety.ts";
 import { fileStore } from "../template/.lares/app/cli/test/fake-backup.ts";
 import { BACKUP_STATUS_PATH, isBackupExcluded } from "../template/.lares/app/core/src/index.ts";
+import { commandTimer } from "./command-timing.ts";
 
 const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const RESTIC = process.env["LARES_E2E_RESTIC"];
@@ -64,8 +65,17 @@ const env: Record<string, string> = {
   RESTIC_CACHE_DIR: join(root, "restic-cache"),
 };
 
+/** Prints each command's duration as it finishes (names only, never its options or output). */
+const timer = commandTimer();
+function spawnTimed(cmd: string[], cwd: string, environment: Record<string, string>) {
+  return timer.sync(
+    cmd,
+    () => Bun.spawnSync(cmd, { cwd, env: environment }),
+    (r) => r.exitCode,
+  );
+}
 function sh(cmd: string[], cwd: string): { code: number; out: string } {
-  const r = Bun.spawnSync(cmd, { cwd, env });
+  const r = spawnTimed(cmd, cwd, env);
   return { code: r.exitCode, out: `${r.stdout.toString()}${r.stderr.toString()}` };
 }
 function must(cmd: string[], cwd: string): string {
@@ -108,7 +118,12 @@ async function backupPhase(): Promise<void> {
   const outputs: string[] = [];
   const notifications: string[] = [];
   const deps: BackupDeps = {
-    run: runProcess,
+    run: (cmd, options) =>
+      timer.async(
+        cmd,
+        () => runProcess(cmd, options),
+        (r) => r?.code ?? null,
+      ),
     restic: RESTIC as string,
     store: fileStore(join(root, "secrets")),
     notify: async (_t, message) => {
@@ -155,8 +170,9 @@ async function backupPhase(): Promise<void> {
 
   // Independent of `lares backup`: restore the latest snapshot with Restic and compare byte for byte.
   const restored = join(root, "independent-restore");
-  const restore = Bun.spawnSync([RESTIC as string, "-r", repo, "restore", "latest", "--target", restored], {
-    env: { ...env, RESTIC_PASSWORD_COMMAND: deps.store.passwordCommand("lares/brain/local") },
+  const restore = spawnTimed([RESTIC as string, "-r", repo, "restore", "latest", "--target", restored], root, {
+    ...env,
+    RESTIC_PASSWORD_COMMAND: deps.store.passwordCommand("lares/brain/local"),
   });
   check("backup: independent restore succeeds", restore.exitCode === 0, restore.stderr.toString());
   const source = snapshotTree(vault);
@@ -232,7 +248,7 @@ async function backupPhase(): Promise<void> {
   mkdirSync(machine, { recursive: true });
   writeFileSync(machineEnv.GIT_CONFIG_GLOBAL, "[user]\n\tname = Lares E2E\n\temail = e2e@example.invalid\n");
   const onMachine = (cmd: string[], cwd: string, extra: Record<string, string> = {}) => {
-    const r = Bun.spawnSync(cmd, { cwd, env: { ...machineEnv, ...extra } });
+    const r = spawnTimed(cmd, cwd, { ...machineEnv, ...extra });
     return { code: r.exitCode, out: `${r.stdout.toString()}${r.stderr.toString()}` };
   };
   const step2 = onMachine([RESTIC as string, "-r", repo, "restore", "latest", "--target", recovered], machine, {
@@ -810,5 +826,6 @@ process.exit(result.code);
   );
   console.log(`\n${checks.join("\n")}\nE2E setup, backup and evolution: ${checks.length} checks passed.`);
 } finally {
+  console.log(`\n${timer.summary()}`);
   rmSync(root, { recursive: true, force: true });
 }
