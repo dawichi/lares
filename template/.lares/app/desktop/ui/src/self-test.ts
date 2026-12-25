@@ -140,9 +140,21 @@ async function visit(root: HTMLElement, hash: string, ready?: (root: HTMLElement
   return settled(root, hash, ready);
 }
 
-/** Escape from a dialog or sheet, once focus has moved inside it (Radix listens for keys on the focused content). */
-async function escapeFrom(element: Element | null | undefined) {
-  if (element !== null && element !== undefined) await waitFor(() => element.contains(document.activeElement));
+/**
+ * Escape from a dialog or sheet, once it is the layer that handles the key. Focus alone is not enough: Radix moves
+ * it inside before the new layer takes Escape over from the one below, so an early key closes the sheet under a
+ * dialog. The render that makes a modal layer the top one sets its own `pointer-events: auto`, and its key listener
+ * is attached in an effect of that render: hence two polls in a row.
+ */
+async function escapeFrom(element: HTMLElement | null | undefined) {
+  if (element !== null && element !== undefined) {
+    let ready = 0;
+    await waitFor(() => {
+      const onTop = element.style.pointerEvents === "auto" && element.contains(document.activeElement);
+      ready = onTop ? ready + 1 : 0;
+      return ready >= 2;
+    });
+  }
   pressKey(document.activeElement, "Escape");
 }
 
@@ -1699,11 +1711,13 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
               ? "no Mark as done action"
               : !/Reference: loops\.md:\d+/.test(prompt)
                 ? "the prompt doesn't cite the reference"
-                : dialogClosed === null || !sheetStayed
-                  ? "Escape didn't close only the prompt"
-                  : sheetClosed === null
-                    ? "Escape didn't close the sheet"
-                    : null,
+                : dialogClosed === null
+                  ? "Escape left the prompt dialog open"
+                  : !sheetStayed
+                    ? "Escape closed the sheet too, not only the prompt dialog"
+                    : sheetClosed === null
+                      ? "Escape didn't close the sheet"
+                      : null,
       `${fields} fields, history linked, prompt of ${prompt.length} characters`,
     );
     // The same sheet from a board card and from a calendar day.
@@ -1714,7 +1728,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       add("pointer reaches board-card", hit && button?.contains(hit) ? null : "intercepted click", "own button");
       hit?.click();
     }
-    const fromBoard = await waitFor(() => document.querySelector("[data-item-sheet]"));
+    const fromBoard = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
     await escapeFrom(fromBoard);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     await visit(root, "#/agenda/calendar");
@@ -1731,7 +1745,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
         : null,
     );
     dayItem?.click();
-    const fromCalendar = await waitFor(() => document.querySelector("[data-item-sheet]"));
+    const fromCalendar = await waitFor(() => document.querySelector<HTMLElement>("[data-item-sheet]"));
     await escapeFrom(fromCalendar);
     await waitFor(() => document.querySelector("[data-item-sheet]") === null);
     add(
@@ -2296,13 +2310,13 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     // The demo log is newest first. Check the actual CSV references, including a non-button cell.
     const second = hitAt(tableRows[1]?.querySelector("td"));
     second?.click();
-    const secondSheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    const secondSheet = await waitFor(() => document.querySelector<HTMLElement>("[data-record-sheet]"));
     const correct = secondSheet?.textContent?.includes("areas/car/data/costs.csv:29");
     await escapeFrom(secondSheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
     add("clicking the second row opens its own record", rows >= 3 && correct ? null : "wrong second record", "C-028");
     hitAt(tableRows[0]?.querySelector("td:nth-child(2)"))?.click();
-    const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-record-sheet]"));
     const fields = sheet?.querySelectorAll("[data-record-fields] dt").length ?? 0;
     const reference = sheet?.textContent?.includes("areas/car/data/costs.csv:30");
     await escapeFrom(sheet);
@@ -2333,7 +2347,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       add("pointer reaches board-item", hit && button?.contains(hit) ? null : "intercepted click", "own button");
       hit?.click();
     }
-    const sheet = await waitFor(() => document.querySelector("[data-record-sheet]"));
+    const sheet = await waitFor(() => document.querySelector<HTMLElement>("[data-record-sheet]"));
     await escapeFrom(sheet);
     await waitFor(() => document.querySelector("[data-record-sheet]") === null);
     // Stat tiles on the media log's Overview.
