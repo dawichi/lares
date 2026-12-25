@@ -91,6 +91,116 @@ describe("allowed", () => {
   for (const command of cases) test(command, () => expect(decide(command)).toBe("allow"));
 });
 
+describe("an empty argument is not a path (issue #3)", () => {
+  const root = "/home/robin/vault";
+  // macOS: `sed -i ''` means "no backup file". The empty argument used to count as the vault root.
+  const allowed = [
+    "sed -i '' 's/draft/final/' areas/home/status.md",
+    `sed -i "" 's/draft/final/' areas/home/status.md`,
+    "sed -i '' -e 's/a/b/' -e 's/c/d/' -- areas/home/status.md",
+    "sed -i '' \\\n  's/a/b/' \\\n  areas/home/status.md",
+    "sed -i '' 's/draft/final/' /tmp/x.md",
+    "sed -i '' 's/a/b/' sources/_drop/a.csv",
+    `bash -c "sed -i '' s/a/b/ areas/x.md"`,
+    "cat > notes/howto.md <<'EOF'\nsed -i '' 's/a/b/' areas/x.md\nEOF",
+    "rm -f '' /tmp/x.md",
+    "rm -f /tmp/x.md \\\n  /tmp/y.md",
+    "rm -f /tmp/x.md \\\n",
+  ];
+  for (const command of allowed) test(`allowed: ${command}`, () => expect(decide(command)).toBe("allow"));
+
+  const denied = [
+    "sed -i '' 's/a/b/' sources/demo-bank/a.csv",
+    `sed -i "" 's/a/b/' sources/demo-bank/a.csv`,
+    "sed -i'' 's/a/b/' sources/demo-bank/a.csv",
+    "sed -i '' 's/a/b/' areas/x.md sources/demo-bank/a.csv",
+    `sed -i '' 's/a/b/' "sources/demo-bank/a.csv"`,
+    "sed -i '' 's/a/b/' ''sources/demo-bank/a.csv",
+    "sed -i '' 's/a/b/' sour''ces/demo-bank/a.csv",
+    "sed -i '' 's/a/b/' \\\n  sources/demo-bank/a.csv",
+    "sed -i '' 's/a/b/' sour\\\nces/demo-bank/a.csv",
+    "sed -i '' 's/a/b/' sources",
+    "sed -i '' 's/a/b/' sources/*",
+    "sed -i '' 's/a/b/' *",
+    "sed -i '' 's/a/b/' ./*",
+    "sed -i '' 's/a/b/' .",
+    "sed -i '' 's/a/b/' ''.",
+    "sed -i '' 's/a/b/' ./",
+    `sed -i '' 's/a/b/' ${root}`,
+    `sed -i '' 's/a/b/' "${root}/"`,
+    `sed -i '' 's/a/b/' ${root}/*`,
+    `bash -c "sed -i '' s/a/b/ sources/demo-bank/a.csv"`,
+    "perl -pi -e 's/a/b/' '' sources/demo-bank/a.csv",
+    "rm -rf '' .",
+    "rm -rf '' sources",
+    "truncate -s 0 '' sources/demo-bank/a.csv",
+    "mv '' sources/demo-bank/a.csv archive/",
+    "mv sources/demo-bank/a.csv ''",
+    "echo x | tee '' sources/demo-bank/a.csv",
+    "echo x > \\\n sources/demo-bank/a.csv",
+    // A line continuation adds no argument: the destination is still the last real one.
+    "cp new.csv sources/demo-bank/a.csv \\\n",
+    "cp new.csv sources/demo-bank/a.csv \\\n  && ls",
+    "ln -sf /tmp/x sources/demo-bank/a.csv \\\n",
+  ];
+  for (const command of denied) test(`denied: ${command}`, () => expect(decide(command)).toBe("deny"));
+
+  // A shell drops a line continuation inside double quotes too.
+  const quoted = [
+    `rm "sour\\\nces/demo-bank/a.csv"`,
+    `cp new.csv "sources\\\n/demo-bank/a.csv"`,
+    `sed -i '' 's/a/b/' "\\\nsources/demo-bank/a.csv"`,
+    `git rm "sour\\\nces/demo-bank/a.csv"`,
+  ];
+  for (const command of quoted) test(`denied: ${command}`, () => expect(decide(command)).toBe("deny"));
+
+  // `cp` and `git mv` do read an empty path as the current folder, and so did `git rm` before Git 2.16.
+  const currentFolder = ["cp /tmp/a.csv ''", "git mv '' ../archive", "git rm -r ''", "git rm -r --cached ''"];
+  for (const command of currentFolder) {
+    test(`denied as the current folder: ${command}`, () => {
+      expect(decide(command)).toBe("deny");
+      expect(decide(command, `${root}/sources/demo-bank`)).toBe("deny");
+    });
+  }
+  test("the current folder of cp and git may be an ordinary one", () => {
+    expect(decide("cp /tmp/a.md ''", `${root}/areas/home`)).toBe("allow");
+    expect(decide("git mv '' ../garden", `${root}/areas/home`)).toBe("allow");
+  });
+
+  test("from inside sources/, only the named files count", () => {
+    const cwd = `${root}/sources/demo-bank`;
+    expect(decide("rm -f '' ../../areas/x.md", cwd)).toBe("allow");
+    expect(decide("rm -f '' a.csv", cwd)).toBe("deny");
+    expect(decide("sed -i '' 's/a/b/' a.csv", cwd)).toBe("deny");
+  });
+});
+
+describe("sed -I edits in place too (macOS)", () => {
+  for (const command of [
+    "sed -I '' 's/a/b/' sources/demo-bank/a.csv",
+    "sed -I.bak 's/a/b/' sources/demo-bank/a.csv",
+    "sed -nI '' 's/a/b/p' sources/demo-bank/a.csv",
+    "sed -E -I '' -e 's/a/b/' sources/*",
+    "sed -I '' 's/a/b/' .",
+  ])
+    test(`denied: ${command}`, () => expect(decide(command)).toBe("deny"));
+  for (const command of [
+    "sed -I '' 's/a/b/' areas/home/status.md",
+    "sed -I.bak 's/a/b/' sources/_drop/a.csv",
+    // Reading is allowed, and perl's -I adds a library folder.
+    "sed -n 's/a/b/Ip' sources/demo-bank/a.csv",
+    "perl -I tools -ne 'print' sources/demo-bank/a.csv",
+  ])
+    test(`allowed: ${command}`, () => expect(decide(command)).toBe("allow"));
+});
+
+test("tokenize keeps empty arguments and drops line continuations", () => {
+  const values = (command: string) => tokenize(command).map((t) => t.value);
+  expect(values(`sed -i '' "" x`)).toEqual(["sed", "-i", "", "", "x"]);
+  expect(values("a \\\n b\\\nc \\\n")).toEqual(["a", "bc"]);
+  expect(values(`a "b\\\nc" "\\\n"`)).toEqual(["a", "bc", ""]);
+});
+
 test("tokenize keeps quoted text together and splits operators", () => {
   expect(tokenize(`echo "a b" 'c d'&&x`).map((t) => t.value)).toEqual(["echo", "a b", "c d", "&&", "x"]);
 });

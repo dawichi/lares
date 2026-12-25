@@ -36,3 +36,13 @@ No manual step is needed.
 
 - **`lares import`** accepts `--session <id>`, as its help and its error message already said. Before, with several agent sessions active, only the `LARES_SESSION` variable worked.
 - **Affected paths:** `.lares/app/cli/src/import.ts`.
+
+## Agent guard rails: `sed` on macOS and folders outside the vault (issue #3)
+
+No manual step is needed.
+
+- **`sed -i ''`** (the macOS way to edit in place without a backup file) works again on ordinary files. The hook took the empty argument for the vault root and refused the edit as a change to `sources/`. Edits to committed sources are still refused.
+- **`sed -I`** (macOS) also edits in place, and is now refused on committed sources like `sed -i`.
+- **Line breaks after a backslash** are read as the shell reads them, also inside double quotes. Before, a protected path split that way inside quotes was not recognised.
+- **A write outside the vault** is refused with the next step: ask the owner, then `lares workspace add "<folder>"`. For paths with a `.git`, `.lares`, `.ssh` or `.gnupg` folder, it says approval doesn't help. What is allowed has not changed.
+- **Affected paths:** `.lares/app/` (`core/src/bash-policy.ts`, `cli/src/hook.ts`, `cli/src/workspaces.ts`).
