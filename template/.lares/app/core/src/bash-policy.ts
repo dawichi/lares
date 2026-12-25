@@ -32,8 +32,11 @@ export function tokenize(command: string): Token[] {
   for (let i = 0; i < command.length; i++) {
     const ch = command.charAt(i);
     if (ch === "\\" && i + 1 < command.length) {
-      if (command.charAt(i + 1) !== "\n") word += command.charAt(i + 1);
-      inWord = true;
+      // A line continuation disappears: it neither adds a character nor starts an (empty) word.
+      if (command.charAt(i + 1) !== "\n") {
+        word += command.charAt(i + 1);
+        inWord = true;
+      }
       i++;
     } else if (ch === "'") {
       const end = command.indexOf("'", i + 1);
@@ -43,8 +46,9 @@ export function tokenize(command: string): Token[] {
     } else if (ch === '"') {
       let j = i + 1;
       while (j < command.length && command.charAt(j) !== '"') {
-        if (command.charAt(j) === "\\" && j + 1 < command.length) j++;
-        word += command.charAt(j);
+        const escaped = command.charAt(j) === "\\" && j + 1 < command.length;
+        if (escaped) j++;
+        if (!escaped || command.charAt(j) !== "\n") word += command.charAt(j);
         j++;
       }
       inWord = true;
@@ -149,12 +153,22 @@ function vaultRelative(arg: string, ctx: BashContext): string | null {
   return abs.startsWith(`${vault}/`) ? abs.slice(vault.length + 1) : null;
 }
 
-/** True when the argument is a protected source, or contains some (`sources`, the vault root, a glob over it). */
+/**
+ * True when the argument is a protected source, or contains some (`sources`, the vault root, a glob over it).
+ * An empty argument names no file (macOS `sed -i ''`: no backup). Where a command does read it as the current
+ * folder, pass it through {@link orCurrentFolder} first.
+ */
 function touchesSources(arg: string, ctx: BashContext): boolean {
+  if (arg === "") return false;
   const rel = vaultRelative(arg, ctx);
   if (rel === null) return false;
   if (rel === "" || rel === "*" || rel === "sources" || rel === "sources/*") return true;
   return isProtectedSource(rel);
+}
+
+/** `git mv ''`, `git rm ''` (before Git 2.16) and `cp file ''` (macOS) act on the current folder. */
+function orCurrentFolder(arg: string): string {
+  return arg === "" ? "." : arg;
 }
 
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
@@ -237,12 +251,12 @@ function checkGit(args: readonly string[], ctx: BashContext): BashDecision {
     case "filter-repo":
       return deny("Rewriting history is not allowed in a Lares vault: committed sources are immutable.");
     case "rm":
-      if (rest.some((a) => !a.startsWith("-") && touchesSources(a, ctx)))
+      if (rest.some((a) => !a.startsWith("-") && touchesSources(orCurrentFolder(a), ctx)))
         return deny("Committed files under sources/ are immutable. Only sources/_drop/ may change.");
       return { decision: "allow" };
     case "mv": {
       const operands = rest.filter((a) => !a.startsWith("-"));
-      if (operands.slice(0, -1).some((a) => touchesSources(a, ctx)))
+      if (operands.slice(0, -1).some((a) => touchesSources(orCurrentFolder(a), ctx)))
         return deny("Committed files under sources/ are immutable: they can't be moved or renamed.");
       return { decision: "allow" };
     }
@@ -313,7 +327,7 @@ function checkCommand(command: SimpleCommand, ctx: BashContext, depth: number): 
     case "cp":
     case "install":
     case "ln":
-      return operands.length > 1 && touchesSources(operands[operands.length - 1] as string, ctx)
+      return operands.length > 1 && touchesSources(orCurrentFolder(operands[operands.length - 1] as string), ctx)
         ? deny(immutable)
         : { decision: "allow" };
     case "tee":
