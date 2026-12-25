@@ -175,6 +175,25 @@ describe("an empty argument is not a path (issue #3)", () => {
   });
 });
 
+describe("sed -I edits in place too (macOS)", () => {
+  for (const command of [
+    "sed -I '' 's/a/b/' sources/demo-bank/a.csv",
+    "sed -I.bak 's/a/b/' sources/demo-bank/a.csv",
+    "sed -nI '' 's/a/b/p' sources/demo-bank/a.csv",
+    "sed -E -I '' -e 's/a/b/' sources/*",
+    "sed -I '' 's/a/b/' .",
+  ])
+    test(`denied: ${command}`, () => expect(decide(command)).toBe("deny"));
+  for (const command of [
+    "sed -I '' 's/a/b/' areas/home/status.md",
+    "sed -I.bak 's/a/b/' sources/_drop/a.csv",
+    // Reading is allowed, and perl's -I adds a library folder.
+    "sed -n 's/a/b/Ip' sources/demo-bank/a.csv",
+    "perl -I tools -ne 'print' sources/demo-bank/a.csv",
+  ])
+    test(`allowed: ${command}`, () => expect(decide(command)).toBe("allow"));
+});
+
 test("tokenize keeps empty arguments and drops line continuations", () => {
   const values = (command: string) => tokenize(command).map((t) => t.value);
   expect(values(`sed -i '' "" x`)).toEqual(["sed", "-i", "", "", "x"]);

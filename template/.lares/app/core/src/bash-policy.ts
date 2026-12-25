@@ -333,11 +333,14 @@ function checkCommand(command: SimpleCommand, ctx: BashContext, depth: number): 
     case "tee":
       return operands.some((a) => touchesSources(a, ctx)) ? deny(immutable) : { decision: "allow" };
     case "sed":
-    case "perl":
-      return args.some((a) => /^-[A-Za-z]*i/.test(a) || a.startsWith("--in-place")) &&
+    case "perl": {
+      // macOS sed also edits in place with -I. In perl, -I only adds a library folder.
+      const inPlace = name === "sed" ? /^-[A-Za-z]*[iI]/ : /^-[A-Za-z]*i/;
+      return args.some((a) => inPlace.test(a) || a.startsWith("--in-place")) &&
         operands.some((a) => touchesSources(a, ctx))
         ? deny(immutable)
         : { decision: "allow" };
+    }
     default:
       return { decision: "allow" };
   }
