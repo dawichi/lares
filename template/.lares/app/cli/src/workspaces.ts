@@ -71,10 +71,15 @@ function covers(root: string, g: Grant, file: string): boolean {
   return true;
 }
 
+/** Folders no grant opens, wherever they are: Git's and Lares's own files, and keys. */
+export function isProtectedLocation(file: string): boolean {
+  return file.split(sep).some((c) => [".git", ".lares", ".ssh", ".gnupg"].includes(c.toLowerCase()));
+}
+
 export function grantedWrite(root: string, path: string): boolean {
   try {
     const file = resolve(real(root), path);
-    if (file.split(sep).some((c) => [".git", ".lares", ".ssh", ".gnupg"].includes(c.toLowerCase()))) return false;
+    if (isProtectedLocation(file)) return false;
     return grants(root).some((g) => file !== g.path && covers(root, g, file));
   } catch {
     return false;

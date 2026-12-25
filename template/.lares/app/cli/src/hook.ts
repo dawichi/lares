@@ -51,7 +51,7 @@ import { fingerprint, isActive, listSessions, readTurnState, recordWrites, sessi
 import { type Clock, updateTurnState } from "./turn-update.ts";
 import { type LockBusyDetail, VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
-import { grantedWrite, workspaceRepo } from "./workspaces.ts";
+import { grantedWrite, isProtectedLocation, workspaceRepo } from "./workspaces.ts";
 export const HOOK_EVENTS = ["pre-write", "pre-bash", "post-write", "turn-end", "session-start"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
@@ -128,7 +128,11 @@ export function writeProblems(vault: string, writes: readonly { path: string; co
     const rel = toVaultRelative(vault, write.path);
     if (rel === null || /^workspaces(?:\/|$)/i.test(rel)) {
       if (grantedWrite(vault, write.path)) continue;
-      problems.push(`${write.path}: outside the vault or undeclared workspace. Review lares workspace list.`);
+      problems.push(
+        isProtectedLocation(resolve(vault, write.path))
+          ? `${write.path}: outside the vault, in a protected location (.git, .lares, .ssh or .gnupg). Agents can't write there, even inside an approved folder.`
+          : `${write.path}: outside the vault and not in an approved folder. Ask the owner first. Only if they agree, approve the folder with \`lares workspace add "<folder>"\` (\`lares workspace list\` shows the approved ones).`,
+      );
       continue;
     }
     if (/^\.lares\/state\/(workspaces\.json|turn\.json|turn-commit[^/]*\.json|sessions|[^/]+\.lock)(\/|$)/i.test(rel)) {

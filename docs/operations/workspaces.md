@@ -23,6 +23,7 @@ lares workspace remove workspaces/projects
 ```
 
 - A workspace allows agent file tools and repository-specific operations. An output grant permits file writes only. Use a dedicated subfolder for temporary drafts. No implicit grant to all temporary files or downloads. Agent host restrictions still apply.
+- When an agent's file tool is refused outside the vault, the message says to ask you first and shows `lares workspace add "<folder>"`. Paths with a `.git`, `.lares`, `.ssh` or `.gnupg` folder stay refused, even inside an approved folder.
 - Paths are absolute or relative to the vault. Do not register another vault, a symlink, overlapping locations or a whole home. Adding the same folder again changes its mode. Removal revokes the grant without moving or deleting anything.
 - Internal folders belong under the reserved root `workspaces/`. Ensure `/workspaces/` appears in the vault's root `.gitignore` first. The whole tree stays excluded even after revocation. Keep separate backups for it. To keep existing projects, register them in place without changing their history, remotes or location.
 - Use `git -C "/absolute/path/to/repo" push origin feature` only when authorized. A direct `git push` with that working directory also works. The checkout and Git metadata must resolve within the same workspace. Linked worktrees need a common approved parent. Shell chains, environment overrides, alternate Git directories and skipped hooks receive no exception. The vault has no remote and can never be pushed.
