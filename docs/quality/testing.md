@@ -33,7 +33,7 @@ These checks apply equally to patch and feature releases. The release agent reco
 - [ ] Compare the candidate with the previous release. Map each fix and feature to named automated tests and their observed outcomes. Review shared consumers for regressions. Add missing tests before shipping.
 - [ ] Run the [full local suite](../development.md#4-the-full-local-suite-gitfull-suitesh) on stable sources. For dashboard changes rebuild and run both desktop and web self-tests. For setup, upgrade or backup changes run the isolated end-to-end rehearsal. For every release run `bun run e2e:upgrade` with the latest release and an older one, for owners who skip versions. Repeat affected checks after edits.
 - [ ] Record the candidate SHA, CI run link, required job outcomes, local results and remaining platform or manual gaps. Identify the specific risk and any manual verification when automation cannot reproduce an environment. A test count alone is insufficient.
-- [ ] Verify the push workflow succeeded for that exact commit on `main`. Check Linux and macOS validation, both dashboard jobs and Rust path rules individually. A skipped, pending or failed required job blocks publication. Report experimental Windows failures separately.
+- [ ] Verify the push workflow succeeded for that exact commit on `main` (`gh run list --branch main --event push --commit <sha>`). The tag's own run does not repeat the macOS jobs, so it can't replace this check. Check Linux and macOS validation, both dashboard jobs and Rust path rules individually. A skipped, pending or failed required job blocks publication. Report experimental Windows failures separately.
 - [ ] Stop for unresolved regressions or missing evidence on changed behaviour. Recheck the remote head before tagging. Tag only the verified commit with maintainer authorization.
 
 ## Demo vault
@@ -115,7 +115,7 @@ Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no depe
 GitHub Actions on every push and PR, configured in `.github/workflows/ci.yml`:
 
 - **Linux (required):** `bun install --frozen-lockfile`, `bun run check` (Biome with `--error-on-warnings`, links, demo sync, crate age, licenses, audit-ignore review dates), typecheck, `bun run test`, `bun audit --audit-level=high`, `lares doctor --only contract --vault demo-vault`, the end-to-end setup and backup test; and the desktop path rules (fmt, clippy, tests), crate age and `cargo audit`.
-- **macOS and Linux, public only (LARES-090):** `validate-macos` (typecheck, tests, doctor, the end-to-end test) and `desktop` (the UI and Tauri builds, `selftest:desktop` and `selftest:web`; Linux under `xvfb`). They run only when the repository is public, or on a manual run (`workflow_dispatch`).
+- **macOS and Linux, public only (LARES-090):** `validate-macos` (typecheck, tests, doctor, the end-to-end test) and `desktop` (the UI and Tauri builds, `selftest:desktop` and `selftest:web`; Linux under `xvfb`). They run only when the repository is public, or on a manual run (`workflow_dispatch`). **A pushed tag runs the Linux jobs only:** the macOS evidence for a release is the push run of the same commit on `main`, which must be green before tagging ([release checklist](#release-checklist)).
 - **Windows, experimental (LARES-081):** tests, the UI and Tauri builds and `--self-test`, with `continue-on-error`: never required, and a failure doesn't fail the run.
 
 The workflow uses read-only repository permissions and job timeouts. Check the actual run before tagging, including jobs conditional on repository visibility.

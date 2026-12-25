@@ -137,9 +137,13 @@ jobs:
   # docs/delivery-plan.md, "Maintainer-only steps").
   # ---------------------------------------------------------------------------------------------------------------
 
+  # The macOS jobs skip a pushed tag: a release tags a commit whose push to main already ran them, and the release
+  # checklist (docs/quality/testing.md) requires that run to be green before tagging. Linux still runs on the tag.
   validate-macos:
     name: Validate (macOS)
-    if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
+    if: >-
+      ${{ (!github.event.repository.private || github.event_name == 'workflow_dispatch') &&
+      !(github.event_name == 'push' && github.ref_type == 'tag') }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -188,10 +192,12 @@ jobs:
     if: ${{ !github.event.repository.private || github.event_name == 'workflow_dispatch' }}
     strategy:
       fail-fast: false
+      # A job's `if` can't read the matrix, so a pushed tag gets a matrix without macOS. The names are required checks.
       matrix:
-        include:
-          - { os: macos-latest, name: macOS }
-          - { os: ubuntu-latest, name: Linux }
+        include: >-
+          ${{ fromJSON(github.event_name == 'push' && github.ref_type == 'tag'
+          && '[{"os":"ubuntu-latest","name":"Linux"}]'
+          || '[{"os":"macos-latest","name":"macOS"},{"os":"ubuntu-latest","name":"Linux"}]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:

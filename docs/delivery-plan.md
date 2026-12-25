@@ -100,7 +100,7 @@ The Windows job is never required. Then set CI-004 in [`project-standards.yml`](
 
 ```sh
 git switch main && git pull --ff-only
-gh run list --branch main --limit 1                  # the latest run on main must be green
+gh run list --branch main --event push --commit "$(git rev-parse HEAD)"   # this commit's run must be green: a tag skips the macOS jobs
 git tag -a v0.1.0-beta -m "Lares v0.1.0-beta"
 git cat-file -t v0.1.0-beta                          # must print "tag" (annotated; setup refuses a lightweight tag)
 git rev-parse v0.1.0-beta^{commit} HEAD              # both lines must be the same commit
