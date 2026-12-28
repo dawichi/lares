@@ -29,7 +29,7 @@ import {
   moduleRange,
   OWNER_NOTE,
   ownerFiles,
-  PINNED_RANGE,
+  pinnedRange,
   pinRange,
   rangeExpectations,
   STOCK_MODULES,
@@ -263,34 +263,41 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
       old,
     );
   // An owner who pinned a stock module to the old series: the release changes the same line, so the upgrade stops
-  // before it writes anything and the vault is exactly as it was.
-  const pinnedPath = moduleFile("finance-ledger");
-  writeFileSync(join(vault, pinnedPath), pinRange(text(pinnedPath), PINNED_RANGE));
-  must(["git", "add", "--", pinnedPath], vault);
-  const pinned = sh(["git", "commit", "-q", "-m", "Pin a module to the old series"], vault);
-  check("an owner can pin a stock module and commit it", pinned.code === 0, pinned.out);
-  const stuck = must(["git", "rev-parse", "HEAD"], vault).trim();
-  const blocked = upgrade("plan");
-  check(
-    "a pinned module stops the upgrade at the plan, naming its descriptor",
-    blocked.code === 2 &&
-      blocked.out.includes("Upgrade stopped before writing any vault files") &&
-      blocked.out.includes(`${pinnedPath}:`),
-    blocked.out,
-  );
-  const blockedApply = upgrade("apply", "--terminal");
-  check("applying it is refused too", blockedApply.code === 2, blockedApply.out);
-  check(
-    "the refused upgrade left the pinned vault as it was",
-    must(["git", "rev-parse", "HEAD"], vault).trim() === stuck &&
-      must(["git", "status", "--porcelain"], vault) === "" &&
-      moduleRange(text(pinnedPath)) === PINNED_RANGE,
-  );
-  must(["git", "revert", "--no-edit", "HEAD"], vault);
-  check(
-    "the owner's edits are back once the pin is reverted",
-    moduleRange(text(pinnedPath)) === oldRanges["finance-ledger"],
-  );
+  // before it writes anything and the vault is exactly as it was. A release that leaves the module's range as the
+  // published one has no such line to change (a pin then merges like any owner edit), so the scenario needs a base
+  // whose range the release moves.
+  const releasedRange = moduleRange(readFileSync(join(release.clone, "modules/finance-ledger/module.yaml"), "utf8"));
+  if (releasedRange !== oldRanges["finance-ledger"]) {
+    const pinnedPath = moduleFile("finance-ledger");
+    writeFileSync(join(vault, pinnedPath), pinRange(text(pinnedPath), pinnedRange(release.tag.slice(1))));
+    must(["git", "add", "--", pinnedPath], vault);
+    const pinned = sh(["git", "commit", "-q", "-m", "Pin a module to the old series"], vault);
+    check("an owner can pin a stock module and commit it", pinned.code === 0, pinned.out);
+    const stuck = must(["git", "rev-parse", "HEAD"], vault).trim();
+    const blocked = upgrade("plan");
+    check(
+      "a pinned module stops the upgrade at the plan, naming its descriptor",
+      blocked.code === 2 &&
+        blocked.out.includes("Upgrade stopped before writing any vault files") &&
+        blocked.out.includes(`${pinnedPath}:`),
+      blocked.out,
+    );
+    const blockedApply = upgrade("apply", "--terminal");
+    check("applying it is refused too", blockedApply.code === 2, blockedApply.out);
+    check(
+      "the refused upgrade left the pinned vault as it was",
+      must(["git", "rev-parse", "HEAD"], vault).trim() === stuck &&
+        must(["git", "status", "--porcelain"], vault) === "" &&
+        moduleRange(text(pinnedPath)) === pinnedRange(release.tag.slice(1)),
+    );
+    must(["git", "revert", "--no-edit", "HEAD"], vault);
+    check(
+      "the owner's edits are back once the pin is reverted",
+      moduleRange(text(pinnedPath)) === oldRanges["finance-ledger"],
+    );
+  } else {
+    console.log(`  (the pin rehearsal is skipped: ${base} and the working tree both accept ${releasedRange})`);
+  }
   const plan = upgrade("plan");
   check("the upgrade can be planned, with no conflict", plan.code === 0, plan.out);
   const released = Object.fromEntries(

@@ -12,7 +12,7 @@ import {
   moduleRange,
   OWNER_NOTE,
   ownerFiles,
-  PINNED_RANGE,
+  pinnedRange,
   pinRange,
   rangeExpectations,
   STOCK_MODULES,
@@ -89,10 +89,15 @@ test("the owner's notes come off the module files exactly, and a pin changes onl
       expect(withoutOwnerNotes(edited)).toBe(original);
     }
   const text = real("finance-ledger");
+  const PINNED_RANGE = pinnedRange("0.6.0");
+  expect(PINNED_RANGE).toBe(">=0.0.0 <0.6.0-0");
   const pinned = pinRange(text, PINNED_RANGE);
   expect(moduleRange(pinned)).toBe(PINNED_RANGE);
   expect(satisfies("0.5.4", PINNED_RANGE)).toBe(true);
-  expect(satisfies("0.5.9", PINNED_RANGE)).toBe(false);
+  expect(satisfies("0.5.9", PINNED_RANGE)).toBe(true);
+  expect(satisfies("0.6.0", PINNED_RANGE)).toBe(false);
+  expect(satisfies("0.6.1", pinnedRange("0.6.1"))).toBe(false);
+  expect(satisfies("0.6.0", pinnedRange("0.6.1"))).toBe(true);
   expect(pinned.replace(PINNED_RANGE, moduleRange(text) as string)).toBe(text);
   expect(() => pinRange("name: x\n", PINNED_RANGE)).toThrow("no lares line");
 });
@@ -158,7 +163,7 @@ test("an owner who pinned a stock module is stopped before anything is written",
   const { f, cache } = installedFromOldRelease();
   try {
     const path = moduleFile("finance-ledger");
-    write(f.vault, path, pinRange(readFileSync(join(f.vault, path), "utf8"), PINNED_RANGE));
+    write(f.vault, path, pinRange(readFileSync(join(f.vault, path), "utf8"), pinnedRange("0.5.9")));
     f.commit(f.vault);
     const head = f.git(f.vault, "rev-parse", "HEAD");
     const before = readFileSync(join(f.vault, path), "utf8");

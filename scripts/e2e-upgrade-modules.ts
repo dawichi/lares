@@ -10,8 +10,8 @@ export const STOCK_MODULES = ["media-log", "finance-ledger"] as const;
 /** Marks every line the rehearsal adds to a module's files, so the check can tell the owner's text from the release's. */
 export const OWNER_NOTE = "owner note (e2e)";
 
-/** A range that stops before any release the rehearsal upgrades to, as an owner would pin a module. */
-export const PINNED_RANGE = ">=0.0.0 <0.5.9-0";
+/** The range an owner pins a module to: every release before the one the rehearsal upgrades to (`target` without its v). */
+export const pinnedRange = (target: string): string => `>=0.0.0 <${target}-0`;
 
 export const moduleFile = (module: string, file = "module.yaml"): string => `.lares/modules/${module}/${file}`;
 
