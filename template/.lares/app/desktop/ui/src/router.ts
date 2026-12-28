@@ -133,6 +133,11 @@ function canonical(hash: string): string {
   return href(resolve(hash));
 }
 
+/** The page the address names now, written as the shell's `data-route` writes it. */
+export function addressedPage(): string {
+  return canonical(window.location.hash);
+}
+
 function browser(): NavigationEnv {
   const root = document.documentElement;
   return {

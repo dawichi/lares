@@ -22,7 +22,7 @@
 ```
 
 - The **session start** loads only the root `AGENTS.md`. Each area's `AGENTS.md` is read when a task touches that area. A first-response check (a visible marker the root router asks the agent to emit) confirms the router was loaded.
-- **Sources are immutable:** a file under `sources/` (except `_drop/`) MUST NOT be modified or deleted once committed. `lares doctor` flags modifications by comparing against Git history (proposed check).
+- **Sources are immutable:** a file under `sources/` (except `_drop/`) MUST NOT be modified, deleted, renamed or replaced once committed. `lares doctor` flags changes by comparing against Git history (`safety.source-modified`, [platform checks](../security/platform-checks.md)). A **new** file is not a change: an agent files a document waiting in `_drop/` with `lares file <from> <to>`, to a path that doesn't exist yet ([design](core-cli-hooks.md#filing-a-document-into-sources-v061), v0.6.1).
 - **Provenance (Decided):** every distilled fact carries an absolute date and a source. In registries and datasets that means columns (`date`, `source`). In prose, the convention is `(YYYY-MM-DD, <source>)`.
 
 ## `.lares/` (framework copy)

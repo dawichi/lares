@@ -4,14 +4,16 @@
  * gone), and the navigation panel of a narrow window, which closes when a page is chosen but not when a group is
  * opened. It mounts the production components (`ViewBody` with its record sheet, `SidebarProvider` and `Sidebar`)
  * into a temporary fixture in the live document, over a small made-up dataset held in memory, and removes it again.
- * The narrow window is a stand-in for `window.matchMedia` while the fixture is mounted, because a page cannot resize
+ * The Data tab of an area (v0.6.1, issue 17) is mounted the same way: two registries of one name show their paths
+ * inside the area in the picker, the choice follows its file (not its position) when another file is added, and it
+ * falls back to the first table when its file is gone. The narrow window is a stand-in for `window.matchMedia` while the fixture is mounted, because a page cannot resize
  * its own window. It reads nothing from the vault and writes nothing; a click on a link in the fixture is stopped
  * from navigating, so the walkthrough stays on its page. The record sheet's history asks the app for the Git log
  * as it always does; what the log says is not checked here (test/history-refresh.test.tsx covers it).
  * `checkRefreshAndNavigation()` returns the same `{ name, ok, detail }` records as the other self-tests and is meant to
  * be called by the built web and desktop walkthrough (self-test.ts, `checkViews`, after the chart lifecycle checks).
  */
-import { buildSnapshot, type VaultPath, type ViewRecord, vaultPath } from "@lares/core";
+import { areaTabs, buildSnapshot, type VaultPath, type ViewRecord, vaultPath } from "@lares/core";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -19,6 +21,7 @@ import { Sidebar, SidebarProvider, SidebarTrigger } from "./components/ui/sideba
 import { TooltipProvider } from "./components/ui/tooltip.tsx";
 import { EMPTY_SETTINGS, SettingsProvider } from "./settings.tsx";
 import { VaultContext, type VaultState } from "./vault.tsx";
+import { DataTab } from "./views/Areas.tsx";
 import { ViewBody } from "./views/ViewKinds.tsx";
 
 export interface RefreshCheck {
@@ -179,6 +182,147 @@ async function checkRecordSheet(): Promise<RefreshCheck[]> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The Data tab of an area: the picker between two registries of one name.
+// ---------------------------------------------------------------------------------------------------------------
+
+const AREA = "example";
+const REGISTRY_SCHEMA = (name: string) =>
+  JSON.stringify({
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: `lares:registries/${name}`,
+    title: name,
+    type: "object",
+    required: ["id", "title"],
+    properties: { id: { type: "string" }, title: { type: "string", minLength: 1 } },
+  });
+const registryText = (schema: string, title: string) =>
+  `---\ntype: registry\nschema: ${schema}\n---\n\n| id | title |\n|---|---|\n| R-1 | ${title} |\n`;
+
+const MAIN = `areas/${AREA}/loops.md`;
+const ARCHIVE = `areas/${AREA}/archive/loops.md`;
+const AUDIT = `areas/${AREA}/audit.md`;
+
+type ReadyState = Extract<VaultState, { kind: "ready" }>;
+
+/** A ready vault state whose area holds the registries in `rows` (path to the title of its one row). */
+function areaState(rows: Readonly<Record<string, readonly [schema: string, title: string]>>): ReadyState {
+  const files = new Map<VaultPath, string>([
+    [vaultPath(".lares/schemas/registries/example-loops.schema.json"), REGISTRY_SCHEMA("example-loops")],
+    [vaultPath(".lares/schemas/registries/example-audit.schema.json"), REGISTRY_SCHEMA("example-audit")],
+    ...Object.entries(rows).map(([path, [schema, title]]) => [vaultPath(path), registryText(schema, title)] as const),
+  ]);
+  return {
+    kind: "ready",
+    snapshot: buildSnapshot(files),
+    files,
+    documents: new Set<string>(),
+    name: "Example",
+    today: "2026-12-27",
+    checked: 0,
+  };
+}
+
+async function checkAreaDataPicker(): Promise<RefreshCheck[]> {
+  const host = document.createElement("div");
+  host.setAttribute(FIXTURE, "");
+  host.setAttribute("aria-hidden", "true");
+  host.style.cssText = "position:fixed;top:0;left:-20000px;width:320px;visibility:hidden;";
+  document.body.append(host);
+  const root = createRoot(host);
+  const show = (state: ReadyState) =>
+    flushSync(() => {
+      const tab = areaTabs(state.snapshot, AREA).find((t) => t.kind === "data");
+      root.render(
+        <VaultContext.Provider value={{ state, reload: () => {} }}>
+          <SettingsProvider initial={EMPTY_SETTINGS} brainScope={null}>
+            <TooltipProvider delayDuration={300}>
+              {tab !== undefined && <DataTab area={AREA} tab={tab} snapshot={state.snapshot} />}
+            </TooltipProvider>
+          </SettingsProvider>
+        </VaultContext.Provider>,
+      );
+    });
+  const picker = () => host.querySelector<HTMLSelectElement>("[data-area-data] select");
+  const labels = () => Array.from(picker()?.options ?? []).map((o) => o.textContent ?? "");
+  const shown = () => host.querySelector("[data-area-data]")?.textContent ?? "";
+  /** Choose the option whose value ends with `path`, as a click in the list would. */
+  const choose = (path: string) => {
+    const select = picker();
+    const option = Array.from(select?.options ?? []).find((o) => o.value.endsWith(`/${path}`));
+    if (select === null || option === undefined) return false;
+    select.value = option.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    return true;
+  };
+  const checks: RefreshCheck[] = [];
+  const add = (name: string, problem: string | null, ok: string) =>
+    checks.push({ name, ok: problem === null, detail: problem ?? ok });
+  try {
+    show(areaState({ [MAIN]: ["example-loops", "Mend the gate"], [ARCHIVE]: ["example-loops", "Paint the fence"] }));
+    await sleep(30);
+    add(
+      "Two registries of one name show their paths inside the area",
+      labels().sort().join("|") === "archive/loops.md|loops.md" ? null : `the picker lists: ${labels().join("|")}`,
+      "loops.md and archive/loops.md",
+    );
+
+    const switched = choose(ARCHIVE) && (await until(() => shown().includes("Paint the fence")));
+    add(
+      "Choosing the other registry shows its rows",
+      switched === false || switched === null || shown().includes("Mend the gate")
+        ? `the tab shows: ${shown().slice(0, 120)}`
+        : null,
+      "its own rows",
+    );
+
+    // A file is added that sorts before the others: the picker's positions move, the choice stays on its file.
+    show(
+      areaState({
+        [AUDIT]: ["example-audit", "Check the roof"],
+        [MAIN]: ["example-loops", "Mend the gate"],
+        [ARCHIVE]: ["example-loops", "Paint the fence"],
+      }),
+    );
+    await sleep(30);
+    const stayed =
+      picker()?.selectedOptions[0]?.textContent === "archive/loops.md" && shown().includes("Paint the fence");
+    add(
+      "The chosen registry stays chosen when a file is added on refresh",
+      stayed
+        ? null
+        : `the picker is on ${picker()?.selectedOptions[0]?.textContent}, the tab shows: ${shown().slice(0, 120)}`,
+      "still the archive file",
+    );
+    add(
+      "A name used once stays as it is",
+      labels().includes("example-audit") ? null : `the picker lists: ${labels().join("|")}`,
+      "example-audit",
+    );
+
+    // The chosen file is removed: the first table the tab lists is shown, and the picker says so.
+    const next = areaState({
+      [AUDIT]: ["example-audit", "Check the roof"],
+      [MAIN]: ["example-loops", "Mend the gate"],
+    });
+    show(next);
+    await sleep(30);
+    const first = areaTabs(next.snapshot, AREA).find((t) => t.kind === "data")?.tables[0];
+    const title = first?.path === AUDIT ? "Check the roof" : "Mend the gate";
+    add(
+      "A chosen registry that is gone falls back to the first table",
+      picker()?.selectedOptions[0]?.value === `${first?.kind}/${first?.path}` && shown().includes(title)
+        ? null
+        : `the picker is on ${picker()?.selectedOptions[0]?.textContent}, the tab shows: ${shown().slice(0, 120)}`,
+      "the first table",
+    );
+  } finally {
+    flushSync(() => root.unmount());
+    host.remove();
+  }
+  return checks;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The navigation panel of a narrow window.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -263,6 +407,7 @@ export async function checkRefreshAndNavigation(): Promise<RefreshCheck[]> {
   const out: RefreshCheck[] = [];
   for (const [name, run] of [
     ["Record sheet refresh", checkRecordSheet],
+    ["Area data picker", checkAreaDataPicker],
     ["Narrow navigation", checkNarrowNavigation],
   ] as const) {
     try {

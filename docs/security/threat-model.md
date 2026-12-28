@@ -53,7 +53,26 @@
 
 ## Security-sensitive behavior to test (SEC-008)
 
-Allow-list escapes (`..`, symlinks, absolute paths, Windows drive letters and UNC paths), opening local documents (v0.5.2: nothing starts without a click, refusal of links in any path component, protected folders, `sources/` without opt-in, non-regular files, a wrong or missing signature, a disguised extension and `file:` URLs, and the stub launcher's call count), web-mode token, Host and Origin rejection, secret-scan true and false positives, push and remote blocking, the synced-folder detectors, the dashboard's lack of write and network capabilities (capability config test), and `/propose` personal-data stripping.
+Allow-list escapes (`..`, symlinks, absolute paths, Windows drive letters and UNC paths), filing into `sources/` (v0.6.1: an existing destination in any case, links, a destination created during the move, `mv` and `git mv` into `sources/`), opening local documents (v0.5.2: nothing starts without a click, refusal of links in any path component, protected folders, `sources/` without opt-in, non-regular files, a wrong or missing signature, a disguised extension and `file:` URLs, and the stub launcher's call count), web-mode token, Host and Origin rejection, secret-scan true and false positives, push and remote blocking, the synced-folder detectors, the dashboard's lack of write and network capabilities (capability config test), and `/propose` personal-data stripping.
+
+## Filing into protected sources (v0.6.1)
+
+**Implemented in v0.6.1.** [ADR 0025](../decisions/0025-filing-into-protected-sources.md) adds one sanctioned way for an agent to put a **new** document into `sources/<area>/`: `lares file` ([design](../architecture/core-cli-hooks.md#filing-a-document-into-sources-v061)). It changes a hook's behaviour, which is why the maintainer approved it explicitly.
+
+**What it does not change.** The trust boundary: the agent is trusted to act, not to be careful. A committed original under `sources/` is never modified, deleted, renamed or replaced: the hooks refuse it, the Git floor rejects such a commit and `safety.source-modified` reports it. Adding a file was never covered by that floor, so the new command lets no existing evidence change.
+
+**What it narrows.** `mv` and `git mv` into `sources/` are refused. The guard used to check only what a move takes from, so a move could land on an existing original; the new route refuses any destination that exists, that existed earlier in the history of `sources/`, or that differs from an existing name only in case or Unicode form, and the check and the move are one step under the vault's lock.
+
+**New asset and actor.** Asset: the integrity of raw evidence. Actor: an agent, possibly deceived by text in a document it was asked to file (as in [M9](../quality/memory-evaluations.md)), choosing a destination.
+
+**Not covered:**
+
+- **A deceived or careless agent can add a wrong file.** It can file anything from `_drop/` under any area, with any new name. The file is new evidence, never a replacement. The owner reviews the commit in Changes, and corrects a wrong name in a terminal: an agent can't rename a committed original.
+- **Before the turn-end commit** the new file is uncommitted and nothing protects it from a local process. The commit and the fingerprint recorded for the turn are the control, as for any agent write.
+- **Hooks are accident protection.** A deliberately hostile agent can still write to `sources/` with a tool the command guard doesn't parse; the Git floor then protects what was already committed, not the new file's name or place.
+- **Content is not vetted.** `lares file` runs the secret scan on the document's text and nothing else: a binary document is not inspected, and instructions inside a document are content ([M9](../quality/memory-evaluations.md)). The commit's scan applies again.
+- **Aliases in the intake folder.** The shell guard checks the paths in the command. A write through a hard link or symlink in `_drop/` can still change an original in the working tree. Git blocks the commit but does not restore the local file. Put independent copies in `_drop/`.
+- **Races and links.** A refused link or special file, and a move that never replaces, narrow the window; a local process that can write inside the vault can still change paths between an agent's commands. Windows and Linux were not verified for this change.
 
 ## Release review
 

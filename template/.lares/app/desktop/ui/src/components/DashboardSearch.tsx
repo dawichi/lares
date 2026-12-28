@@ -57,7 +57,8 @@ import { carryKnowledgeSearch, rememberKnowledgeSearch } from "../lib/knowledge-
 import { fold, searchTerms } from "../lib/knowledge-model.ts";
 import { isDesktopOrigin } from "../lib/origin.ts";
 import { matchSummary, scanPage, stepIndex } from "../lib/page-find.ts";
-import { href, type Route } from "../router.ts";
+import { pageFocus } from "../lib/page-focus.ts";
+import { addressedPage, href, type Route } from "../router.ts";
 import { useVault, type VaultState } from "../vault.tsx";
 import { AreaIcon } from "./AreaIcon.tsx";
 import { Button } from "./ui/button.tsx";
@@ -113,39 +114,40 @@ function pageSearch(): HTMLInputElement | null {
   return null;
 }
 
-/** The page-focus handoff that is waiting (an animation frame, then a timer), so a newer layer can cancel it. */
-let pendingPageFocus: { frame: number; timer: number } | null = null;
+/**
+ * After a navigation the focus goes to the new page's heading, but only while nothing else holds it: by the time the
+ * search has closed and the new page is shown, the search again, the find bar, a dialog or any other control may
+ * have been opened and focused (outside the page too), and the heading must not take it from them. The handoff runs
+ * once the layer has closed and the page the address names is committed (lib/page-focus.ts), never on an animation
+ * frame: a window that paints no frames still gets it, and nothing stays queued to run over a later focus.
+ */
+const handoff = pageFocus({
+  shownRoute: () => document.querySelector<HTMLElement>("[data-route]")?.dataset["route"] ?? null,
+  wantedRoute: addressedPage,
+  focus: () => {
+    const root = document.querySelector<HTMLElement>("[data-route]");
+    if (root === null) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) return;
+    if (document.querySelector(".lares-search, .lares-find") !== null || pageModal() !== null) return;
+    const target = root.querySelector<HTMLElement>("h1") ?? root;
+    if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
+    target.focus({ preventScroll: true });
+  },
+});
 
-/** Drops a queued `focusPage`: a layer that takes the focus itself (the search, the find bar) must not lose it to it. */
-function cancelPageFocus(): void {
-  if (pendingPageFocus === null) return;
-  window.cancelAnimationFrame(pendingPageFocus.frame);
-  window.clearTimeout(pendingPageFocus.timer);
-  pendingPageFocus = null;
+function focusPage(): void {
+  handoff.request();
 }
 
-/**
- * After a navigation the focus goes to the new page's heading, but only while nothing else holds it: the callbacks
- * are queued, so by the time they run the search, the find bar, a dialog or any other control may have been opened
- * and focused (outside the page too), and the heading must not take it from them.
- */
-function focusPage(): void {
-  cancelPageFocus();
-  const pending = { frame: 0, timer: 0 };
-  pendingPageFocus = pending;
-  pending.frame = window.requestAnimationFrame(() => {
-    pending.timer = window.setTimeout(() => {
-      if (pendingPageFocus === pending) pendingPageFocus = null;
-      const root = document.querySelector<HTMLElement>("[data-route]");
-      if (root === null) return;
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) return;
-      if (document.querySelector(".lares-search, .lares-find") !== null || pageModal() !== null) return;
-      const target = root.querySelector<HTMLElement>("h1") ?? root;
-      if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
-      target.focus({ preventScroll: true });
-    }, 40);
-  });
+/** Drops a waiting `focusPage`: a layer that takes the focus itself (the search, the find bar) must not lose it to it. */
+function cancelPageFocus(): void {
+  handoff.cancel();
+}
+
+/** The shell committed a page (Shell.tsx): a handoff waiting for it runs now. */
+export function pageShown(): void {
+  handoff.shown();
 }
 
 function PageIcon({ view }: { readonly view: Route["view"] }) {
@@ -573,6 +575,7 @@ function Search({ state }: { readonly state: Ready }) {
   const opener = useRef<HTMLElement | null>(null);
   const leaving = useRef<"focus" | "navigate" | "find">("focus");
   const paletteInput = useRef<HTMLInputElement | null>(null);
+  const pageAfterFind = useRef(false);
   const live = useRef({ open, finding });
   live.current = { open, finding };
 
@@ -598,8 +601,16 @@ function Search({ state }: { readonly state: Ready }) {
     setFinding(false);
     const target = opener.current;
     if (target?.isConnected === true) target.focus({ preventScroll: true });
-    else focusPage();
+    else pageAfterFind.current = true;
   }, []);
+
+  // The bar is gone from the page once this runs: the handoff's guards would still see it (and its focused field) in
+  // closeFind itself.
+  useEffect(() => {
+    if (finding || !pageAfterFind.current) return;
+    pageAfterFind.current = false;
+    focusPage();
+  }, [finding]);
 
   const go = useCallback((to: string) => {
     leaving.current = "navigate";

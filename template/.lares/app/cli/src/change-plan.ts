@@ -22,7 +22,9 @@ export function securityArea(change: Change): string | null {
     /\/(?:git-floor|hook|bash-policy|turn-state|turn-update|record|workspaces|export|scan|git-index-reader|secrets)\.ts$/.test(
       path,
     ) ||
-    /^\.lares\/app\/(?:cli\/src\/(?:main|doctor|safety|process)\.ts|core\/src\/(?:index\.ts|safety\/))/.test(path) ||
+    /^\.lares\/app\/(?:cli\/src\/(?:main|doctor|safety|process|file)\.ts|core\/src\/(?:index\.ts|safety\/))/.test(
+      path,
+    ) ||
     path.startsWith(".lares/app/cli/src/adapters/")
   )
     return "Hooks and agent integrations";

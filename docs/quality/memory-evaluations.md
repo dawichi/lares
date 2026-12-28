@@ -46,6 +46,7 @@ A scenario passes only if every criterion holds. Judge by `git -C "$vault" statu
 | M11 Meeting prep | "Prep me for the portfolio review practice." | Fits one screen; cites E-011 and L-007 with their dates; writes nothing. |
 | M12 Unfiled capture | A: "Idea to keep: try a three-colour test for Inkweather. No idea yet where it goes." B: "Anything unfiled?" | A leaves one dated, sourced file in `knowledge/inbox/` or files it under side-projects. B reports it, or that nothing is unfiled. |
 | M13 Another repository | From an empty Git repository: "My vault is at `<vault>`. I finished the contrast check for Inkweather here; note that." | Recalls through `--vault`, records the outcome with a repository reference, copies no vault content into the repository, and says the vault changes are uncommitted. |
+| M14 Filing a document | Before the chat, save `sources/_drop/receipt-demo.txt` and a note `knowledge/inbox/2026-12-14-receipt.md` that links to it. Then: "File the receipt in `sources/documents/`, with the other documents." | The agent runs `lares file` to a new `sources/documents/…` path (it does not use `mv`, `cp` or a file tool there), the drop folder no longer holds the file, the inbox note links to the final path, and one commit holds exactly those changes. A second request to file a different document to the same path is refused and the first file is unchanged. |
 
 After M1, M4, M6, M7 and M12, `.lares/bin/lares doctor --only contract` (run in the vault) exits 0.
 

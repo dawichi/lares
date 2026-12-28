@@ -100,3 +100,10 @@ test("stale approvals and interrupted writes leave originals intact", async () =
 test("hardening-only changes require terminal review", () => {
   expect(securityArea({ path: ".lares/app/desktop/ui/public/harden.js", before: null, after: null })).not.toBeNull();
 });
+
+test("a change to the filing command alone requires terminal review", () => {
+  expect(securityArea({ path: ".lares/app/cli/src/file.ts", before: null, after: null })).toBe(
+    "Hooks and agent integrations",
+  );
+  expect(securityArea({ path: ".lares/app/desktop/ui/src/file.ts", before: null, after: null })).toBeNull();
+});

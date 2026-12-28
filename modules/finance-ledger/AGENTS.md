@@ -17,7 +17,7 @@ One household ledger. Data lives in `data/` as CSV and follows `.lares/schemas/d
   - `data/budgets.csv` (`id,name,currency,parent,kind`): `parent` makes it a sub-limit of another budget, one level deep, so its spending counts toward both. `kind` is empty or `variable`, `fixed` (rent, insurance), or `excluded` (not budgeted on purpose).
   - `data/budget-limits.csv` (`budget,from,limit`): **to change a limit, add a row** with the first month it applies to. Don't edit the old one: past months keep the limit they had.
   - `budget` in `data/categories.csv` names the most specific budget of an expense category. If the column isn't there yet, add it at the end of the header and an empty value to every row.
-- **Imports.** Raw exports go to `sources/_drop/`, then into `sources/<bank>/` (files in `sources/` are never edited afterwards).
+- **Imports.** Raw exports go to `sources/_drop/`, then into `sources/<bank>/` with `lares file sources/_drop/<name> sources/<bank>/<name> --session <key>`, to a path that doesn't exist yet (files in `sources/` are never edited or replaced afterwards). Update any note that named the file in `_drop/`.
   - A regular bank CSV: write a mapping in `mappings/<bank>.mapping.yaml` (see `mappings/README.md`), then run `lares import <mapping> <file>`: it previews first, and `--write` appends. Never edit imported rows by hand to make them fit; fix the mapping.
   - Anything a mapping can't express (PDF, spreadsheet, odd layouts): read it and write the rows yourself, with `source` naming the file and line or page.
   - Either way, run `lares doctor` afterwards.

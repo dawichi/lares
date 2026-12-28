@@ -20,7 +20,7 @@ Start every first response with `✅ vault router loaded`.
 ## How this vault works
 
 - **Agents write, the person reads.** Write facts into the right file and record each fact's absolute date (`YYYY-MM-DD`) and its source.
-- **Sources are immutable.** Never edit files under `sources/` except `sources/_drop/` (the inbox).
+- **Sources are immutable.** Never edit, replace or delete files under `sources/` except `sources/_drop/` (the inbox). To file a document, choose its final path (a path that doesn't exist yet) and run `lares file sources/_drop/<name> sources/<area>/<name> --session <your session key>`; `mv`, `git mv`, `cp` and the file tools are refused there. Then update every note that named the file in `_drop/`.
 - **Structured facts follow the contract** in `.lares/schemas/`. Run `lares doctor` after changes.
 - Registries: [`loops.md`](loops.md) (open things), [`reminders.md`](reminders.md) (dated items), [`decisions.md`](decisions.md).
 - Profile: [`about/`](about/profile.md). Synthesized knowledge: [`knowledge/`](knowledge/).

@@ -824,10 +824,10 @@ async function checkGlobalSearch(root: HTMLElement): Promise<Check[]> {
 }
 
 /**
- * Waits past a page-focus handoff that was queued before this call. After a navigation from the search the page moves
- * the focus to its heading in an animation frame plus a 40 ms timer; two frames and 120 ms end after that chain
- * however slow the window is. (A hidden window paints no frames: the timers end the wait then, and the handoff does
- * not run either.)
+ * Waits past a page-focus handoff that was asked for before this call. After a navigation from the search the page
+ * moves the focus to its heading once the search has closed (Radix reports that on a timer after the unmount) and the
+ * new page is committed, with no animation frame of its own (lib/page-focus.ts); two frames, or their timer fallbacks
+ * in a window that paints none, and 120 ms end well after that.
  */
 async function afterPageFocusHandoff(): Promise<void> {
   const frame = () =>

@@ -208,28 +208,55 @@ function ViewGrid(props: { readonly views: readonly ViewRecord[]; readonly snaps
   );
 }
 
+type DataTable = AreaTab["tables"][number];
+
+/** A table's identity: by path (and kind), never by position, so a refresh that adds or removes a file keeps it. */
+const tableKey = (t: DataTable) => `${t.kind}/${t.path}`;
+
+/**
+ * The picker label of each table of an area, by `tableKey`. A name stays as it is unless another table of the area
+ * has the same name; those show their path inside the area (`loops.md`, `archive/loops.md`) so they can be told apart.
+ */
+export function dataTableLabels(area: string, list: readonly DataTable[]): ReadonlyMap<string, string> {
+  const prefix = `areas/${area}/`;
+  const counts = new Map<string, number>();
+  for (const t of list) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
+  return new Map(
+    list.map((t) => [
+      tableKey(t),
+      (counts.get(t.name) ?? 0) > 1 ? (t.path.startsWith(prefix) ? t.path.slice(prefix.length) : t.path) : t.name,
+    ]),
+  );
+}
+
 /** The Data tab: the area's registries and datasets, one at a time, as in Raw data. */
-function DataTab(props: { readonly tab: AreaTab; readonly snapshot: VaultSnapshot }) {
-  const [selected, setSelected] = useState(0);
+export function DataTab(props: { readonly area: string; readonly tab: AreaTab; readonly snapshot: VaultSnapshot }) {
+  const [selected, setSelected] = useState<string | undefined>(undefined);
   const all = tables(props.snapshot);
-  const chosen = props.tab.tables[selected] ?? props.tab.tables[0];
+  // The chosen file by path; one that has gone away (or none chosen yet) falls back to the first the tab lists.
+  const chosen = props.tab.tables.find((t) => tableKey(t) === selected) ?? props.tab.tables[0];
   // By path: two areas (or an area and the root) may hold registries of one schema.
   const table = all.find((t) => t.kind === chosen?.kind && t.path === chosen.path);
+  const labels = dataTableLabels(props.area, props.tab.tables);
   return (
     <div className="flex flex-col gap-4" data-area-data="">
-      {props.tab.tables.length > 1 && (
-        <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Table</span>
-          <NativeSelect value={String(selected)} onChange={(e) => setSelected(Number(e.target.value))}>
-            {props.tab.tables.map((t, i) => (
-              <option key={`${t.kind}/${t.path}`} value={i}>
-                {t.name}
+      {props.tab.tables.length > 1 && chosen !== undefined && (
+        <label className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="shrink-0 text-muted-foreground">Table</span>
+          <NativeSelect
+            className="min-w-0 max-w-full"
+            value={tableKey(chosen)}
+            onChange={(e) => setSelected(e.target.value)}
+          >
+            {props.tab.tables.map((t) => (
+              <option key={tableKey(t)} value={tableKey(t)}>
+                {labels.get(tableKey(t))}
               </option>
             ))}
           </NativeSelect>
         </label>
       )}
-      {table !== undefined && <TableView key={`${table.kind}/${table.path}`} table={table} embedded />}
+      {table !== undefined && <TableView key={tableKey(table)} table={table} embedded />}
     </div>
   );
 }
@@ -409,7 +436,7 @@ function AreaDetail(props: {
           )}
         </>
       ) : current.kind === "data" ? (
-        <DataTab tab={current} snapshot={snapshot} />
+        <DataTab area={area.name} tab={current} snapshot={snapshot} />
       ) : pageBlocks !== undefined ? (
         <div data-area-page={current.slug} data-page-title={current.label}>
           <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} renderCard={renderCard} />

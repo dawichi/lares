@@ -23,6 +23,7 @@ Use the relevant rows below when choosing coverage. These are examples of what t
 | Tables, boards, stats and Markdown | Check visible values, order and counts with representative data. Test empty and malformed input, escaping, filtering and fallback without silently losing or duplicating content. |
 | Personalization and modules | Compare fresh and customized brains, installed and absent modules, changed or stale routes and local overrides. Verify settings isolation and that existing content remains intact. |
 | CLI, storage and upgrades | Run the real command against throwaway fixtures. Assert exit status, output and resulting files. Exercise refusal and recovery, including preservation of previous data on failure. |
+| Protected sources and filing (v0.6.1) | Run `lares file` and the hook commands against a throwaway vault: a new destination, an existing one (also in another case), links, folders, a destination created during the move, `mv` and `git mv` into and inside `sources/`. Check the turn-end commit's exact paths and that a committed original is unchanged. The list is in [core-cli-hooks](../architecture/core-cli-hooks.md#filing-a-document-into-sources-v061). |
 
 For changes crossing surfaces, follow the journey across them. For example, open a group, select a member, verify its page, go Back and check that the full Areas page still includes areas outside that group. For privacy-sensitive paths, assert excluded content stays absent from results, previews and diagnostics.
 

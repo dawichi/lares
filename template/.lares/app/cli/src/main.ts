@@ -15,6 +15,7 @@ import { dashboard, foreground } from "./dashboard.ts";
 import { type CommandResult, type DoctorPart, doctor } from "./doctor.ts";
 import { EVOLUTION_USAGE, evolve, parseEvolution } from "./evolution.ts";
 import { exportCommand } from "./export.ts";
+import { FILE_USAGE, fileCommand, parseFileArgs } from "./file.ts";
 import { gitPreCommit, installHooks } from "./git-floor.ts";
 import { HOOK_EVENTS, hook } from "./hook.ts";
 import { IMPORT_USAGE, importCommand, parseImportArgs } from "./import.ts";
@@ -47,6 +48,9 @@ Commands:
   archive plan|apply                 Review and move confirmed closures at least 90 days old
   export --path <path> --to <dir>    Preview a local copy for review before sharing
   record [--session <id>] <paths...> Register shell edits for this turn's commit
+  file <sources/_drop/…> <sources/<area>/…>
+                                     File one new document from the drop folder, never replacing anything
+                                     (lares file --help)
   ui draft|plan|apply                Prepare, review or apply local dashboard changes (ui --help)
   workspace list|add|remove          Manage local workspace and output folders
   hooks install                      Point Git at the vault's hooks (.lares/hooks)
@@ -292,6 +296,14 @@ export async function run(
     if (argv[0] === "archive") return archiveCommand(args, vault);
     if (argv[0] === "ui") return uiCommand(args, vault);
     return workspaceCommand(args, vault);
+  }
+  if (argv[0] === "file") {
+    if (argv[1] === "--help") return { code: 0, out: FILE_USAGE };
+    const options = parseFileArgs(argv.slice(1), env["LARES_VAULT"] ?? cwd);
+    if ("error" in options) return { code: 2, out: `${options.error}\n\n${FILE_USAGE}` };
+    const problem = shimBunCheck(options.vault, env, Bun.version);
+    if (problem !== null) return { code: 2, out: problem };
+    return fileCommand({ ...options, env });
   }
   if (argv[0] === "import") {
     if (argv[1] === "--help") return { code: 0, out: IMPORT_USAGE };

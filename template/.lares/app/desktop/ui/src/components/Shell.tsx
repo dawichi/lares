@@ -19,7 +19,7 @@ import { areas } from "../lib/vault-model.ts";
 import { href, type Route } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
-import { DashboardSearch, forgetSearch } from "./DashboardSearch.tsx";
+import { DashboardSearch, forgetSearch, pageShown } from "./DashboardSearch.tsx";
 import { ICON, NodeIconView } from "./NodeIcon.tsx";
 import { PageOutline } from "./PageOutline.tsx";
 import { SidebarActionHost } from "./SidebarAction.tsx";
@@ -265,6 +265,10 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
   const { sidebarOpen, setSidebarOpen } = useSettings();
   const { state, reload } = useVault();
   const [hidden, setHidden] = useState(false);
+  const shown = href(props.route);
+  // A page-focus handoff that waits for this page (a navigation from the search) runs once it is committed.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each committed page (or the page shown again) is the trigger
+  useEffect(() => pageShown(), [shown, hidden]);
   // Hide brain (Cmd/Ctrl+Shift+H) works whatever is open: the cover below replaces the whole tree, so the search
   // dialog, the outline and every sheet unmount with it. Cmd/Ctrl+K belongs to <DashboardSearch />, which exists
   // only while the interface is shown.

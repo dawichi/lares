@@ -19,7 +19,7 @@
 | `safety.git-remote` | error | Any `remote.*` key exists in the repository config |
 | `safety.hooks-not-installed` | error | `core.hooksPath` is not `.lares/hooks`, or `pre-commit` or `pre-push` is missing there (or not executable on POSIX) |
 | `safety.bun-version` | error | The running Bun differs from `bun:` in `manifest.yaml` (skipped when the manifest is missing or invalid; the contract check reports that) |
-| `safety.source-modified` | error | A committed file under `sources/` (outside `_drop/`) was modified, deleted, renamed or changed type, in history or in the working tree |
+| `safety.source-modified` | error | A committed file under `sources/` (outside `_drop/`) was modified, deleted, renamed or changed type, in history or in the working tree. A new file there, such as one filed with `lares file` (v0.6.1), is an addition and raises nothing |
 | `safety.synced-folder` | error | The vault is inside a recognized cloud-synced folder or on a network filesystem |
 | `safety.sync-unknown` | warning | A location that may be synced but can't be confirmed (see the limits) |
 | `safety.fde-off` | warning | Full-disk encryption is reported off, suspended or not yet active |

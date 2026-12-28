@@ -31,7 +31,7 @@ Give each an absolute date and a source, and keep certainty visible: confirmed, 
 | Lasting, synthesized learning | `knowledge/` |
 | Not clear yet where | `knowledge/inbox/YYYY-MM-DD-short-slug.md`, one capture per file |
 | A thought for the owner only | `private/YYYY-MM-DD-note.md` |
-| A raw file | `sources/_drop/`, plus a note saying it is there (search doesn't see it) |
+| A raw file | `sources/_drop/`, plus a note saying it is there (search doesn't see it). To file it: `lares file sources/_drop/<name> sources/<area>/<kind>/<name> --session <key>` to a path that doesn't exist yet, then point the note at the final path in the same turn |
 
 Registry rows take the next unused ID (`L-`, `R-`, `D-`, `E-`); never reuse one. Remove a filed inbox note only after Git has it.
 

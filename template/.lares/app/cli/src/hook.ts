@@ -186,7 +186,9 @@ export function writeProblems(vault: string, writes: readonly { path: string; co
       continue;
     }
     if ((key === "sources" || key.startsWith("sources/")) && !rel.startsWith("sources/_drop/")) {
-      problems.push(`${rel}: sources are immutable. Put new raw material in sources/_drop/.`);
+      problems.push(
+        `${rel}: sources are immutable. Put new raw material in sources/_drop/. To add it as a new document under sources/<area>/, run \`lares file sources/_drop/<name> sources/<area>/<name>\` (new files only).`,
+      );
       continue;
     }
     findings.push(...scanText(rel, write.content ?? ""));

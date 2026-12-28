@@ -290,19 +290,255 @@ function canName(segment: string, literal: string): boolean {
  * An empty argument names no file (macOS `sed -i ''`: no backup). Where a command does read it as the current
  * folder, pass it through {@link orCurrentFolder} first.
  */
-function touchesSources(arg: string, ctx: BashContext): boolean {
+function touchesSources(arg: string, ctx: BashContext, dropFolderOk = false): boolean {
   if (arg === "") return false;
   const rel = vaultRelative(arg, ctx);
   if (rel === null) return false;
   if (rel === "") return true;
   const [first = "", second, ...more] = rel.split("/");
   if (!canName(first, "sources")) return false;
-  return !(second === "_drop" && more.length > 0);
+  // `sources/_drop` itself is a folder a destination may name (`mv x sources/_drop`): the file lands inside it.
+  return !(second === "_drop" && (more.length > 0 || dropFolderOk));
+}
+
+/**
+ * What a refusal says about a destination under `sources/`. The hook cannot tell whether the file there exists, so a
+ * copy, move or link into `sources/` is refused whatever it replaces; `lares file` is the way to add a new document.
+ */
+const FILE_NEW =
+  "To add a new document, put it in sources/_drop/ and run `lares file sources/_drop/<name> sources/<area>/<name>` (new files only).";
+const INTO_SOURCES = `Committed files under sources/ are immutable, and copying, moving or linking a file into sources/ could replace one. Only sources/_drop/ may change. ${FILE_NEW}`;
+
+/**
+ * Whether a destination is in `sources/`. An empty one is the current folder (`cp file ''` on macOS). With `rootOk`,
+ * the vault root itself is an ordinary folder to move a file into (`mv drafts/loops.md .`): a name that lands in the
+ * root cannot be a protected file.
+ */
+function destinationTouchesSources(arg: string, ctx: BashContext, noTargetDirectory: boolean, rootOk = false): boolean {
+  const path = orCurrentFolder(arg);
+  if (rootOk && vaultRelative(path, ctx) === "") return false;
+  return touchesSources(path, ctx, !noTargetDirectory);
 }
 
 /** `git mv ''`, `git rm ''` (before Git 2.16) and `cp file ''` (macOS) act on the current folder. */
 function orCurrentFolder(arg: string): string {
   return arg === "" ? "." : arg;
+}
+
+/**
+ * Short options that take a value, per command (`-S .bak`, `-S.bak`, `-m 644`). `-t` is read apart. A table that
+ * names too many consumes a destination (the fallback in {@link destinationsOf} still checks the last plain word); one
+ * that names too few leaves a value among the operands, which is what the old last-word rule did with a trailing
+ * `-S .bak`.
+ */
+const SHORT_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
+  mv: new Set(["S"]),
+  cp: new Set(["S"]),
+  ln: new Set(["S"]),
+  install: new Set(["B", "f", "g", "h", "l", "m", "o", "S"]),
+};
+/**
+ * The GNU long options of each command (coreutils 8 to 9.5, a superset: a name a version lacks only turns its prefix
+ * into an error there, never into another option). `true` marks a required value, which getopt takes from the next
+ * word when it is not attached with `=` (`--suffix .bak`); an optional value (`--backup`, `--reflink`, `--update`)
+ * never does. BSD and macOS `mv`, `cp`, `ln` and `install` take no long options.
+ */
+const COMMON_LONG = { backup: false, debug: false, help: false, "no-target-directory": false, suffix: true };
+const LONG_OPTIONS: Readonly<Record<string, Readonly<Record<string, boolean>>>> = {
+  mv: {
+    ...COMMON_LONG,
+    ...{ context: false, exchange: false, force: false, interactive: false, "no-clobber": false, "no-copy": false },
+    ...{ "strip-trailing-slashes": false, "target-directory": true, update: false, verbose: false, version: false },
+  },
+  cp: {
+    ...COMMON_LONG,
+    ...{ archive: false, "attributes-only": false, context: false, "copy-contents": false, dereference: false },
+    ...{ force: false, interactive: false, "keep-directory-symlink": false, link: false, "no-clobber": false },
+    ...{ "no-dereference": false, "no-preserve": true, "one-file-system": false, parents: false, path: false },
+    ...{ preserve: false, recursive: false, reflink: false, "remove-destination": false, sparse: true },
+    ...{ "strip-trailing-slashes": false, "symbolic-link": false, "target-directory": true, update: false },
+    ...{ verbose: false, version: false },
+  },
+  ln: {
+    ...COMMON_LONG,
+    ...{ directory: false, force: false, interactive: false, logical: false, "no-dereference": false },
+    ...{ physical: false, relative: false, symbolic: false, "target-directory": true, verbose: false, version: false },
+  },
+  install: {
+    ...COMMON_LONG,
+    ...{ compare: false, context: false, directory: false, group: true, mode: true, owner: true },
+    ...{ "preserve-context": false, "preserve-timestamps": false, strip: false, "strip-program": true },
+    ...{ "target-directory": true, verbose: false, version: false },
+  },
+};
+
+/**
+ * The options a long option names, as getopt resolves it: the exact name, or else every name it is a prefix of. One
+ * name is a match; several are ambiguous (getopt refuses the command); none is unknown to this table.
+ */
+function longCandidates(name: string, option: string): string[] {
+  const table = LONG_OPTIONS[name] ?? {};
+  if (Object.hasOwn(table, option)) return [option];
+  return option === "" ? [] : Object.keys(table).filter((known) => known.startsWith(option));
+}
+
+interface DestinationArgs {
+  /** The operands: sources and destination, without options and without the values they surely take. */
+  readonly operands: string[];
+  /**
+   * Per operand, whether it follows a long option that this table cannot resolve (ambiguous or unknown) and may be
+   * that option's value. Such a word is read both ways: as an operand and as a value.
+   */
+  readonly maybeValue: boolean[];
+  /** `-t dir`, `-tdir`, `--target-directory dir` and `--target-directory=dir` (every one given). */
+  readonly targets: string[];
+  /** The words that do not start with `-`, whatever the options are: where the old rule read the destination. */
+  readonly plain: string[];
+  /** `-T` or `--no-target-directory` (or an option that may be it): the destination is always the file itself. */
+  readonly noTargetDirectory: boolean;
+  /** Whether a long option could not be resolved, so that any later option's value may be an operand instead. */
+  readonly unresolved: boolean;
+}
+
+/**
+ * Operands of `mv`, `cp`, `ln` or `install` (GNU and BSD). Options may come after operands (`cp a b -S .bak`), a
+ * cluster such as `-bS.bak` or `-vt dir` ends at the first option that takes a value, and a long option may be
+ * abbreviated to a prefix of only one of the command's options (`--target=dir`, `--suf .bak`, `--st` for
+ * --strip-trailing-slashes in `cp`, while install's `--strip` is exact and takes no value).
+ */
+function destinationArgs(name: string, args: readonly string[]): DestinationArgs {
+  const shortValues = SHORT_VALUES[name] ?? new Set<string>();
+  const operands: string[] = [];
+  const maybeValue: boolean[] = [];
+  const targets: string[] = [];
+  let noTargetDirectory = false;
+  let uncertain = false;
+  let unresolved = false;
+  const operand = (word: string, maybe = false) => {
+    operands.push(word);
+    maybeValue.push(maybe);
+  };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    // Only the word right after an unresolved option may be its value.
+    const maybe = uncertain;
+    uncertain = false;
+    if (arg === "--") {
+      for (const word of args.slice(i + 1)) operand(word);
+      break;
+    }
+    if (arg.startsWith("--")) {
+      const [option = "", inline] = arg.slice(2).split(/=(.*)/s) as [string, string?];
+      const found = longCandidates(name, option);
+      if (found.includes("no-target-directory")) noTargetDirectory = true;
+      if (found.length === 1 && found[0] === "target-directory") {
+        const value = inline ?? args[++i];
+        if (value !== undefined) targets.push(value);
+      } else if (inline === undefined) {
+        const values = new Set(found.map((known) => LONG_OPTIONS[name]?.[known] === true));
+        if (values.size === 1 && values.has(true)) i++;
+        // Ambiguous between a value and none, or unknown: the next word may be either.
+        else if (values.size !== 1) uncertain = unresolved = true;
+      }
+      continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      for (let j = 1; j < arg.length; j++) {
+        const flag = arg.charAt(j);
+        if (flag === "T") noTargetDirectory = true;
+        else if (flag === "t") {
+          const attached = arg.slice(j + 1).replace(/^=/, "");
+          const value = attached !== "" ? attached : args[++i];
+          if (value !== undefined) targets.push(value);
+          break;
+        } else if (shortValues.has(flag)) {
+          if (j === arg.length - 1) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    operand(arg, maybe);
+  }
+  const plain = args.filter((a) => !a.startsWith("-"));
+  return { operands, maybeValue, targets, plain, noTargetDirectory, unresolved };
+}
+
+/**
+ * Where a `mv`, `cp`, `ln` or `install` writes, as written: the `-t` folders, or else the last operand (and, while
+ * that one may be an option's value, the operand before it too), and also the last plain word (the destination of a
+ * command whose options this table does not know, as on macOS). `ln` with one operand links it into the current
+ * folder.
+ */
+function destinationsOf(parsed: DestinationArgs, name: string): string[] {
+  // An unresolved option may have taken `-t` as its value, leaving the folder an operand.
+  if (parsed.targets.length > 0 && !parsed.unresolved) return parsed.targets;
+  const found = new Set<string>(parsed.targets);
+  for (let k = parsed.operands.length - 1; k >= 1; k--) {
+    found.add(parsed.operands[k] as string);
+    if (!parsed.maybeValue[k]) break;
+  }
+  if (parsed.plain.length > 1) found.add(parsed.plain[parsed.plain.length - 1] as string);
+  const sure = parsed.maybeValue.filter((maybe) => !maybe).length;
+  if (name === "ln" && parsed.operands.length > 0 && sure <= 1) found.add(".");
+  return [...found];
+}
+
+/** `rsync` short options that take a value, and long ones that take it as the next word (`--exclude '*.tmp'`). */
+const RSYNC_SHORT_VALUES = new Set(["e", "B", "f", "M", "T", "@"]);
+const RSYNC_LONG_VALUES = new Set(
+  [
+    ...["exclude", "include", "exclude-from", "include-from", "filter", "files-from", "rsh", "rsync-path"],
+    ...["backup-dir", "suffix", "compare-dest", "copy-dest", "link-dest", "temp-dir", "partial-dir", "log-file"],
+    ...["log-file-format", "bwlimit", "timeout", "contimeout", "port", "chmod", "chown", "usermap", "groupmap"],
+    ...["max-size", "min-size", "block-size", "checksum-choice", "skip-compress", "out-format", "info", "debug"],
+    ...["address", "sockopts", "write-batch", "read-batch", "only-write-batch", "early-input", "password-file"],
+    ...["modify-window", "max-delete", "iconv", "protocol", "compress-choice", "compress-level", "outbuf"],
+    ...["stop-after", "stop-at", "max-alloc", "cc", "stderr", "log-format", "checksum-seed", "copy-as"],
+    ...["remote-option", "zc", "zl"],
+  ].map((name) => `--${name}`),
+);
+/** The `rsync` options that write where they point, besides the destination. */
+const RSYNC_WRITES = new Set(["--backup-dir", "--log-file", "--temp-dir", "--partial-dir"]);
+const RSYNC_WRITES_SHORT = new Set(["T"]);
+
+interface RsyncArgs {
+  /** The operands without options and without their values. */
+  readonly operands: string[];
+  /** The folders and files the options themselves write (`--backup-dir`, `--log-file`, `-T`). */
+  readonly writes: string[];
+}
+
+function rsyncArgs(args: readonly string[]): RsyncArgs {
+  const operands: string[] = [];
+  const writes: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === "--") {
+      operands.push(...args.slice(i + 1));
+      break;
+    }
+    if (arg.startsWith("--")) {
+      const [name = "", inline] = arg.split(/=(.*)/s) as [string, string?];
+      const takes = RSYNC_LONG_VALUES.has(name);
+      const value = inline ?? (takes ? args[++i] : undefined);
+      if (value !== undefined && RSYNC_WRITES.has(name)) writes.push(value);
+      continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      for (let j = 1; j < arg.length; j++) {
+        const flag = arg.charAt(j);
+        if (!RSYNC_SHORT_VALUES.has(flag)) continue;
+        const attached = arg.slice(j + 1);
+        const value = attached !== "" ? attached : args[++i];
+        if (value !== undefined && RSYNC_WRITES_SHORT.has(flag)) writes.push(value);
+        break;
+      }
+      continue;
+    }
+    operands.push(arg);
+  }
+  return { operands, writes };
 }
 
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
@@ -392,9 +628,13 @@ function checkGit(args: readonly string[], context: BashContext): BashDecision {
         return deny("Committed files under sources/ are immutable. Only sources/_drop/ may change.");
       return { decision: "allow" };
     case "mv": {
+      // `git mv` has no `-t`: the last operand is the destination, a file or a folder the others move into.
       const operands = rest.filter((a) => !a.startsWith("-"));
       if (operands.slice(0, -1).some((a) => touchesSources(orCurrentFolder(a), ctx)))
         return deny("Committed files under sources/ are immutable: they can't be moved or renamed.");
+      const destination = operands.length > 1 ? operands[operands.length - 1] : undefined;
+      if (destination !== undefined && destinationTouchesSources(destination, ctx, false, true))
+        return deny(INTO_SOURCES);
       return { decision: "allow" };
     }
     default:
@@ -467,7 +707,7 @@ function checkCommand(
 ): BashDecision {
   for (const target of command.writes) {
     if (touchesSources(target, ctx))
-      return deny("Committed files under sources/ are immutable: don't redirect output into them.");
+      return deny(`Committed files under sources/ are immutable: don't redirect output into them. ${FILE_NEW}`);
   }
   const unwrapped = unwrap(command.words);
   if (unwrapped.script !== undefined)
@@ -496,29 +736,42 @@ function checkCommand(
     case "truncate":
       return operands.some((a) => touchesSources(a, ctx)) ? deny(immutable) : { decision: "allow" };
     case "mv":
-      return operands.slice(0, -1).some((a) => touchesSources(a, ctx)) ? deny(immutable) : { decision: "allow" };
     case "cp":
     case "install":
-    case "ln":
-      return operands.length > 1 && touchesSources(orCurrentFolder(operands[operands.length - 1] as string), ctx)
-        ? deny(immutable)
+    case "ln": {
+      const parsed = destinationArgs(name, args);
+      // `mv` removes what it moves: its sources are as protected as a deleted file. With `-t` every operand is one.
+      if (name === "mv") {
+        // After an option this table cannot resolve, every plain word but the last may be a moved source too.
+        const moved = parsed.targets.length > 0 ? parsed.operands : parsed.operands.slice(0, -1);
+        if (parsed.unresolved) moved.push(...parsed.plain.slice(0, -1));
+        if (moved.some((a) => touchesSources(a, ctx))) return deny(immutable);
+      }
+      const rootOk = name === "mv";
+      return destinationsOf(parsed, name).some((d) =>
+        destinationTouchesSources(d, ctx, parsed.noTargetDirectory, rootOk),
+      )
+        ? deny(INTO_SOURCES)
         : { decision: "allow" };
+    }
     case "tee":
-      return operands.some((a) => touchesSources(a, ctx)) ? deny(immutable) : { decision: "allow" };
+      return operands.some((a) => touchesSources(a, ctx)) ? deny(`${immutable} ${FILE_NEW}`) : { decision: "allow" };
     case "find":
       return checkFind(args, ctx, depth);
     case "dd":
       return args.some((a) => a.startsWith("of=") && touchesSources(a.slice(3), ctx))
-        ? deny(immutable)
+        ? deny(`${immutable} ${FILE_NEW}`)
         : { decision: "allow" };
     case "rsync": {
-      // The destination is overwritten; with --remove-source-files or --delete the other paths lose files too.
+      // The destination is overwritten; with --remove-source-files or --delete the other paths lose files too. A
+      // destination is the last operand, and also the last plain word where an option's value was not recognized.
       const removes = args.some((a) => a === "--remove-source-files" || a.startsWith("--delete"));
-      const last = operands[operands.length - 1];
-      return (operands.length > 1 && last !== undefined && touchesSources(last, ctx)) ||
-        (removes && operands.some((a) => touchesSources(a, ctx)))
-        ? deny(immutable)
-        : { decision: "allow" };
+      const parsed = rsyncArgs(args);
+      const last = [parsed.operands, operands]
+        .filter((list) => list.length > 1)
+        .map((list) => list[list.length - 1] as string);
+      if ([...last, ...parsed.writes].some((d) => touchesSources(d, ctx, true))) return deny(INTO_SOURCES);
+      return removes && operands.some((a) => touchesSources(a, ctx)) ? deny(immutable) : { decision: "allow" };
     }
     case "sed":
     case "perl": {

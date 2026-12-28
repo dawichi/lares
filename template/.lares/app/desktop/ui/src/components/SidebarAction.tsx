@@ -17,7 +17,7 @@ import LayoutTemplate from "lucide-react/icons/layout-template";
 import PanelLeft from "lucide-react/icons/panel-left";
 import Pin from "lucide-react/icons/pin";
 import type { ComponentType, SVGProps } from "react";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   type SidebarActionKind,
   sanitizeRoute,
@@ -26,12 +26,10 @@ import {
   sidebarActionPrompt,
   sidebarActionTitle,
 } from "../lib/sidebar-prompts.ts";
+import { TextPromptDialog, type TextPromptSpec } from "./TextPromptDialog.tsx";
 import { Button } from "./ui/button.tsx";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog.tsx";
 import { DropdownMenuItem } from "./ui/dropdown-menu.tsx";
-import { Textarea } from "./ui/input.tsx";
 
-type Copy = "idle" | "copied" | "failed";
 type Icon = ComponentType<SVGProps<SVGSVGElement> & { size?: number | string }>;
 
 const ICONS: Readonly<Record<SidebarActionKind, Icon>> = {
@@ -53,97 +51,10 @@ const TEXT: Readonly<Record<SidebarActionKind, string>> = {
 /** Actions that read as a word next to other buttons; the others are small icon buttons. */
 const WITH_TEXT: ReadonlySet<SidebarActionKind> = new Set<SidebarActionKind>(["compose", "customize"]);
 
-/** What a prompt dialog shows. `build` returns the prompt for what the owner typed. */
-export interface TextPromptSpec {
-  readonly title: string;
-  readonly placeholder: string;
-  readonly build: (want: string) => string;
-}
-
-/** The customization dialog for a prompt that is built from text: the same layout, markers and copy flow. */
-export function TextPromptDialog(
-  props: TextPromptSpec & { readonly open: boolean; readonly onOpenChange: (open: boolean) => void },
-) {
-  const [want, setWant] = useState("");
-  const [copy, setCopy] = useState<Copy>("idle");
-  const output = useRef<HTMLTextAreaElement>(null);
-  const wantId = useId();
-  const promptId = useId();
-  const text = props.build(want);
-
-  const copyPrompt = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopy("copied");
-    } catch {
-      // No clipboard access (an older webview, or a browser that refuses): select the text for a manual copy.
-      output.current?.focus();
-      output.current?.select();
-      setCopy("failed");
-    }
-  };
-
-  return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(open) => {
-        props.onOpenChange(open);
-        if (!open) setCopy("idle");
-      }}
-    >
-      <DialogContent data-prompt-dialog="">
-        <DialogHeader>
-          <DialogTitle>{props.title}</DialogTitle>
-          <DialogDescription>
-            A prompt for your own agent. The dashboard changes nothing and sends nothing: copy it and paste it into your
-            agent.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={wantId} className="text-sm font-medium">
-            What do you want? <span className="font-normal text-muted-foreground">(optional)</span>
-          </label>
-          <Textarea
-            id={wantId}
-            value={want}
-            onChange={(e) => {
-              setWant(e.target.value);
-              setCopy("idle");
-            }}
-            rows={2}
-            placeholder={props.placeholder}
-          />
-        </div>
-        <div className="flex min-h-0 flex-col gap-1.5">
-          <label htmlFor={promptId} className="text-sm font-medium">
-            The prompt
-          </label>
-          <Textarea
-            id={promptId}
-            ref={output}
-            readOnly
-            value={text}
-            rows={12}
-            data-prompt=""
-            className="bg-muted/50 font-mono text-xs leading-relaxed"
-          />
-        </div>
-        <DialogFooter>
-          <span role="status" className="mr-auto text-sm text-muted-foreground">
-            {copy === "copied"
-              ? "Copied. Paste it into your agent."
-              : copy === "failed"
-                ? "Couldn't copy: the prompt is selected, copy it with your keyboard."
-                : ""}
-          </span>
-          <Button onClick={copyPrompt}>Copy prompt</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 type OpenPrompt = (spec: TextPromptSpec) => void;
+
+/** Re-exported: the dialog lives in TextPromptDialog.tsx, shared with PromptDialog. */
+export { TextPromptDialog, type TextPromptSpec };
 
 const HostContext = createContext<OpenPrompt | null>(null);
 
