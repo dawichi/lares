@@ -1,5 +1,6 @@
 /** Parses a framework YAML file (manifest, module.yaml): YAML 1.2 core schema, unique keys, a mapping at the root. */
 import { isMap, parseDocument, stringify } from "yaml";
+import { yamlFailure } from "./frontmatter.ts";
 import { normalizeText } from "./text.ts";
 
 export type YamlMappingResult =
@@ -14,7 +15,12 @@ export function parseYamlMapping(text: string): YamlMappingResult {
     return { ok: false, message: `Invalid YAML (${error.code})`, ...(line !== undefined ? { line } : {}) };
   }
   if (!isMap(doc.contents)) return { ok: false, message: "Must be a key/value mapping" };
-  return { ok: true, value: doc.toJS() as Record<string, unknown> };
+  // Valid syntax can still fail to convert (an alias to no anchor, too many aliases): an invalid file, not a crash.
+  try {
+    return { ok: true, value: doc.toJS({ maxAliasCount: 100 }) as Record<string, unknown> };
+  } catch (error) {
+    return { ok: false, message: `Invalid YAML: ${yamlFailure(error)}` };
+  }
 }
 
 /** Change only release-owned manifest fields, retaining comments and the original local settings. */

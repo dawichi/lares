@@ -101,9 +101,12 @@ The password never appears in argv, in an environment variable, in a log or in a
 
   | OS | Lookup command |
   |---|---|
-  | macOS | `security find-generic-password -s lares-restic -a lares/<vault>/<target> -w` |
-  | Linux | `secret-tool lookup service lares-restic account lares/<vault>/<target>` |
-  | Windows | Encoded PowerShell calling `CredRead` on the generic credential `lares-restic:lares/<vault>/<target>` |
+  | macOS | `security find-generic-password -s lares-restic -a <account> -w` |
+  | Linux | `secret-tool lookup service lares-restic account <account>` |
+  | Windows | Encoded PowerShell calling `CredRead` on the generic credential `lares-restic:<account>` |
+
+- **The account** is `lares/<vault>/<target>/<hash>`, where `<hash>` is the first 128 bits of the SHA-256 of the target's repository address as `manifest.yaml` lists it, as 32 hex digits (since v0.6.0). A shorter hash could be made to collide with another repository's, which would replace that password. The password belongs to the repository: two vaults with the same name and the same target name but different repositories have two entries, so setting up one never replaces the other's password. The entry doesn't depend on the vault's folder, so moving the vault keeps it. `init` writes only this entry: it never replaces the older one below, another repository's, or another target's. Running it again for the same repository replaces that entry, after the password just typed has opened the repository.
+- **Entries from before v0.6.0** were `lares/<vault>/<target>`, shared by every vault with that name. Lares never writes that entry again, but still reads it: when a target's own entry doesn't open its repository, `run` and `check` try the older one, back up with it if it works and say so. `lares backup init <target>` (the reconnect form, with the password) then stores the password under the target's own entry. The older entry stays in the store: Lares never deletes a password, so remove it yourself once no vault on the machine uses it. If neither entry opens the repository (another vault with the same name may have replaced the older one before v0.6.0), the run fails, changes nothing and names that command.
 
 - **Every Restic run gets a scrubbed environment.** All `RESTIC_*` variables except `RESTIC_CACHE_DIR` are removed, so another Restic setup on the same machine (its repository, password or password file) is never used.
 - **`lares backup` refuses a `--password` argument.**
@@ -111,6 +114,15 @@ The password never appears in argv, in an environment variable, in a log or in a
 ## Test restore
 
 Lares restores the snapshot it just made into a new private temporary folder outside the vault. It compares every file (bytes and executable bit) and symlink with the vault, then deletes the folder.
+
+- **Interrupted checks.** The folder holds a decrypted copy of the vault, so it is also deleted when the check is interrupted by Ctrl+C, a closed terminal or the scheduler stopping the job (`SIGINT`, `SIGHUP`, `SIGTERM`). The signal may reach only `lares backup` (the scheduler or `kill` stopping the job), and Restic would then go on writing the copy after the deletion. So Lares first sends the same signal to that one Restic process, waits up to 5 s for it to end, then sends `SIGKILL` and waits up to 2 s more. Only once it is gone does Lares delete the folder: the restored copy first, the marker last, so a folder that can't be deleted whole keeps its marker. If Restic may still be running, or the deletion fails, the folder and its marker stay and Lares prints a warning naming it; the next check deletes it once nothing writes to it. Either way the signal handlers are removed and the process then ends by that signal, as before. A second signal during this cleanup waits for it (at most about 7 s).
+- **Leftovers of a hard stop** (a kill, a crash, a power cut) are removed by the next test restore. Each folder carries a `.lares-restore.json` marker: process ID, host name, vault and time, plus Restic's process ID once it has started. Lares removes a sibling of its new folder only when all of these hold:
+  - same name prefix and length (`lares-restore-XXXXXX` in the system temporary folder), and a directory owned by the current user and private to them (`0700`);
+  - a marker that is a small regular file of that user (not a symlink) with exactly Lares's fields, each well formed, for this host;
+  - neither the check's process ID nor Restic's still runs;
+  - the folder holds only the marker and a `restore` directory (not a symlink).
+
+  Removal deletes only the `restore` directory, then the marker, then the empty folder. The check reports every other folder with that name and leaves it in place: one with no marker or an unexpected marker or contents (left before v0.6.0, for example: check it and delete it yourself), one marked by another machine, and one whose Restic process may still be running (the next check tries again). A folder whose check still runs is not reported. Other folders, and files or symlinks with that name, are never looked at.
 
 - **Files changed after the snapshot started** (vault modification time) can't be compared. They are counted and reported, not treated as failures, so a backup made while the user or an agent is working still verifies.
 - **A file deleted since the snapshot** is not a failure.
@@ -143,13 +155,18 @@ Agents can't write the status file: `lares hook pre-write` denies it, as it does
 
 ## Scheduler
 
-`lares backup schedule` writes one definition. Each runs the vault's shim with `backup run --notify` daily, and runs a missed run at the next start.
+`lares backup schedule` writes one definition. Each runs the vault's shim with `backup run --notify` daily, and runs a missed run at the next start. `<id>` below is `<vault>-<key>`, where `<key>` is 32 hex digits: the first 128 bits of the SHA-256 of the vault's folder with symlinks resolved (since v0.6.0). Two vaults with the same name get two schedules; two paths to one folder (a symlink, a different spelling of its case on a case-insensitive disk) get one.
 
 | OS | Files | Activation (run by the user) |
 |---|---|---|
-| macOS | `~/Library/LaunchAgents/lares.backup.<vault>.plist` (output to `.lares/state/backup.log`) | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/lares.backup.<vault>.plist` |
-| Linux | `~/.config/systemd/user/lares-backup-<vault>.service` and `.timer` (`Persistent=true`) | `systemctl --user daemon-reload && systemctl --user enable --now lares-backup-<vault>.timer` |
-| Windows | `%LOCALAPPDATA%\lares\backup-<vault>.xml` (UTF-16, `StartWhenAvailable`) | `schtasks /Create /TN "Lares\backup-<vault>" /XML "%LOCALAPPDATA%\lares\backup-<vault>.xml" /F` |
+| macOS | `~/Library/LaunchAgents/lares.backup.<id>.plist` (output to `.lares/state/backup.log`) | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/lares.backup.<id>.plist` |
+| Linux | `~/.config/systemd/user/lares-backup-<id>.service` and `.timer` (`Persistent=true`) | `systemctl --user daemon-reload && systemctl --user enable --now lares-backup-<id>.timer` |
+| Windows | `%LOCALAPPDATA%\lares\backup-<id>.xml` (UTF-16, `StartWhenAvailable`) | `schtasks /Create /TN "Lares\backup-<id>" /XML "%LOCALAPPDATA%\lares\backup-<id>.xml" /F` |
+
+- **Never another vault's.** Before writing, Lares reads the working directory of any definition already at the path. It rewrites only one that runs this vault's folder. A file that runs another folder, or can't be read, is never replaced: the command fails and writes nothing, and you remove the file yourself if it is unused.
+- **Definitions from before v0.6.0** are named after the vault only (`lares.backup.<vault>`, `lares-backup-<vault>`, `Lares\backup-<vault>`). One that runs this vault is updated in place and keeps its name, so the vault never gets two daily jobs; the printed activation command uses that name. One that runs another vault with the same name is left unchanged and named in the output. If both the old and the new definition of this vault exist, the new one is updated and the output prints the command that removes the old one.
+- **After moving a vault.** The key follows the folder, so `lares backup schedule` in the new place writes a new definition and the old one stays: its job runs a folder that is gone and fails every day. Lares lists the definitions of the same vault name in the scheduler folder and reports, without changing any: those that run a folder that no longer exists (with the command that removes each), those that run this same vault under another name (it would back up twice a day), and those it can't read. Definitions that run another existing folder (another vault with the same name) are not mentioned, apart from one from before v0.6.0. Deactivate and remove the old ones yourself; Lares never does.
+- **Linux:** `WorkingDirectory=` holds the vault path as written, only with `%` written `%%`. systemd removes no quotes in that setting, so the quoted form written before v0.6.0 was not an absolute path and the unit could not start (#11): run `lares backup schedule` again, then the activation command. A vault folder that the setting can't hold (a control character, a backslash, a leading or trailing space) is refused before anything is written. `ExecStart=` and `Environment=` stay quoted; only `ExecStart=` doubles `$`.
 
 The job's PATH holds the folders of Bun and Restic. On failure, the OS notification is sent with `osascript` (macOS), `notify-send` (Linux) or a PowerShell toast (Windows).
 
@@ -188,6 +205,7 @@ The `lares` command on `PATH` is a launcher that `/setup` writes, outside the va
 | Repository corruption | Monthly `check` and test restore | Restore from another target; re-initialize the target |
 | Lost password | Can't open the repository | That target is unrecoverable. This is why paper copies and several targets exist |
 | Scheduler not running | `backup.stale` | Run `lares backup schedule` and activate it again |
+| A check was killed during its test restore | The next check removes the marked folder, or names an unmarked one | Delete any folder it names yourself: it may hold a decrypted copy |
 | External backup stops running, fails or can't be restored | Not detected: `backup.external` only repeats that Lares can't see it | Check the tool yourself, and test a restore now and then. `lares backup init` switches to backups Lares verifies |
 
 ## Verification
@@ -195,7 +213,10 @@ The `lares` command on `PATH` is a launcher that `/setup` writes, outside the va
 - **`bun run test`:**
   - the external mode: parsing, the description rules, the doctor message, switching in each direction and the commands' refusals, in `core/test/backup.test.ts`, `cli/test/backup.test.ts` and `tests/setup.test.ts`; none of them runs Restic or touches a credential store or scheduler for it;
   - unit tests with a fake Restic, a fake credential store and a fake notifier, which check that the password never reaches argv or any environment value;
-  - the scheduler definitions and the credential-store and notification commands, as text.
+  - the scheduler definitions and the credential-store and notification commands, as text;
+  - vaults with the same name (#10): two vaults share one fake store and one schedule folder, and neither replaces the other's password or definition; the credential hash against SHA-256 for every padding length, and `init` leaving the older, another repository's and another target's entries alone; a symlink to a vault shares its schedule; the old place's definition is reported, not changed (Linux, macOS and Windows file names); a pre-v0.6.0 entry is read and never written, and `init` moves it; pre-v0.6.0 definitions of this vault are updated in place and another vault's are left as they are (macOS, Linux and Windows text);
+  - the unquoted systemd `WorkingDirectory=` (#11) and the folders it refuses. `systemd-analyze verify` has not been run on a generated unit yet: that is part of the Linux check by a person (LARES-082);
+  - test-restore folders: the marker, the sweep's rules (only marked, dead, this host's folders), and a child process interrupted by each signal.
 - **`bun run e2e:setup` (CI, Linux):**
   - the pinned Restic release in a temporary `HOME`, with the repository and its cache in the temporary directory and a throwaway password in a 0600 test store outside the vault;
   - `init`, `run`, then an independent `restic restore` compared with the vault byte for byte;

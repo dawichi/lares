@@ -31,7 +31,8 @@ function vault(views: Record<string, string>, extra: string, pages: Record<strin
     ],
   ]);
   for (const [name, placement] of Object.entries(views)) {
-    files.set(`.lares/views/${name}.view.yaml` as VaultPath, view(placement));
+    // A value with a line break is a whole view file; otherwise it is the placement of a table view.
+    files.set(`.lares/views/${name}.view.yaml` as VaultPath, placement.includes("\n") ? placement : view(placement));
   }
   for (const [file, text] of Object.entries(pages)) files.set(`areas/car/pages/${file}` as VaultPath, text);
   return files;
@@ -51,7 +52,7 @@ const fence = (names: string[], info = "lares-view") => `${FENCE}${info}\n${name
 const pageIssues = (snapshot: ReturnType<typeof buildSnapshot>) =>
   snapshot.issues.filter((i) => i.code.startsWith("framework.page-"));
 const viewNames = (blocks: readonly PageBlock[]) =>
-  blocks.map((b) => (b.kind === "views" ? b.views.map((v) => v.name) : b.label));
+  blocks.map((b) => (b.kind === "views" ? b.views.map((v) => v.name) : b.kind === "text" ? b.label : `<${b.kind}>`));
 
 describe("readPages", () => {
   test("reads valid entries in order and skips what is not a safe file name", () => {
@@ -88,10 +89,10 @@ describe("readPages", () => {
   });
 
   test("labels that share one address name both tabs, and the first keeps the page", () => {
-    const { pages, problems } = readPages({ pages: { 日本: "a.md", 中国: "b.md" } });
-    expect(pages.map((p) => [p.key, p.file])).toEqual([["日本", "a.md"]]);
+    const { pages, problems } = readPages({ pages: { "Car costs": "a.md", "Car-costs": "b.md" } });
+    expect(pages.map((p) => [p.key, p.file])).toEqual([["Car costs", "a.md"]]);
     expect(problems.map((p) => p.message)).toEqual([
-      'Tabs "日本" and "中国" share one address (tab): the page of "日本" is used',
+      'Tabs "Car costs" and "Car-costs" share one address (car-costs): the page of "Car costs" is used',
     ]);
   });
 
@@ -190,9 +191,9 @@ describe("parsePageBody", () => {
     });
   });
 
-  test("the default is two columns, and `2` is the same", () => {
+  test("no number is the area page's own grid (auto), and `2` is two side by side", () => {
     const [a, b] = parsePageBody(`${fence(["a"])}\n${fence(["b"], "lares-view 2")}`).segments;
-    expect([a, b].map((s) => (s?.kind === "views" ? s.columns : 0))).toEqual([2, 2]);
+    expect([a, b].map((s) => (s?.kind === "views" ? s.columns : 0))).toEqual(["auto", 2]);
   });
 
   test("a bad column count, a bad name, a third name and an empty block are reported and skipped", () => {
@@ -278,7 +279,7 @@ describe("composePage", () => {
     const body = `## Intro\n\ntext\n\n${fence(["c-cost"])}\n\n## After\n\n${fence(["a-cost"], "lares-view 1")}`;
     const blocks = composePage(body, costs());
     expect(viewNames(blocks)).toEqual(["Intro", ["c-cost"], "After", ["a-cost"], ["b-cost"]]);
-    expect(blocks.map((b) => (b.kind === "views" ? b.columns : 0))).toEqual([0, 2, 0, 1, 2]);
+    expect(blocks.map((b) => (b.kind === "views" ? b.columns : 0))).toEqual([0, "auto", 0, 1, "auto"]);
   });
 
   test("the appended views follow view_order", () => {
@@ -374,7 +375,7 @@ describe("areaTabs with pages", () => {
     const long = "T".repeat(41);
     const files = vault(
       VIEWS,
-      `tabs: [日本]\npages:\n  日本: a.md\n  中国: b.md\n  ${long}: c.md\n  Costs: shared.md\n  Other: SHARED.md\n`,
+      `tabs: [Car costs]\npages:\n  Car costs: a.md\n  Car-costs: b.md\n  ${long}: c.md\n  Costs: shared.md\n  Other: SHARED.md\n`,
       { "a.md": "x", "b.md": "x", "c.md": "x", "shared.md": "x" },
     );
     const snapshot = buildSnapshot(files);
@@ -385,7 +386,7 @@ describe("areaTabs with pages", () => {
       "framework.page-invalid",
     ]);
     expect(messages.every((m) => m[1] === "areas/car/status.md")).toBe(true);
-    expect(messages[0]?.[2]).toContain('Tabs "日本" and "中国" share one address');
+    expect(messages[0]?.[2]).toContain('Tabs "Car costs" and "Car-costs" share one address');
     expect(messages[1]?.[2]).toContain("at most 40");
     expect(messages[2]?.[2]).toContain('Tabs "Costs" and "Other" name the same file');
   });
@@ -491,9 +492,12 @@ describe("doctor warnings for pages", () => {
   });
 
   test("a label that opens the tab of another label is warned about", () => {
-    const snapshot = buildSnapshot(vault(VIEWS, "tabs: [日本]\npages: { 中国: a.md }\n", { "a.md": "x" }));
+    const snapshot = buildSnapshot(vault(VIEWS, "tabs: [Car costs]\npages: { Car-costs: a.md }\n", { "a.md": "x" }));
     expect(pageIssues(snapshot).map((i) => [i.code, i.message])).toEqual([
-      ["framework.page-invalid", 'Tab "中国" opens the same tab as "日本" (address tab): the page is used there'],
+      [
+        "framework.page-invalid",
+        'Tab "Car-costs" opens the same tab as "Car costs" (address car-costs): the page is used there',
+      ],
     ]);
     // Only letter case apart: the same tab by the owner's own rule, no warning.
     expect(
@@ -533,5 +537,153 @@ describe("doctor warnings for pages", () => {
     expect(snapshot.issues.some((i) => i.code === "note.unknown-type" && i.path === "areas/car/pages/costs.md")).toBe(
       true,
     );
+  });
+});
+
+describe("page layout (v0.6.0): lares-columns and lares-card", () => {
+  const STAT = (placement: string) =>
+    `title: Fill-ups\nplacement: ${placement}\nsource:\n  notes: { type: status }\nstat:\n  tiles:\n    - { label: Notes, aggregate: count }\n`;
+  const LAYOUT_VIEWS = {
+    ...VIEWS,
+    "s-cost": STAT("{ area: car, tab: Costs }"),
+    "s-other": STAT("{ area: home }"),
+  };
+  const costsOf = () =>
+    areaTabs(buildSnapshot(vault(LAYOUT_VIEWS, "")), "car").find((t) => t.slug === "costs")?.views ?? [];
+  const COLS = "````";
+  const columns = (info: string, first: string, second: string) => `${COLS}${info}\n${first}\n:::\n${second}\n${COLS}`;
+  const issuesOf = (page: string) =>
+    pageIssues(buildSnapshot(vault(LAYOUT_VIEWS, "pages: { Costs: costs.md }\n", { "costs.md": page }))).map((i) => [
+      i.code,
+      i.line,
+    ]);
+
+  test("a legacy page reads exactly as before: no new block kind appears", () => {
+    const body = `## Intro\n\n${fence(["s-cost", "a-cost"])}\n\nText`;
+    const blocks = composePage(body, costsOf());
+    expect(blocks.map((b) => b.kind)).toEqual(["text", "views", "text", "views"]);
+    expect(blocks[1]).toMatchObject({ kind: "views", columns: "auto" });
+  });
+
+  test("two columns hold text, a lares-view block and a card, in reading order", () => {
+    const body = columns(
+      "lares-columns 1:2",
+      `## Fuel\n\nNotes on fuel.\n\n${fence(["a-cost"], "lares-view 1")}`,
+      `${fence(["s-cost", "b-cost"], "lares-card")}\n\nAfter the card.`,
+    );
+    const { problems } = parsePageBody(body);
+    expect(problems).toEqual([]);
+    const blocks = composePage(body, costsOf());
+    expect(viewNames(blocks)).toEqual(["<columns>", ["c-cost"]]);
+    const [layout] = blocks;
+    if (layout?.kind !== "columns") throw new Error("expected columns");
+    expect(layout.ratio).toBe("1:2");
+    expect(viewNames(layout.columns[0])).toEqual(["Fuel", ["a-cost"]]);
+    expect(viewNames(layout.columns[1])).toEqual(["<card>", "Notes"]);
+    expect(layout.columns[1][0]).toMatchObject({ kind: "card", stat: { name: "s-cost" }, table: { name: "b-cost" } });
+  });
+
+  test("the widths default to equal, and other widths are warned about and ignored", () => {
+    const parse = (info: string) => parsePageBody(columns(info, "a", "b"));
+    expect(parse("lares-columns").segments[0]).toMatchObject({ kind: "columns", ratio: "1:1" });
+    expect(parse("lares-columns 2:1").segments[0]).toMatchObject({ kind: "columns", ratio: "2:1" });
+    const bad = parse("lares-columns 3:1");
+    expect(bad.segments[0]).toMatchObject({ kind: "columns", ratio: "1:1" });
+    expect(bad.problems.map((p) => p.line)).toEqual([1]);
+  });
+
+  test("a ::: inside fenced code is not the break, and a later ::: stays text", () => {
+    const body = [`${COLS}lares-columns`, "```text", ":::", "```", "left", ":::", "right", ":::", "more", COLS].join(
+      "\n",
+    );
+    const [layout] = parsePageBody(body).segments;
+    if (layout?.kind !== "columns") throw new Error("expected columns");
+    expect(layout.parts[0].map((s) => (s.kind === "text" ? s.text : s.kind))).toEqual(["```text\n:::\n```\nleft"]);
+    expect(layout.parts[1].map((s) => (s.kind === "text" ? s.text : s.kind))).toEqual(["right\n:::\nmore"]);
+  });
+
+  test("columns without a break are one column, with a warning, and lose no view", () => {
+    const body = `${COLS}lares-columns\n${fence(["a-cost"])}\n${COLS}`;
+    const { segments, problems } = parsePageBody(body);
+    expect(problems.map((p) => p.line)).toEqual([1]);
+    expect(segments[0]).toMatchObject({ kind: "columns", parts: [[{ kind: "views" }], []] });
+    expect(composePage(body, costsOf()).flatMap((b) => (b.kind === "columns" ? viewNames(b.columns[0]) : []))).toEqual([
+      ["a-cost"],
+    ]);
+  });
+
+  test("columns do not nest: an inner lares-columns is text, and its views follow after the page", () => {
+    const inner = `${COLS}lares-columns\n${fence(["a-cost"])}\n:::\nx\n${COLS}`;
+    const body = `\`\`\`\`\`lares-columns\n${inner}\n:::\nright\n\`\`\`\`\``;
+    const { segments, problems } = parsePageBody(body);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]?.message).toContain("cannot hold another one");
+    const [layout] = segments;
+    if (layout?.kind !== "columns") throw new Error("expected columns");
+    expect(layout.parts[0].map((s) => s.kind)).toEqual(["text"]);
+    const blocks = composePage(body, costsOf());
+    expect(blocks.at(-1)).toMatchObject({ kind: "views", columns: "auto" });
+    expect(viewNames(blocks).at(-1)).toContain("a-cost");
+  });
+
+  test("an outer fence no longer than the inner ones is warned about, with a hint, and stays safe", () => {
+    const body = `${FENCE}lares-columns\n${fence(["a-cost"])}\n:::\nright\n${FENCE}`;
+    const { problems } = parsePageBody(body);
+    expect(problems.some((p) => p.message.includes("give the outer fence more marks"))).toBe(true);
+    // Every view is still shown somewhere.
+    const shown = composePage(body, costsOf()).flatMap(function names(b): string[] {
+      if (b.kind === "views") return b.views.map((v) => v.name);
+      if (b.kind === "card") return [b.stat.name, b.table.name];
+      if (b.kind === "columns") return [...b.columns[0], ...b.columns[1]].flatMap(names);
+      return [];
+    });
+    expect(shown.toSorted()).toEqual(["a-cost", "b-cost", "c-cost", "s-cost"]);
+  });
+
+  test("a card of the wrong kinds, of one view or with a broken name shows what it found as plain views", () => {
+    const wrong = composePage(fence(["a-cost", "s-cost"], "lares-card"), costsOf());
+    expect(wrong[0]).toMatchObject({ kind: "views", columns: "auto" });
+    expect(viewNames(wrong)[0]).toEqual(["a-cost", "s-cost"]);
+    const one = composePage(fence(["s-cost"], "lares-card"), costsOf());
+    expect(viewNames(one)[0]).toEqual(["s-cost"]);
+    const broken = composePage(fence(["s-other", "b-cost"], "lares-card"), costsOf());
+    expect(viewNames(broken)[0]).toEqual(["b-cost"]);
+    expect(viewNames(broken).at(-1)).toEqual(["a-cost", "c-cost", "s-cost"]);
+  });
+
+  test("a card is placed once: a repeat elsewhere is a duplicate", () => {
+    const body = `${fence(["s-cost", "b-cost"], "lares-card")}\n${fence(["b-cost"])}`;
+    expect(viewNames(composePage(body, costsOf()))).toEqual(["<card>", ["a-cost", "c-cost"]]);
+  });
+
+  test("explicit lares-view 2 keeps a stat beside a table", () => {
+    const blocks = composePage(fence(["s-cost", "a-cost"], "lares-view 2"), costsOf());
+    expect(blocks[0]).toMatchObject({ kind: "views", columns: 2 });
+  });
+
+  test("doctor reports layout problems on their line of the file, as warnings", () => {
+    expect(issuesOf(columns("lares-columns", fence(["s-cost", "a-cost"], "lares-card"), "x"))).toEqual([]);
+    const page = [
+      columns("lares-columns 5:1", fence(["a-cost", "s-cost"], "lares-card"), fence(["nope", "x-other"], "lares-card")),
+      fence(["s-cost", "b-cost", "c-cost"], "lares-card extra"),
+      `${COLS}lares-columns\nno break\n${COLS}`,
+    ].join("\n");
+    expect(issuesOf(page)).toEqual([
+      ["framework.page-block-invalid", 1], // widths 5:1
+      ["framework.page-block-invalid", 12], // a card takes no options
+      ["framework.page-block-invalid", 15], // a third name in a card
+      ["framework.page-block-invalid", 17], // no ::: break
+      ["framework.page-block-invalid", 2], // a table then a stat: plain views
+      ["framework.page-view-unknown", 8],
+      ["framework.page-view-misplaced", 9],
+      ["framework.page-view-duplicate", 13], // s-cost is already placed by the first card
+    ]);
+    const snapshot = buildSnapshot(vault(LAYOUT_VIEWS, "pages: { Costs: costs.md }\n", { "costs.md": page }));
+    expect(pageIssues(snapshot).every((i) => i.severity === "warning")).toBe(true);
+  });
+
+  test("a withheld page is never read for layout blocks either", () => {
+    const page = `---\nprivate: true\n---\n${columns("lares-columns 9:9", fence(["nope"], "lares-card"), "")}`;
+    expect(issuesOf(page)).toEqual([["framework.page-withheld", undefined]]);
   });
 });

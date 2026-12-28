@@ -135,7 +135,9 @@ function describe(route: Route, { snapshot, files }: LabelContext): string {
       const text = files.get(route.path as VaultPath);
       const fallback = humanize(route.path.split("/").at(-1) ?? route.path);
       if (text === undefined) return fallback;
-      return leadingTitle(parseMarkdown(route.path as VaultPath, text).body) ?? fallback;
+      const parsed = parseMarkdown(route.path as VaultPath, text);
+      // Unreadable frontmatter may mark the note private: its heading is not used as a label.
+      return parsed.issues.length > 0 ? fallback : (leadingTitle(parsed.body) ?? fallback);
     }
     case "data":
       return route.name ?? "Raw data";

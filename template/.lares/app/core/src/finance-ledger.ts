@@ -9,6 +9,7 @@ import {
   divideDecimal,
   formatFixed,
   negateDecimal,
+  parseDecimal,
   sumDecimals,
   ZERO,
 } from "./decimal.ts";
@@ -46,8 +47,12 @@ export function ledgerIssues(datasets: ReadonlyMap<string, DatasetRecord>): Data
   if (transactions === undefined) return [];
   const issues: DataIssue[] = [];
   const accounts = new Map(rowsOf(datasets, "accounts").map((r) => [str(r, "id"), r]));
-  const currency = (account: string | undefined) =>
-    account === undefined ? undefined : str(accounts.get(account) as DatasetRow, "currency");
+  // An account that isn't there (a mistyped reference, or a row too invalid to read) has no currency: the foreign
+  // key and the schema report it, and this check goes on without it.
+  const currency = (account: string | undefined) => {
+    const row = account === undefined ? undefined : accounts.get(account);
+    return row === undefined ? undefined : str(row, "currency");
+  };
   const tx = transactions.rows ?? [];
   const byId = new Map(tx.map((r) => [str(r, "id"), r]));
 
@@ -359,6 +364,14 @@ export interface BudgetTransaction {
   readonly line: number;
 }
 
+/**
+ * Spending in these transactions, net of refunds: the amounts negated and added, so money back lowers it
+ * (`-640.00` and `100.00` make `540.00`). Exact decimal arithmetic; a refund alone is negative.
+ */
+export function netSpending(items: readonly Pick<BudgetTransaction, "amount">[]): string {
+  return money(negateDecimal(sumDecimals(items.map((t) => parseDecimal(t.amount) ?? ZERO))));
+}
+
 /** What a limit is set on: a budget (`budgets`), or a single category (`monthly_limit`). */
 export interface LimitRef {
   readonly source: "budget" | "category";
@@ -504,10 +517,13 @@ function readLimits(snapshot: VaultSnapshot): { limits: Limit[]; chains: Map<str
     const own = ofBudget.get(str(c, "budget"));
     const chain: Limit[] = own === undefined ? [] : [own, ...own.above];
     for (const l of chain) ofBudget.get(l.id)?.categories.add(id);
-    if (chain[0]?.kind === "excluded") excluded.add(id);
+    const isExcluded = chain[0]?.kind === "excluded";
+    if (isExcluded) excluded.add(id);
     const limit = dec(c, "monthly_limit");
     const currency = str(c, "currency");
-    if (limit !== undefined && currency !== undefined) {
+    // Not budgeted on purpose: the category's own limit is ignored too, whether its budget or the budget's parent
+    // is the excluded one.
+    if (!isExcluded && limit !== undefined && currency !== undefined) {
       const kind = chain[0]?.kind === "fixed" ? "fixed" : "variable";
       const single: Limit = {
         source: "category",

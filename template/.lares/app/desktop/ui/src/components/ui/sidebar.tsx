@@ -108,6 +108,15 @@ export function SidebarProvider(props: {
   );
 }
 
+/**
+ * Whether a click inside the navigation goes to a page. On a narrow window the navigation is a panel over the page,
+ * so choosing a page must close it; a button that only shows or hides a group's pages keeps it open.
+ */
+export function opensPage(target: EventTarget | null): boolean {
+  const element = target as { closest?: (selector: string) => unknown } | null;
+  return typeof element?.closest === "function" && element.closest("a[href]") !== null;
+}
+
 export function Sidebar(props: { readonly label: string; readonly children: ReactNode }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar();
   if (isMobile) {
@@ -119,7 +128,15 @@ export function Sidebar(props: { readonly label: string; readonly children: Reac
         >
           <SheetTitle className="sr-only">Navigation</SheetTitle>
           <SheetDescription className="sr-only">The dashboard's sections.</SheetDescription>
-          <nav aria-label={props.label} data-sidebar="" className="flex h-full w-full flex-col">
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: delegated from the links inside, and a link's keyboard activation is a click too */}
+          <nav
+            aria-label={props.label}
+            data-sidebar=""
+            className="flex h-full w-full flex-col"
+            onClick={(event) => {
+              if (opensPage(event.target)) setOpenMobile(false);
+            }}
+          >
             {props.children}
           </nav>
         </SheetContent>

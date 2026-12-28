@@ -64,7 +64,7 @@ import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
 import { TableView } from "./Data.tsx";
-import { ViewChart } from "./ViewKinds.tsx";
+import { StatTableCard, ViewChart } from "./ViewKinds.tsx";
 
 const HIDDEN_FIELDS = new Set(["type", "area", "updated", "summary", "tabs", "view_order", "pages", "icon", "color"]);
 
@@ -121,55 +121,77 @@ function useLinks(from: string): LinkResolver {
   }, [state, from]);
 }
 
-/** A view on an area page: the chart in a card, with "Customize this view" in its menu. */
-function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
+/**
+ * A view's actions on an area page: expand it on its own page, then a menu with "Customize this view" and the
+ * sidebar pin. Every view has its own, whether it stands alone (`AreaView`) or is half of a card (`AreaPageCard`).
+ */
+export function AreaViewMenu(props: { readonly view: ViewRecord }) {
   const [open, setOpen] = useState(false);
   return (
-    <section aria-label={props.view.title} data-page-block={props.view.title} data-page-kind="view">
-      <ViewChart
-        view={props.view}
-        snapshot={props.snapshot}
-        heading
-        menu={
-          <div className="flex shrink-0 items-center gap-0.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" asChild>
-                  <a
-                    href={href({ view: "views", name: props.view.name })}
-                    aria-label={`Open ${props.view.title} on its own`}
-                    data-expand-view={props.view.name}
-                  >
-                    <Maximize2 aria-hidden="true" size={16} />
-                  </a>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Expand view</TooltipContent>
-            </Tooltip>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`More for ${props.view.title}`}>
-                  <Ellipsis aria-hidden="true" size={16} />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => setOpen(true)}>
-                  <Sparkles aria-hidden="true" />
-                  Customize this view
-                </DropdownMenuItem>
-                <SidebarAction
-                  route={routeParam(href({ view: "views", name: props.view.name }))}
-                  label={props.view.title}
-                  action="pin"
-                  menu
-                />
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        }
-      />
+    <div className="flex shrink-0 items-center gap-0.5">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon-sm" asChild>
+            <a
+              href={href({ view: "views", name: props.view.name })}
+              aria-label={`Open ${props.view.title} on its own`}
+              data-expand-view={props.view.name}
+            >
+              <Maximize2 aria-hidden="true" size={16} />
+            </a>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Expand view</TooltipContent>
+      </Tooltip>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`More for ${props.view.title}`}>
+            <Ellipsis aria-hidden="true" size={16} />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setOpen(true)}>
+            <Sparkles aria-hidden="true" />
+            Customize this view
+          </DropdownMenuItem>
+          <SidebarAction
+            route={routeParam(href({ view: "views", name: props.view.name }))}
+            label={props.view.title}
+            action="pin"
+            menu
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
       <PromptDialog target={{ kind: "edit-view", view: props.view.name }} open={open} onOpenChange={setOpen} />
+    </div>
+  );
+}
+
+/** A view on an area page: the chart in a card, with its actions (`AreaViewMenu`). */
+function AreaView(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
+  return (
+    <section aria-label={props.view.title} data-page-block={props.view.title} data-page-kind="view">
+      <ViewChart view={props.view} snapshot={props.snapshot} heading menu={<AreaViewMenu view={props.view} />} />
     </section>
+  );
+}
+
+/**
+ * A `lares-card` block of an area page: one card headed by its stat, with its table as a second section. Both views
+ * keep their own actions, and the card is one block of the page outline (it is labelled by the stat).
+ */
+export function AreaPageCard(props: {
+  readonly stat: ViewRecord;
+  readonly table: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+}) {
+  return (
+    <StatTableCard
+      stat={props.stat}
+      table={props.table}
+      snapshot={props.snapshot}
+      menu={(view) => <AreaViewMenu view={view} />}
+    />
   );
 }
 
@@ -191,7 +213,8 @@ function DataTab(props: { readonly tab: AreaTab; readonly snapshot: VaultSnapsho
   const [selected, setSelected] = useState(0);
   const all = tables(props.snapshot);
   const chosen = props.tab.tables[selected] ?? props.tab.tables[0];
-  const table = all.find((t) => t.kind === chosen?.kind && t.name === chosen.name);
+  // By path: two areas (or an area and the root) may hold registries of one schema.
+  const table = all.find((t) => t.kind === chosen?.kind && t.path === chosen.path);
   return (
     <div className="flex flex-col gap-4" data-area-data="">
       {props.tab.tables.length > 1 && (
@@ -199,14 +222,14 @@ function DataTab(props: { readonly tab: AreaTab; readonly snapshot: VaultSnapsho
           <span className="text-muted-foreground">Table</span>
           <NativeSelect value={String(selected)} onChange={(e) => setSelected(Number(e.target.value))}>
             {props.tab.tables.map((t, i) => (
-              <option key={`${t.kind}/${t.name}`} value={i}>
+              <option key={`${t.kind}/${t.path}`} value={i}>
                 {t.name}
               </option>
             ))}
           </NativeSelect>
         </label>
       )}
-      {table !== undefined && <TableView key={`${table.kind}/${table.name}`} table={table} embedded />}
+      {table !== undefined && <TableView key={`${table.kind}/${table.path}`} table={table} embedded />}
     </div>
   );
 }
@@ -280,6 +303,9 @@ function AreaDetail(props: {
   const pageDeclared =
     current !== undefined && readPages(area.note.frontmatter).pages.some((p) => p.slug === current.slug);
   const renderView = (v: ViewRecord) => <AreaView view={v} snapshot={snapshot} />;
+  const renderCard = (stat: ViewRecord, table: ViewRecord) => (
+    <AreaPageCard stat={stat} table={table} snapshot={snapshot} />
+  );
   const areaRoute = routeParam(href({ view: "areas", area: area.name }));
   const tabRoute = current === undefined ? areaRoute : routeParam(href(areaTabRoute(area.name, tabs, current)));
   const tabName = current === undefined ? area.title : `${area.title}: ${current.label}`;
@@ -334,7 +360,7 @@ function AreaDetail(props: {
           )}
           {pageBlocks !== undefined ? (
             <div className="flex flex-col gap-8" data-area-page={current?.slug} data-page-title={current?.label}>
-              <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} />
+              <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} renderCard={renderCard} />
               {body.trim() !== "" && (
                 // The status note stays one click away on a custom Overview.
                 <details
@@ -356,7 +382,12 @@ function AreaDetail(props: {
                 (current?.views.filter((v) => v.kind === "stat") ?? []).map((v) => (
                   <AreaView key={v.name} view={v} snapshot={snapshot} />
                 ))}
-              {body.trim() === "" ? (
+              {area.unreadable === true ? (
+                <Empty icon={<FileText />} title="Status can't be read">
+                  Lares can't read <code className="font-mono">{area.note.path}</code> as a status note, so nothing of
+                  it is shown. Data issues says why.
+                </Empty>
+              ) : body.trim() === "" ? (
                 <Empty icon={<FileText />}>This status note has no text yet.</Empty>
               ) : (
                 <article data-note-body="" data-page-block="Status note" data-page-kind="markdown">
@@ -381,7 +412,7 @@ function AreaDetail(props: {
         <DataTab tab={current} snapshot={snapshot} />
       ) : pageBlocks !== undefined ? (
         <div data-area-page={current.slug} data-page-title={current.label}>
-          <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} />
+          <AreaPageBlocks blocks={pageBlocks} links={pageLinks} renderView={renderView} renderCard={renderCard} />
         </div>
       ) : current.views.length === 0 && pageDeclared ? (
         <Empty icon={<FileText />} title={`${current.label} has nothing to show`}>
@@ -516,6 +547,18 @@ export function NotePage(props: {
   }
   const parsed = parseMarkdown(props.path as VaultPath, text);
   const fileName = props.path.split("/").at(-1) ?? props.path;
+  // Fail closed: frontmatter that can't be read (invalid, never closed, a malformed --- edge) may mark the note
+  // private, so nothing of it is shown, not even its title. Data issues names the problem.
+  if (parsed.issues.length > 0) {
+    return (
+      <>
+        <PageHeader back={{ href: parent, label: `Back to ${parentLabel}` }} title={humanize(fileName)} />
+        <Empty icon={<FileText />} title="This note can't be shown">
+          Its frontmatter can't be read, so it may be private. Data issues says what to fix.
+        </Empty>
+      </>
+    );
+  }
   const title = leadingTitle(parsed.body) ?? humanize(fileName);
   const summary = typeof parsed.frontmatter?.["summary"] === "string" ? parsed.frontmatter["summary"] : undefined;
   return (

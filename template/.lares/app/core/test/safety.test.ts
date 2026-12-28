@@ -48,6 +48,9 @@ describe("FDE", () => {
 test("severity follows the catalog: only the uncertain or advisory codes are warnings", () => {
   const warnings = Object.keys(SAFETY_CODES).filter((code) => safetyFinding(code as never, "").severity === "warning");
   expect(warnings).toEqual([
+    "safety.source-restored",
+    "safety.nested-repository",
+    "safety.session-pending",
     "safety.sync-unknown",
     "safety.fde-off",
     "safety.fde-unknown",

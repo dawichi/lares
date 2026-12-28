@@ -48,27 +48,133 @@ fn shared_cases() {
     }
 }
 
+/// A fresh folder under the temporary folder (the test run's `TMPDIR`), named for the test.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("lares-settings-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
 #[test]
 fn write_then_read_replaces_the_file() {
     let dir = std::env::temp_dir().join(format!("lares-settings-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    assert_eq!(read_settings(&dir), "{}");
+    assert_eq!(read_settings(&dir).unwrap(), "{}", "no folder: no file yet");
     write_settings(&dir, "{\"theme\":\"dark\"}").unwrap();
-    assert_eq!(read_settings(&dir), "{\"theme\":\"dark\"}");
+    assert_eq!(read_settings(&dir).unwrap(), "{\"theme\":\"dark\"}");
     write_settings(&dir, "{\"theme\":\"light\"}").unwrap();
-    assert_eq!(read_settings(&dir), "{\"theme\":\"light\"}");
+    assert_eq!(read_settings(&dir).unwrap(), "{\"theme\":\"light\"}");
     let names: Vec<_> = fs::read_dir(&dir)
         .unwrap()
         .map(|e| e.unwrap().file_name())
         .collect();
     assert_eq!(names, vec![SETTINGS_FILE], "no temporary file is left");
     assert!(write_settings(&dir, &"x".repeat(5000)).is_err());
-    fs::write(dir.join(SETTINGS_FILE), "x".repeat(5000)).unwrap();
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file that is there but can't be used is an error, never an empty object: the dashboard saves over what it read,
+/// so reading it as `{}` would drop the choices of every brain. Only a missing file is empty.
+#[test]
+fn only_a_missing_file_reads_as_empty() {
+    let dir = scratch("absent");
+    assert_eq!(read_settings(&dir).unwrap(), "{}");
+    assert_eq!(read_settings(&dir.join("not-created")).unwrap(), "{}");
+    // An empty file exists: the text is returned as it is and the caller refuses it as malformed.
+    fs::write(dir.join(SETTINGS_FILE), "").unwrap();
+    assert_eq!(read_settings(&dir).unwrap(), "");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn an_oversized_file_is_an_error_and_is_left_as_it_is() {
+    let dir = scratch("oversized");
+    let path = dir.join(SETTINGS_FILE);
+    let at_limit = format!("{{\"theme\":\"dark\"}}{}", " ".repeat(4096 - 16));
+    assert_eq!(at_limit.len(), 4096);
+    fs::write(&path, &at_limit).unwrap();
     assert_eq!(
-        read_settings(&dir),
-        "{}",
-        "an oversized file reads as empty"
+        read_settings(&dir).unwrap(),
+        at_limit,
+        "4096 bytes is allowed"
     );
+    let over = format!("{at_limit} ");
+    fs::write(&path, &over).unwrap();
+    let error = read_settings(&dir).unwrap_err();
+    assert!(error.contains("4096 bytes"), "{error}");
+    assert!(
+        !error.contains(dir.to_str().unwrap()),
+        "the message names no path: {error}"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), over, "left untouched");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_file_that_is_not_text_or_not_a_file_is_an_error() {
+    let dir = scratch("not-usable");
+    let path = dir.join(SETTINGS_FILE);
+    fs::write(&path, [b'{', 0xff, 0xfe, b'}']).unwrap();
+    let error = read_settings(&dir).unwrap_err();
+    assert!(error.contains("UTF-8"), "{error}");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let error = read_settings(&dir).unwrap_err();
+    assert!(error.contains("can't be read"), "{error}");
+    fs::remove_dir(&path).unwrap();
+    // The config folder itself is a file: the settings file can't be told apart from "missing" and can't be saved.
+    let blocked = dir.join("blocked");
+    fs::write(&blocked, "x").unwrap();
+    assert!(read_settings(&blocked).is_err());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_file_the_system_refuses_is_an_error_and_keeps_its_choices() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("refused");
+    let path = dir.join(SETTINGS_FILE);
+    let text = "{\"theme\":\"dark\",\"sidebar\":\"collapsed\",\"b.0123456789abcdef.zoom\":\"130\"}";
+    fs::write(&path, text).unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let refused = read_settings(&dir);
+    // A process with the right to read anything (root) isn't refused: the case can't be set up there.
+    if fs::read_to_string(&path).is_err() {
+        let error = refused.unwrap_err();
+        assert!(error.contains("can't be read"), "{error}");
+    }
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(
+        read_settings(&dir).unwrap(),
+        text,
+        "the choices, the zoom included, are still there"
+    );
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_brains_zoom_survives_a_read_and_a_rewrite() {
+    use lares_vault_access::settings::brain_zoom;
+    let dir = scratch("zoom");
+    let text = "{\"theme\":\"dark\",\"b.0123456789abcdef.zoom\":\"130\",\"b.fedcba9876543210.zoom\":\"70\"}";
+    write_settings(&dir, text).unwrap();
+    let read = read_settings(&dir).unwrap();
+    let value: Value = serde_json::from_str(&read).unwrap();
+    let zoom = |scope: &str| {
+        brain_zoom(
+            scope,
+            value
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str())),
+        )
+    };
+    assert_eq!(zoom("0123456789abcdef"), 130);
+    assert_eq!(zoom("fedcba9876543210"), 70);
+    assert_eq!(zoom("0000000000000000"), 100, "another brain: the default");
     fs::remove_dir_all(&dir).unwrap();
 }
 

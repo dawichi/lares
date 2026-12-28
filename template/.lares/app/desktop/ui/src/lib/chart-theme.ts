@@ -84,6 +84,13 @@ function timeGroups(rows: readonly ChartRow[], field: string | undefined, unit: 
   return keys.map((k) => (length === 7 ? k.slice(0, 3) : k));
 }
 
+/** The name of a time unit, written as a string (`yearmonth`) or as an object (`{ unit: "yearmonth", step: 2 }`). */
+function timeUnitName(timeUnit: unknown): string | undefined {
+  if (typeof timeUnit === "string") return timeUnit;
+  const unit = isObject(timeUnit) ? timeUnit["unit"] : undefined;
+  return typeof unit === "string" ? unit : undefined;
+}
+
 /** True when an axis shows counts, or a field whose every value is a whole number. */
 export function countsWholeNumbers(channel: Channel | undefined, rows: readonly ChartRow[]): boolean {
   if (channel === undefined || channel.type !== "quantitative") return false;
@@ -280,7 +287,7 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
     const bar = markType(spec["mark"]) === "bar";
     if (bar && discrete(x) && x !== undefined && !discrete(y)) {
       // A time unit groups dates (yearmonth: one bar per month): count and measure the groups, not the dates.
-      const unit = typeof x["timeUnit"] === "string" ? x["timeUnit"] : undefined;
+      const unit = timeUnitName(x["timeUnit"]);
       const values = unit === undefined ? distinct(rows, x.field) : timeGroups(rows, x.field, unit);
       // The chart keeps the container's width; each bar is capped instead of filling its band.
       const slot = o.width / Math.max(values.length, 1);
@@ -302,11 +309,19 @@ export function themedSpec(chart: Readonly<Json>, rows: readonly ChartRow[], o: 
         if (mark["height"] === undefined) spec["mark"] = { ...mark, height: Math.round(MAX_THUMBNAIL_BAR * 0.7) };
       }
     }
-    // One colour per category of a single-series bar chart, unless the view sets a colour itself.
+    // One colour per category of a single-series bar chart, unless the view sets a colour itself. The colour groups
+    // exactly as its axis does: a colour for each date would split a month's bar into one stacked bar per date, and
+    // a mean or a count would be drawn as the sum of the parts.
     const category = discrete(x) ? x : discrete(y) ? y : undefined;
     const markColour = isObject(spec["mark"]) ? spec["mark"]["color"] : undefined;
     if (bar && next["color"] === undefined && markColour === undefined && category?.field !== undefined) {
-      next["color"] = { field: category.field, type: "nominal", legend: null };
+      const timeUnit = category["timeUnit"];
+      next["color"] = {
+        field: category.field,
+        type: "nominal",
+        ...(timeUnit === undefined ? {} : { timeUnit }),
+        legend: null,
+      };
     }
     if (currency !== null) locale = currency;
     // Thumbnails show the marks only: a channel's own axis settings would bring its axis back.

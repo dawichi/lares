@@ -46,6 +46,12 @@ export interface TurnState {
   readonly written?: Readonly<Record<string, string>>;
   /** Milliseconds since the epoch of the session's last hook activity (a session idle for a day is inactive). */
   readonly seen?: number;
+  /**
+   * Paths that already had uncommitted changes (modified, staged or untracked) when the agent was about to write them
+   * and had nothing pending there: those changes are the owner's, so turn-end never commits the path as the agent's
+   * (ADR 0017). Recorded by `pre-write` and `lares import` before they write.
+   */
+  readonly before?: readonly string[];
 }
 
 const EMPTY: TurnState = { paths: [], retries: 0 };
@@ -89,6 +95,9 @@ function parseState(file: string): TurnState {
       imports: Array.isArray(parsed.imports) ? parsed.imports.filter(isImport) : [],
       written: stringMap(parsed.written),
       ...(typeof parsed.seen === "number" ? { seen: parsed.seen } : {}),
+      ...(Array.isArray(parsed.before)
+        ? { before: parsed.before.filter((p): p is string => typeof p === "string") }
+        : {}),
     };
   } catch {
     return EMPTY;
@@ -162,6 +171,9 @@ export function fingerprint(vault: string, path: string): string {
   return "other";
 }
 
+/** The same path under either Unicode form (macOS reports one file both ways) compares equal. */
+export const samePath = (a: string, b: string): boolean => a === b || a.normalize("NFC") === b.normalize("NFC");
+
 /** The state with `paths` recorded as written by the agent now (an agent write replaces an earlier fingerprint). */
 export function recordWrites(vault: string, state: TurnState, paths: readonly string[]): TurnState {
   const written = { ...(state.written ?? {}) };
@@ -180,6 +192,7 @@ export function writeTurnState(vault: string, state: TurnState, session?: string
   const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   const imports = state.imports ?? [];
   const written = state.written ?? {};
+  const before = [...new Set(state.before ?? [])].sort();
   try {
     writeFileSync(
       tmp,
@@ -189,6 +202,7 @@ export function writeTurnState(vault: string, state: TurnState, session?: string
         ...(imports.length > 0 ? { imports } : {}),
         ...(Object.keys(written).length > 0 ? { written } : {}),
         ...(state.seen !== undefined ? { seen: state.seen } : {}),
+        ...(before.length > 0 ? { before } : {}),
       })}\n`,
     );
     renameSync(tmp, file);
@@ -196,4 +210,21 @@ export function writeTurnState(vault: string, state: TurnState, session?: string
     rmSync(tmp, { force: true });
     throw error;
   }
+}
+
+/**
+ * The state with each of `paths` marked (or unmarked) as carrying the owner's uncommitted changes, from what Git
+ * reports before the agent writes them (`dirty`; null when Git could not be read, which marks every path). A path the
+ * session already has pending is left as it is: its uncommitted change is the agent's own earlier write.
+ */
+export function markBefore(state: TurnState, paths: readonly string[], dirty: ReadonlySet<string> | null): TurnState {
+  let before = [...(state.before ?? [])];
+  for (const p of paths) {
+    if (state.paths.some((q) => samePath(p, q))) continue;
+    const marked = before.some((q) => samePath(p, q));
+    const changed = dirty === null || dirty.has(p);
+    if (changed && !marked) before.push(p);
+    else if (!changed && marked) before = before.filter((q) => !samePath(p, q));
+  }
+  return { ...state, before: [...new Set(before)].sort() };
 }

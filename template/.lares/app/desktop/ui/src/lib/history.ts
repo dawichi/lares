@@ -1,8 +1,10 @@
 /**
  * A file's recent history for the agenda item sheet, through the Changes view's Git reads (LARES-043): the same
  * allow-listed, fixed-argument calls, so nothing the allow-list hides is ever named. Scans the latest commits of
- * HEAD and keeps the ones that changed the file. Cached for the session.
+ * HEAD and keeps the ones that changed the file. Cached until the next Refresh (`refreshHistory`), which also tells
+ * every history on screen, here and on Changes, to read again.
  */
+import { useSyncExternalStore } from "react";
 import { type Commit, type CommitDetail, type GitLog, invoke } from "../ipc.ts";
 
 export interface FileHistory {
@@ -13,6 +15,30 @@ export interface FileHistory {
 }
 
 const cache = new Map<string, Promise<FileHistory>>();
+let generation = 0;
+const listeners = new Set<() => void>();
+
+/** Refresh: forget every cached history and tell the histories on screen to read again. */
+export function refreshHistory(): void {
+  cache.clear();
+  generation += 1;
+  for (const listener of [...listeners]) listener();
+}
+
+/** Calls `listener` at every Refresh; returns the way to stop. */
+export function subscribeHistory(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Changes with every Refresh: a read that lists it as a dependency starts again. */
+export function useHistoryGeneration(): number {
+  return useSyncExternalStore(
+    subscribeHistory,
+    () => generation,
+    () => generation,
+  );
+}
 
 export function fileHistory(path: string, max = 5, scan = 40): Promise<FileHistory> {
   const key = `${path}\n${max}\n${scan}`;
@@ -20,7 +46,10 @@ export function fileHistory(path: string, max = 5, scan = 40): Promise<FileHisto
   if (found === undefined) {
     found = read(path, max, scan);
     cache.set(key, found);
-    found.catch(() => cache.delete(key));
+    // A read that fails is not kept, unless a Refresh already replaced it with a newer one.
+    found.catch(() => {
+      if (cache.get(key) === found) cache.delete(key);
+    });
   }
   return found;
 }

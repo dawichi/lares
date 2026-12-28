@@ -170,15 +170,35 @@ pub fn check_settings<'a>(
     Ok(())
 }
 
-/// The stored settings text, or `{}` when there is none or it can't be read within the size limit.
-pub fn read_settings(dir: &Path) -> String {
-    let path = dir.join(SETTINGS_FILE);
-    match fs::metadata(&path) {
-        Ok(m) if m.is_file() && m.len() <= MAX_SETTINGS_BYTES as u64 => {
-            fs::read_to_string(&path).unwrap_or_else(|_| "{}".into())
-        }
-        _ => "{}".into(),
+/// The stored settings text: `{}` only when the file does not exist yet. A file that is there but can't be used (not a
+/// regular file, over [`MAX_SETTINGS_BYTES`], not UTF-8 text, or refused by the system) is an error and is never read
+/// as empty: the next save would otherwise replace it and drop every brain's choices. The messages name no path.
+pub fn read_settings(dir: &Path) -> Result<String, String> {
+    use std::io::{ErrorKind, Read};
+    let unreadable = |reason: &str| format!("the settings file can't be read: {reason}");
+    let mut file = match fs::File::open(dir.join(SETTINGS_FILE)) {
+        Ok(file) => file,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok("{}".into()),
+        Err(e) => return Err(unreadable(&e.to_string())),
+    };
+    let meta = file.metadata().map_err(|e| unreadable(&e.to_string()))?;
+    if !meta.is_file() {
+        return Err(unreadable("it is not a regular file"));
     }
+    let too_large = || unreadable(&format!("it is larger than {MAX_SETTINGS_BYTES} bytes"));
+    if meta.len() > MAX_SETTINGS_BYTES as u64 {
+        return Err(too_large());
+    }
+    // The file may grow after the check: never read past the limit.
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(MAX_SETTINGS_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| unreadable(&e.to_string()))?;
+    if bytes.len() > MAX_SETTINGS_BYTES {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text"))
 }
 
 /// Replaces the settings file with already checked text: written to a temporary file, then renamed.

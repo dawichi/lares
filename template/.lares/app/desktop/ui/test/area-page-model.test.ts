@@ -41,12 +41,52 @@ describe("areaPageBlocks", () => {
     const { files, tabs } = load("pages: { Costs: costs.md }\n", { "costs.md": page });
     const blocks = areaPageBlocks(tabs.find((t) => t.slug === "costs") as (typeof tabs)[number], files);
     expect(
-      blocks?.map((b) => (b.kind === "text" ? [b.label, b.text] : [b.columns, b.views.map((v) => v.name)])),
+      blocks?.map((b) =>
+        b.kind === "text" ? [b.label, b.text] : b.kind === "views" ? [b.columns, b.views.map((v) => v.name)] : [b.kind],
+      ),
     ).toEqual([
       ["Fuel", "## Fuel\n\nSome text."],
       [1, ["b-cost"]],
-      [2, ["a-cost"]],
+      ["auto", ["a-cost"]],
     ]);
+  });
+
+  test("a v0.6.0 layout page composes columns and a card from the tab's views, and a refused page still falls back", () => {
+    const page = [
+      "````lares-columns 2:1",
+      "## Left",
+      "",
+      `${FENCE}lares-view 2`,
+      "a-cost",
+      FENCE,
+      ":::",
+      `${FENCE}lares-card`,
+      "s-cost",
+      "b-cost",
+      FENCE,
+      "````",
+    ].join("\n");
+    const stat = `title: Count\nplacement: { area: car, tab: Costs }\nsource:\n  notes: { type: status }\nstat:\n  tiles:\n    - { label: Notes, aggregate: count }\n`;
+    const extra = "pages: { Costs: costs.md }\n";
+    const { files, tabs } = load(extra, { "costs.md": page });
+    files.set(".lares/views/s-cost.view.yaml" as VaultPath, stat);
+    const costs = areaTabs(buildSnapshot(files), "car").find((t) => t.slug === "costs") as AreaTab;
+    expect(tabs.length).toBeGreaterThan(0);
+    const [layout, ...rest] = areaPageBlocks(costs, files) ?? [];
+    expect(rest).toEqual([]);
+    expect(layout).toMatchObject({
+      kind: "columns",
+      ratio: "2:1",
+      columns: [
+        [
+          { kind: "text", label: "Left" },
+          { kind: "views", columns: 2, views: [{ name: "a-cost" }] },
+        ],
+        [{ kind: "card", stat: { name: "s-cost" }, table: { name: "b-cost" } }],
+      ],
+    });
+    files.set("areas/car/pages/costs.md" as VaultPath, `---\nprivate: true\n---\n${page}`);
+    expect(areaPageBlocks(costs, files)).toBeUndefined();
   });
 
   test("a text-only tab composes its text alone", () => {

@@ -25,6 +25,7 @@
   --color-destructive: var(--destructive);
   --color-warning: var(--warning);
   --color-violet: var(--violet);
+  --color-code: var(--code);
   --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -83,6 +84,7 @@
   --destructive: #b42318;
   --warning: #855600;
   --violet: #6a4f9e;
+  --code: #17636b;
   --success: #2a6a49;
   --track: #ebe6dd;
   --sidebar: #f7f5f1;
@@ -102,12 +104,14 @@
   --seq-5: #284a72;
   --elev-1: 0 1px 2px rgba(60, 50, 30, 0.05);
   --elev-2: 0 1px 2px rgba(60, 50, 30, 0.05), 0 14px 34px rgba(60, 50, 30, 0.09);
-  /* Density (Settings): the height of list rows. */
+  /* Density (Settings): the height of list rows, and of a table's rows inside a stat and table card. */
   --row: 2.5rem;
+  --row-card: 2rem;
 }
 
 :root[data-density="compact"] {
   --row: 2rem;
+  --row-card: 1.75rem;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -131,6 +135,7 @@
     --destructive: #f97066;
     --warning: #e3b341;
     --violet: #b9a3e3;
+    --code: #7cc9cd;
     --success: #6cc797;
     --track: #2e2a23;
     --sidebar: #1b1815;
@@ -173,6 +178,7 @@
   --destructive: #f97066;
   --warning: #e3b341;
   --violet: #b9a3e3;
+  --code: #7cc9cd;
   --success: #6cc797;
   --track: #2e2a23;
   --sidebar: #1b1815;
@@ -601,4 +607,216 @@ body::after {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
+}
+
+/*
+ * Inline code in Markdown text (markdown.tsx, `code`): a distinct accent (--code, teal, AA on every surface and on its
+ * own tint in both themes, test/contrast.test.ts) on a faint rounded tint of the same tone, so it reads as code
+ * without a hard box. It is a class and not a `code` selector, so a fenced block (<pre>), a chip and the
+ * application's own <code> elements keep their styles. The tint is the accent at 10% over whatever surface the text
+ * sits on, and a code span that wraps keeps its rounded ends on every line.
+ */
+@layer components {
+  .md-code {
+    padding: 0.05em 0.35em;
+    border-radius: var(--radius-sm);
+    background-color: color-mix(in srgb, var(--code) 10%, transparent);
+    color: var(--code);
+    font-family: var(--font-mono);
+    font-size: 0.85em;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+}
+
+/*
+ * Stat tiles (views/ViewKinds.tsx, spec/ui.md): the look of a tile and the number of columns of the grid.
+ *
+ * Layout follows the room the view is given, not the window: the wrapper `[data-view-stat]` is the query container,
+ * so the same view is right on a full page, in a half-width column and in a card. Six tiles are three by two when
+ * three fit (34rem), else two, else one; one tile is one column, two tiles two (20rem), three tiles three (30rem)
+ * and four or five up to four across (44rem), shrinking to two and then one. A thumbnail is always two across.
+ *
+ * Tone: a tile may take one of the chart colours or the muted colour (`data-stat-tone`). The tile is the card
+ * colour with a faint tint of the tone and a matching edge; its label (and delta) is the tone mixed towards the text
+ * colour, so it stays AA on the tint in both themes (test/stat-tile-contrast.test.ts reads the three shares below).
+ * The value is always the plain text colour. A tile without a tone looks as it did before v0.6.0.
+ *
+ * Values never overflow: in the grid the value's size follows the width of its own tile (`cqi`, about 0.62em per
+ * character of tabular figures) down to 0.875rem, and anything longer still wraps instead of spilling over.
+ */
+@layer components {
+  [data-view-stat] {
+    container: lares-stat / inline-size;
+  }
+  [data-stat-grid] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  @container lares-stat (min-width: 20rem) {
+    [data-stat-grid]:not([data-stat-count="1"]) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @container lares-stat (min-width: 30rem) {
+    [data-stat-grid][data-stat-count="3"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @container lares-stat (min-width: 34rem) {
+    [data-stat-grid][data-stat-count="6"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @container lares-stat (min-width: 44rem) {
+    [data-stat-grid][data-stat-count="4"],
+    [data-stat-grid][data-stat-count="5"],
+    [data-stat-grid][data-stat-count="7"],
+    [data-stat-grid][data-stat-count="8"] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  [data-stat-grid][data-stat-compact] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-stat-tile] {
+    --stat-tint: 10%;
+    --stat-edge: 28%;
+    --stat-ink: 60%;
+    --stat-hue: var(--muted-foreground);
+    --stat-bg: var(--card);
+    --stat-line: var(--border-faint);
+    --stat-label: var(--muted-foreground);
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem;
+    border: 1px solid var(--stat-line);
+    border-radius: var(--radius-lg);
+    background-color: var(--stat-bg);
+  }
+  [data-stat-tile][data-stat-tone] {
+    --stat-bg: color-mix(in srgb, var(--stat-hue) var(--stat-tint), var(--card));
+    --stat-line: color-mix(in srgb, var(--stat-hue) var(--stat-edge), var(--border-faint));
+    --stat-label: color-mix(in srgb, var(--stat-hue) var(--stat-ink), var(--foreground));
+  }
+  [data-stat-tone="chart-1"] {
+    --stat-hue: var(--chart-1);
+  }
+  [data-stat-tone="chart-2"] {
+    --stat-hue: var(--chart-2);
+  }
+  [data-stat-tone="chart-3"] {
+    --stat-hue: var(--chart-3);
+  }
+  [data-stat-tone="chart-4"] {
+    --stat-hue: var(--chart-4);
+  }
+  [data-stat-tone="chart-5"] {
+    --stat-hue: var(--chart-5);
+  }
+  [data-stat-tone="chart-6"] {
+    --stat-hue: var(--chart-6);
+  }
+  [data-stat-tone="muted"] {
+    --stat-hue: var(--muted-foreground);
+  }
+
+  [data-stat-label] {
+    color: var(--stat-label);
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  [data-stat-value] {
+    color: var(--foreground);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  [data-stat-delta] {
+    color: var(--stat-label);
+    overflow-wrap: anywhere;
+  }
+
+  /* In the grid: each tile is its own container and sizes its value to its width. */
+  [data-stat-grid] > [data-stat-tile] {
+    container-type: inline-size;
+  }
+  [data-stat-grid] [data-stat-value] {
+    font-size: clamp(0.875rem, calc(100cqi / (var(--stat-chars, 8) * 0.62)), 1.5rem);
+  }
+  [data-stat-grid][data-stat-compact] > [data-stat-tile] {
+    padding: 0.625rem;
+  }
+  [data-stat-grid][data-stat-compact] [data-stat-value] {
+    font-size: clamp(0.875rem, calc(100cqi / (var(--stat-chars, 8) * 0.62)), 1.125rem);
+  }
+  /* A headline that is drawn in the grid (no header shows it) takes the row and is a little larger. */
+  [data-stat-grid] > [data-stat-headline] {
+    grid-column: 1 / -1;
+  }
+  [data-stat-grid] > [data-stat-headline] [data-stat-value] {
+    font-size: clamp(1rem, calc(100cqi / (var(--stat-chars, 8) * 0.62)), 1.875rem);
+  }
+
+  /* The headline in a view's header: larger, at the right, one size step down per length of value. */
+  [data-view-header] [data-stat-headline] {
+    max-width: 100%;
+    align-items: flex-end;
+    padding: 0.5rem 0.75rem;
+    text-align: right;
+  }
+  [data-view-header] [data-stat-headline] [data-stat-delta] {
+    justify-content: flex-end;
+  }
+  [data-stat-value][data-stat-scale="xl"] {
+    font-size: 1.875rem;
+  }
+  [data-stat-value][data-stat-scale="lg"] {
+    font-size: 1.5rem;
+  }
+  [data-stat-value][data-stat-scale="md"] {
+    font-size: 1.25rem;
+  }
+  [data-stat-value][data-stat-scale="sm"] {
+    font-size: 1.0625rem;
+  }
+
+  /*
+   * A stat and table card (StatTableCard, a `lares-card` block of an area page). Two cards sit side by side in a
+   * half-width column, and the page's goal is that both, with their six tiles and their latest rows, fit in the
+   * first screen of a 1366×768 window (fleet-self-test.tsx measures it). So inside a card only: six tiles go three
+   * across from 26rem of room instead of 34rem, a tile and the grid are a little tighter, the headline in the
+   * header is at most the grid's largest size, and the table's rows are a step shorter (`--row-card`) with cells
+   * a step smaller (0.8125rem, link chips 0.6875rem) and tighter (TableKind `card`), so a text column has the room
+   * to wrap onto two lines rather than four. The tiles keep their text sizes; values still follow their own tile.
+   */
+  @container lares-stat (min-width: 26rem) {
+    [data-page-card-stat] [data-stat-grid][data-stat-count="6"] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  [data-page-card-stat] [data-stat-grid] {
+    gap: 0.5rem;
+  }
+  [data-page-card-stat] [data-stat-grid] > [data-stat-tile] {
+    gap: 0.125rem;
+    padding: 0.5rem 0.75rem;
+  }
+  [data-page-card] [data-view-header] [data-stat-headline] {
+    padding: 0.375rem 0.625rem;
+  }
+  [data-page-card] [data-view-header] [data-stat-value][data-stat-scale="xl"] {
+    font-size: 1.5rem;
+  }
+  [data-page-card-table] {
+    --row: var(--row-card);
+  }
 }

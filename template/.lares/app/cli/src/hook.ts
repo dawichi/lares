@@ -44,14 +44,25 @@ import {
   whyFailed,
   writeIntent,
 } from "./hook-recovery.ts";
+import { describeLeft, leftChanges, listPaths, uncommitted } from "./pending.ts";
 import { type Runner, type RunResult, runProcess } from "./process.ts";
 import { checkSafety, defaultSafetyContext } from "./safety.ts";
 import { resolveDate } from "./today.ts";
-import { fingerprint, isActive, listSessions, readTurnState, recordWrites, sessionKey } from "./turn-state.ts";
+import {
+  fingerprint,
+  isActive,
+  listSessions,
+  markBefore,
+  readTurnState,
+  recordWrites,
+  samePath,
+  sessionKey,
+  type TurnState,
+} from "./turn-state.ts";
 import { type Clock, updateTurnState } from "./turn-update.ts";
-import { type LockBusyDetail, VaultLockBusy, withVaultLock } from "./vault-lock.ts";
+import { type LockBusyDetail, leftLock, VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
-import { grantedWrite, workspaceRepo } from "./workspaces.ts";
+import { grantedWrite, isProtectedLocation, workspaceRepo } from "./workspaces.ts";
 export const HOOK_EVENTS = ["pre-write", "pre-bash", "post-write", "turn-end", "session-start"] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
@@ -118,6 +129,19 @@ function describeFindings(findings: readonly SecretFinding[]): string {
 }
 
 /**
+ * The form of a vault-relative path that protected-location rules compare: lower case, and each name without the
+ * trailing dots and spaces Windows drops. On a case-insensitive file system (macOS, Windows) `Sources/x`, `.GIT/config`
+ * and `sources./x` name the protected file itself, so the rules never compare the name as typed. Exceptions (such as
+ * `sources/_drop/`) are matched exactly as written instead: being stricter than the file system only refuses more.
+ */
+export function protectedForm(rel: string): string {
+  return rel
+    .split("/")
+    .map((name) => name.toLowerCase().replace(/[. ]+$/, "") || name)
+    .join("/");
+}
+
+/**
  * The pre-write rules: where an agent may write, and the secret scan of the content. Exported because
  * `lares import` must run exactly these checks before it writes (spec/finance-ledger.md, Imports).
  */
@@ -128,34 +152,40 @@ export function writeProblems(vault: string, writes: readonly { path: string; co
     const rel = toVaultRelative(vault, write.path);
     if (rel === null || /^workspaces(?:\/|$)/i.test(rel)) {
       if (grantedWrite(vault, write.path)) continue;
-      problems.push(`${write.path}: outside the vault or undeclared workspace. Review lares workspace list.`);
+      problems.push(
+        isProtectedLocation(resolve(vault, write.path))
+          ? `${write.path}: outside the vault, in a protected location (.git, .lares, .ssh or .gnupg). Agents can't write there, even inside an approved folder.`
+          : `${write.path}: outside the vault and not in an approved folder. Ask the owner first. Only if they agree, approve the folder with \`lares workspace add "<folder>"\` (\`lares workspace list\` shows the approved ones).`,
+      );
       continue;
     }
-    if (/^\.lares\/state\/(workspaces\.json|turn\.json|turn-commit[^/]*\.json|sessions|[^/]+\.lock)(\/|$)/i.test(rel)) {
+    const key = protectedForm(rel);
+    if (/^\.lares\/state\/(workspaces\.json|turn\.json|turn-commit[^/]*\.json|sessions|[^/]+\.lock)(\/|$)/i.test(key)) {
       problems.push("Only Lares manages local state and workspace grants.");
       continue;
     }
-    if (rel === ".git" || rel.startsWith(".git/")) {
+    // The vault's Git directory, and that of any repository inside it (its hooks would run for whoever uses it).
+    if (key.split("/").includes(".git")) {
       problems.push(`${rel}: the Git directory is managed by Git, not written directly.`);
       continue;
     }
-    if (rel === ".lares/upstream.lock") {
+    if (key === ".lares/upstream.lock") {
       problems.push(`${rel}: written only by /setup, /upgrade and /reset-app.`);
       continue;
     }
-    if (rel === ".lares/app" || rel.startsWith(".lares/app/")) {
+    if (key === ".lares/app" || key.startsWith(".lares/app/")) {
       // Framework code is excluded from the secret scan, so agents must not write it: only `lares upgrade` does.
       problems.push(
         `${rel}: .lares/app/ is framework code, changed only by \`lares upgrade\`. Record local changes in .lares/CHANGES.md.`,
       );
       continue;
     }
-    if (rel === BACKUP_STATUS_PATH) {
+    if (key === BACKUP_STATUS_PATH) {
       // doctor trusts this file for backup freshness: only `lares backup` writes it.
       problems.push(`${rel}: written only by \`lares backup\`.`);
       continue;
     }
-    if (rel.startsWith("sources/") && !rel.startsWith("sources/_drop/")) {
+    if ((key === "sources" || key.startsWith("sources/")) && !rel.startsWith("sources/_drop/")) {
       problems.push(`${rel}: sources are immutable. Put new raw material in sources/_drop/.`);
       continue;
     }
@@ -165,9 +195,66 @@ export function writeProblems(vault: string, writes: readonly { path: string; co
   return problems;
 }
 
-function preWrite(input: HookInput, vault: string): HookDecision {
-  const problems = writeProblems(vault, input.writes ?? []);
-  return problems.length > 0 ? { decision: "deny", reason: problems.join("\n") } : { decision: "allow" };
+/** Vault paths whose writes the end-of-turn commit tracks (not workspaces, not Lares's own state). */
+function trackedPaths(vault: string, paths: readonly string[]): string[] {
+  return [
+    ...new Set(
+      paths
+        .map((p) => toVaultRelative(vault, p))
+        .filter((p): p is string => p !== null && !/^(workspaces|\.lares\/state)(\/|$)/i.test(p)),
+    ),
+  ];
+}
+
+/** What a hook says when a session's state lock stopped it from recording paths that were (or will be) written. */
+function lockedOut(error: VaultLockBusy, what: string, session: string | undefined): string {
+  const detail = error.detail;
+  const lock = detail?.lock ?? ".lares/state";
+  const why =
+    detail === undefined
+      ? error.message
+      : `${lock}${holderText(detail)} is ${detail.stale ? "left behind by a lares command that stopped before finishing" : "held by another command"}`;
+  return `${what}: ${why}. Tell the user: check that no lares command is running for this vault, look at \`git status\`, then delete ${lock}. Lares never removes a lock itself.${session === undefined ? "" : ` Afterwards, \`lares record --session ${session} <path>…\` records files changed meanwhile.`}`;
+}
+
+/**
+ * The pre-write rules, then a note of which files already carry uncommitted changes the agent did not make: those
+ * changes are the owner's, so the end-of-turn commit must not take the file as the agent's work (ADR 0017).
+ */
+async function preWrite(input: HookInput, vault: string, run: Runner, now: Clock): Promise<HookDecision> {
+  const writes = input.writes ?? [];
+  const problems = writeProblems(vault, writes);
+  if (problems.length > 0) return { decision: "deny", reason: problems.join("\n") };
+  const rels = trackedPaths(
+    vault,
+    writes.map((w) => w.path),
+  );
+  if (rels.length === 0) return { decision: "allow" };
+  const session = sessionKey(input.session);
+  // Git that cannot be read counts every path as changed: holding the agent's write back is the safe mistake.
+  const dirty = await uncommitted(vault, run, rels);
+  const same = (a: TurnState, b: TurnState) => (a.before ?? []).join("\0") === (b.before ?? []).join("\0");
+  const current = readTurnState(vault, session);
+  const planned = markBefore(current, rels, dirty);
+  if (same(current, planned)) return { decision: "allow" };
+  try {
+    await updateTurnState(vault, session, (state) => markBefore(state, rels, dirty), now);
+  } catch (error) {
+    if (!(error instanceof VaultLockBusy)) throw error;
+    // Say only what is known: Git that could not be read proves nothing, and a note that only has to be cleared (the
+    // file is clean now) is not a file with uncommitted changes.
+    const had = (list: readonly string[] | undefined, p: string) => (list ?? []).some((q) => samePath(p, q));
+    const added = rels.filter((p) => had(planned.before, p) && !had(current.before, p));
+    const cleared = rels.filter((p) => had(current.before, p) && !had(planned.before, p));
+    const what =
+      added.length === 0
+        ? `Not written: Lares could not clear its earlier note that ${listPaths(cleared)} had uncommitted changes (${cleared.length === 1 ? "it is" : "they are"} clean now)`
+        : dirty === null
+          ? `Not written: Git could not be read to tell whether ${listPaths(added)} already has uncommitted changes, and Lares could not note that it may not be the agent's`
+          : `Not written: ${listPaths(added)} already has uncommitted changes, and Lares could not note that they are not the agent's`;
+    return { decision: "deny", reason: lockedOut(error, what, session) };
+  }
+  return { decision: "allow" };
 }
 
 /**
@@ -196,16 +283,28 @@ function preBash(input: HookInput, vault: string): HookDecision {
 }
 
 async function postWrite(input: HookInput, vault: string, now: Clock): Promise<HookDecision> {
-  const written = (input.paths ?? [])
-    .map((p) => toVaultRelative(vault, p))
-    .filter((p): p is string => p !== null && !/^(workspaces|\.lares\/state)(\/|$)/i.test(p));
+  const written = trackedPaths(vault, input.paths ?? []);
   if (!written.length) return { decision: "allow" };
-  await updateTurnState(vault, sessionKey(input.session), (state) => recordWrites(vault, state, written), now);
+  const session = sessionKey(input.session);
+  let unrecorded: string | null = null;
+  try {
+    await updateTurnState(vault, session, (state) => recordWrites(vault, state, written), now);
+  } catch (error) {
+    if (!(error instanceof VaultLockBusy)) throw error;
+    // The file is written; only the record is missing. Say so instead of failing the hook with nothing said.
+    unrecorded = lockedOut(
+      error,
+      `Written but not recorded for the end-of-turn commit: ${listPaths(written)}. The turn end will not commit ${written.length === 1 ? "it" : "them"}`,
+      session,
+    );
+  }
   const issues = await contractErrors(vault, written);
-  if (issues.length === 0) return { decision: "allow" };
+  if (issues.length === 0)
+    return unrecorded === null ? { decision: "allow" } : { decision: "allow", feedback: unrecorded };
   return {
     decision: "allow",
     feedback: [
+      ...(unrecorded === null ? [] : [unrecorded]),
       "Contract issues in the files just written (the commit at the end of the turn will be blocked until they are fixed):",
       ...issues.map((i) => `- ${i.path}${i.line !== undefined ? `:${i.line}` : ""} ${i.code}: ${i.message}`),
     ].join("\n"),
@@ -216,6 +315,15 @@ async function postWrite(input: HookInput, vault: string, now: Clock): Promise<H
 export const AGENT_TRAILER = "Lares-Agent";
 /** The trailer of a commit that includes a `lares import` (spec/finance-ledger.md). */
 export const IMPORT_TRAILER = "Lares-Import";
+
+/** True when `rel`, or a folder above it inside the vault, has a `.git` of its own (a nested repository). */
+export function insideNestedRepo(vault: string, rel: string): boolean {
+  const names = rel.replace(/\/+$/, "").split("/");
+  for (let i = names.length; i > 0; i--) {
+    if (existsSync(join(vault, ...names.slice(0, i), ".git"))) return true;
+  }
+  return false;
+}
 
 /** A deterministic commit message from the committed paths. */
 export function commitMessage(paths: readonly string[]): string {
@@ -232,9 +340,6 @@ export function commitMessage(paths: readonly string[]): string {
 export const COMMIT_LOCK_WAIT_MS = 45_000;
 /** How often a turn-end rebuilds its commit because HEAD moved while it was being built. */
 const MAX_HEAD_MOVES = 2;
-
-/** The same path under either Unicode form (macOS reports one file both ways) compares equal. */
-const samePath = (a: string, b: string) => a === b || a.normalize("NFC") === b.normalize("NFC");
 
 /** `(process 123 on host, since …)` for a lock holder, as the lock's own messages word it. */
 function holderText(detail: LockBusyDetail): string {
@@ -372,6 +477,20 @@ async function turnEndLocked(
   const retries = input.continued === true ? state.retries : 0;
 
   if (state.paths.length === 0) {
+    // Nothing recorded may mean a per-session lock left behind by a stopped command kept post-write from recording
+    // the agent's files. Say so, instead of ending the turn in silence with the files uncommitted. (With paths recorded,
+    // the commit goes ahead and the lock is reported when the pending list can't be settled.)
+    const stuck = leftLock(vault, `turn-${session ?? "shared"}`);
+    if (stuck !== null) {
+      return {
+        decision: "done",
+        reason: [
+          ...recovery.notes,
+          `No automatic commit this turn: ${stuck.lock}${holderText(stuck)} was left behind by a lares command that stopped before finishing, so files the agent wrote since may not have been recorded for the commit.`,
+          `Tell the user: check that no lares command is running for this vault, look at \`git status\` for files the agent changed, then delete ${stuck.lock}. Lares never removes a lock itself.${session === undefined ? "" : ` Then \`lares record --session ${session} <path>…\` records what is missing, and the next turn end commits it.`}`,
+        ].join("\n"),
+      };
+    }
     if (retries !== state.retries) await updateTurnState(vault, session, (s) => ({ ...s, retries }), now);
     return recovery.notes.length === 0 ? { decision: "done" } : { decision: "done", reason: recovery.notes.join("\n") };
   }
@@ -387,6 +506,10 @@ async function turnEndLocked(
   const contested: string[] = []; // also pending in another session: stays pending
   const unsure: string[] = []; // a Git read failed: stays pending
   const changed: string[] = []; // not what the agent left: dropped, the user decides
+  const owner: string[] = []; // had the owner's uncommitted changes before the agent wrote it: dropped
+  const nested: string[] = []; // a nested Git repository (Git would store a pointer, not the files): dropped
+  const folders: string[] = []; // a folder, not a file or link: dropped
+  const before = state.before ?? [];
   const notes: string[] = [...recovery.notes];
   const outOfTime: string[] = []; // not looked at: the turn-end ran out of time
   const pressed = () => remaining() - SETTLE_RESERVE_MS < Math.min(MIN_COMMIT_MS, commitTimeoutMs);
@@ -409,6 +532,12 @@ async function turnEndLocked(
       held.push(p);
       continue;
     }
+    // 1b. The file already had uncommitted changes the agent did not make (pre-write noted them): committing it would
+    // record the owner's draft under the agent's name.
+    if (before.some((q) => samePath(p, q))) {
+      owner.push(p);
+      continue;
+    }
     // 2. Pending in another session too: whoever commits it would commit the other's unfinished edits, and a
     // fingerprint cannot tell whose write it is. Held unless it is already clean (the user committed it).
     if (claimedBy(p).length > 0) {
@@ -423,6 +552,15 @@ async function turnEndLocked(
     const left = fingerprint(vault, p);
     if (recorded[p] === undefined || recorded[p] !== left) {
       changed.push(p);
+      continue;
+    }
+    // 3b. Inside (or being) a Git repository of its own: Git records only a pointer to it, or nothing, never its files.
+    if (insideNestedRepo(vault, p)) {
+      nested.push(p);
+      continue;
+    }
+    if (left === "other") {
+      folders.push(p);
       continue;
     }
     // 4. Ignored by Git: never committed (check-ignore takes paths, not pathspecs: no literal magic).
@@ -461,6 +599,18 @@ async function turnEndLocked(
     notes.push(
       `Not committed: ${changed.join(", ")} changed after the agent last wrote it (probably edited by the user), so the automatic commit left it alone. Tell the user to review and commit it themselves.`,
     );
+  if (owner.length > 0)
+    notes.push(
+      `Not committed: ${owner.join(", ")} already had uncommitted changes before the agent edited it, or Git could not be read to tell at that point (probably the user's own draft), so the automatic commit left it alone rather than risk recording them as the agent's. Tell the user to review the file with \`git diff\` and commit it themselves; do not advise discarding it.`,
+    );
+  if (nested.length > 0)
+    notes.push(
+      `Not committed: ${nested.join(", ")} is inside a separate Git repository within the vault. Git would store only a pointer to that repository, not its files, so they would not be in the vault's history. Tell the user: move it out of the vault, or keep it as an approved workspace under workspaces/ (\`lares workspace add\`).`,
+    );
+  if (folders.length > 0)
+    notes.push(
+      `Not committed: ${folders.join(", ")} is a folder, not a file. Record the files in it instead (\`lares record\` with the folder lists the changed ones).`,
+    );
   const reason = notes.join("\n");
   // The state is rewritten under the session's lock from what it holds then, so a path the session recorded while
   // this commit was built stays pending. Paths in `keep` stay pending with their fingerprints; the other paths read
@@ -481,7 +631,9 @@ async function turnEndLocked(
           }),
         );
         const imports = importsDone ? (cur.imports ?? []).slice((state.imports ?? []).length) : (cur.imports ?? []);
-        return { ...cur, paths, retries: retriesLeft, written, imports };
+        // A mark stays while its path is pending, and for paths this turn end did not look at (a write in progress).
+        const marks = (cur.before ?? []).filter((p) => paths.includes(p) || !seenPaths.has(p));
+        return { ...cur, paths, retries: retriesLeft, written, imports, before: marks };
       },
       now,
     );
@@ -538,6 +690,21 @@ async function turnEndLocked(
       if (base === null || base.code !== 0) return gitFailed("read-tree HEAD", base);
       result = await temp(["add", "-A", "--", ...commit]);
       if (result === null || result.code !== 0) break;
+      // Never a pointer to a nested repository in place of its files, whatever the checks above missed.
+      const staged = await temp(["ls-files", "-s", "-z", "--", ...commit]);
+      if (staged === null || staged.code !== 0) return gitFailed("ls-files", staged);
+      const links = staged.stdout
+        .split("\0")
+        .filter((e) => e.startsWith("160000 "))
+        .map((e) => e.slice(e.indexOf("\t") + 1));
+      if (links.length > 0) {
+        const inLink = (p: string) => links.some((l) => samePath(p, l) || p.startsWith(`${l}/`));
+        await persist([...held, ...contested, ...unsure, ...commit.filter((p) => !inLink(p))], 0, false);
+        return {
+          decision: "done",
+          reason: `Nothing was committed: ${links.join(", ")} is a separate Git repository inside the vault, and Git would store only a pointer to it, not its files. It is no longer pending. Tell the user: move it out of the vault, or keep it as an approved workspace under workspaces/. The other paths stay pending for the next turn end.${reason === "" ? "" : `\n${reason}`}`,
+        };
+      }
       const changes = await temp(["diff", "--cached", "--quiet", "HEAD", "--", ...commit]);
       if (changes === null || (changes.code !== 0 && changes.code !== 1)) return gitFailed("diff --cached", changes);
       if (changes.code === 0) {
@@ -721,6 +888,9 @@ async function sessionStart(input: HookInput, vault: string, run: Runner, now: C
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const pending = new Set(readTurnState(vault, session).paths).size;
   const unowned = session === undefined ? 0 : new Set(readTurnState(vault).paths).size;
+  // Changes another session left uncommitted (the agent or terminal closed before its turn ended): nothing else says so.
+  const left =
+    session === undefined ? [] : (await leftChanges(vault, run, now(), session)).filter((l) => l.session !== null);
   const resolved = resolveDate(snapshot, {});
   const report = "date" in resolved ? today(snapshot, resolved.date) : null;
   const parts = [
@@ -750,6 +920,7 @@ async function sessionStart(input: HookInput, vault: string, run: Runner, now: C
         ]),
     ...(pending > 0 ? [`${pending} agent-written paths of this session not yet committed`] : []),
     ...(unowned > 0 ? [`${unowned} paths written outside any agent session are waiting for the user to commit`] : []),
+    ...left.map((l) => `${describeLeft(l)} (tell the user)`),
   ];
   return { decision: "allow", context: `${parts.join("; ")}.` };
 }
@@ -775,7 +946,7 @@ export async function hook(event: string, stdin: string, options: HookOptions): 
   let decision: HookDecision;
   switch (event as HookEvent) {
     case "pre-write":
-      decision = preWrite(input, vault);
+      decision = await preWrite(input, vault, run, now);
       break;
     case "pre-bash":
       decision = preBash(input, vault);

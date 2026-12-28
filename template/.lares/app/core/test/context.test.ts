@@ -366,3 +366,13 @@ describe("current status and area history", () => {
     expect(where(findContext(backward, "cedar beds"))).toEqual(where(findContext(forward, "cedar beds")));
   });
 });
+
+test("a note whose frontmatter edges are malformed is left out of search: its keys may mark it private", () => {
+  const entries = vault({
+    "knowledge/open.md": "# Open\nHarbour visit on Friday.",
+    "knowledge/space.md": "--- \nprivate: true\n---\nHarbour visit, private.",
+    "knowledge/blank.md": "\n---\nprivate: true\n---\nHarbour visit, private.",
+    "knowledge/closing.md": "---\nprivate: true\n--- \nHarbour visit, private.",
+  });
+  expect(where(findContext(entries, "harbour visit"))).toEqual(["knowledge/open.md:2"]);
+});

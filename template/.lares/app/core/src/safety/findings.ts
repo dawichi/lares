@@ -10,6 +10,11 @@ export const SAFETY_CODES = {
   "safety.hooks-not-installed": "core.hooksPath is not .lares/hooks, or a required hook is missing",
   "safety.bun-version": "The running Bun differs from the version pinned in manifest.yaml",
   "safety.source-modified": "A committed file under sources/ (outside _drop/) was modified, deleted or renamed",
+  "safety.source-restored":
+    "A committed source was changed in history and is now back to its first committed content (warning)",
+  "safety.nested-repository": "Git tracks a pointer to a separate repository inside the vault, not its files (warning)",
+  "safety.session-pending":
+    "Agent changes were left uncommitted by a session that stopped before its turn ended (warning)",
   "safety.synced-folder": "The vault is inside a cloud-synced folder or on a network filesystem",
   "safety.sync-unknown": "The vault may be in a synced location that can't be confirmed (warning)",
   "safety.fde-off": "Full-disk encryption is off, suspended or not yet active (warning)",
@@ -39,6 +44,9 @@ const WARNINGS: ReadonlySet<SafetyCode> = new Set([
   "safety.fde-unknown",
   "safety.framework-customized",
   "safety.os-unsupported",
+  "safety.source-restored",
+  "safety.nested-repository",
+  "safety.session-pending",
 ]);
 
 export function safetyFinding(code: SafetyCode, message: string, path?: string): SafetyFinding {

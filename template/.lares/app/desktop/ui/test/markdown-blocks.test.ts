@@ -212,3 +212,71 @@ describe("list items wrapped over several lines (v0.5.4)", () => {
     expect(parseBlocks(lines.join("\n")).length).toBe(1);
   });
 });
+
+describe("ordered lists keep their numbers (issue 22)", () => {
+  const ol = (items: string[], start?: number): Block => ({
+    kind: "list",
+    ordered: true,
+    ...(start === undefined ? {} : { start }),
+    items,
+  });
+
+  test("a list that starts at 3 or at a year keeps its first number; one that starts at 1 has no start", () => {
+    expect(parseBlocks("3. three\n4. four")).toEqual([ol(["three", "four"], 3)]);
+    expect(parseBlocks("2026. Was a good year")).toEqual([ol(["Was a good year"], 2026)]);
+    expect(parseBlocks("1. one\n2. two")).toEqual([ol(["one", "two"])]);
+    expect(parseBlocks("0. zero")).toEqual([ol(["zero"], 0)]);
+    expect(parseBlocks("7) seven\n8) eight")).toEqual([ol(["seven", "eight"], 7)]);
+  });
+
+  test("steps separated by blank lines are one list that counts on", () => {
+    expect(parseBlocks("1. one\n\n2. two\n\n\n3. three")).toEqual([ol(["one", "two", "three"])]);
+    expect(parseBlocks("4. four\n\n5. five")).toEqual([ol(["four", "five"], 4)]);
+    expect(parseBlocks("1. one\n   wrapped\n\n1. again")).toEqual([ol(["one wrapped", "again"])]);
+  });
+
+  test("a step's own paragraph, a heading, or another kind of list ends the list: the next one keeps its number", () => {
+    expect(parseBlocks("1. one\n\nA paragraph\n\n2. two")).toEqual([
+      ol(["one"]),
+      { kind: "paragraph", text: "A paragraph" },
+      ol(["two"], 2),
+    ]);
+    expect(parseBlocks("1. one\n\n- bullet\n\n2. two")).toEqual([
+      ol(["one"]),
+      { kind: "list", ordered: false, items: ["bullet"] },
+      ol(["two"], 2),
+    ]);
+    expect(parseBlocks("1. one\n\n## Next\n3. three")).toEqual([
+      ol(["one"]),
+      { kind: "heading", level: 2, text: "Next" },
+      ol(["three"], 3),
+    ]);
+  });
+
+  test("a bullet list still ends at a blank line, and trailing blanks after an ordered list end it", () => {
+    expect(parseBlocks("- one\n\n- two")).toEqual([
+      { kind: "list", ordered: false, items: ["one"] },
+      { kind: "list", ordered: false, items: ["two"] },
+    ]);
+    expect(parseBlocks("1. one\n\n\n")).toEqual([ol(["one"])]);
+    expect(parseBlocks("1. one\n\nAfter")).toEqual([ol(["one"]), { kind: "paragraph", text: "After" }]);
+  });
+
+  test("inside a quote the list keeps its number and its steps too", () => {
+    expect(parseBlocks("> 3. three\n>\n> 4. four")).toEqual([{ kind: "quote", blocks: [ol(["three", "four"], 3)] }]);
+  });
+
+  test("a marker has at most nine digits; a longer number is a paragraph, as in CommonMark", () => {
+    expect(parseBlocks("123456789. nine")).toEqual([ol(["nine"], 123456789)]);
+    expect(parseBlocks("1234567890. ten")).toEqual([{ kind: "paragraph", text: "1234567890. ten" }]);
+    // And it does not break a paragraph or a list item it follows.
+    expect(parseBlocks("Call\n1234567890. now")).toEqual([{ kind: "paragraph", text: "Call 1234567890. now" }]);
+  });
+
+  test("a long run of steps and blank lines returns", () => {
+    const text = Array.from({ length: 5000 }, (_, i) => `${i + 1}. step`).join("\n\n");
+    const [block] = parseBlocks(text);
+    expect(block?.kind === "list" && block.items.length).toBe(5000);
+    expect(parseBlocks("\n".repeat(20000)).length).toBe(0);
+  });
+});

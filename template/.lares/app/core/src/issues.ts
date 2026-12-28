@@ -5,8 +5,11 @@ import type { VaultPath } from "./vault-path.ts";
  * refer to these codes. Codes are stable; never rename or reuse one.
  */
 export const ISSUE_CODES = {
-  "frontmatter.invalid-yaml": "Frontmatter is not valid YAML",
+  "frontmatter.invalid-yaml":
+    "Frontmatter is not valid YAML, is never closed, or has a malformed --- edge (the file is then treated as possibly private)",
   "frontmatter.not-mapping": "Frontmatter is valid YAML but not a key/value mapping",
+  "file.unreadable":
+    "A vault file cannot be read: not UTF-8 text, over the 20 MB limit, or gone or unreadable when read (only that file is skipped)",
   "note.unknown-type": "`type:` names no schema",
   "note.schema-violation": "A typed note fails its JSON Schema",
   "registry.unknown-schema": "`schema:` names no registry schema",
@@ -97,6 +100,8 @@ export const ISSUE_CODES = {
     "A `lares-view` block in an area page names a view placed on another tab, area or page (warning: the name is skipped)",
   "framework.page-view-duplicate":
     "A `lares-view` block in an area page places the same view more than once (warning: the first place wins)",
+  "status.untyped":
+    "An area's status.md has no frontmatter or no `type:` (warning: the area is listed, but its status is not read)",
   "status.accumulated-history":
     "An area's status.md reads like a log: many dated entries, with a long page or struck-through and superseded lines (warning, a hint: keep the current state there and move dated entries to history.md; nothing is moved automatically)",
   "framework.module-provides-missing": "A module lists a type, registry or dataset in `provides` that is not installed",

@@ -21,6 +21,7 @@ import { sidebarIssues } from "./sidebar.ts";
 import { statusHistoryIssues } from "./status-history.ts";
 import { type CellValue, castValue, checkConstraints, type DatasetResource } from "./table-schema.ts";
 import type { VaultPath } from "./vault-path.ts";
+import { unreadableFiles } from "./vault-reader.ts";
 import { readViews, type ViewRecord } from "./views.ts";
 import { parseYamlMapping } from "./yaml-file.ts";
 
@@ -92,6 +93,8 @@ function readManifest(
   issues: DataIssue[],
 ): Record<string, unknown> | null {
   const text = files.get(MANIFEST_PATH);
+  // Present but unreadable: `file.unreadable` already names it.
+  if (text === undefined && unreadableFiles(files).some((file) => file.path === MANIFEST_PATH)) return null;
   if (text === undefined) {
     issues.push(
       issue(
@@ -166,11 +169,28 @@ function isAreaIdentityMiss(
   );
 }
 
+/** An area's status note without a type is still an area, but nothing of its status can be read: say so. */
+function untypedStatus(path: VaultPath, hasFrontmatter: boolean): DataIssue[] {
+  if (!AREA_STATUS_PATH.test(path)) return [];
+  return [
+    issue(
+      "status.untyped",
+      path,
+      hasFrontmatter
+        ? "No type: in the frontmatter. Add type: status so the dashboard can read this area's status."
+        : "No frontmatter. Start the file with ---, type: status and --- so the dashboard can read this area's status.",
+      { line: 1 },
+      "warning",
+    ),
+  ];
+}
+
 function readMarkdown(path: VaultPath, text: string, schemas: SchemaSet): MarkdownResult {
   const parsed = parseMarkdown(path, text);
-  if (parsed.issues.length > 0 || parsed.frontmatter === null) return { issues: [...parsed.issues] };
+  if (parsed.issues.length > 0) return { issues: [...parsed.issues] };
+  if (parsed.frontmatter === null) return { issues: untypedStatus(path, false) };
   const type = parsed.frontmatter["type"];
-  if (type === undefined) return { issues: [] };
+  if (type === undefined) return { issues: untypedStatus(path, true) };
 
   if (type === "registry") {
     const schemaName = parsed.frontmatter["schema"];
@@ -243,9 +263,16 @@ function keyOf(values: ReadonlyMap<string, CellValue>, fields: readonly string[]
   return JSON.stringify(parts);
 }
 
-function readDataset(declaration: DatasetDeclaration, text: string | undefined, issues: DataIssue[]): DatasetRecord {
+function readDataset(
+  declaration: DatasetDeclaration,
+  text: string | undefined,
+  issues: DataIssue[],
+  unreadable: ReadonlySet<VaultPath>,
+): DatasetRecord {
   const { resource, csvPath, declaredIn } = declaration;
   const empty: DatasetRecord = { name: resource.name, path: csvPath, resource, rows: null, invalidRows: [] };
+  // The file exists but could not be read: `file.unreadable` names it. The dataset is unreadable, not missing.
+  if (text === undefined && unreadable.has(csvPath)) return empty;
   if (text === undefined) {
     // A core dataset (events), the ledger's budgets and one marked `lares:optional` are optional data: no file means no rows. Any other
     // must exist, so a file deleted by accident is reported.
@@ -477,11 +504,19 @@ function checkLinks(datasets: ReadonlyMap<string, DatasetRecord>, issues: DataIs
 
 /**
  * Builds the snapshot from vault files (vault-relative path → text): Markdown, CSV,
- * `.lares/schemas/**.json` and `.lares/manifest.yaml`. Never throws.
+ * `.lares/schemas/**.json` and `.lares/manifest.yaml`. Never throws. Files that `readVaultFiles` could not read are
+ * `file.unreadable` errors; everything else is built as usual.
  */
 export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnapshot {
   const schemas = loadSchemas(files);
-  const issues: DataIssue[] = [...schemas.issues];
+  const unreadable = unreadableFiles(files);
+  const issues: DataIssue[] = [
+    ...schemas.issues,
+    ...unreadable.map((file) =>
+      issue("file.unreadable", file.path, `Lares can't read this file (${file.reason}). Only this file is skipped.`),
+    ),
+  ];
+  const unreadablePaths = new Set(unreadable.map((file) => file.path));
   const manifest = readManifest(files, schemas, issues);
   const modules = loadModules(files, schemas, issues);
   checkInstalledModules(manifest, MANIFEST_PATH, modules, schemas, issues);
@@ -533,7 +568,10 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   for (const declaration of [...schemas.datasets.values()].sort((a, b) =>
     a.resource.name < b.resource.name ? -1 : 1,
   )) {
-    datasets.set(declaration.resource.name, readDataset(declaration, files.get(declaration.csvPath), issues));
+    datasets.set(
+      declaration.resource.name,
+      readDataset(declaration, files.get(declaration.csvPath), issues, unreadablePaths),
+    );
   }
   checkForeignKeys(datasets, issues);
   checkLinks(datasets, issues);

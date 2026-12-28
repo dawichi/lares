@@ -130,3 +130,49 @@ test("the views skill carries the same format and guide as the prompts", () => {
   for (const line of [...VIEW_FORMAT, ...VIEW_GUIDE]) expect(skill).toContain(line);
   expect(skill).toStartWith("---\nname: lares-views\n");
 });
+
+test("the fleet example in the agent guide computes one vehicle across an empty month", async () => {
+  const example = VIEW_GUIDE.join("\n").match(/\x60{3}yaml\n(title: Hatchback running costs[\s\S]*?)\n\x60{3}/)?.[1];
+  if (!example) throw new Error("Missing fleet example in VIEW_GUIDE");
+  const f = await files();
+  const path = ".lares/views/fleet-hatchback-costs.view.yaml" as VaultPath;
+  f.set(path, example);
+  f.set(
+    "areas/fleet/status.md" as VaultPath,
+    "---\ntype: status\narea: fleet\ntabs: [Overview, Costs]\n---\n# Fleet\n",
+  );
+  f.set(
+    ".lares/schemas/datasets/fleet-costs.resource.json" as VaultPath,
+    JSON.stringify({
+      name: "fleet-costs",
+      path: "areas/fleet/data/costs.csv",
+      schema: {
+        fields: [
+          { name: "date", type: "date" },
+          { name: "vehicle", type: "string" },
+          { name: "kind", type: "string" },
+          { name: "amount_eur", type: "number" },
+        ],
+      },
+    }),
+  );
+  f.set(
+    "areas/fleet/data/costs.csv" as VaultPath,
+    [
+      "date,vehicle,kind,amount_eur",
+      "2026-10-01,hatchback,fuel,60",
+      "2026-11-02,van,fuel,90",
+      "2026-12-10,hatchback,repair,30",
+      "2026-12-31,hatchback,fuel,120",
+      "",
+    ].join("\n"),
+  );
+  const snapshot = buildSnapshot(f);
+  expect(snapshot.issues.filter((i) => i.path === path)).toEqual([]);
+  const view = snapshot.views.find((v) => v.path === path);
+  if (!view?.stat) throw new Error("Invalid fleet stat view");
+  const figures = statModel(view.stat, viewRows(view, snapshot), "2026-12-15");
+  expect(figures[0]?.range?.months).toBe(3);
+  expect(figures[0]?.value).toBe(30);
+  expect(figures[0]?.tile.headline).toBe(true);
+});

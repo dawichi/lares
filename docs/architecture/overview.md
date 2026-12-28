@@ -1,6 +1,6 @@
 # Architecture Overview
 
-**Status:** Proposed design. Nothing here is implemented yet. Decided items cite their ADR.
+**Status:** Implemented. Every layer below exists; [`work/TODO.md`](../work/TODO.md) holds the current version and what is next, and the document that owns a part (linked under "Important workflows") says which of its details are still proposed. Decided items cite their ADR.
 
 ## System context
 
@@ -48,7 +48,7 @@
  git hooks, agent adapters   Tauri Rust commands     `lares serve` (Bun, web mode)
 ```
 
-- `core` depends on nothing in the repo. It exposes ports (interfaces) such as `VaultReader` (list, read text), `Clock` and `Platform`, which the edges implement (ADR [0007](../decisions/0007-bun-runtime-and-runtime-agnostic-core.md)).
+- `core` depends on nothing in the repo. It reads a vault only through one port, `VaultReader` (`listFiles`, `readText`; [details](core-cli-hooks.md#core-laresappcore)), which the edges implement (ADR [0007](../decisions/0007-bun-runtime-and-runtime-agnostic-core.md)). The clock and the platform are not ports: `today` is a plain field of the agenda query and the path style (`posix` or `win32`) is an argument of the path functions, so tests inject both.
 - `cli` implements the ports with Bun file APIs and adds commands, hook handlers and OS checks.
 - The UI imports `core` and talks to a `VaultReader` implemented either by Tauri IPC (desktop) or by the `lares serve` read API (web mode). The UI never touches the filesystem directly.
 - Modules depend on `core`'s public API only. They never import the CLI or the UI internals, except for module views, which use a small UI extension API.
@@ -65,35 +65,37 @@
 | Charts | Vega-Lite (with the CSP-safe interpreter) | Decided ([0016](../decisions/0016-eval-free-validation.md)) | Declarative views are data files, not code |
 | Note schemas | JSON Schema (draft 2020-12) | Decided ([0008](../decisions/0008-vault-contract-shapes.md)) | Standard, agent-known, editable in the vault |
 | Dataset schemas | Frictionless Table Schema (supported subset) | Decided ([0008](../decisions/0008-vault-contract-shapes.md)) | Types, enums, primary and cross-dataset foreign keys |
-| Schema validation in the webview | Interpreting (eval-free) validator | Decided ([0016](../decisions/0016-eval-free-validation.md)); library choice in Q-012 | A strict CSP forbids `eval`, so code-generating validators are ruled out |
-| Formatter and linter | Biome | Proposed (TS-008) | One tool, fast, standards default |
+| Schema validation in the webview | Interpreting (eval-free) validator | Decided ([0016](../decisions/0016-eval-free-validation.md)); `@cfworker/json-schema` (Q-012, [dependencies](dependencies.md)) | A strict CSP forbids `eval`, so code-generating validators are ruled out |
+| Formatter and linter | Biome | In use (TS-008) | One tool, fast, standards default |
 | Backups | Restic to N targets | Decided ([0004](../decisions/0004-data-never-leaves-unencrypted.md)) | Encrypted, deduplicated, many backends, verifiable |
 | Landing | Astro static on Vercel | Decided ([0014](../decisions/0014-landing-static-on-vercel.md)) | Static, no tracking |
 | License | MIT | Decided ([0012](../decisions/0012-mit-license.md)) | Fits copy-and-own |
 
-## Upstream repository layout (planned)
+## Upstream repository layout
 
 ```
 lares/
 ├── AGENTS.md, CLAUDE.md      redirects to docs/AGENTS.md
-├── README.md, LICENSE
+├── README.md, LICENSE, CONTRIBUTING.md, SECURITY.md
 ├── package.json, bun.lock    Bun workspace root (dev tooling only)
-├── spec/                     user-facing spec: principles, vault layout, contract, versioning
+├── spec/                     user-facing spec: vault contract, modules, views, sidebar, UI, finance ledger
 ├── setup/SETUP.md            the single install guide for a user's agent
 ├── template/                 copied into a new vault
-│   ├── AGENTS.md, about/, loops.md, reminders.md, decisions.md, areas/, knowledge/, sources/_drop/
-│   └── .lares/
-│       ├── manifest.yaml, upstream.lock (written by /setup), CHANGES.md
-│       ├── schemas/, skills/, views/, hooks/, backup/, adapters/{claude-code,codex}/
-│       └── app/ (LICENSE, CUSTOM.md, core/, cli/, ui/, desktop/src-tauri/)
-├── modules/<name>/           catalog (v1: media-log, finance-ledger)
+│   ├── vault/                AGENTS.md, CLAUDE.md, about/, knowledge/, sources/_drop/, decisions.md, loops.md,
+│   │                         reminders.md, events.csv, .lares/CHANGES.md, .lares/app/CUSTOM.md
+│   └── .lares/               schemas/, skills/, hooks/, bin/, adapters/{claude-code,codex}/
+│       └── app/              LICENSE, core/, cli/, desktop/{ui,src-tauri,vault-access}/
+├── modules/<name>/           catalog (media-log, finance-ledger)
 ├── migrations/<version>.md   agent-readable upgrade guides
 ├── demo-vault/               a fully installed vault of a fictional persona
+├── fixtures/, tests/, scripts/   shared conformance fixtures, upstream-only tests, repository tooling
 ├── landing/                  Astro site
 └── docs/                     this design package
 ```
 
-In development, `demo-vault/` has no `.lares/app/`: the CLI runs from `template/.lares/app/` against `--vault demo-vault`, so there is one copy of the app source. The demo vault's other framework files are **generated from `template/.lares/`** by `bun run sync:demo` (`scripts/sync-demo-vault.ts`). `bun run check` fails when they drift. The synced paths are listed in `demo-vault/.lares/synced-from-template.txt`, so files removed from the template are removed from the demo vault too. Every other file in `demo-vault/.lares/` is vault-local, like a real vault's own schemas (Q-005, resolved in LARES-002). LARES-031 may replace the list with `upstream.lock` once that exists.
+`/setup` writes the vault's `.lares/manifest.yaml` and `.lares/upstream.lock`; neither is in the template.
+
+In development, `demo-vault/` has no `.lares/app/`: the CLI runs from `template/.lares/app/` against `--vault demo-vault`, so there is one copy of the app source. The demo vault's other framework files are **generated from `template/.lares/`** by `bun run sync:demo` (`scripts/sync-demo-vault.ts`). `bun run check` fails when they drift. The synced paths are listed in `demo-vault/.lares/synced-from-template.txt`, so files removed from the template are removed from the demo vault too. Every other file in `demo-vault/.lares/` is vault-local, like a real vault's own schemas (Q-005, resolved in LARES-002). The demo vault has no `upstream.lock`: this list is its record of what was synced.
 
 ## Important workflows
 

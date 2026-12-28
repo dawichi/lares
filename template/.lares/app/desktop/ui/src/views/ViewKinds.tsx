@@ -7,6 +7,7 @@
 import {
   boardModel,
   externalLink,
+  type StatValue,
   statModel,
   tableModel,
   type ValueFormat,
@@ -16,6 +17,7 @@ import {
   type ViewValue,
   viewRecords,
   viewRows,
+  viewSourceHealth,
 } from "@lares/core";
 import Copy from "lucide-react/icons/copy";
 import FileText from "lucide-react/icons/file-text";
@@ -23,7 +25,7 @@ import MessageCircleQuestion from "lucide-react/icons/message-circle-question";
 import TrendingDown from "lucide-react/icons/trending-down";
 import TrendingUp from "lucide-react/icons/trending-up";
 import XIcon from "lucide-react/icons/x";
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { Empty, SourceRef, useShowReferences } from "../components/common.tsx";
 import { ErrorBoundary } from "../components/ErrorBoundary.tsx";
 import { LinkChip } from "../components/LinkChip.tsx";
@@ -33,6 +35,17 @@ import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components/ui/sheet.tsx";
 import { useCopy } from "../components/ui/toast.tsx";
+import { refreshedRecord } from "../lib/open-record.ts";
+import {
+  badgeOf,
+  headlineIndex,
+  type RangeText,
+  rangeText,
+  type StatTone,
+  tileFormat,
+  toneOf,
+  valueScale,
+} from "../lib/stat-tiles.ts";
 import { STATUS_DOT, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { humanize } from "../lib/vault-links.ts";
@@ -48,6 +61,23 @@ const Chart = lazy(() => import("../chart.tsx"));
 
 type Value = ViewValue | undefined;
 
+/**
+ * A view's rows, read once per snapshot: a view's header, its body and its stat tiles all start from the same rows,
+ * and a snapshot never changes (a reload builds a new one). A chart gets its own copy: Vega takes ownership of the
+ * rows it is given.
+ */
+const rowsCache = new WeakMap<VaultSnapshot, WeakMap<ViewRecord, ReturnType<typeof viewRows>>>();
+function rowsOf(view: ViewRecord, snapshot: VaultSnapshot): ReturnType<typeof viewRows> {
+  if (view.kind === "chart") return viewRows(view, snapshot);
+  const bySnapshot = rowsCache.get(snapshot) ?? new WeakMap<ViewRecord, ReturnType<typeof viewRows>>();
+  rowsCache.set(snapshot, bySnapshot);
+  const hit = bySnapshot.get(view);
+  if (hit !== undefined) return hit;
+  const rows = viewRows(view, snapshot);
+  bySnapshot.set(view, rows);
+  return rows;
+}
+
 /** The note type's schema properties (`status: { enum: … }`, `due: { format: date }`) of a typed-notes source. */
 function noteProperties(
   view: ViewRecord,
@@ -60,11 +90,20 @@ function noteProperties(
     : {};
 }
 
-/** Each field's type in the view's source: dataset field types, a note type's property types, or text. */
+/**
+ * Each field's type in the view's source: dataset field types, a registry's number columns (core reads a column of
+ * plain numbers as numbers), a note type's property types, or text.
+ */
 function fieldTypes(view: ViewRecord, snapshot: VaultSnapshot): ReadonlyMap<string, string> {
   if ("dataset" in view.source) {
     const fields = snapshot.datasets.get(view.source.dataset)?.resource.schema.fields ?? [];
     return new Map(fields.map((f) => [f.name, f.type]));
+  }
+  if ("registry" in view.source) {
+    const types = new Map<string, string>();
+    for (const row of rowsOf(view, snapshot))
+      for (const [field, value] of Object.entries(row)) if (typeof value === "number") types.set(field, "number");
+    return types;
   }
   return new Map(
     Object.entries(noteProperties(view, snapshot)).flatMap(([name, p]) => {
@@ -91,6 +130,10 @@ function autoFormat(field: string, type: string | undefined): { format: ValueFor
 
 function useFormat() {
   const dates = useDates();
+  return useMemo(() => formatterFor(dates), [dates]);
+}
+
+function formatterFor(dates: ReturnType<typeof useDates>) {
   return (value: Value, format: ValueFormat, currency = "EUR"): string => {
     if (value === null || value === undefined || value === "") return "—";
     if (typeof value === "object") return value.length === 0 ? "—" : value.join(", ");
@@ -321,7 +364,18 @@ export function RecordSheet(props: {
   );
 }
 
-function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot; readonly compact?: boolean }) {
+/**
+ * A view's table. `compact` is the Views grid's preview. `card` is the table of a stat and table card, in a
+ * half-width column: its cells are a little narrower, its text a step smaller (0.8125rem, link chips 0.6875rem)
+ * and its text columns wrap at word boundaries, so a table of a few columns shows whole in the card instead of
+ * scrolling sideways (a wider one still scrolls in its own box).
+ */
+function TableKind(props: {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly compact?: boolean;
+  readonly card?: boolean;
+}) {
   const spec = props.view.table;
   const format = useFormat();
   const rowLinks = useRowLinks();
@@ -338,6 +392,9 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
   });
   const titleField = columns.find((c) => c.format === "text")?.field ?? columns[0]?.field ?? "";
   const detail = spec.detail !== false && props.compact !== true;
+  // A refresh gives the open record its new values, or closes it when it is gone (lib/open-record.ts).
+  const record = refreshedRecord(open, records, titleField, "notes" in props.view.source);
+  if (record !== open) setOpen(record);
   const isNote = "notes" in props.view.source;
   // A Markdown registry's text is Markdown (links resolve from its own file); a dataset's values are data.
   const markdown = "registry" in props.view.source;
@@ -369,7 +426,7 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
               value={value}
               auto={c}
               format={format}
-              chipClass="mx-0"
+              chipClass={props.card === true ? "mx-0 text-[0.6875rem]" : "mx-0"}
               plain={i === 0}
               links={markdown ? rowLinks(row.path) : undefined}
             />
@@ -378,8 +435,13 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
             <td
               key={c.field}
               className={cn(
-                "max-w-[24rem] truncate align-middle",
-                props.compact === true ? "h-6 px-2" : "h-(--row) px-3",
+                "max-w-[24rem] align-middle",
+                props.card === true && c.format === "text" ? "break-words whitespace-normal" : "truncate",
+                props.compact === true
+                  ? "h-6 px-2"
+                  : props.card === true
+                    ? "h-(--row) px-1.5 text-[0.8125rem] first:pl-3 last:pr-3"
+                    : "h-(--row) px-3",
                 numeric(c.format) && "tabular text-right",
                 c.format === "date" && "tabular whitespace-nowrap",
               )}
@@ -421,7 +483,11 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
                   scope="col"
                   className={cn(
                     "text-left align-middle text-[0.6875rem] font-medium tracking-[0.07em] whitespace-nowrap text-muted-foreground uppercase",
-                    props.compact === true ? "h-6 px-2 text-[0.5625rem]" : "h-9 px-3",
+                    props.compact === true
+                      ? "h-6 px-2 text-[0.5625rem]"
+                      : props.card === true
+                        ? "h-8 px-1.5 first:pl-3 last:pr-3"
+                        : "h-9 px-3",
                     numeric(c.format) && "text-right",
                   )}
                 >
@@ -460,83 +526,208 @@ function TableKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
       {model.matching === 0 && <Empty>No row matches this view's filter.</Empty>}
       <RecordSheet
         view={props.view}
-        record={open}
-        title={open === null ? "" : String(open.values[titleField] ?? props.view.title)}
+        record={record}
+        title={record === null ? "" : String(record.values[titleField] ?? props.view.title)}
         onClose={() => setOpen(null)}
       />
     </div>
   );
 }
 
-function StatKind(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot; readonly compact?: boolean }) {
-  const spec = props.view.stat;
+/** One tile's figures: its text is formatted once and shared by the grid tile, the headline and the thumbnail. */
+interface StatFigure {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  readonly tone: StatTone | undefined;
+  readonly headline: boolean;
+  /** The change against the previous period, or the period itself when there is no comparison. */
+  readonly delta:
+    | { readonly kind: "same"; readonly text: string }
+    | { readonly kind: "up" | "down"; readonly text: string }
+    | { readonly kind: "period"; readonly text: string }
+    | null;
+  /** A `per-month` tile's months, as text; null for every other tile and for a `per-month` tile with no range. */
+  readonly range: RangeText | null;
+}
+
+/** What a stat view's tiles are computed from, once per snapshot and day: core's tile values and the field types. */
+interface StatComputation {
+  readonly model: readonly StatValue[];
+  readonly types: ReadonlyMap<string, string>;
+}
+const statCache = new WeakMap<
+  ViewRecord,
+  { readonly snapshot: VaultSnapshot; readonly today: string; readonly computed: StatComputation | null }
+>();
+
+/**
+ * Core's tile values for a stat view, or null for any other kind of view and for a stat view with no rows. A view's
+ * header, its headline and its grid all ask for them in one render: the model is built once and shared.
+ */
+function statComputation(view: ViewRecord, snapshot: VaultSnapshot, today: string): StatComputation | null {
+  const spec = view.stat;
+  if (spec === undefined) return null;
+  const hit = statCache.get(view);
+  if (hit !== undefined && hit.snapshot === snapshot && hit.today === today) return hit.computed;
+  const rows = rowsOf(view, snapshot);
+  const computed =
+    rows.length === 0 ? null : { model: statModel(spec, rows, today), types: fieldTypes(view, snapshot) };
+  statCache.set(view, { snapshot, today, computed });
+  return computed;
+}
+
+/**
+ * The tiles of a stat view as text, in the spec's order; null for any other kind of view and for a stat view with no
+ * rows (the view says so itself). The headline tile is marked, not moved: the caller decides where it goes.
+ */
+function useStatFigures(view: ViewRecord, snapshot: VaultSnapshot): readonly StatFigure[] | null {
   const format = useFormat();
   const dates = useDates();
   const { state } = useVault();
   const today = state.kind === "ready" ? state.today : "";
-  const rows = useMemo(() => viewRows(props.view, props.snapshot), [props.view, props.snapshot]);
-  if (spec === undefined) return null;
-  const types = fieldTypes(props.view, props.snapshot);
-  const tiles = statModel(spec, rows, today);
-  const shown = props.compact === true ? tiles.slice(0, 2) : tiles;
-  const periodLabel = (p: string | undefined) => (p === undefined ? "" : p.length === 7 ? dates.month(p, true) : p);
+  return useMemo(() => {
+    const computed = statComputation(view, snapshot, today);
+    if (computed === null) return null;
+    const { model, types } = computed;
+    const periodLabel = (p: string | undefined) => (p === undefined ? "" : p.length === 7 ? dates.month(p, true) : p);
+    const headline = headlineIndex(model);
+    const unit = view.stat?.period?.unit ?? "period";
+    return model.map((t, i): StatFigure => {
+      const auto =
+        t.tile.field === undefined ? { format: "integer" as const } : autoFormat(t.tile.field, types.get(t.tile.field));
+      const { format: fmt, currency } = tileFormat(t.tile, auto);
+      const change = typeof t.value === "number" && typeof t.previous === "number" ? t.value - t.previous : undefined;
+      const delta: StatFigure["delta"] =
+        change !== undefined
+          ? change === 0
+            ? { kind: "same", text: `same as the previous ${unit}` }
+            : {
+                kind: change > 0 ? "up" : "down",
+                text: `${change > 0 ? "+" : "−"}${format(Math.abs(change), fmt, currency)} vs previous`,
+              }
+          : t.period !== undefined
+            ? { kind: "period", text: periodLabel(t.period) }
+            : null;
+      return {
+        key: `${i}:${t.label}`,
+        label: t.label,
+        value: format(t.value, fmt, currency),
+        tone: toneOf(t.tile),
+        headline: i === headline,
+        delta,
+        range:
+          t.range === undefined || t.range === null
+            ? null
+            : rangeText(t.range, { month: (m) => dates.month(m), day: (d) => dates.date(d, { weekday: false }) }),
+      };
+    });
+  }, [view, snapshot, today, format, dates]);
+}
+
+function StatDelta(props: { readonly figure: StatFigure }) {
+  const { delta, range } = props.figure;
   return (
-    <ul
-      className={cn("grid gap-3", props.compact === true ? "grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-4")}
-      data-view-stat=""
+    <>
+      {delta !== null && (
+        <p data-stat-delta="" className="flex items-center gap-1 font-mono text-[0.6875rem]">
+          {(delta.kind === "up" || delta.kind === "down") &&
+            (delta.kind === "up" ? (
+              <TrendingUp aria-hidden="true" size={13} className="shrink-0" />
+            ) : (
+              <TrendingDown aria-hidden="true" size={13} className="shrink-0" />
+            ))}
+          <span>{delta.text}</span>
+        </p>
+      )}
+      {range !== null && (
+        <p data-stat-delta="" data-stat-range="" title={range.precise} className="font-mono text-[0.6875rem]">
+          <span aria-hidden="true">{range.visible}</span>
+          <span className="sr-only">{range.precise}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One tile (a list item of the grid, or the headline beside a view's title). Its look is the CSS in styles.css. */
+function StatTileFigure(props: { readonly figure: StatFigure; readonly compact?: boolean; readonly large?: boolean }) {
+  const { figure } = props;
+  const body = (
+    <>
+      <p data-stat-label="">{figure.label}</p>
+      <p
+        data-stat-value=""
+        {...(props.large === true ? { "data-stat-scale": valueScale(figure.value) } : {})}
+        style={{ "--stat-chars": Math.max(1, figure.value.length) } as CSSProperties}
+      >
+        {figure.value}
+      </p>
+      {props.compact !== true && <StatDelta figure={figure} />}
+    </>
+  );
+  const attributes = {
+    "data-stat-tile": "",
+    ...(figure.headline ? { "data-stat-headline": "" } : {}),
+    ...(figure.tone !== undefined ? { "data-stat-tone": figure.tone } : {}),
+  };
+  return props.large === true ? <div {...attributes}>{body}</div> : <li {...attributes}>{body}</li>;
+}
+
+/**
+ * The tiles of a stat view, in a grid that follows the room the view is given (styles.css): six tiles are three by
+ * two when they fit, others up to four across, and a narrow view shrinks to two columns and then one. With
+ * `hoistHeadline` the headline tile is not drawn here: the view's header shows it once (`StatHeadline`); without it
+ * (a card that has no such header) the headline is the first tile and takes the full row.
+ */
+function StatKind(props: {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly compact?: boolean;
+  readonly hoistHeadline?: boolean;
+}) {
+  const figures = useStatFigures(props.view, props.snapshot);
+  if (figures === null) return null;
+  const compact = props.compact === true;
+  const ordered = [...figures.filter((f) => f.headline), ...figures.filter((f) => !f.headline)];
+  const visible = props.hoistHeadline === true && !compact ? ordered.filter((f) => !f.headline) : ordered;
+  // A full view draws every figure the schema validated (at most MAX_STAT_TILES); only the compact card is cut.
+  const shown = compact ? visible.slice(0, 2) : visible;
+  if (shown.length === 0) return null;
+  return (
+    <div data-view-stat="">
+      <ul
+        data-stat-grid=""
+        data-stat-count={shown.filter((f) => !f.headline).length}
+        {...(compact ? { "data-stat-compact": "" } : {})}
+      >
+        {shown.map((f) => (
+          <StatTileFigure key={f.key} figure={f} compact={compact} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * A stat view's headline tile, larger, for the right of the view's header (next to the title and badge), or nothing
+ * when the view has none. Its tone and figures are the tile's own; `ViewBody` hides it from the grid to show it once.
+ */
+export function StatHeadline(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
+  const figure = useStatFigures(props.view, props.snapshot)?.find((f) => f.headline);
+  return figure === undefined ? null : <StatTileFigure figure={figure} large />;
+}
+
+/** A view's badge: short plain text beside its title, or nothing. */
+export function ViewBadge(props: { readonly view: ViewRecord }) {
+  const badge = badgeOf(props.view);
+  return badge === undefined ? null : (
+    <span
+      data-view-badge=""
+      className="inline-flex max-w-full items-center rounded-full border border-border-faint bg-muted px-2 py-0.5 text-[0.6875rem] leading-4 font-medium text-muted-foreground"
     >
-      {shown.map((t) => {
-        const auto =
-          t.tile.field === undefined
-            ? { format: "integer" as const }
-            : autoFormat(t.tile.field, types.get(t.tile.field));
-        const fmt = t.tile.format ?? (t.tile.aggregate === "count" ? "integer" : auto.format);
-        const currency = t.tile.currency ?? ("currency" in auto ? auto.currency : undefined) ?? "EUR";
-        const value = format(t.value, fmt, currency);
-        const change = typeof t.value === "number" && typeof t.previous === "number" ? t.value - t.previous : undefined;
-        return (
-          <li
-            key={t.label}
-            data-stat-tile=""
-            className={cn(
-              "flex flex-col gap-1 rounded-lg border border-border-faint bg-card",
-              props.compact === true ? "p-2.5" : "p-4",
-            )}
-          >
-            <p className="text-xs font-medium text-muted-foreground">{t.label}</p>
-            <p
-              className={cn(
-                "tabular leading-tight font-semibold tracking-tight",
-                props.compact === true ? "text-lg" : "text-2xl",
-              )}
-            >
-              {value}
-            </p>
-            {props.compact !== true && (t.period !== undefined || change !== undefined) && (
-              <p className="flex items-center gap-1 font-mono text-[0.6875rem] text-muted-foreground">
-                {change !== undefined &&
-                  (change === 0 ? (
-                    <span>same as the previous {spec.period?.unit ?? "period"}</span>
-                  ) : (
-                    <>
-                      {change > 0 ? (
-                        <TrendingUp aria-hidden="true" size={13} />
-                      ) : (
-                        <TrendingDown aria-hidden="true" size={13} />
-                      )}
-                      <span>
-                        {change > 0 ? "+" : "−"}
-                        {format(Math.abs(change), fmt, currency)} vs previous
-                      </span>
-                    </>
-                  ))}
-                {change === undefined && t.period !== undefined && <span>{periodLabel(t.period)}</span>}
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+      <span className="truncate">{badge}</span>
+    </span>
   );
 }
 
@@ -560,6 +751,9 @@ function BoardKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
   if (spec === undefined) return null;
   const types = fieldTypes(props.view, props.snapshot);
   const model = boardModel(spec, records, enumOrder(props.view, props.snapshot, spec.group));
+  // A refresh gives the open record its new values, or closes it when it is gone (lib/open-record.ts).
+  const record = refreshedRecord(open, records, spec.title, "notes" in props.view.source);
+  if (record !== open) setOpen(record);
   if (props.compact === true) {
     const max = Math.max(1, ...model.columns.map((c) => c.rows.length));
     return (
@@ -663,28 +857,153 @@ function BoardKind(props: { readonly view: ViewRecord; readonly snapshot: VaultS
       </ul>
       <RecordSheet
         view={props.view}
-        record={open}
-        title={open === null ? "" : String(open.values[spec.title] ?? props.view.title)}
+        record={record}
+        title={record === null ? "" : String(record.values[spec.title] ?? props.view.title)}
         onClose={() => setOpen(null)}
       />
     </>
   );
 }
 
-/** A view's body, whatever its kind. */
-export function ViewBody(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
-  const rows = useMemo(() => viewRows(props.view, props.snapshot), [props.view, props.snapshot]);
-  if (rows.length === 0) return <Empty>The source has no rows yet.</Empty>;
+const issuesLink = (text: string) => (
+  <a className="font-medium text-primary hover:underline" href={href({ view: "issues" })}>
+    {text}
+  </a>
+);
+
+/**
+ * What the view leaves out, beside its row count: invalid rows (each counted once) and files that can't be read.
+ * A typed-notes view has none: a withheld note is never counted.
+ */
+function SourceHealthNote(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
+  const health = useMemo(() => viewSourceHealth(props.view, props.snapshot), [props.view, props.snapshot]);
+  const parts = [
+    ...(health.skipped > 0
+      ? [`${health.skipped.toLocaleString("en")} invalid ${health.skipped === 1 ? "row" : "rows"} skipped`]
+      : []),
+    ...(health.unreadable.length > 0
+      ? [`${health.unreadable.length === 1 ? "1 file" : `${health.unreadable.length} files`} can't be read`]
+      : []),
+  ];
+  if (parts.length === 0) return null;
+  return (
+    <span data-view-health="">
+      {" · "}
+      <a className="font-medium text-destructive hover:underline" href={href({ view: "issues" })}>
+        {parts.join(" · ")}
+      </a>
+    </span>
+  );
+}
+
+/**
+ * A view's body, whatever its kind. A stat view's headline tile is the first tile of its grid, unless the caller shows
+ * it in the header (`StatHeadline`, as `ViewHeader` does) and says so with `hoistHeadline`, so it is drawn once.
+ */
+export function ViewBody(props: {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly hoistHeadline?: boolean;
+  /** The view is the table of a stat and table card (`TableKind card`). */
+  readonly card?: boolean;
+}) {
+  const rows = useMemo(() => rowsOf(props.view, props.snapshot), [props.view, props.snapshot]);
+  const health = useMemo(() => viewSourceHealth(props.view, props.snapshot), [props.view, props.snapshot]);
+  if (rows.length === 0) {
+    // An empty view says whether its source is empty or can't be read (a schema mismatch is not "no rows").
+    if (health.unreadable.length > 0)
+      return (
+        <Empty title="The source can't be read">
+          Its file doesn't match its schema, so the view has no rows. {issuesLink("Data issues")} says what to fix.
+        </Empty>
+      );
+    if (health.skipped > 0)
+      return (
+        <Empty>
+          No valid rows: {health.skipped.toLocaleString("en")} invalid {health.skipped === 1 ? "row is" : "rows are"}{" "}
+          skipped. {issuesLink("Data issues")} lists them.
+        </Empty>
+      );
+    return <Empty>The source has no rows yet.</Empty>;
+  }
   switch (props.view.kind) {
     case "chart":
       return <ChartArea view={props.view} rows={rows} />;
     case "table":
-      return <TableKind view={props.view} snapshot={props.snapshot} />;
+      return <TableKind view={props.view} snapshot={props.snapshot} {...(props.card === true ? { card: true } : {})} />;
     case "stat":
-      return <StatKind view={props.view} snapshot={props.snapshot} />;
+      return (
+        <StatKind
+          view={props.view}
+          snapshot={props.snapshot}
+          {...(props.hoistHeadline === true ? { hoistHeadline: true } : {})}
+        />
+      );
     case "board":
       return <BoardKind view={props.view} snapshot={props.snapshot} />;
   }
+}
+
+/**
+ * The header of a view: its title (when `heading`) and badge on the left, with its row count and source under them
+ * (unless `source` is false), and on the right the stat headline, when the view has one, then `menu`. A narrow header
+ * puts the headline on its own line below, still at the right. `ViewChart` and `StatTableCard` use it, so a view
+ * has the same header on its own page, on an area page and in a card. Pair it with `ViewBody hoistHeadline`.
+ */
+export function ViewHeader(props: {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly heading?: boolean;
+  /** The id of the title element, for a section that is labelled by it. */
+  readonly headingId?: string;
+  /** The title's level: 3 (default) or 4, for a view inside a card. */
+  readonly level?: 3 | 4;
+  readonly source?: boolean;
+  readonly menu?: ReactNode;
+}) {
+  const references = useShowReferences();
+  const count = useMemo(() => rowsOf(props.view, props.snapshot).length, [props.view, props.snapshot]);
+  const headline = useStatFigures(props.view, props.snapshot)?.find((f) => f.headline);
+  const badge = badgeOf(props.view);
+  const Title = props.level === 4 ? "h4" : "h3";
+  return (
+    <div
+      className={cn("mb-3 flex items-start justify-between gap-3", headline !== undefined && "flex-wrap")}
+      data-view-header=""
+      {...(headline !== undefined ? { "data-view-has-headline": "" } : {})}
+    >
+      <div className={cn("min-w-0", headline !== undefined ? "min-w-[12rem] flex-1" : "")}>
+        {(props.heading === true || badge !== undefined) && (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {props.heading === true && (
+              <Title
+                {...(props.headingId !== undefined ? { id: props.headingId } : {})}
+                className={cn("min-w-0", props.level === 4 ? "text-sm font-medium" : "font-semibold")}
+              >
+                {props.view.title}
+              </Title>
+            )}
+            <ViewBadge view={props.view} />
+          </div>
+        )}
+        {props.source !== false && (
+          <p className="text-xs text-muted-foreground">
+            {count} {count === 1 ? "row" : "rows"} from {viewSource(props.view)}
+            <SourceHealthNote view={props.view} snapshot={props.snapshot} />
+            {references && <SourceRef path={props.view.path} className="ml-2" />}
+          </p>
+        )}
+      </div>
+      {headline !== undefined ? (
+        <div className="ml-auto flex min-w-0 max-w-full items-start gap-2" data-view-header-end="">
+          <StatTileFigure figure={headline} large />
+          {props.menu}
+        </div>
+      ) : (
+        props.menu
+      )}
+    </div>
+  );
 }
 
 /** One view in a card, with its title, source and an optional menu. Stat views are their tiles, without a card. */
@@ -694,25 +1013,19 @@ export function ViewChart(props: {
   readonly heading?: boolean;
   readonly menu?: ReactNode;
 }) {
-  const references = useShowReferences();
-  const count = useMemo(() => viewRows(props.view, props.snapshot).length, [props.view, props.snapshot]);
   const header = (
-    <div className="mb-3 flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        {props.heading === true && <h3 className="font-semibold">{props.view.title}</h3>}
-        <p className="text-xs text-muted-foreground">
-          {count} {count === 1 ? "row" : "rows"} from {viewSource(props.view)}
-          {references && <SourceRef path={props.view.path} className="ml-2" />}
-        </p>
-      </div>
-      {props.menu}
-    </div>
+    <ViewHeader
+      view={props.view}
+      snapshot={props.snapshot}
+      {...(props.heading === true ? { heading: true } : {})}
+      menu={props.menu}
+    />
   );
   if (props.view.kind === "stat" || props.view.kind === "board") {
     return (
       <div data-view-kind={props.view.kind}>
         {header}
-        <ViewBody view={props.view} snapshot={props.snapshot} />
+        <ViewBody view={props.view} snapshot={props.snapshot} hoistHeadline />
       </div>
     );
   }
@@ -724,10 +1037,72 @@ export function ViewChart(props: {
   );
 }
 
+/**
+ * A compact card for a `lares-card` block: the stat's title (with its badge and headline) heads the card, its tiles
+ * come first and the table follows as a second section under its own title. It carries the same `data-page-*`
+ * attributes as `PageCard` (AreaPageBlocks.tsx), so an area page can draw a card block with this one and keep the
+ * page's index and tests as they are. `menu` adds a view's own actions next to its title.
+ */
+export function StatTableCard(props: {
+  readonly stat: ViewRecord;
+  readonly table: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly menu?: (view: ViewRecord) => ReactNode;
+}) {
+  const heading = useId();
+  const tableHeading = useId();
+  const { stat, table, snapshot } = props;
+  return (
+    <section
+      aria-labelledby={heading}
+      data-page-block={stat.title}
+      data-page-kind="view"
+      data-page-card=""
+      data-page-card-views={`${stat.name} ${table.name}`}
+    >
+      <Card className="pt-5 pb-3" data-view-kind="card">
+        <div className="px-5">
+          <ViewHeader
+            view={stat}
+            snapshot={snapshot}
+            heading
+            headingId={heading}
+            source={false}
+            menu={props.menu?.(stat)}
+          />
+          <div data-page-card-stat={stat.name}>
+            <ViewBody view={stat} snapshot={snapshot} hoistHeadline />
+          </div>
+        </div>
+        <section aria-labelledby={tableHeading} className="mt-3 border-t pt-3" data-page-card-table={table.name}>
+          <div className="px-5">
+            <ViewHeader
+              view={table}
+              snapshot={snapshot}
+              heading
+              headingId={tableHeading}
+              level={4}
+              source={false}
+              menu={props.menu?.(table)}
+            />
+          </div>
+          <ViewBody view={table} snapshot={snapshot} card />
+        </section>
+      </Card>
+    </section>
+  );
+}
+
 /** A small, recognizable preview of a view for the Views grid. */
 export function ViewThumb(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
-  const rows = useMemo(() => viewRows(props.view, props.snapshot), [props.view, props.snapshot]);
-  if (rows.length === 0) return <p className="pt-8 text-center text-xs text-muted-foreground">No rows yet</p>;
+  const rows = useMemo(() => rowsOf(props.view, props.snapshot), [props.view, props.snapshot]);
+  const health = useMemo(() => viewSourceHealth(props.view, props.snapshot), [props.view, props.snapshot]);
+  if (rows.length === 0)
+    return (
+      <p className="pt-8 text-center text-xs text-muted-foreground">
+        {health.unreadable.length > 0 ? "Source can't be read" : health.skipped > 0 ? "No valid rows" : "No rows yet"}
+      </p>
+    );
   switch (props.view.kind) {
     case "chart":
       return <ChartArea view={props.view} rows={rows} thumbnail />;

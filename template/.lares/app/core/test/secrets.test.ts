@@ -32,3 +32,38 @@ test("rule scope by path", () => {
 test("CRLF text is scanned line by line", () => {
   expect(scanText("a.md", `x\r\n${IBAN}\r\n`)[0]?.line).toBe(2);
 });
+
+// Fictional, issuer-format test numbers (Luhn-valid) only.
+const VISA = "4111 1111 1111 1111";
+const AMEX = "3782 822463 10005";
+
+test("a card next to another digit group is still found", () => {
+  const cases = [
+    `ref 12 ${VISA}`,
+    `${VISA} 2029`,
+    `card 07 ${VISA} 12 29`,
+    `${AMEX} 1234`,
+    "4111-1111-1111-1111-0425",
+    `tel 600 ${VISA}`,
+  ];
+  for (const text of cases) {
+    expect({ text, rules: scanText("notes/a.md", text).map((f) => f.rule) }).toEqual({
+      text,
+      rules: ["secret.card-number"],
+    });
+  }
+  const [found] = scanText("notes/a.md", `ref 12 ${VISA}`);
+  expect([found?.column, found?.hint]).toEqual([8, "41•• (16 characters)"]);
+});
+
+test("digit groups that only add up to a card are not one", () => {
+  for (const text of [
+    "id 941111111111111111",
+    "order 4111111111111111111111",
+    "+34 600 123 456 789 012",
+    "2026-01-15 2026-02-15 2026-03-15",
+    "1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6",
+  ]) {
+    expect({ text, findings: scanText("notes/a.md", text) }).toEqual({ text, findings: [] });
+  }
+});

@@ -15,16 +15,20 @@
  * gets a scrubbed environment, so RESTIC_* variables of other Restic setups on the machine are never used.
  */
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { hostname } from "node:os";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
   addBackupTarget,
   BACKEND_AUTH_HINT,
@@ -44,6 +48,7 @@ import {
   isBackupExcluded,
   isTargetName,
   launchdDefinition,
+  legacyCredentialAccount,
   MANIFEST_PATH,
   MIN_RESTIC_VERSION,
   maintenanceDue,
@@ -56,9 +61,14 @@ import {
   RETENTION,
   resticExcludeArgs,
   type ScheduleDefinition,
+  type SchedulerKind,
+  scheduleFileKey,
+  scheduleWorkingDirectory,
   serializeBackupStatus,
   setBackupMode,
+  shortHash,
   systemdDefinition,
+  systemdPathProblem,
   type TargetStatus,
   type TreeEntry,
   targetStatus,
@@ -68,7 +78,8 @@ import {
 } from "@lares/core";
 import type { CredentialStore } from "./credentials.ts";
 import { type CommandResult, isVault } from "./doctor.ts";
-import type { Runner } from "./process.ts";
+import { sha256 } from "./lock.ts";
+import { ChildControl, type ChildHandle, type Runner } from "./process.ts";
 
 export interface BackupDeps {
   /** Runs Restic and the credential/notification tools. */
@@ -210,21 +221,39 @@ function resticError(stderr: string, fallback: string): string {
 }
 
 class Restic {
+  /** Targets that use another credential entry than their own (a pre-v0.6.0 one, found by `useAccount`). */
+  private readonly accounts = new Map<string, string>();
+
   constructor(
     private readonly deps: BackupDeps,
     private readonly bin: string,
     private readonly vault: Vault,
   ) {}
 
+  /** The credential entry Restic reads this target's password from. */
+  account(target: BackupTarget): string {
+    return this.accounts.get(target.name) ?? credentialAccount(this.vault.name, target.name, target.repository, sha256);
+  }
+
+  /** Reads the target's password from another entry from now on, or from its own again with null. */
+  useAccount(target: BackupTarget, account: string | null): void {
+    if (account === null) this.accounts.delete(target.name);
+    else this.accounts.set(target.name, account);
+  }
+
+  get storeLabel(): string {
+    return this.deps.store.label;
+  }
+
   private passwordCommand(target: BackupTarget): string {
-    return this.deps.store.passwordCommand(credentialAccount(this.vault.name, target.name));
+    return this.deps.store.passwordCommand(this.account(target));
   }
 
   /** Runs Restic against a target with the password from the credential store (or on stdin). */
   async exec(
     target: BackupTarget,
     args: readonly string[],
-    options: { readonly stdinPassword?: string; readonly timeoutMs?: number } = {},
+    options: { readonly stdinPassword?: string; readonly timeoutMs?: number; readonly control?: ChildControl } = {},
   ) {
     const usesStdin = options.stdinPassword !== undefined;
     return this.deps.run([this.bin, "-r", target.repository, ...args], {
@@ -233,6 +262,7 @@ class Restic {
       replaceEnv: true,
       ...(usesStdin ? { stdin: options.stdinPassword } : {}),
       timeoutMs: options.timeoutMs ?? LONG_MS,
+      ...(options.control !== undefined ? { control: options.control } : {}),
     });
   }
 }
@@ -366,7 +396,8 @@ export async function backupInit(
     return { code: 1, out: `Can't open ${repository}: ${resticError(probe.stderr, `restic exit ${probe.code}`)}` };
   }
 
-  const account = credentialAccount(vault.name, name);
+  // The repository's own entry: never another vault's, even one with the same name and target name (#10).
+  const account = credentialAccount(vault.name, name, repository, sha256);
   const stored = await deps.store.store(account, password);
   if (!stored.ok) {
     return {
@@ -475,6 +506,306 @@ async function backupOnce(restic: Restic, target: BackupTarget, vault: Vault, pl
 
 const isFailure = (value: Snapshot | StepFailure): value is StepFailure => "step" in value;
 
+// ---------------------------------------------------------------------------------------------------------------
+// Test-restore folders. They hold a decrypted copy of the vault, so they must not outlive the check. They are
+// removed when it ends; when the process is interrupted (Ctrl+C, a closed terminal, the scheduler stopping the
+// job), once the Restic process restoring into them is known to be gone; and, after a hard stop (a kill, a crash,
+// a power cut), by the next check. A folder is removed only when Lares can show it is its own and that nothing
+// still writes into it; anything else is left in place and reported.
+
+/** The marker file inside each test-restore folder (JSON: pid, host, vault, created, and child once Restic runs). */
+export const RESTORE_MARKER = ".lares-restore.json";
+/** The folder Restic restores into, inside a test-restore folder. */
+export const RESTORE_SUBDIR = "restore";
+const INTERRUPT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+type InterruptSignal = (typeof INTERRUPT_SIGNALS)[number];
+const SIGNAL_NUMBERS = { SIGINT: 2, SIGTERM: 15, SIGHUP: 1 } as const;
+/** After an interruption, how long Restic gets to end on the forwarded signal, then after SIGKILL. */
+const STOP_GRACE_MS = 5_000;
+const STOP_KILL_MS = 2_000;
+/** A marker is a few hundred bytes; anything much larger is not one Lares wrote. */
+const MARKER_MAX_BYTES = 4096;
+
+export interface RestoreMarker {
+  /** The `lares backup` process that made the folder. */
+  readonly pid: number;
+  readonly host: string;
+  readonly vault: string;
+  /** ISO time the folder was made. */
+  readonly created: string;
+  /** The Restic process restoring into it, once started. */
+  readonly child?: number;
+}
+
+const isPid = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
+/** The marker, or null unless it is exactly what Lares writes: these keys and no others, each well formed. */
+export function parseRestoreMarker(text: string): RestoreMarker | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record).sort().join(",");
+  const hasChild = Object.hasOwn(record, "child");
+  if (keys !== (hasChild ? "child,created,host,pid,vault" : "created,host,pid,vault")) return null;
+  const { pid, host, vault, created, child } = record;
+  if (!isPid(pid) || (hasChild && !isPid(child))) return null;
+  if (typeof host !== "string" || host === "" || typeof vault !== "string" || !isAbsolute(vault)) return null;
+  if (typeof created !== "string") return null;
+  const time = Date.parse(created);
+  if (Number.isNaN(time) || new Date(time).toISOString() !== created) return null;
+  return { pid, host, vault, created, ...(hasChild ? { child: child as number } : {}) };
+}
+
+function writeRestoreMarker(dir: string, marker: RestoreMarker): void {
+  writeFileSync(join(dir, RESTORE_MARKER), JSON.stringify(marker), { mode: 0o600 });
+}
+
+/**
+ * Removes a test-restore folder: the restored copy first, the marker last, so a folder that can't be removed whole
+ * keeps its marker and the next check finds it. Only the restore folder and the marker are removed: any other
+ * entry stops the removal. True when the folder is gone.
+ */
+export function removeRestoreFolder(dir: string): boolean {
+  try {
+    rmSync(join(dir, RESTORE_SUBDIR), { recursive: true, force: true });
+    if (readdirSync(dir).some((name) => name !== RESTORE_MARKER)) return false;
+    rmSync(join(dir, RESTORE_MARKER), { force: true });
+    rmdirSync(dir);
+    return true;
+  } catch {
+    return !existsSync(dir);
+  }
+}
+
+export type InterruptOutcome = "removed" | "kept";
+
+export interface RestoreGuard {
+  /** Given to the Restic run that writes into the folder, so an interruption can stop it. */
+  readonly control: ChildControl;
+  /** True once a signal arrived: from then on the signal's cleanup owns the folder. */
+  readonly interrupted: boolean;
+  /** The normal end: removes the folder and the signal handlers. False when the folder could not be removed whole. */
+  finish(): boolean;
+  /**
+   * What a signal does: stops the Restic process (the same signal, then SIGKILL, each with a bounded wait), removes
+   * the folder only once that process is gone, keeps folder and marker (with a warning) otherwise, removes the
+   * handlers, then ends the process by the signal. A second signal meanwhile joins the first one's cleanup.
+   */
+  interrupt(signal: InterruptSignal): Promise<InterruptOutcome>;
+}
+
+export interface GuardOptions {
+  readonly graceMs?: number;
+  readonly killMs?: number;
+  /** Ends the process by the signal once the folder is handled. Default: raise it again with the handlers gone. */
+  readonly raise?: (signal: InterruptSignal) => void;
+  /** Where warnings go. Default: stderr. */
+  readonly warn?: (message: string) => void;
+  /** Called once the process given to `control` has started. */
+  readonly onStart?: (child: ChildHandle) => void;
+}
+
+const warnStderr = (message: string) => {
+  try {
+    process.stderr.write(`${message}\n`);
+  } catch {
+    // no terminal any more (SIGHUP): the marker still tells the next check
+  }
+};
+
+/** Guards a test-restore folder against SIGINT, SIGTERM and SIGHUP until `finish` (see RestoreGuard). */
+export function guardRestoreFolder(dir: string, options: GuardOptions = {}): RestoreGuard {
+  const warn = options.warn ?? warnStderr;
+  const raise =
+    options.raise ??
+    ((signal: InterruptSignal) => {
+      process.exitCode = 128 + SIGNAL_NUMBERS[signal]; // in case the signal does not end the process
+      process.kill(process.pid, signal);
+    });
+  const control = new ChildControl(options.onStart);
+  let interruption: Promise<InterruptOutcome> | null = null;
+  const handlers = INTERRUPT_SIGNALS.map((signal) => {
+    const handler = () => {
+      void guard.interrupt(signal);
+    };
+    process.on(signal, handler);
+    return [signal, handler] as const;
+  });
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    for (const [signal, handler] of handlers) process.off(signal, handler);
+  };
+  const kept = (why: string) =>
+    warn(
+      `Lares: ${why}, so the test-restore folder ${dir} was left in place with its marker. It may hold a decrypted copy of the vault: the next \`lares backup check\` removes it once nothing writes to it, or delete it yourself.`,
+    );
+  const guard: RestoreGuard = {
+    control,
+    get interrupted() {
+      return interruption !== null;
+    },
+    finish() {
+      if (interruption !== null) return false;
+      try {
+        return removeRestoreFolder(dir);
+      } finally {
+        release();
+      }
+    },
+    interrupt(signal) {
+      if (interruption !== null) return interruption;
+      interruption = (async (): Promise<InterruptOutcome> => {
+        let outcome: InterruptOutcome = "kept";
+        try {
+          const stopped = await control.stop(signal, options.graceMs ?? STOP_GRACE_MS, options.killMs ?? STOP_KILL_MS);
+          if (stopped === "alive") kept(`the Restic process ${control.pid} did not end after SIGKILL`);
+          else if (removeRestoreFolder(dir)) outcome = "removed";
+          else kept("the test-restore folder could not be removed whole");
+        } catch {
+          kept("cleaning up after the interruption failed");
+        } finally {
+          release();
+          raise(signal);
+        }
+        return outcome;
+      })();
+      return interruption;
+    },
+  };
+  return guard;
+}
+
+/** Whether a process with this ID exists (a process of another user counts). */
+export function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+export interface Leftovers {
+  /** Removed: Lares's marker for this host, this user's, well formed, and neither its check nor its Restic runs. */
+  readonly removed: string[];
+  /** Named like a test-restore folder, but not confirmed as Lares's own (no marker, or an unexpected marker or contents). */
+  readonly unconfirmed: string[];
+  /** Marked by another machine (a temporary folder they share): that machine's to judge. */
+  readonly foreign: string[];
+  /** Lares's own and its check is gone, but its Restic process still runs, or the folder could not be removed whole. */
+  readonly kept: string[];
+}
+
+/** The folder's marker, if it is a small regular file of this user that parses as exactly Lares's marker. */
+function readMarker(dir: string, uid: number | undefined): RestoreMarker | null {
+  const path = join(dir, RESTORE_MARKER);
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (stat?.isFile() !== true || stat.size > MARKER_MAX_BYTES) return null;
+  if (uid !== undefined && stat.uid !== uid) return null;
+  return parseRestoreMarker(readFileSync(path, "utf8"));
+}
+
+/** Whether the folder looks as Lares leaves it: private, and holding only the marker and the restore folder. */
+function restoreFolderShape(dir: string, stat: { mode: number }, uid: number | undefined): boolean {
+  if (uid !== undefined && (stat.mode & 0o077) !== 0) return false; // made 0700 by makeTempDir
+  for (const name of readdirSync(dir)) {
+    if (name === RESTORE_MARKER) continue;
+    if (name !== RESTORE_SUBDIR) return false;
+    const inner = lstatSync(join(dir, name));
+    if (!inner.isDirectory() || (uid !== undefined && inner.uid !== uid)) return false;
+  }
+  return true;
+}
+
+/**
+ * Leftovers of interrupted test restores next to `current` (a folder just made by `makeTempDir`): siblings with
+ * the same name prefix and random-suffix length. Other entries are never looked at, plain files and symlinks with
+ * that name included. See the section comment for what is removed.
+ */
+export function sweepRestoreLeftovers(
+  current: string,
+  alive: (pid: number) => boolean = processAlive,
+  host: string = hostname(),
+): Leftovers {
+  const found: Leftovers = { removed: [], unconfirmed: [], foreign: [], kept: [] };
+  const name = basename(current);
+  const suffix = 6; // mkdtemp's random part
+  if (name.length <= suffix) return found;
+  const prefix = name.slice(0, -suffix);
+  const parent = dirname(current);
+  const uid = process.getuid?.();
+  let names: string[];
+  try {
+    names = readdirSync(parent);
+  } catch {
+    return found;
+  }
+  for (const other of names) {
+    if (other === name || other.length !== name.length || !other.startsWith(prefix)) continue;
+    if (!/^[A-Za-z0-9]+$/.test(other.slice(prefix.length))) continue;
+    const path = join(parent, other);
+    try {
+      const stat = lstatSync(path);
+      if (!stat.isDirectory()) continue;
+      if (uid !== undefined && stat.uid !== uid) continue; // another user's: not ours to judge
+      const marker = readMarker(path, uid);
+      if (marker === null) {
+        found.unconfirmed.push(path);
+        continue;
+      }
+      if (marker.host !== host) {
+        found.foreign.push(path);
+        continue;
+      }
+      if (alive(marker.pid)) continue; // a check still running
+      if (marker.child !== undefined && alive(marker.child)) {
+        found.kept.push(path);
+        continue;
+      }
+      if (!restoreFolderShape(path, stat, uid)) {
+        found.unconfirmed.push(path);
+        continue;
+      }
+      (removeRestoreFolder(path) ? found.removed : found.kept).push(path);
+    } catch {
+      found.unconfirmed.push(path);
+    }
+  }
+  return found;
+}
+
+/** The check's notes for what the sweep found. */
+function leftoverNotes(leftovers: Leftovers, notes: Set<string>): void {
+  const risk = "It may hold a decrypted copy of a vault";
+  for (const path of leftovers.removed) notes.add(`Removed a folder left by an interrupted test restore: ${path}`);
+  for (const path of leftovers.unconfirmed) {
+    notes.add(
+      `Left in place: ${path} looks like an earlier test-restore folder (perhaps from before v0.6.0), but Lares can't confirm it made it. ${risk}: check it and delete it yourself.`,
+    );
+  }
+  for (const path of leftovers.foreign) {
+    notes.add(
+      `Left in place: ${path} is a test-restore folder of another machine sharing this temporary folder. ${risk}: check it and delete it yourself.`,
+    );
+  }
+  for (const path of leftovers.kept) {
+    notes.add(
+      `Left in place: ${path} is a test-restore folder of an interrupted check, but its Restic process may still be running or the folder could not be removed whole. ${risk}: the next check tries again, or stop that process and delete it yourself.`,
+    );
+  }
+}
+
+/** Never settles: an interrupted check waits here for its signal handler to end the process. */
+const untilSignalEnds = () => new Promise<never>(() => undefined);
+
 /** Restores a snapshot into a private temporary folder and compares it with the vault. */
 async function verifySnapshot(
   restic: Restic,
@@ -482,11 +813,28 @@ async function verifySnapshot(
   vault: Vault,
   snapshot: Snapshot,
   deps: BackupDeps,
+  notes: Set<string>,
 ): Promise<StepFailure | { compared: number; changedSince: number }> {
   const temp = deps.makeTempDir();
+  const marker: RestoreMarker = {
+    pid: process.pid,
+    host: hostname(),
+    vault: vault.root,
+    created: new Date(deps.now()).toISOString(),
+  };
+  // Restic's process ID joins the marker as soon as it starts: after a hard stop of this process, the next check
+  // leaves the folder alone while that Restic still runs.
+  const guard = guardRestoreFolder(temp, {
+    onStart: (child) => writeRestoreMarker(temp, { ...marker, child: child.pid }),
+  });
   try {
-    const into = join(temp, "restore");
-    const out = await restic.exec(target, ["restore", snapshot.id, "--target", into, "--quiet"]);
+    writeRestoreMarker(temp, marker);
+    leftoverNotes(sweepRestoreLeftovers(temp), notes);
+    const into = join(temp, RESTORE_SUBDIR);
+    const out = await restic.exec(target, ["restore", snapshot.id, "--target", into, "--quiet"], {
+      control: guard.control,
+    });
+    if (guard.interrupted) return await untilSignalEnds();
     if (out === null || out.code !== 0) {
       return { step: "test restore", message: resticError(out?.stderr ?? "", "Restic could not be run.") };
     }
@@ -498,7 +846,11 @@ async function verifySnapshot(
     }
     return { compared: result.compared, changedSince: result.changedSince.length };
   } finally {
-    rmSync(temp, { recursive: true, force: true });
+    if (!guard.interrupted && !guard.finish()) {
+      notes.add(
+        `Left in place: the test-restore folder ${temp} could not be removed whole. It may hold a decrypted copy of the vault: the next check tries again, or delete it yourself.`,
+      );
+    }
   }
 }
 
@@ -515,6 +867,7 @@ async function runTarget(
   status: BackupStatus,
   deps: BackupDeps,
   mode: "run" | "check",
+  notes: Set<string>,
 ): Promise<TargetOutcome> {
   const lines: string[] = [];
   const iso = () => new Date(deps.now()).toISOString();
@@ -528,11 +881,31 @@ async function runTarget(
   };
 
   // Which repository answers at this address: times recorded for another one don't count.
-  const config = await restic.exec(target, ["cat", "config"], { timeoutMs: SHORT_MS });
+  let config = await restic.exec(target, ["cat", "config"], { timeoutMs: SHORT_MS });
+  let passwordHint = "";
+  if (config !== null && config.code !== 0 && config.code !== RESTIC_NO_REPOSITORY) {
+    // A target set up before v0.6.0 keeps its password under the older, vault-name-only entry. It is only read,
+    // never written: `lares backup init <target>` moves the password to the target's own entry.
+    const own = restic.account(target);
+    const older = legacyCredentialAccount(vault.name, target.name);
+    restic.useAccount(target, older);
+    const retry = await restic.exec(target, ["cat", "config"], { timeoutMs: SHORT_MS });
+    if (retry?.code === 0) {
+      config = retry;
+      lines.push(
+        `note: ${target.name} reads its password from the entry used before v0.6.0 (${older}). Run \`lares backup init ${target.name}\` once to give it its own entry (${own}).`,
+      );
+    } else {
+      restic.useAccount(target, null);
+      if (config.code === RESTIC_WRONG_PASSWORD || /password/i.test(config.stderr)) {
+        passwordHint = ` Neither ${own} nor the older ${older} in the ${restic.storeLabel} opens it (another vault with the same name may have replaced the older one): run \`lares backup init ${target.name}\` with this repository's password.`;
+      }
+    }
+  }
   const repositoryId = config?.code === 0 ? repositoryIdOf(config.stdout) : null;
   if (config === null || repositoryId === null) {
     const message = config === null ? "Restic could not be run or timed out." : resticError(config.stderr, "no output");
-    return fail({ step: "open repository", message }, status);
+    return fail({ step: "open repository", message: `${message}${passwordHint}` }, status);
   }
   status = bindTargetStatus(status, target, repositoryId);
 
@@ -569,14 +942,14 @@ async function runTarget(
     lines.push(`✓ ${target.name}: repository check (${CHECK_SUBSET} of the data read)`);
   }
   if (maintain || mode === "check" || verifyDue(previous, deps.now())) {
-    let verified = await verifySnapshot(restic, target, vault, snapshot, deps);
+    let verified = await verifySnapshot(restic, target, vault, snapshot, deps, notes);
     if ("step" in verified) {
       // A file renamed while the backup ran can look like a mismatch: back up once more and compare again.
       const again = await backupOnce(restic, target, vault, deps.platform);
       if (isFailure(again)) return fail(again, status);
       snapshot = again;
       status = updateTargetStatus(status, target.name, { lastSuccess: iso(), lastSnapshot: snapshot.id });
-      verified = await verifySnapshot(restic, target, vault, snapshot, deps);
+      verified = await verifySnapshot(restic, target, vault, snapshot, deps, notes);
     }
     if ("step" in verified) return fail(verified, status);
     status = updateTargetStatus(status, target.name, {
@@ -608,13 +981,15 @@ async function runTargets(vaultArg: string, args: BackupArgs, deps: BackupDeps, 
   const restic = new Restic(deps, bin, vault);
   const lines: string[] = [];
   const failed: string[] = [];
+  const notes = new Set<string>();
   for (const target of targets) {
-    const outcome = await runTarget(restic, target, vault, status, deps, mode);
+    const outcome = await runTarget(restic, target, vault, status, deps, mode, notes);
     status = outcome.status;
     writeStatus(vault.root, status);
     lines.push(...outcome.lines);
     if (outcome.failed) failed.push(target.name);
   }
+  lines.push(...notes);
   if (failed.length > 0 && args.notify === true) {
     await deps.notify("Lares backup", `Backup of ${vault.name} failed for ${failed.join(", ")}. Run lares doctor.`);
   }
@@ -745,6 +1120,106 @@ export function utf16le(text: string): Uint8Array {
   return bytes;
 }
 
+const SCHEDULER: Record<Platform, SchedulerKind> = { darwin: "launchd", linux: "systemd", win32: "task-scheduler" };
+
+/**
+ * A folder as the file system names it: symlinks resolved and, where the system reports it, the case on disk.
+ * The path as given when it can't be resolved (it doesn't exist).
+ */
+function canonicalFolder(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
+}
+
+/**
+ * The key that tells apart the schedules of vaults with the same name: a hash of the vault's folder with symlinks
+ * resolved, so two paths to one folder (an alias, a link in the home folder) share one schedule instead of each
+ * writing its own daily job. Moving the vault gives it a new key; the schedule of the old place is reported by
+ * `lares backup schedule`, never removed.
+ */
+export function scheduleKey(root: string, platform: Platform): string {
+  const folder = canonicalFolder(root);
+  return shortHash(platform === "win32" ? folder.toLowerCase() : folder, sha256);
+}
+
+/** Text of a scheduler file: Task Scheduler XML is UTF-16 with a byte-order mark. */
+function readScheduleText(path: string): string {
+  const bytes = readFileSync(path);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  return bytes.toString("utf8");
+}
+
+/** The folder a definition's first file runs in, or null when the file can't be read or names none. */
+function runsFolder(path: string, platform: Platform): string | null {
+  try {
+    return scheduleWorkingDirectory(SCHEDULER[platform], readScheduleText(path));
+  } catch {
+    return null;
+  }
+}
+
+/** Whether two paths are one existing folder (the same path, or the same folder through symlinks). */
+function sameFolder(a: string, b: string, platform: Platform): boolean {
+  const norm = (p: string) => (platform === "win32" ? p.toLowerCase() : p);
+  if (norm(a) === norm(b)) return true;
+  try {
+    return norm(realpathSync.native(a)) === norm(realpathSync.native(b));
+  } catch {
+    return false;
+  }
+}
+
+type Ownership =
+  | { readonly kind: "absent" }
+  | { readonly kind: "own" }
+  /** Runs another folder (`folder`), or a file Lares can't read (`folder` null). */
+  | { readonly kind: "other"; readonly path: string; readonly folder: string | null };
+
+/** Whose definition is already at these paths: none, this vault's, or another's (never replaced). */
+function ownership(paths: readonly string[], vaultRoot: string, platform: Platform): Ownership {
+  if (!paths.some((p) => existsSync(p))) return { kind: "absent" };
+  const first = paths[0] as string;
+  const folder = runsFolder(first, platform);
+  if (folder !== null && sameFolder(folder, vaultRoot, platform)) return { kind: "own" };
+  return { kind: "other", path: existsSync(first) ? first : (paths.find((p) => existsSync(p)) as string), folder };
+}
+
+/** A definition of this vault name that sits at another name than the one being written. */
+interface Sibling {
+  readonly path: string;
+  /** The key in its name; undefined for the name used before v0.6.0. */
+  readonly key: string | undefined;
+  readonly folder: string | null;
+}
+
+/** The definitions of this vault name in the scheduler folder, except the one at `skip`. Reads only; never changes one. */
+function siblingDefinitions(dir: string, platform: Platform, vaultName: string, skip: string): Sibling[] {
+  let names: string[];
+  try {
+    names = readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
+  const found: Sibling[] = [];
+  for (const name of names) {
+    const parsed = scheduleFileKey(SCHEDULER[platform], vaultName, name);
+    const path = join(dir, name);
+    if (parsed !== null && path !== skip) found.push({ path, key: parsed.key, folder: runsFolder(path, platform) });
+  }
+  return found;
+}
+
+/**
+ * `lares backup schedule`. Each vault's definition is named after the vault and a hash of its folder (symlinks
+ * resolved), so vaults with the same name never share one (#10) and two paths to one folder share one. A
+ * definition from before v0.6.0 (vault name only) that runs this vault is updated in place, so the vault never
+ * ends up with two daily jobs. A file that runs another folder, or can't be read, is never replaced. Other
+ * definitions of the same vault name are only reported: one that runs this vault again (it would back up twice),
+ * and one whose folder no longer exists (the vault was moved; it fails every day). The owner removes them.
+ */
 export async function backupSchedule(vaultArg: string, args: BackupArgs, deps: BackupDeps): Promise<CommandResult> {
   const vault = loadVault(vaultArg);
   if (typeof vault === "string") return { code: 2, out: vault };
@@ -753,21 +1228,69 @@ export async function backupSchedule(vaultArg: string, args: BackupArgs, deps: B
   if (vault.targets.length === 0) {
     return { code: 2, out: noTargets(vault, "`lares backup init <name> --repository <repo>`") };
   }
+  if (deps.platform === "linux") {
+    const problem = systemdPathProblem(vault.root);
+    if (problem !== null) {
+      return {
+        code: 2,
+        out: `The vault folder ${JSON.stringify(vault.root)} can't be used in a systemd unit: ${problem}. Move or rename the folder, then run this again. Nothing was written.`,
+      };
+    }
+  }
   const bin = await requireRestic(deps);
   if (typeof bin !== "string") return bin;
   const win = deps.platform === "win32";
   const shim = join(vault.root, ".lares", "bin", win ? "lares.cmd" : "lares");
   const pathDirs = [...new Set([...deps.pathDirs, dirname(bin)])];
   const startDate = new Date(deps.now()).toISOString().slice(0, 10);
-  const definition = scheduleFor(
-    deps.platform,
-    { vaultName: vault.name, vault: vault.root, shim, pathDirs, ...at },
-    startDate,
-  );
+  const input = { vaultName: vault.name, vault: vault.root, shim, pathDirs, ...at };
+  const current = scheduleFor(deps.platform, { ...input, key: scheduleKey(vault.root, deps.platform) }, startDate);
+  const older = scheduleFor(deps.platform, input, startDate);
   const base = win ? (deps.env["LOCALAPPDATA"] ?? join(deps.home, "AppData", "Local")) : deps.home;
+  const pathsOf = (definition: ScheduleDefinition) =>
+    definition.files.map((file) => join(base, ...file.path.split(/[\\/]/)));
+
+  const currentOwner = ownership(pathsOf(current), vault.root, deps.platform);
+  const olderOwner = ownership(pathsOf(older), vault.root, deps.platform);
+  const notes: string[] = [];
+  if (currentOwner.kind === "other") {
+    const runs = currentOwner.folder === null ? "can't be read" : `runs ${currentOwner.folder}`;
+    return {
+      code: 1,
+      out: `A schedule already exists at ${currentOwner.path} and ${runs}, not this vault (${vault.root}). Lares doesn't replace it. If it is no longer used, remove it yourself, then run this again. Nothing was written.`,
+    };
+  }
+  // A pre-v0.6.0 definition of this same vault is updated where it is (one daily job), unless the new one exists.
+  const definition = olderOwner.kind === "own" && currentOwner.kind === "absent" ? older : current;
+  if (definition === older) notes.push("Updated the schedule written before v0.6.0 in place; it keeps its name.");
+  // Other definitions of this vault name are reported, never changed: they may run this vault again (two daily
+  // jobs), or a folder that is gone (the vault was moved), or another vault that has the same name.
   const written: string[] = [];
-  for (const file of definition.files) {
-    const path = join(base, ...file.path.split(/[\\/]/));
+  const paths = pathsOf(definition);
+  const first = paths[0] as string;
+  for (const sibling of siblingDefinitions(dirname(first), deps.platform, vault.name, first)) {
+    const siblingInput = sibling.key === undefined ? input : { ...input, key: sibling.key };
+    const removal = scheduleFor(deps.platform, siblingInput, startDate).deactivate;
+    const era = sibling.key === undefined ? " (the name used before v0.6.0)" : "";
+    if (sibling.folder === null) {
+      notes.push(`Left unchanged: ${sibling.path}${era}: it can't be read, so Lares can't tell which vault it runs.`);
+    } else if (sameFolder(sibling.folder, vault.root, deps.platform)) {
+      notes.push(
+        `${sibling.path}${era} also runs this vault, so it may back up twice a day. Remove it with:`,
+        `  ${removal}`,
+      );
+    } else if (!existsSync(sibling.folder)) {
+      notes.push(
+        `${sibling.path}${era} runs ${sibling.folder}, which no longer exists (was the vault moved?), so it fails every day. Left unchanged; if it is no longer used, remove it with:`,
+        `  ${removal}`,
+      );
+    } else if (sibling.key === undefined) {
+      notes.push(`Left unchanged: ${sibling.path}${era}: it runs another vault folder (${sibling.folder}).`);
+    }
+  }
+
+  for (const [i, file] of definition.files.entries()) {
+    const path = paths[i] as string;
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, win ? utf16le(file.text) : file.text);
     written.push(path);
@@ -777,6 +1300,7 @@ export async function backupSchedule(vaultArg: string, args: BackupArgs, deps: B
     out: [
       `Wrote the daily backup schedule (${String(at.hour).padStart(2, "0")}:${String(at.minute).padStart(2, "0")}):`,
       ...written.map((p) => `  ${p}`),
+      ...notes,
       "",
       "Activate it (Lares doesn't run this for you):",
       `  ${definition.activate}`,

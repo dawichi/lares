@@ -9,18 +9,22 @@
  * - The theme makes choices from the container's width when the chart is drawn (the cap on a bar, whether labels lie
  *   flat, how many ticks), and Vega only stretches the finished chart on a resize. So the chart is drawn again when
  *   its container ends up `REDRAW_PX` wider or narrower than it was drawn for: a zoom, a window resize or the sidebar.
+ * - The chart is drawn again when its colours change: a change of theme in Settings, or with the System theme the
+ *   operating system's own switch (lib/chart-appearance.ts). Its rows' dates are read as local dates
+ *   (lib/chart-rows.ts), and an error from one drawing never outlives it: the next drawing starts clean.
  * - Tooltips use a custom handler (lib/chart-tooltip.ts): text nodes only, no native `title`, none on thumbnails.
  *   A label that is a value of the chart's own colour scale gets a swatch in that scale's live colour
  *   (lib/chart-swatch.ts).
  */
 import type { ChartRow } from "@lares/core";
 import { useEffect, useRef, useState } from "react";
-import { parse, View } from "vega";
-import { expressionInterpreter } from "vega-interpreter";
+import type { View } from "vega";
+import { chartSpec, chartView } from "./chart-pipeline.ts";
+import { watchAppearance } from "./lib/chart-appearance.ts";
 import { colorEntries, colorScaleNames, swatchColors } from "./lib/chart-swatch.ts";
-import { type ChartTokens, themedSpec } from "./lib/chart-theme.ts";
+import type { ChartTokens } from "./lib/chart-theme.ts";
 import { createChartTooltip, noTooltip, type SwatchSource } from "./lib/chart-tooltip.ts";
-import { DATA_NAME, vegaWithRows } from "./vega-spec.ts";
+import { DATA_NAME } from "./vega-spec.ts";
 
 // Lets the self-test prove this chunk loads only when a chart opens (LARES-042).
 document.dispatchEvent(new Event("lares:chart-module-loaded"));
@@ -29,9 +33,6 @@ document.dispatchEvent(new Event("lares:chart-module-loaded"));
 export const REDRAW_PX = 8;
 /** A resize is acted on once it has been still for this long, so a drag redraws once, not on every frame. */
 const REDRAW_AFTER_MS = 150;
-
-const refused = () => Promise.reject(new Error("Lares views can't load data: the rows come from your brain."));
-const noLoading = { load: refused, sanitize: refused, http: refused, file: refused };
 
 let worker: Worker | null = null;
 let nextId = 0;
@@ -92,13 +93,7 @@ export async function probeSeries(): Promise<number> {
   });
   const rows = ["a", "b"].flatMap((team, i) => [1, 2].map((x) => ({ team, x, y: x + i })));
   const container = document.createElement("div");
-  const runtime = parse(vegaWithRows(compiled, rows) as never, undefined, { ast: true });
-  const view = new View(runtime, {
-    expr: expressionInterpreter,
-    loader: noLoading as never,
-    renderer: "svg",
-    container,
-  });
+  const view = chartView(compiled, { chart: {}, rows }, { container });
   try {
     await view.runAsync();
     return container.querySelectorAll(".mark-line.role-mark path[d]").length;
@@ -129,7 +124,8 @@ export default function Chart(props: {
 }) {
   const container = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
-  // The width the chart was drawn for, and a counter that asks for another drawing when the container's width moved on.
+  // The width the chart was drawn for, and a counter that asks for another drawing when the container's width moved on
+  // or the page's colours did.
   const drawnFor = useRef(0);
   const [redraw, setRedraw] = useState(0);
   useEffect(() => {
@@ -148,11 +144,27 @@ export default function Chart(props: {
       observer.disconnect();
     };
   }, []);
+  // The tokens are read when the chart is drawn, so a new theme (Settings, or the OS under the System theme) needs a
+  // new drawing.
+  useEffect(
+    () =>
+      watchAppearance(
+        {
+          root: document.documentElement,
+          matchMedia: (query) => window.matchMedia(query),
+          MutationObserver,
+        },
+        () => setRedraw((n) => n + 1),
+      ),
+    [],
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: `redraw` only asks for another drawing, at the container's width now.
   useEffect(() => {
     const element = container.current;
     if (element === null) return;
     drawnFor.current = element.clientWidth || 600;
+    // Each drawing starts clean: an error belongs to the chart and rows that caused it, not to the next ones.
+    setError(null);
     let view: View | null = null;
     let cancelled = false;
     const thumbnail = props.thumbnail === true;
@@ -170,23 +182,12 @@ export default function Chart(props: {
     };
     // Thumbnails show no tooltip, not even Vega's native `title`; a view's chart shows one themed element.
     const tooltip = thumbnail ? null : createChartTooltip(undefined, swatches);
-    const spec = {
-      ...themedSpec(props.chart, props.rows, {
-        tokens: tokens(),
-        width: drawnFor.current,
-        ...(thumbnail ? { thumbnail: true } : {}),
-      }),
-      data: { name: DATA_NAME },
-    };
-    compileInWorker(spec)
+    const input = { chart: props.chart, rows: props.rows };
+    compileInWorker(chartSpec({ ...input, tokens: tokens(), width: drawnFor.current, thumbnail }))
       .then((compiled) => {
         if (cancelled) return;
         colorScales = colorScaleNames(compiled);
-        const runtime = parse(vegaWithRows(compiled, props.rows) as never, undefined, { ast: true });
-        view = new View(runtime, {
-          expr: expressionInterpreter,
-          loader: noLoading as never,
-          renderer: "svg",
+        view = chartView(compiled, input, {
           container: element,
           hover: !thumbnail,
           tooltip: tooltip?.handler ?? noTooltip,
@@ -194,7 +195,12 @@ export default function Chart(props: {
         return view.runAsync();
       })
       .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (cancelled) return;
+        // Nothing of an earlier drawing stays beside the message.
+        view?.finalize();
+        view = null;
+        element.replaceChildren();
+        setError(e instanceof Error ? e.message : String(e));
       });
     return () => {
       cancelled = true;
@@ -202,14 +208,15 @@ export default function Chart(props: {
       tooltip?.destroy();
     };
   }, [props.chart, props.rows, props.thumbnail, redraw]);
-  if (error !== null) {
-    return (
-      <p role="alert" className="font-mono text-xs text-danger">
-        The chart couldn't be drawn: {error}
-      </p>
-    );
-  }
+  // The container stays mounted while there is an error, so the next drawing has an element to draw in.
   return (
-    <div ref={container} data-chart="" className="w-full" aria-hidden={props.thumbnail === true ? true : undefined} />
+    <>
+      {error !== null && (
+        <p role="alert" className="font-mono text-xs text-destructive">
+          The chart couldn't be drawn: {error}
+        </p>
+      )}
+      <div ref={container} data-chart="" className="w-full" aria-hidden={props.thumbnail === true ? true : undefined} />
+    </>
   );
 }

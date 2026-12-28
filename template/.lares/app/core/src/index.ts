@@ -51,6 +51,7 @@ export {
   isBackupExcluded,
   isRemoteRepository,
   isTargetName,
+  legacyCredentialAccount,
   MIN_RESTIC_VERSION,
   maintenanceDue,
   NO_BACKUP_PHRASE,
@@ -61,6 +62,7 @@ export {
   resticExcludeArgs,
   serializeBackupStatus,
   setBackupMode,
+  shortHash,
   type TargetStatus,
   type TreeEntry,
   targetStatus,
@@ -75,7 +77,12 @@ export {
   type ScheduleDefinition,
   type ScheduleFile,
   type ScheduleInput,
+  type SchedulerKind,
+  scheduleFileKey,
+  scheduleWorkingDirectory,
   systemdDefinition,
+  systemdPathProblem,
+  systemdUnitName,
   taskSchedulerDefinition,
   taskSchedulerName,
 } from "./backup-schedule.ts";
@@ -169,7 +176,14 @@ export {
   type VaultPath,
   vaultPath,
 } from "./vault-path.ts";
-export { isRelevantFile, readVaultFiles, type VaultReader } from "./vault-reader.ts";
+export {
+  isRelevantFile,
+  readVaultFiles,
+  type UnreadableFile,
+  unreadableFiles,
+  VaultFiles,
+  type VaultReader,
+} from "./vault-reader.ts";
 export {
   type BoardSpec,
   type ChartRow,
@@ -198,7 +212,7 @@ export {
   updateManifestVersions,
   type YamlMappingResult,
 } from "./yaml-file.ts";
-export const CORE_VERSION = "0.5.4";
+export const CORE_VERSION = "0.6.0";
 export { AREA_ICONS } from "./area-identity.ts";
 export * from "./area-order.ts";
 export * from "./area-pages.ts";
@@ -223,4 +237,21 @@ export * from "./vault-use.ts";
 export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 export * from "./view-kinds.ts";
 export { noteFieldValue, noteFolder, viewableNote } from "./view-notes.ts";
-export { type NotesSource, type ViewRow, type ViewSources, type ViewValue, viewSourceName } from "./views.ts";
+export {
+  checkRegistries,
+  MAX_STAT_TILES,
+  MAX_VIEW_BADGE,
+  type NotesSource,
+  type RegistryCheck,
+  STAT_AGGREGATES,
+  STAT_TONES,
+  type StatAggregate,
+  type StatTone,
+  statSpecProblems,
+  type ViewRow,
+  type ViewSourceHealth,
+  type ViewSources,
+  type ViewValue,
+  viewSourceHealth,
+  viewSourceName,
+} from "./views.ts";

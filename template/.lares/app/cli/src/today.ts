@@ -16,6 +16,7 @@ import {
 } from "@lares/core";
 import { type CommandResult, isVault } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
+import { describeLeft, type LeftChanges, leftChanges } from "./pending.ts";
 import { type Runner, runProcess } from "./process.ts";
 
 export interface DateOptions {
@@ -112,7 +113,12 @@ function itemLine(item: TodayItem): string {
   return `  ${item.date}${item.time ? ` ${item.time}` : ""}  ${item.id.padEnd(6)} ${item.title}  [${[item.area, when].filter(Boolean).join(", ")}]  ${item.path}:${item.line}`;
 }
 
-function formatToday(report: TodayReport, changes: readonly RecentChange[], note?: string): string {
+function formatToday(
+  report: TodayReport,
+  changes: readonly RecentChange[],
+  left: readonly LeftChanges[],
+  note?: string,
+): string {
   const section = (title: string, items: readonly TodayItem[]) =>
     items.length === 0 ? [`${title}: none`] : [`${title} (${items.length})`, ...items.map(itemLine)];
   return [
@@ -133,6 +139,8 @@ function formatToday(report: TodayReport, changes: readonly RecentChange[], note
     ...(changes.length === 0
       ? ["Recent agent changes: none"]
       : ["Recent agent changes", ...changes.map((c) => `  ${c.date}  ${c.commit}  ${c.subject}`)]),
+    // ADR 0017: a turn that ended without its commit (the agent or terminal closed) leaves work only the owner sees.
+    ...(left.length === 0 ? [] : ["", "Uncommitted agent changes", ...left.map((l) => `  ${describeLeft(l)}.`)]),
     "",
     `Data issues: ${report.dataIssues.errors} errors, ${report.dataIssues.warnings} warnings${report.dataIssues.errors > 0 ? " (run lares doctor)" : ""}.`,
   ].join("\n");
@@ -143,6 +151,8 @@ export interface TodayOptions extends DateOptions {
   readonly json: boolean;
   readonly days?: number | undefined;
   readonly run?: Runner;
+  /** Milliseconds since the epoch, for left-behind session changes (default: the system clock). */
+  readonly clock?: () => number;
 }
 
 /** `lares today`: exit 0 (it reports; `doctor` is the check), 2 on usage errors. */
@@ -153,9 +163,12 @@ export async function todayCommand(options: TodayOptions): Promise<CommandResult
   const resolved = resolveDate(snapshot, options);
   if ("error" in resolved) return { code: 2, out: resolved.error };
   const report = today(snapshot, resolved.date, options.days ?? 14);
-  const changes = await recentChanges(vault, resolved.date, options.run ?? runProcess);
-  if (options.json) return { code: 0, out: JSON.stringify({ ...report, recentChanges: changes }, null, 2) };
-  return { code: 0, out: formatToday(report, changes, resolved.note) };
+  const run = options.run ?? runProcess;
+  const changes = await recentChanges(vault, resolved.date, run);
+  const left = await leftChanges(vault, run, (options.clock ?? Date.now)());
+  if (options.json)
+    return { code: 0, out: JSON.stringify({ ...report, recentChanges: changes, uncommitted: left }, null, 2) };
+  return { code: 0, out: formatToday(report, changes, left, resolved.note) };
 }
 
 export interface BuildOptions extends DateOptions {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildSnapshot, type VaultPath } from "@lares/core";
-import { areas } from "../src/lib/vault-model.ts";
+import { buildSnapshot, VaultFiles, type VaultPath } from "@lares/core";
+import { areas, noteBody } from "../src/lib/vault-model.ts";
 
 const schema = (name: string) => Bun.file(new URL(`../../../../schemas/${name}`, import.meta.url)).text();
 const STATUS_SCHEMA = await schema("types/status.schema.json");
@@ -62,5 +62,54 @@ describe("areas() order", () => {
 
   test("an invalid manifest falls back to the default order", () => {
     expect(order("car")).toEqual(["fun", "home", "car", "work"]);
+  });
+});
+
+describe("an area whose status.md can't be read stays listed (#14)", () => {
+  const DAMAGED: Record<string, string> = {
+    // Invalid YAML: an unquoted colon inside the value.
+    boat: "---\ntype: status\nsummary: Service: due in May\n---\n# Boat secrets\n",
+    // A type no schema defines.
+    bike: "---\ntype: mystery\n---\n# Bike\n",
+    // No type line.
+    camp: "---\nsummary: Tent\n---\n# Camp\n",
+    // No frontmatter at all.
+    dog: "# Dog\nWalks.\n",
+    // A malformed frontmatter edge.
+    gym: "--- \nprivate: true\n---\n# Gym\n",
+  };
+
+  function damaged() {
+    const { files } = load();
+    for (const [name, text] of Object.entries(DAMAGED)) files.set(`areas/${name}/status.md` as VaultPath, text);
+    const all = new VaultFiles(files, [{ path: "areas/pool/status.md" as VaultPath, reason: "not UTF-8 text" }]);
+    return { snapshot: buildSnapshot(all), files: all };
+  }
+
+  test("every area folder with a status.md is an area, the damaged ones by folder name only", () => {
+    const { snapshot, files } = damaged();
+    const list = areas(snapshot, files);
+    expect(list.map((a) => a.name).sort()).toEqual(
+      ["bike", "boat", "camp", "car", "dog", "fun", "gym", "home", "pool", "work"].sort(),
+    );
+    for (const name of [...Object.keys(DAMAGED), "pool"]) {
+      const area = list.find((a) => a.name === name);
+      expect(area).toMatchObject({ unreadable: true, title: name.charAt(0).toUpperCase() + name.slice(1) });
+      expect(area?.summary).toBeUndefined();
+      expect(noteBody(area?.note as never, files)).toBe("");
+    }
+    expect(list.find((a) => a.name === "home")?.unreadable).toBeUndefined();
+  });
+
+  test("doctor explains each one: invalid YAML, unknown type, no type, unreadable", () => {
+    const { snapshot } = damaged();
+    const codes = (name: string) =>
+      snapshot.issues.filter((i) => i.path === `areas/${name}/status.md`).map((i) => [i.code, i.severity]);
+    expect(codes("boat")).toEqual([["frontmatter.invalid-yaml", "error"]]);
+    expect(codes("bike")).toEqual([["note.unknown-type", "error"]]);
+    expect(codes("camp")).toEqual([["status.untyped", "warning"]]);
+    expect(codes("dog")).toEqual([["status.untyped", "warning"]]);
+    expect(codes("gym")).toEqual([["frontmatter.invalid-yaml", "error"]]);
+    expect(codes("pool")).toEqual([["file.unreadable", "error"]]);
   });
 });

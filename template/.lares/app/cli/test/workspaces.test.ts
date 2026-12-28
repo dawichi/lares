@@ -66,6 +66,36 @@ test("approved workspaces let a single session work across repos without grantin
   expect(workspaceCommand(["remove", folder], root).code).toBe(0);
   expect(await shell(root, "git push", repo)).toBe("deny");
 });
+test("a refusal outside the vault says to ask the owner and how a folder is approved", () => {
+  const root = vault();
+  write(root, ".gitignore", "/workspaces/\n.lares/state/\n");
+  for (const path of [join(root, "..", "elsewhere.md"), "workspaces/demo/a.md"]) {
+    const [problem = ""] = writeProblems(root, [{ path }]);
+    expect(problem).toStartWith(`${path}: `);
+    expect(problem).toContain("Ask the owner first");
+    expect(problem).toContain('lares workspace add "<folder>"');
+    // The question comes before the command: an agent must not approve a folder on its own.
+    expect(problem.indexOf("Ask the owner first")).toBeLessThan(problem.indexOf("lares workspace add"));
+  }
+});
+test("a protected location stays refused in an approved folder, and approval is not offered", () => {
+  const root = vault();
+  write(root, ".gitignore", "/workspaces/\n.lares/state/\n");
+  mkdirSync(join(root, "workspaces/demo"), { recursive: true });
+  const paths = [".lares/a.md", ".git/config", ".ssh/config", ".GnuPG/a"].map((p) => `workspaces/demo/${p}`);
+  const check = () => {
+    for (const path of [...paths, join(root, "..", ".lares/a.md")]) {
+      const [problem = ""] = writeProblems(root, [{ path }]);
+      expect(problem).toStartWith(`${path}: `);
+      expect(problem).toContain("even inside an approved folder");
+      expect(problem).not.toContain("workspace add");
+    }
+  };
+  check();
+  expect(workspaceCommand(["add", "workspaces/demo"], root).code).toBe(0);
+  expect(writeProblems(root, [{ path: "workspaces/demo/a.md" }])).toEqual([]);
+  check();
+});
 test("external output grants refuse nested vaults, unapproved siblings and symlinks", async () => {
   const root = vault(),
     other = vault();

@@ -142,3 +142,12 @@ describe("sidebar names (v0.5.0)", () => {
     expect(routeLabel({ view: "areas", area: "home" }, withSidebar({ hide: ["changes"] }))).toBe("Stale");
   });
 });
+
+test("a note whose frontmatter can't be read is named by its file, never by its heading (fail closed)", () => {
+  const hidden = new Map(files);
+  hidden.set("areas/car/diary.md" as VaultPath, "--- \nprivate: true\n---\n# Robin's diary\n");
+  hidden.set("areas/car/alias.md" as VaultPath, "---\ntags: *important*\n---\n# Secret plans\n");
+  const label = (path: string) => routeLabel({ view: "note", path }, { ...context, files: hidden });
+  expect(label("areas/car/diary.md")).toBe("Diary");
+  expect(label("areas/car/alias.md")).toBe("Alias");
+});

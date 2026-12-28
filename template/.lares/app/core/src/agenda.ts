@@ -162,7 +162,7 @@ function baseItem(base: Base, spec: AgendaSource): AgendaItem | null {
   };
 }
 
-/** Every annotated record as one item at its own (first) date. Invalid records are skipped: doctor reports them. */
+/** Every annotated record as one item at its own (first) date. Records with errors are skipped: doctor reports them. */
 export function agendaRecords(snapshot: VaultSnapshot): AgendaItem[] {
   const items: AgendaItem[] = [];
   const add = (base: Base, specs: readonly AgendaSource[]) => {
@@ -174,9 +174,12 @@ export function agendaRecords(snapshot: VaultSnapshot): AgendaItem[] {
       if (item !== null) items.push(item);
     }
   };
+  // Only errors make a record invalid. A warning (an unknown area icon or color) is cosmetic: the record still counts.
   const invalid = new Set(
     snapshot.issues
-      .filter((i) => i.code === "registry.row-invalid" || i.code === "note.schema-violation")
+      .filter(
+        (i) => i.severity === "error" && (i.code === "registry.row-invalid" || i.code === "note.schema-violation"),
+      )
       .map((i) => (i.code === "registry.row-invalid" ? `${i.path}:${i.line}` : i.path)),
   );
 

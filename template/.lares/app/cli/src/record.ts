@@ -13,7 +13,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { relativeToVault } from "@lares/core";
 import type { CommandResult } from "./doctor.ts";
 import { hostPathStyle } from "./fs-reader.ts";
-import { contractErrors, writeProblems } from "./hook.ts";
+import { contractErrors, insideNestedRepo, writeProblems } from "./hook.ts";
 import { type Runner, runProcess } from "./process.ts";
 import { fingerprint, recordWrites, resolveSession } from "./turn-state.ts";
 import { type Clock, updateTurnState } from "./turn-update.ts";
@@ -156,6 +156,12 @@ export async function recordCommand(
       problems.push("Workspace files are outside vault history.");
       continue;
     }
+    if (insideNestedRepo(root, rel)) {
+      problems.push(
+        `${arg}: inside a separate Git repository in the vault, whose files are not in the vault's history. Move it out of the vault, or keep it under workspaces/ as an approved workspace (\`lares workspace add\`).`,
+      );
+      continue;
+    }
     const present = exists(join(root, rel));
     const changed = await changedUnder(root, rel, run);
     if (changed === null) {
@@ -166,6 +172,15 @@ export async function recordCommand(
     if (found.length === 0) {
       if (present) unchanged.push(rel);
       else problems.push(`${arg}: not found, and Git reports no change there.`);
+      continue;
+    }
+    // Git stores a repository inside the vault as a pointer, never its files: recording it would claim a history
+    // the vault does not have. Git reports one as `dir/`, even with -uall.
+    const nestedRepos = [...new Set(found.filter((path) => insideNestedRepo(root, path)))];
+    if (nestedRepos.length > 0) {
+      problems.push(
+        `${nestedRepos.join(", ")}: a separate Git repository inside the vault. Its files would not be in the vault's history (Git stores only a pointer to it). Move it out of the vault, or keep it under workspaces/ as an approved workspace (\`lares workspace add\`).`,
+      );
       continue;
     }
     for (const path of found) recorded.add(path);

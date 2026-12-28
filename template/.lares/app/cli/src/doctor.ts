@@ -125,7 +125,13 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
         options.staged === true ? new GitIndexReader(root, options.run ?? runProcess) : new BunVaultReader(root),
       );
     } catch (error) {
-      return { code: 2, out: `Can't read the Git index: ${error instanceof Error ? error.message : String(error)}` };
+      // Only listing fails here: a file that can't be read is a `file.unreadable` issue in the report.
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        code: 2,
+        out:
+          options.staged === true ? `Can't read the Git index: ${reason}` : `Can't list the vault's files: ${reason}`,
+      };
     }
     const snapshot = buildSnapshot(files);
     issues = [...snapshot.issues, ...(reservedNameIssues(root, files.keys()) ?? [])];
@@ -156,7 +162,8 @@ export async function doctor(options: DoctorOptions): Promise<CommandResult> {
   let safety: SafetyFinding[] = [];
   if (options.only === undefined || options.only === "safety") {
     const context = options.safetyContext ?? ((v, b) => defaultSafetyContext(v, b, options.run ?? runProcess));
-    safety = await checkSafety(context(root, manifestBun(manifest)));
+    const ctx = context(root, manifestBun(manifest));
+    safety = await checkSafety(options.staged === true ? { ...ctx, staged: true } : ctx);
   }
   let backup: BackupFinding[] = [];
   if ((options.only === undefined && options.staged !== true) || options.only === "backup") {

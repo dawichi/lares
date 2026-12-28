@@ -191,10 +191,11 @@ fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_config_dir().map_err(|e| e.to_string())
 }
 
-/// The dashboard's preferences: a small JSON object, or `{}` (the UI checks every value again).
+/// The dashboard's preferences: a small JSON object (the UI checks every value again), `{}` only when there is no file
+/// yet, and an error when the file is there but can't be read, so the UI never saves over it.
 #[tauri::command]
 fn settings_read(app: AppHandle) -> Result<String, String> {
-    Ok(read_settings(&settings_dir(&app)?))
+    read_settings(&settings_dir(&app)?)
 }
 
 /// The page zoom this brain's settings ask for, as the factor the webview takes (1.0 is 100%). The value was already
@@ -240,7 +241,10 @@ fn settings_write(
 /// that can't be read or isn't an object leaves the default.
 fn apply_saved_zoom(app: &AppHandle, window: &tauri::WebviewWindow, vault: &Vault) {
     let Ok(dir) = settings_dir(app) else { return };
-    let Ok(serde_json::Value::Object(map)) = serde_json::from_str(&read_settings(&dir)) else {
+    let Ok(text) = read_settings(&dir) else {
+        return;
+    };
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str(&text) else {
         return;
     };
     let scope = brain_scope(vault.root());

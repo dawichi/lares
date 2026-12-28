@@ -19,7 +19,9 @@ const table: Table = {
       String(i * 1.5),
     ],
   })),
-  skipped: 0,
+  invalid: 0,
+  invalidShown: false,
+  unreadable: false,
 };
 
 const base: TableQuery = { search: "", filters: new Map(), sort: null, page: 1, size: 50 };

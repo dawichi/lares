@@ -1,5 +1,5 @@
 /** Refreshes the vault through the Rust reader and shares the snapshot with every view (read-only). */
-import { buildSnapshot, readVaultFiles, type VaultPath, type VaultSnapshot } from "@lares/core";
+import { buildSnapshot, readVaultFiles, unreadableFiles, type VaultPath, type VaultSnapshot } from "@lares/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DESKTOP } from "./ipc.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
@@ -50,6 +50,18 @@ function sameSet(previous: VaultState | undefined, next: ReadonlySet<string>): R
   return before !== undefined && before.size === next.size && [...next].every((p) => before.has(p)) ? before : next;
 }
 
+/** The same unreadable files, for the same reasons: a refresh where they changed must rebuild the snapshot. */
+function sameUnreadable(before: ReadonlyMap<VaultPath, string>, after: ReadonlyMap<VaultPath, string>): boolean {
+  const key = (files: ReadonlyMap<VaultPath, string>) =>
+    JSON.stringify(unreadableFiles(files).map((file) => [file.path, file.reason]));
+  return key(before) === key(after);
+}
+
+/**
+ * Reads the vault and builds its snapshot. One file the reader can't return (not UTF-8, over the size limit, deleted
+ * between the listing and the read) never fails the load: it is a `file.unreadable` issue in Data issues, and every
+ * other file is shown. Only a failure to list the vault fails it.
+ */
 export async function loadVault(previous?: VaultState): Promise<VaultState> {
   try {
     const reader = new TauriVaultReader();
@@ -59,7 +71,8 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
     if (
       previous?.kind === "ready" &&
       previous.files.size === files.size &&
-      [...files].every(([p, t]) => previous.files.get(p) === t)
+      [...files].every(([p, t]) => previous.files.get(p) === t) &&
+      sameUnreadable(previous.files, files)
     ) {
       const { timezone } = manifestVault(previous.snapshot);
       return {

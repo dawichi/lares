@@ -13,6 +13,7 @@ import {
   budget,
   formatFixed,
   limitMonth,
+  netSpending,
   parseDecimal,
   sharedBalances,
   sumDecimals,
@@ -54,6 +55,10 @@ type Filter = { accountType?: "personal" | "business"; holder?: string };
 const num = (value: string) => Number.parseFloat(value) || 0;
 const sum = (values: readonly string[]) => formatFixed(sumDecimals(values.map((v) => parseDecimal(v) ?? ZERO)));
 
+/** A transaction's amount as spending: positive for money out, with a plus for a refund or other money back. */
+const spendingAmount = (amount: string, currency: string) =>
+  `${num(amount) > 0 ? "+" : ""}${money(String(Math.abs(num(amount))), currency)}`;
+
 /** An amount with its currency: `€1,234.50`, or `1234.50 XYZ` when the code isn't one Intl knows. */
 function money(amount: string, currency: string): string {
   try {
@@ -70,22 +75,26 @@ function people(snapshot: VaultSnapshot): { id: string; name: string }[] {
   }));
 }
 
-interface MonthPoint {
+export interface MonthPoint {
   readonly month: string;
   readonly spent: number;
+  /** The exceptional part of `spent`, net of refunds: money back that is marked exceptional lowers it. */
   readonly exceptional: number;
+  /** How many exceptional transactions the month has, of either sign. */
+  readonly oneOffs: number;
   /** The limit that month; `null` before the first one. */
   readonly limit: number | null;
 }
 
 /** Each month's spending and its exceptional part (from core's transactions for that month). */
-function monthPoints(snapshot: VaultSnapshot, line: BudgetLine, filter: Filter): MonthPoint[] {
+export function monthPoints(snapshot: VaultSnapshot, line: BudgetLine, filter: Filter): MonthPoint[] {
   return line.months.map((m) => {
     const items = limitMonth(snapshot, line, { month: m.month, ...filter }).filter((t) => t.exceptional);
     return {
       month: m.month,
       spent: num(m.spent),
-      exceptional: items.reduce((total, t) => total + Math.abs(num(t.amount)), 0),
+      exceptional: num(netSpending(items)),
+      oneOffs: items.length,
       limit: m.limit === null ? null : num(m.limit),
     };
   });
@@ -189,7 +198,7 @@ function Sparkline(props: { readonly points: readonly MonthPoint[]; readonly lab
         strokeLinecap="round"
       />
       {props.points.map((p, i) =>
-        p.exceptional > 0 ? (
+        p.oneOffs > 0 ? (
           <circle
             key={p.month}
             cx={x(i)}
@@ -226,7 +235,9 @@ function MonthBars(props: {
       <ul className="flex items-end gap-1" aria-label="Spending by month">
         {props.points.map((p) => {
           const pressed = props.open === p.month;
-          const regular = p.spent - p.exceptional;
+          // Only spending is stacked on the bar: a month whose exceptional rows net to money back has none.
+          const marked = Math.max(p.exceptional, 0);
+          const regular = p.spent - marked;
           return (
             <li key={p.month} className="relative flex min-w-0 flex-1 flex-col items-center gap-1">
               {p.limit !== null && (
@@ -246,16 +257,13 @@ function MonthBars(props: {
                   pressed && "bg-primary/10 ring-1 ring-primary/40",
                 )}
               >
-                {p.exceptional > 0 && (
-                  <span
-                    className="w-full rounded-t-sm bg-warning"
-                    style={{ height: `${(p.exceptional / max) * 6}rem` }}
-                  />
+                {marked > 0 && (
+                  <span className="w-full rounded-t-sm bg-warning" style={{ height: `${(marked / max) * 6}rem` }} />
                 )}
                 <span
                   className={cn(
                     "w-full",
-                    p.exceptional > 0 ? "" : "rounded-t-sm",
+                    marked > 0 ? "" : "rounded-t-sm",
                     isOver(p) ? "bg-destructive/80" : pressed ? "bg-primary" : "bg-primary/55",
                   )}
                   style={{ height: `${(Math.max(regular, 0) / max) * 6}rem` }}
@@ -313,8 +321,7 @@ function Transactions(props: {
           {t.exceptional && <Badge tone="warning">exceptional</Badge>}
           {/* Spending as a positive amount; a refund or other money back is marked with a plus. */}
           <span className={cn("tabular w-24 shrink-0 text-right", num(t.amount) > 0 && "text-success")}>
-            {num(t.amount) > 0 ? "+" : ""}
-            {money(String(Math.abs(num(t.amount))), props.currency)}
+            {spendingAmount(t.amount, props.currency)}
           </span>
         </li>
       ))}
@@ -446,10 +453,7 @@ function LimitRow(props: {
         {exceptional && (
           <p className="-mt-1 px-5 pb-4 text-[0.8125rem]" data-exceptional="">
             <TriangleAlert aria-hidden="true" size={14} className="mr-1.5 inline -translate-y-px text-warning" />
-            Includes{" "}
-            {c.exceptional
-              .map((t) => `${t.description} (${money(String(Math.abs(num(t.amount))), c.currency)})`)
-              .join(", ")}
+            Includes {c.exceptional.map((t) => `${t.description} (${spendingAmount(t.amount, c.currency)})`).join(", ")}
             . <span className="text-muted-foreground">This month without it:</span>{" "}
             <span className="tabular font-medium">{money(c.spentWithoutExceptional, c.currency)}</span>
           </p>
@@ -585,7 +589,10 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
           { id: "fixed", title: "Fixed", lines: fixed },
         ].filter((section) => section.lines.length > 0);
   const exceptional = inCurrency.flatMap((c) => c.exceptional);
-  const exceptionalTotal = exceptional.reduce((t, x) => t + Math.abs(num(x.amount)), 0);
+  // Net of refunds, like every other figure, and "without" is what the limits count less it: the lines' own figure.
+  const exceptionalTotal = netSpending(exceptional);
+  const withoutExceptional = sum(inCurrency.map((c) => c.spentWithoutExceptional));
+  const oneOffNoun = exceptional.every((x) => num(x.amount) < 0) ? "expense" : "transaction";
   const change = num(average) > 0 ? (num(spent) - num(average)) / num(average) : 0;
 
   return (
@@ -677,11 +684,11 @@ export function BudgetPage(props: { readonly snapshot: VaultSnapshot; readonly t
             />
             <Tile
               label="Exceptional"
-              value={money(String(exceptionalTotal), currency)}
+              value={money(exceptionalTotal, currency)}
               detail={
                 exceptional.length === 0
                   ? "No one-off expenses this month"
-                  : `${exceptional.length} one-off ${exceptional.length === 1 ? "expense" : "expenses"}; without: ${money(String(num(spent) - exceptionalTotal), currency)}`
+                  : `${exceptional.length} one-off ${oneOffNoun}${exceptional.length === 1 ? "" : "s"}; without: ${money(withoutExceptional, currency)}`
               }
               {...(exceptional.length > 0 ? { tone: "warning" as const } : {})}
             />

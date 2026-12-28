@@ -47,10 +47,12 @@ import {
   sourceLabel,
   visibleItems,
 } from "../lib/agenda-model.ts";
+import { rawDataHref } from "../lib/raw-data-route.ts";
 import { STATUS_BORDER, statusTone } from "../lib/status.ts";
 import { cn } from "../lib/utils.ts";
 import { type AgendaMode, href } from "../router.ts";
 import { useDates, useSettings } from "../settings.tsx";
+import { useVault } from "../vault.tsx";
 import { ItemSheet } from "./ItemSheet.tsx";
 
 type Range = "7" | "30" | "90";
@@ -90,7 +92,8 @@ function ItemMenu(props: { readonly item: AgendaItem; readonly className?: strin
   const copy = useCopy();
   const { item } = props;
   const ref = reference(item.path, item.line);
-  const table = item.source.kind === "note" ? null : { kind: item.source.kind, name: item.source.name };
+  const { state } = useVault();
+  const rawData = state.kind === "ready" ? rawDataHref(item, state.snapshot) : null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -110,9 +113,9 @@ function ItemMenu(props: { readonly item: AgendaItem; readonly className?: strin
           <Copy aria-hidden="true" />
           Copy reference
         </DropdownMenuItem>
-        {table !== null && (
+        {rawData !== null && (
           <DropdownMenuItem asChild>
-            <a href={href({ view: "data", kind: table.kind, name: table.name })}>
+            <a href={rawData}>
               <Database aria-hidden="true" />
               Open in Raw data
             </a>

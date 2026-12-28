@@ -9,14 +9,19 @@
 import { buildSnapshot, type ChartRow, readVaultFiles } from "@lares/core";
 import { type ComponentType, createElement } from "react";
 import { createRoot } from "react-dom/client";
+import { checkChartLifecycle } from "./chart-lifecycle-self-test.tsx";
 import { checkSeriesTooltips } from "./chart-tooltip-self-test.tsx";
 import { scanOutline } from "./components/PageOutline.tsx";
+import { checkFleetCards } from "./fleet-self-test.tsx";
 import { DESKTOP, invoke } from "./ipc.ts";
 import { buildOutline } from "./lib/page-outline.ts";
+import { checkMarkdownCodeAndLists } from "./markdown-code-self-test.tsx";
 import { checkRichMarkdown } from "./markdown-rich-self-test.tsx";
 import { checkMarkdownWidths } from "./markdown-width-self-test.tsx";
+import { checkRefreshAndNavigation } from "./refresh-self-test.tsx";
 import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
+import { checkStatLayout } from "./stat-layout-self-test.tsx";
 import { TauriVaultReader } from "./tauri-reader.ts";
 
 import { checkZoom } from "./zoom-self-test.tsx";
@@ -383,8 +388,14 @@ function filteredFindOption() {
 }
 const findBarInput = () => document.querySelector<HTMLInputElement>(`${FIND_BAR} input`);
 
-/** Ctrl K, as a keyboard owner presses it: resolves with the search box once it is open and has the focus. */
+/**
+ * Ctrl K, as a keyboard owner presses it: resolves with the search box once it is open and has the focus. A search that
+ * is still closing would take the key as "close", so this waits for it to be gone, and for nothing else: a search
+ * opened right after a navigation must keep its focus against the page's own delayed handoff
+ * (`checkSearchFocusAfterNavigation` holds that).
+ */
 async function openPalette(): Promise<HTMLInputElement | null> {
+  await waitFor(paletteGone);
   press(window, "k", { ctrl: true });
   return waitFor(() => {
     const input = paletteInput();
@@ -813,6 +824,135 @@ async function checkGlobalSearch(root: HTMLElement): Promise<Check[]> {
 }
 
 /**
+ * Waits past a page-focus handoff that was queued before this call. After a navigation from the search the page moves
+ * the focus to its heading in an animation frame plus a 40 ms timer; two frames and 120 ms end after that chain
+ * however slow the window is. (A hidden window paints no frames: the timers end the wait then, and the handoff does
+ * not run either.)
+ */
+async function afterPageFocusHandoff(): Promise<void> {
+  const frame = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve());
+      setTimeout(resolve, 250);
+    });
+  await frame();
+  await frame();
+  await new Promise((resolve) => setTimeout(resolve, 120));
+}
+
+/** Waits until the search is gone, polling every tick instead of every 50 ms: a check can then act within 0 to a few ms. */
+async function paletteGoneAtOnce(): Promise<boolean> {
+  for (let i = 0; i < 1500 && !paletteGone(); i++) await new Promise((resolve) => setTimeout(resolve));
+  return paletteGone();
+}
+
+/** Opens the search, finds the page called `title` with `query` and chooses it with Enter (the search then closes). */
+async function chooseInSearch(query: string, title: string): Promise<string | null> {
+  const box = await openPalette();
+  if (box === null) return "the search did not open";
+  typeInto(box, query);
+  // Enter is ignored until the deferred query has caught up. The unfiltered list also offers Find; the filtered one does not.
+  const option = await waitFor(() =>
+    paletteOptions().some((o) => optionTitle(o) === "Find on this page")
+      ? null
+      : (paletteOptions().find((o) => optionTitle(o) === title) ?? null),
+  );
+  if (option === null) return `no "${title}" result`;
+  if (!(await moveTo(box, paletteOptions().indexOf(option)))) return `the arrows did not reach "${title}"`;
+  press(box, "Enter");
+  return null;
+}
+
+/**
+ * The page takes the focus (its heading) a moment after the search closes on a navigation. That handoff is queued, so
+ * it must not run over whatever took the focus meanwhile: a search opened again at once, a control of the shell
+ * outside the page (a sidebar link). And on its own, with nothing else focused, it still lands on the heading.
+ */
+async function checkSearchFocusAfterNavigation(root: HTMLElement): Promise<Check[]> {
+  const checks: Check[] = [];
+  const add = checkOf(checks);
+  const routes = [
+    { query: "car costs", title: "Car costs", hash: "#/areas/car/costs" },
+    { query: "daily", title: "Daily", hash: "#/daily" },
+  ] as const;
+  const page = () => document.querySelector<HTMLElement>("main[data-route]");
+
+  // 1. Nothing else takes the focus: it goes to the new page's heading.
+  await visit(root, routes[1].hash);
+  const first = routes[0];
+  const problem = await chooseInSearch(first.query, first.title);
+  await waitFor(() => window.location.hash === first.hash);
+  await settled(root, first.hash);
+  await afterPageFocusHandoff();
+  const heading = page()?.querySelector("h1") ?? null;
+  add(
+    "after a navigation from the search the focus goes to the new page's heading",
+    problem ??
+      (heading === null
+        ? "the page has no heading"
+        : document.activeElement !== heading
+          ? `the focus is on ${document.activeElement?.tagName ?? "nothing"}`
+          : null),
+    `${heading?.textContent ?? ""}`,
+  );
+
+  // 2. The search opened again at once keeps the focus, once the page's handoff would have run.
+  const kept: string[] = [];
+  for (const [round, delay] of [0, 0, 8, 20, 35].entries()) {
+    const here = window.location.hash;
+    const next = routes.find((r) => r.hash !== here) ?? routes[0];
+    const chosen = await chooseInSearch(next.query, next.title);
+    if (chosen !== null) {
+      kept.push(`round ${round}: ${chosen}`);
+      break;
+    }
+    await paletteGoneAtOnce();
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+    press(window, "k", { ctrl: true });
+    const input = await waitFor(() => {
+      const found = paletteInput();
+      return found !== null && document.activeElement === found ? found : null;
+    });
+    await afterPageFocusHandoff();
+    const now = document.activeElement;
+    if (input === null) kept.push(`round ${round}: the search did not open with the focus`);
+    else if (now !== input || paletteInput() === null)
+      kept.push(`round ${round} (${delay} ms): the focus is on ${now?.tagName ?? "nothing"}, not in the search`);
+    await settled(root, next.hash);
+    press(paletteInput() ?? document.body, "Escape");
+    await waitFor(paletteGone);
+    await afterPageFocusHandoff();
+  }
+  add(
+    "the search opened right after choosing a page keeps its focus when the page's own handoff would run",
+    kept.length === 0 ? null : kept.join("; "),
+    "5 rounds, 0 to 35 ms after the choice",
+  );
+
+  // 3. A control of the shell, outside the page (a sidebar link), that took the focus meanwhile keeps it too.
+  const there = window.location.hash;
+  const target = routes.find((r) => r.hash !== there) ?? routes[0];
+  const chosen = await chooseInSearch(target.query, target.title);
+  await paletteGoneAtOnce();
+  // The page root is the shell's inset, which holds the Search button; the sidebar's links are outside it.
+  const button = [...root.querySelectorAll<HTMLElement>("nav a[href]")].find((link) => !page()?.contains(link)) ?? null;
+  button?.focus();
+  await afterPageFocusHandoff();
+  add(
+    "the page's focus handoff leaves a sidebar link, outside the page, that took the focus",
+    chosen ??
+      (button === null
+        ? "no sidebar link outside the page"
+        : document.activeElement !== button
+          ? `the focus moved to ${document.activeElement?.tagName ?? "nothing"}`
+          : null),
+    "sidebar link",
+  );
+  await settled(root, target.hash);
+  return checks;
+}
+
+/**
  * Find on this page: "Find on this page" in the search opens the bar anywhere; the desktop app (no find bar of its
  * own in its webview) also opens it with Ctrl F, a browser keeps its own. The page is never edited.
  */
@@ -1179,6 +1319,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
     }
   }
   checks.push(...(await guarded("Global search", () => checkGlobalSearch(root))));
+  checks.push(...(await guarded("Search focus after navigation", () => checkSearchFocusAfterNavigation(root))));
   checks.push(...(await guarded("Group pages", () => checkGroupPages(root))));
   checks.push(...(await guarded("Knowledge keyboard", () => checkKnowledgeKeyboard(root))));
   checks.push(...(await guarded("Find on page", () => checkFindOnPage(root))));
@@ -1896,6 +2037,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       "no stale outline",
     );
   }
+  checks.push(...(await guarded("Markdown code and lists", checkMarkdownCodeAndLists)));
   checks.push(...(await guarded("Markdown widths", checkMarkdownWidths)));
   // A chart renders under the unchanged strict CSP (no 'unsafe-eval'), on its page and on an area page.
   for (const [hash, title, chart] of [
@@ -2580,6 +2722,10 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
       { name: "a chart tooltip check ran", ok: false, detail: e instanceof Error ? e.message : String(e) },
     ])),
   );
+  checks.push(...(await guarded("Chart lifecycle", () => checkChartLifecycle(Chart))));
+  checks.push(...(await guarded("Stat layout", checkStatLayout)));
+  checks.push(...(await guarded("Fleet cards", checkFleetCards)));
+  checks.push(...(await guarded("Refresh and navigation", checkRefreshAndNavigation)));
   checks.push(...(await guarded("Chart swatches", () => checkSeriesTooltips(Chart))));
   checks.push(...(await guarded("Rich Markdown", checkRichMarkdown)));
   checks.push(...(await guarded("Zoom", () => checkZoom(root, Chart))));

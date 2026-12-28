@@ -10,6 +10,7 @@ import EyeOff from "lucide-react/icons/eye-off";
 import RefreshCw from "lucide-react/icons/refresh-cw";
 import Settings from "lucide-react/icons/settings";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { refreshHistory } from "../lib/history.ts";
 import { identity } from "../lib/identity.ts";
 import { routeLabel } from "../lib/route-label.ts";
 import { buildSidebar, type SidebarNode } from "../lib/sidebar-model.ts";
@@ -311,7 +312,17 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
                 Checked {new Date(state.checked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
               </span>
             )}
-            <Button variant="ghost" size="icon-sm" aria-label="Refresh" title="Refresh" onClick={reload}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh"
+              title="Refresh"
+              onClick={() => {
+                // The Git history (Changes, a record's recent changes) reads again too, not only the files.
+                refreshHistory();
+                reload();
+              }}
+            >
               <RefreshCw />
             </Button>
             {state.kind === "ready" && <DashboardSearch />}

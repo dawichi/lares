@@ -2,6 +2,7 @@
  * Table, stat and board views (LARES-064, ADR 0019): the rows a view shows, computed from the source's valid rows.
  * Pure and deterministic (today is passed in). The dashboard formats the values; nothing here reads the vault.
  */
+import { isValidDate, isValidDateTime } from "./dates.ts";
 import type {
   BoardSpec,
   FilterCondition,
@@ -88,8 +89,80 @@ export interface StatValue {
   /** With `compare: previous`: the previous period's value. */
   readonly previous?: number | string | null;
   readonly tile: StatTile;
-  /** The current period's key (`2026-12`, `2026`), when the view has a period. */
+  /** The current period's key (`2026-12`, `2026`), when the view has a period (never for `per-month`). */
   readonly period?: string;
+  /** `per-month` only: the months averaged over, or null when there is no usable range (the value is then null). */
+  readonly range?: PerMonthRange | null;
+}
+
+/** The range a `per-month` tile averages over: whole calendar months, both ends included. */
+export interface PerMonthRange {
+  /** The first day counted: the tile's `since`, or the first eligible row's date (YYYY-MM-DD). */
+  readonly from: string;
+  /** The last day counted: today, or with `until: latest` the latest eligible row's date (YYYY-MM-DD). */
+  readonly to: string;
+  /** The months of `from` and `to` (YYYY-MM); the count includes both, and every empty or partial month between. */
+  readonly firstMonth: string;
+  readonly lastMonth: string;
+  readonly months: number;
+  /** The rows added up, and their total (refunds and other negative amounts included), rounded to cents. */
+  readonly rows: number;
+  readonly total: number;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The calendar date of a date or datetime value (YYYY-MM-DD), else null. */
+function dayOf(value: Value | undefined): string | null {
+  if (typeof value !== "string") return null;
+  if (isValidDate(value)) return value;
+  return isValidDateTime(value) ? value.slice(0, 10) : null;
+}
+
+const monthIndex = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+
+/**
+ * A `per-month` tile: the total of `field` over the eligible rows, divided by the calendar months from `since` (or
+ * the first eligible row) to today (or the latest eligible row), both ends included, empty and partial months
+ * counted. Eligible: the rows the tile's filter keeps, with a number in `field` and a date in `by` (or the period
+ * field) between `since` and today; a row after today is never counted. Null with no usable range: no eligible row to
+ * start or end at, a `since` after today, or an invalid today.
+ */
+export function perMonth(
+  tile: StatTile,
+  rows: readonly ViewRow[],
+  today: string,
+  periodField?: string,
+): { readonly value: number | null; readonly range: PerMonthRange | null } {
+  const none = { value: null, range: null };
+  const field = tile.field;
+  const by = tile.by ?? periodField;
+  if (field === undefined || by === undefined || !isValidDate(today)) return none;
+  const since = tile.since !== undefined && tile.since !== "first" ? tile.since : null;
+  if (since !== null && (!isValidDate(since) || since > today)) return none;
+  const eligible = rows.flatMap((r) => {
+    const day = dayOf(r[by]);
+    const amount = r[field];
+    if (day === null || typeof amount !== "number" || !Number.isFinite(amount)) return [];
+    if (day > today || (since !== null && day < since)) return [];
+    return matches(r, tile.filter) ? [{ day, amount }] : [];
+  });
+  const days = eligible.map((e) => e.day).sort();
+  const from = since ?? days[0];
+  const to = tile.until === "latest" ? days.at(-1) : today;
+  if (from === undefined || to === undefined) return none;
+  const months = monthIndex(to) - monthIndex(from) + 1;
+  const total = round2(eligible.reduce((sum, e) => sum + e.amount, 0));
+  const range = {
+    from,
+    to,
+    firstMonth: from.slice(0, 7),
+    lastMonth: to.slice(0, 7),
+    months,
+    rows: eligible.length,
+    total,
+  };
+  return { value: round2(total / months), range };
 }
 
 function periodKey(value: Value | undefined, unit: "month" | "year"): string | null {
@@ -130,13 +203,23 @@ function aggregate(tile: StatTile, rows: readonly ViewRow[], orderField: string 
       return Math.min(...numbers);
     case "max":
       return Math.max(...numbers);
+    case "per-month":
+      return null; // Needs today; statModel computes it with perMonth.
   }
 }
 
-/** The tiles' values. With a period, a tile counts the period holding `today` unless it says `period: all`. */
+/**
+ * The tiles' values. With a period, a tile counts the period holding `today` unless it says `period: all`; a
+ * `per-month` tile always counts its own range (`perMonth`).
+ */
 export function statModel(spec: StatSpec, rows: readonly ViewRow[], today: string): StatValue[] {
   const period = spec.period;
   return spec.tiles.map((tile) => {
+    // A per-month tile has its own range of months: never cut to the current period.
+    if (tile.aggregate === "per-month") {
+      const { value, range } = perMonth(tile, rows, today, period?.field);
+      return { label: tile.label, value, tile, range };
+    }
     const kept = rows.filter((r) => matches(r, tile.filter));
     if (period === undefined || tile.period === "all") {
       return { label: tile.label, value: aggregate(tile, kept, period?.field), tile };

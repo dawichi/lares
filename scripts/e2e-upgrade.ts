@@ -9,7 +9,11 @@
  * - only framework files change, and an owner's edit in one of them survives;
  * - every note, registry row and dataset row reads the same, and so do the budget's figures;
  * - doctor finds no error, and the guide names every warning that is new;
- * - the upgraded vault still imports a statement and commits through its hooks.
+ * - the upgraded vault still imports a statement and commits through its hooks;
+ * - both stock modules (media-log, finance-ledger) come through with an owner's edits to their files and rows of
+ *   their own: the module descriptors take the release's compatible range, an owner who pinned a module is stopped
+ *   before anything is written, and every installed module admits the version the vault now runs (the release's
+ *   version, and for the 0.6 series also its pre-releases, never 0.7).
  *
  * Isolation (maintainer rule): everything happens under one new temporary directory, deleted at the end, with its
  * own HOME, Git config and Bun cache. Tags are created only in a throwaway clone; nothing is pushed.
@@ -19,6 +23,18 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE_VERSION, compareVersions, parseLock } from "../template/.lares/app/core/src/index.ts";
+import {
+  moduleFile,
+  moduleProblems,
+  moduleRange,
+  OWNER_NOTE,
+  ownerFiles,
+  PINNED_RANGE,
+  pinRange,
+  rangeExpectations,
+  STOCK_MODULES,
+  withoutOwnerNotes,
+} from "./e2e-upgrade-modules.ts";
 
 const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const APP = "template/.lares/app";
@@ -167,6 +183,15 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
   };
   const setup = sh(["bun", join(old, APP, "e2e-setup-driver.ts"), ...Object.entries(choices).flat()], work);
   check("the published release sets up a vault", setup.code === 0, setup.out);
+  const text = (path: string) => readFileSync(join(vault, path), "utf8");
+  const installed = () => Object.fromEntries(STOCK_MODULES.map((name) => [name, text(moduleFile(name))]));
+  const oldProblems = moduleProblems({ manifest: text(".lares/manifest.yaml"), modules: installed() });
+  check(
+    "both stock modules are installed from upstream and fit the published release",
+    oldProblems.length === 0,
+    oldProblems,
+  );
+  const oldRanges = Object.fromEntries(STOCK_MODULES.map((name) => [name, moduleRange(text(moduleFile(name)))]));
 
   // 2. That release's demo data, plus an owner's edit in a file the framework also maintains.
   const lockOf = () => {
@@ -189,8 +214,23 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
     mkdirSync(dirname(join(vault, path)), { recursive: true });
     cpSync(join(demo, path), join(vault, path));
   }
-  const edited = "areas/finance-ledger/AGENTS.md";
-  writeFileSync(join(vault, edited), `${readFileSync(join(vault, edited), "utf8").trimEnd()}\n${OWN_RULE}\n`);
+  // An owner's edits to each stock module's framework files, and rows of their own in the module's datasets.
+  const edited = STOCK_MODULES.map((name) => `areas/${name}/AGENTS.md`);
+  for (const path of edited) writeFileSync(join(vault, path), `${text(path).trimEnd()}\n${OWN_RULE}\n`);
+  const customized = STOCK_MODULES.flatMap((name) => ownerFiles(name));
+  for (const { path, edit } of customized) writeFileSync(join(vault, path), edit(text(path)));
+  const append = (path: string, row: string) => writeFileSync(join(vault, path), `${text(path).trimEnd()}\n${row}\n`);
+  append("areas/media-log/data/games.csv", "G-900,A game the owner added,switch,backlog,2026-12-01,,,,,Robin");
+  // The row has as many fields as the file's header in the published release (0.5.x has no `budget` column yet).
+  const categories = "areas/finance-ledger/data/categories.csv";
+  const width = text(categories).split("\n", 1)[0]?.split(",").length ?? 0;
+  append(categories, ["pets", "Pets", "expense", ...Array<string>(Math.max(0, width - 3)).fill("")].join(","));
+  const untracked = [...edited, ...customized.map((c) => c.path)].filter((path) => !before.includes(path));
+  check(
+    "the owner's edits are all in files the framework maintains (upstream.lock)",
+    untracked.length === 0,
+    untracked,
+  );
   must(["git", "add", "-A"], vault);
   const filled = sh(["git", "commit", "-q", "-m", "A year of notes and data"], vault);
   check(`its demo data commits through the vault's hooks (${data.length} files)`, filled.code === 0, filled.out);
@@ -205,6 +245,11 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
       Object.values(was.budget).flat().length > 0,
     was.issues,
   );
+  const ownRows = [
+    was.datasets["media-log.games"]?.rows?.some((r) => Object.values(r).includes("G-900")),
+    was.datasets["finance-ledger.categories"]?.rows?.some((r) => Object.values(r).includes("pets")),
+  ];
+  check("the owner's own rows in both modules read before the upgrade", ownRows.every(Boolean), ownRows);
   const start = must(["git", "rev-parse", "HEAD"], vault).trim();
 
   // 3. The upgrade, run by the old release's code: security-relevant changes need the owner's terminal.
@@ -217,8 +262,46 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
       ],
       old,
     );
+  // An owner who pinned a stock module to the old series: the release changes the same line, so the upgrade stops
+  // before it writes anything and the vault is exactly as it was.
+  const pinnedPath = moduleFile("finance-ledger");
+  writeFileSync(join(vault, pinnedPath), pinRange(text(pinnedPath), PINNED_RANGE));
+  must(["git", "add", "--", pinnedPath], vault);
+  const pinned = sh(["git", "commit", "-q", "-m", "Pin a module to the old series"], vault);
+  check("an owner can pin a stock module and commit it", pinned.code === 0, pinned.out);
+  const stuck = must(["git", "rev-parse", "HEAD"], vault).trim();
+  const blocked = upgrade("plan");
+  check(
+    "a pinned module stops the upgrade at the plan, naming its descriptor",
+    blocked.code === 2 &&
+      blocked.out.includes("Upgrade stopped before writing any vault files") &&
+      blocked.out.includes(`${pinnedPath}:`),
+    blocked.out,
+  );
+  const blockedApply = upgrade("apply", "--terminal");
+  check("applying it is refused too", blockedApply.code === 2, blockedApply.out);
+  check(
+    "the refused upgrade left the pinned vault as it was",
+    must(["git", "rev-parse", "HEAD"], vault).trim() === stuck &&
+      must(["git", "status", "--porcelain"], vault) === "" &&
+      moduleRange(text(pinnedPath)) === PINNED_RANGE,
+  );
+  must(["git", "revert", "--no-edit", "HEAD"], vault);
+  check(
+    "the owner's edits are back once the pin is reverted",
+    moduleRange(text(pinnedPath)) === oldRanges["finance-ledger"],
+  );
   const plan = upgrade("plan");
   check("the upgrade can be planned, with no conflict", plan.code === 0, plan.out);
+  const released = Object.fromEntries(
+    STOCK_MODULES.map((name) => [name, readFileSync(join(release.clone, "modules", name, "module.yaml"), "utf8")]),
+  );
+  const widened = STOCK_MODULES.filter((name) => moduleRange(released[name] as string) !== oldRanges[name]);
+  check(
+    `the plan changes the descriptor of every module whose range the release moved (${widened.length})`,
+    widened.every((name) => plan.out.includes(`modify ${moduleFile(name)} `)),
+    plan.out,
+  );
   const applied = upgrade("apply", "--terminal");
   check("the upgrade applies and commits through the hooks", applied.code === 0, applied.out);
 
@@ -227,7 +310,28 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
   const changed = lines(must(["git", "diff", "--name-only", "-z", "--no-renames", start, "HEAD"], vault));
   const foreign = changed.filter((p) => !allowed.has(p) && !/^\.(claude|codex|agents)\//.test(p));
   check(`only framework files changed (${changed.length})`, changed.length > 0 && foreign.length === 0, foreign);
-  check("the owner's line in a framework file is kept", readFileSync(join(vault, edited), "utf8").includes(OWN_RULE));
+  check(
+    "the owner's line in each module's AGENTS.md is kept",
+    edited.every((path) => text(path).includes(OWN_RULE)),
+  );
+  const lostNotes = customized.filter(({ path }) => !text(path).includes(OWNER_NOTE)).map((c) => c.path);
+  check(
+    `the owner's edits to the modules' own files are kept (${customized.length} files)`,
+    lostNotes.length === 0,
+    lostNotes,
+  );
+  const stale = STOCK_MODULES.filter((name) => withoutOwnerNotes(text(moduleFile(name))) !== released[name]);
+  check("each module descriptor is the release's, plus the owner's notes", stale.length === 0, stale);
+  const problems = moduleProblems({
+    manifest: text(".lares/manifest.yaml"),
+    modules: installed(),
+    expect: rangeExpectations(release.tag.slice(1)),
+  });
+  check(
+    `both modules are listed, compatible with ${release.tag}, and bounded as the series needs`,
+    problems.length === 0,
+    problems,
+  );
   check("the vault is left clean", must(["git", "status", "--porcelain"], vault) === "");
   const is = read();
   check(
@@ -252,6 +356,10 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
   const known = new Set(was.issues.map(id));
   const fresh = is.issues.filter((i) => !known.has(id(i)));
   check("no errors after the upgrade", !fresh.some((i) => i.severity === "error"), fresh.map(id));
+  const moduleIssues = is.issues.filter(
+    (i) => i.code.startsWith("framework.module") || i.code === "schema.unknown-module",
+  );
+  check("doctor sees no module problem at all", moduleIssues.length === 0, moduleIssues.map(id));
   const guide = release.guides(base);
   const untold = fresh.filter((i) => !guide.includes(`\`${i.code}\``) || !guide.includes(i.path));
   check(
@@ -262,6 +370,8 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
   const lares = join(vault, ".lares/bin/lares");
   const doctor = sh([lares, "doctor", "--only", "safety"], vault);
   check("doctor's safety checks pass", doctor.code === 0, doctor.out);
+  const contract = sh([lares, "doctor", "--only", "contract"], vault);
+  check("doctor's contract checks pass, modules included", contract.code === 0, contract.out);
 
   // 6. The upgraded vault works with the files it had.
   const statement = "sources/demo-bank/after-upgrade.csv";

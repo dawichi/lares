@@ -11,6 +11,7 @@ import {
   budget,
   buildSnapshot,
   limitMonth,
+  netSpending,
   sharedBalances,
   type VaultPath,
   type VaultSnapshot,
@@ -50,6 +51,31 @@ describe("doctor checks", () => {
       "transactions.csv": (t) => t.replace(",To household account,,T-0006,", ",To household account,,T-0007,"),
     });
     expect(codes(s)).toContain(`ledger.transfer-mismatch ${DATA}transactions.csv:6`);
+  });
+
+  test("a transfer to an account that doesn't exist is reported, not a crash", () => {
+    // One half names an account that isn't there; then both halves do.
+    const one = edited({ "transactions.csv": (t) => t.replace("T-0006,ACC-02,", "T-0006,ACC-99,") });
+    expect(codes(one)).toContain(`dataset.foreign-key-violation ${DATA}transactions.csv:7`);
+    // The unknown account has no currency to compare amounts in, so the pair isn't also called a mismatch.
+    expect(codes(one).filter((c) => c.startsWith("ledger.transfer-mismatch"))).toEqual([]);
+    const both = edited({
+      "transactions.csv": (t) =>
+        t.replace("T-0005,ACC-01,", "T-0005,ACC-98,").replace("T-0006,ACC-02,", "T-0006,ACC-99,"),
+    });
+    expect(codes(both)).toContain(`dataset.foreign-key-violation ${DATA}transactions.csv:6`);
+    expect(codes(both)).toContain(`dataset.foreign-key-violation ${DATA}transactions.csv:7`);
+  });
+
+  test("an invalid or missing account row doesn't stop the checks on transfers and the budget", () => {
+    // The account is invalid (no currency, a type that doesn't exist); then it is gone.
+    for (const row of ["ACC-02,Household account,savings,,Demo Bank", ""]) {
+      const s = edited({
+        "accounts.csv": (t) => t.replace(/^ACC-02,.*$/m, row).replace(/\n\n/, "\n"),
+      });
+      expect(codes(s).some((c) => c.startsWith("dataset."))).toBe(true);
+      expect(() => budget(s, { month: "2026-08" })).not.toThrow();
+    }
   });
 
   test("a transfer with a different amount on each side also breaks reconciliation", () => {
@@ -140,6 +166,20 @@ describe("budget figures", () => {
     expect(home?.exceptional.map((t) => [t.id, t.amount, t.description])).toEqual([
       ["T-0018", "-640.00", "Washing machine"],
     ]);
+  });
+
+  test("an exceptional refund nets against the exceptional spending, as every other refund does", () => {
+    const refunded = edited({
+      "transactions.csv": (t) => `${t.trimEnd()}\nT-9001,ACC-01,2026-09-20,100.00,Part refund,home,,true,,,Robin,\n`,
+    });
+    const home = category(refunded, "2026-09", "home");
+    expect(home).toMatchObject({ spent: "540.00", spentWithoutExceptional: "0.00" });
+    expect(home?.exceptional.map((t) => t.amount)).toEqual(["-640.00", "100.00"]);
+    // 640 spent, 100 back: 540, so the month without it is the month's spending less 540, not less 740.
+    expect(netSpending(home?.exceptional ?? [])).toBe("540.00");
+    expect(netSpending([])).toBe("0.00");
+    // A refund alone is negative spending.
+    expect(netSpending(home?.exceptional.slice(1) ?? [])).toBe("-100.00");
   });
 
   test("filters by holder and account type", () => {
@@ -456,6 +496,27 @@ describe("budgets that group categories", () => {
     ]);
     expect(b.unlimited).toEqual([]);
     expect(b.lines.map((l) => l.source)).not.toContain("budget");
+  });
+
+  test("a category's own monthly_limit is ignored in an excluded budget, directly or through its parent", () => {
+    // Transport keeps its limit of 60 in the file; its spending is 45 in November.
+    const own = budget(demoSnapshot, NOVEMBER).lines.find((l) => l.id === "transport");
+    expect(own).toMatchObject({ source: "category", spent: "45.00", limit: "60.00" });
+    for (const members of [{ transport: "work" }, { transport: "tools" }]) {
+      const s = grouped({ budgets: ["work,Work,EUR,,excluded", "tools,Tools,EUR,work,"], limits: [], members });
+      expect(codes(s)).toEqual([]);
+      const b = budget(s, NOVEMBER);
+      const everyLine = (lines: readonly BudgetLine[]): BudgetLine[] =>
+        lines.flatMap((l) => [l, ...everyLine(l.inside)]);
+      expect(everyLine(b.lines).map((l) => `${l.source}:${l.id}`)).not.toContain("category:transport");
+      expect(b.excluded.map((u) => [u.id, u.spent])).toEqual([["transport", "45.00"]]);
+      expect(b.unlimited.map((u) => u.id)).not.toContain("transport");
+      // It adds to no total, and has no click-through of its own.
+      expect(b.lines.reduce((total, l) => total + cents(l.limit), 0)).toBe(
+        budget(demoSnapshot, NOVEMBER).lines.reduce((total, l) => total + cents(l.limit), 0) - cents("60.00"),
+      );
+      expect(categoryMonth(s, "transport", NOVEMBER)).toEqual([]);
+    }
   });
 
   test("fixed and variable only sort the lines; a sub-limit has its budget's kind", () => {

@@ -12,6 +12,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { relative } from "../dates.ts";
 import { type ChangedFile, type Commit, type CommitDetail, type FileDiff, type GitLog, invoke } from "../ipc.ts";
+import { useHistoryGeneration } from "../lib/history.ts";
 import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 
@@ -59,11 +60,22 @@ function History(props: { readonly today: string }) {
   const dates = useDates();
   const [pages, setPages] = useState<Load<GitLog>>({ kind: "loading" });
   const [busy, setBusy] = useState(false);
+  // Refresh reads the first page again; the list stays on screen meanwhile, and a read that was overtaken is ignored.
+  const refreshed = useHistoryGeneration();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a Refresh is the reason to read again, though the read doesn't use its number
   useEffect(() => {
+    let current = true;
     invoke<GitLog>("vault_git_log", { skip: 0, limit: PAGE })
-      .then((value) => setPages({ kind: "ready", value }))
-      .catch((error: unknown) => setPages({ kind: "failed", message: message(error) }));
-  }, []);
+      .then((value) => {
+        if (current) setPages({ kind: "ready", value });
+      })
+      .catch((error: unknown) => {
+        if (current) setPages({ kind: "failed", message: message(error) });
+      });
+    return () => {
+      current = false;
+    };
+  }, [refreshed]);
   if (pages.kind === "loading") return <Loading />;
   if (pages.kind === "failed") return <Failed message={pages.message} />;
   const log = pages.value;

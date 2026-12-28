@@ -17,6 +17,7 @@ import { Button } from "../components/ui/button.tsx";
 import { Card } from "../components/ui/card.tsx";
 import { Input, NativeSelect } from "../components/ui/input.tsx";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table.tsx";
+import { findTable } from "../lib/raw-data-route.ts";
 import { defaultSort, filterableColumns, queryTable, type Sort } from "../lib/table-query.ts";
 import { cn } from "../lib/utils.ts";
 import { tables, type Table as VaultTable } from "../lib/vault-model.ts";
@@ -24,6 +25,30 @@ import { href } from "../router.ts";
 import { useDates } from "../settings.tsx";
 
 const SIZES = ["25", "50", "100"] as const;
+
+/**
+ * What a table's rows leave out or can't vouch for, with a link to Data issues: a file that can't be read as its
+ * schema says, and the rows doctor rejects (counted once each). A registry shows those rows; a dataset doesn't.
+ */
+function TableHealth(props: { readonly table: VaultTable }) {
+  const { table } = props;
+  const parts: string[] = [];
+  if (table.unreadable) {
+    parts.push(
+      table.kind === "dataset" ? "Can't be read as its schema says" : "Doesn't match its schema, rows not checked",
+    );
+  }
+  if (table.invalid > 0) {
+    const rows = `${table.invalid.toLocaleString("en")} invalid ${table.invalid === 1 ? "row" : "rows"}`;
+    parts.push(table.invalidShown ? `${rows}, shown here` : `${rows} not shown`);
+  }
+  if (parts.length === 0) return null;
+  return (
+    <a className="font-medium text-destructive hover:underline" href={href({ view: "issues" })} data-table-health="">
+      {parts.join(" · ")} · see Data issues
+    </a>
+  );
+}
 
 export function TableView(props: { readonly table: VaultTable; readonly embedded?: boolean }) {
   const { table } = props;
@@ -57,18 +82,21 @@ export function TableView(props: { readonly table: VaultTable; readonly embedded
           description={
             <>
               {table.kind === "registry" ? "Registry" : "Dataset"} · {table.rows.length.toLocaleString("en")} rows
-              {table.skipped > 0 && (
+              {(table.unreadable || table.invalid > 0) && (
                 <>
                   {" · "}
-                  <a className="font-medium text-destructive hover:underline" href={href({ view: "issues" })}>
-                    {table.skipped} invalid {table.skipped === 1 ? "row" : "rows"} not shown
-                  </a>
+                  <TableHealth table={table} />
                 </>
               )}
             </>
           }
           {...(references ? { meta: <SourceRef path={table.path} className="mt-1 block" /> } : {})}
         />
+      )}
+      {props.embedded === true && (table.unreadable || table.invalid > 0) && (
+        <p className="mb-3 text-sm">
+          <TableHealth table={table} />
+        </p>
       )}
       <Toolbar>
         <div className="flex flex-wrap items-center gap-2">
@@ -124,9 +152,23 @@ export function TableView(props: { readonly table: VaultTable; readonly embedded
         </p>
       </Toolbar>
       {result.matching === 0 ? (
-        <Empty icon={<Database />}>
-          {table.rows.length === 0 ? "No rows yet." : "No row matches the search or filters."}
-        </Empty>
+        table.rows.length === 0 && table.unreadable ? (
+          <Empty icon={<Database />} title="This table can't be read">
+            Its file doesn't match its schema, so no row can be shown.{" "}
+            <a className="font-medium text-primary hover:underline" href={href({ view: "issues" })}>
+              Data issues
+            </a>{" "}
+            says what to fix.
+          </Empty>
+        ) : (
+          <Empty icon={<Database />}>
+            {table.rows.length === 0
+              ? table.invalid > 0
+                ? "No valid rows: every row has a problem listed in Data issues."
+                : "No rows yet."
+              : "No row matches the search or filters."}
+          </Empty>
+        )
       ) : (
         <Card className="overflow-hidden">
           <Table>
@@ -253,9 +295,7 @@ export function DataPage(props: {
   const references = useShowReferences();
   const all = tables(props.snapshot);
   if (props.kind !== undefined && props.name !== undefined) {
-    const table = all.find(
-      (t) => t.kind === props.kind && t.name === props.name && (!props.tablePath || t.path === props.tablePath),
-    );
+    const table = findTable(all, props.kind, props.name, props.tablePath);
     return table === undefined ? (
       <>
         <PageHeader back={{ href: href({ view: "data" }), label: "Back to Raw data" }} title={props.name} />
@@ -270,12 +310,12 @@ export function DataPage(props: {
           Show all rows · viewing line {props.line}
         </a>
         <TableView
-          key={`${table.kind}/${table.name}/${props.line}`}
+          key={`${table.kind}/${table.path}/${props.line}`}
           table={{ ...table, rows: table.rows.filter((r) => r.line === props.line) }}
         />
       </>
     ) : (
-      <TableView key={`${table.kind}/${table.name}`} table={table} />
+      <TableView key={`${table.kind}/${table.path}`} table={table} />
     );
   }
   return (
@@ -324,7 +364,8 @@ export function DataPage(props: {
                       <Badge tone="outline" className="font-normal">
                         {t.kind}
                       </Badge>
-                      {t.skipped > 0 && <Badge tone="danger">{t.skipped} invalid</Badge>}
+                      {t.unreadable && <Badge tone="danger">can't be read</Badge>}
+                      {t.invalid > 0 && <Badge tone="danger">{t.invalid.toLocaleString("en")} invalid</Badge>}
                     </span>
                   </TableCell>
                   <TableCell className="tabular text-right">{t.rows.length.toLocaleString("en")}</TableCell>

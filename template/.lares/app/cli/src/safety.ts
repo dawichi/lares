@@ -25,6 +25,7 @@ import {
   safetyFinding,
 } from "@lares/core";
 import { integrityFindings } from "./lock.ts";
+import { describeLeft, leftChanges } from "./pending.ts";
 import type { Runner } from "./process.ts";
 import { workspaceProblems } from "./workspaces.ts";
 
@@ -43,6 +44,13 @@ export interface SafetyContext {
   readonly run: Runner;
   /** Today (YYYY-MM-DD), for the OS support check. */
   readonly today: string;
+  /** Milliseconds since the epoch, for left-behind session changes (default: the system clock). */
+  readonly now?: number;
+  /**
+   * Checking what is about to be committed (the pre-commit floor): sources are judged by the index and the working
+   * tree, not by HEAD, so a commit that restores a source is not refused for the history it repairs.
+   */
+  readonly staged?: boolean;
 }
 
 export function hostPlatform(): Platform {
@@ -70,8 +78,46 @@ function realpath(path: string): string {
   }
 }
 
-async function git(ctx: SafetyContext, args: readonly string[]) {
-  return ctx.run(["git", "-c", "core.quotePath=false", ...args], { cwd: ctx.vault });
+async function git(ctx: SafetyContext, args: readonly string[], literal = false) {
+  return ctx.run(["git", "-c", "core.quotePath=false", ...args], {
+    cwd: ctx.vault,
+    ...(literal ? { env: { GIT_LITERAL_PATHSPECS: "1" } } : {}),
+  });
+}
+
+/** `mode oid` of `path` in a tree (`rev`) or, with `rev` null, in the index; null when absent or unreadable. */
+async function entry(ctx: SafetyContext, rev: string | null, path: string): Promise<string | null> {
+  const out = await git(
+    ctx,
+    rev === null ? ["ls-files", "-s", "-z", "--", path] : ["ls-tree", "-z", rev, "--", path],
+    true,
+  );
+  const first = out?.code === 0 ? (out.stdout.split("\0")[0] ?? "") : "";
+  if (first === "") return null;
+  const [mode, a, b] = (first.split("\t")[0] ?? "").split(" ");
+  // ls-files: `mode oid stage`; ls-tree: `mode type oid`.
+  return rev === null ? `${mode} ${a}` : `${mode} ${b}`;
+}
+
+/**
+ * Whether a protected source that changed somewhere (history, index or working tree) is back to its first committed
+ * content everywhere that counts: HEAD (unless `staged`), the index and the working tree. Returns the first commit
+ * when it is not, so the message can say what to restore from.
+ */
+async function sourceVerdict(
+  ctx: SafetyContext,
+  path: string,
+): Promise<{ readonly restored: boolean; readonly first: string | null }> {
+  const commits = await git(ctx, ["rev-list", "--reverse", "--full-history", "HEAD", "--", path], true);
+  const first = commits?.code === 0 ? (commits.stdout.split("\n")[0]?.trim() ?? "") : "";
+  if (first === "") return { restored: false, first: null };
+  const original = await entry(ctx, first, path);
+  if (original === null) return { restored: false, first };
+  if (ctx.staged !== true && (await entry(ctx, "HEAD", path)) !== original) return { restored: false, first };
+  if ((await entry(ctx, null, path)) !== original) return { restored: false, first };
+  // The working tree against the index (content and mode), which now holds the original.
+  const worktree = await git(ctx, ["diff", "--quiet", "--", path], true);
+  return { restored: worktree?.code === 0, first };
 }
 
 /** Git checks: repository root, remotes, hooks, immutable sources. */
@@ -138,13 +184,50 @@ async function gitFindings(ctx: SafetyContext): Promise<SafetyFinding[]> {
     const staged = await git(ctx, ["diff", "--cached", "--no-renames", "--name-status", "-z", "HEAD", "--", "sources"]);
     const outputs = [history, worktree, staged].map((r) => r?.stdout ?? "").join("\0");
     for (const path of changedSources(outputs)) {
+      // A change that history keeps but the vault no longer has (the file is back to its first committed content) is
+      // reported, but no longer blocks every commit: otherwise the commit that restores it could never be made.
+      const verdict = await sourceVerdict(ctx, path);
+      if (verdict.restored) {
+        findings.push(
+          safetyFinding(
+            "safety.source-restored",
+            "This source was changed in an earlier commit and is now back to its first committed content. History keeps the change; nothing else to do.",
+            path,
+          ),
+        );
+        continue;
+      }
+      const restore =
+        verdict.first === null
+          ? "restore it from Git history and commit the restore"
+          : `restore its first committed content with \`git restore --source=${verdict.first.slice(0, 12)} --staged --worktree -- "${path}"\`, then commit that restore`;
       findings.push(
         safetyFinding(
           "safety.source-modified",
-          "A committed source was modified, deleted or renamed. Sources are immutable: restore it from Git history.",
+          `A committed source was modified, deleted or renamed. Sources are immutable: ${restore}.`,
           path,
         ),
       );
+    }
+  }
+  // A repository inside the vault is tracked as a pointer (mode 160000): its files are not in the vault's history.
+  const index = await git(ctx, ["ls-files", "-s", "-z"]);
+  if (index?.code === 0) {
+    for (const e of index.stdout.split("\0")) {
+      if (!e.startsWith("160000 ")) continue;
+      findings.push(
+        safetyFinding(
+          "safety.nested-repository",
+          "Git tracks only a pointer to a separate repository here, not its files: they are not in the vault's history or its backups of history. Move it out of the vault (and `git rm --cached` the pointer), or keep it as an approved workspace under workspaces/.",
+          e.slice(e.indexOf("\t") + 1),
+        ),
+      );
+    }
+  }
+  // Agent changes a session left uncommitted when it stopped midway (ADR 0017: doctor warns about them).
+  if (ctx.staged !== true) {
+    for (const left of await leftChanges(ctx.vault, ctx.run, ctx.now ?? Date.now())) {
+      findings.push(safetyFinding("safety.session-pending", `${describeLeft(left)}.`));
     }
   }
   return findings;

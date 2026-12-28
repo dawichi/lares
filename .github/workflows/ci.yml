@@ -236,6 +236,13 @@ jobs:
         working-directory: template/.lares/app/desktop
         run: cargo build --release --locked
 
+      # The Tauri crate's own tests (arguments, zoom, brain scope, and the capability list that grants each command).
+      # The crate embeds ui/dist at compile time, so this runs after the UI bundle. `--release` reuses the
+      # dependencies the build above compiled, so Tauri is not built twice.
+      - name: Tauri crate tests
+        working-directory: template/.lares/app/desktop
+        run: cargo test --release --locked -p lares-dashboard
+
       - name: Self-tests (desktop app and web mode)
         env:
           LARES_DASHBOARD_BIN: ${{ github.workspace }}/template/.lares/app/desktop/target/release/lares-dashboard

@@ -113,14 +113,34 @@ function pageSearch(): HTMLInputElement | null {
   return null;
 }
 
-/** After a navigation the focus goes to the new page's heading, unless the page already took it for itself. */
+/** The page-focus handoff that is waiting (an animation frame, then a timer), so a newer layer can cancel it. */
+let pendingPageFocus: { frame: number; timer: number } | null = null;
+
+/** Drops a queued `focusPage`: a layer that takes the focus itself (the search, the find bar) must not lose it to it. */
+function cancelPageFocus(): void {
+  if (pendingPageFocus === null) return;
+  window.cancelAnimationFrame(pendingPageFocus.frame);
+  window.clearTimeout(pendingPageFocus.timer);
+  pendingPageFocus = null;
+}
+
+/**
+ * After a navigation the focus goes to the new page's heading, but only while nothing else holds it: the callbacks
+ * are queued, so by the time they run the search, the find bar, a dialog or any other control may have been opened
+ * and focused (outside the page too), and the heading must not take it from them.
+ */
 function focusPage(): void {
-  window.requestAnimationFrame(() => {
-    window.setTimeout(() => {
+  cancelPageFocus();
+  const pending = { frame: 0, timer: 0 };
+  pendingPageFocus = pending;
+  pending.frame = window.requestAnimationFrame(() => {
+    pending.timer = window.setTimeout(() => {
+      if (pendingPageFocus === pending) pendingPageFocus = null;
       const root = document.querySelector<HTMLElement>("[data-route]");
       if (root === null) return;
       const active = document.activeElement;
-      if (active instanceof HTMLElement && active !== document.body && root.contains(active)) return;
+      if (active instanceof HTMLElement && active !== document.body && active !== document.documentElement) return;
+      if (document.querySelector(".lares-search, .lares-find") !== null || pageModal() !== null) return;
       const target = root.querySelector<HTMLElement>("h1") ?? root;
       if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
       target.focus({ preventScroll: true });
@@ -559,6 +579,7 @@ function Search({ state }: { readonly state: Ready }) {
   const openPalette = useCallback(() => {
     // The shell shows no page while the Brain is hidden.
     if (document.querySelector("[data-route]") === null) return;
+    cancelPageFocus();
     opener.current = currentFocus() ?? opener.current;
     leaving.current = "focus";
     setOpen(true);
@@ -567,6 +588,7 @@ function Search({ state }: { readonly state: Ready }) {
   const startFind = useCallback(() => {
     if (live.current.finding) setFocusTick((n) => n + 1);
     else {
+      cancelPageFocus();
       opener.current = currentFocus() ?? opener.current;
       setFinding(true);
     }

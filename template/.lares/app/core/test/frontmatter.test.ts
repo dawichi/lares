@@ -42,6 +42,52 @@ describe("parseMarkdown", () => {
     expect(parseMarkdown(P, "---\n---\nbody").frontmatter).toEqual({});
   });
 
+  test("an alias to no anchor is invalid YAML, not an exception (#5)", () => {
+    for (const text of ["---\ntags: *important*\n---\n", "---\ntitle: *foo\n---\n"]) {
+      const result = parseMarkdown(P, text);
+      expect(result.frontmatter).toBeNull();
+      expect(result.issues.map((i) => i.code)).toEqual(["frontmatter.invalid-yaml"]);
+      expect(result.issues[0]?.message).not.toContain("important");
+    }
+    expect(parseMarkdown(P, "---\na: &x 1\nb: *x\n---\n").frontmatter).toEqual({ a: 1, b: 1 });
+  });
+
+  test("malformed frontmatter edges fail closed: an issue, never a file without frontmatter", () => {
+    const loose = [
+      "--- \nprivate: true\n---\nSecret\n",
+      " ---\nprivate: true\n---\nSecret\n",
+      "\t---\t\nprivate: true\n---\nSecret\n",
+      "\n---\nprivate: true\n---\nSecret\n",
+      "\n\n  \n---\nprivate: true\n---\nSecret\n",
+      "\u200b---\nprivate: true\n---\nSecret\n",
+      "\ufeff\ufeff---\nprivate: true\n---\nSecret\n",
+      "---\nprivate: true\n--- \nSecret\n",
+      "---\nprivate: true\n ...\nSecret\n",
+      "---\r\nprivate: true\r\n---  \r\nSecret\r\n",
+    ];
+    for (const text of loose) {
+      const result = parseMarkdown(P, text);
+      expect({ text, frontmatter: result.frontmatter, codes: result.issues.map((i) => i.code) }).toEqual({
+        text,
+        frontmatter: null,
+        codes: ["frontmatter.invalid-yaml"],
+      });
+    }
+  });
+
+  test("an indented --- inside a block scalar is text, not a closing edge", () => {
+    expect(parseMarkdown(P, "---\nnotes: |\n  ---\n  kept\n---\nBody\n")).toMatchObject({
+      frontmatter: { notes: "---\nkept\n" },
+      issues: [],
+    });
+  });
+
+  test("ordinary prose and thematic breaks are not frontmatter edges", () => {
+    for (const text of ["# Title\n\n---\n\nMore\n", "Intro\n---\n", "----\nlonger rule\n", "...\nthinking\n", ""]) {
+      expect(parseMarkdown(P, text)).toMatchObject({ frontmatter: null, issues: [] });
+    }
+  });
+
   test("property: never throws", () => {
     fc.assert(
       fc.property(fc.string(), (text) => {

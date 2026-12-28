@@ -34,14 +34,64 @@ export interface AreaTab {
 export const OVERVIEW = "Overview";
 export const DATA = "Data";
 
+/** The slug of a label whose letters and digits are all Latin: lowercase ASCII words with dashes (`Costs` is `costs`). */
+function latinSlug(label: string): string {
+  return label
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/** A letter or digit the Latin slug drops: one that stays outside `a-z0-9` once accents are split off. */
+const DROPPED_TEXT = /[\p{L}\p{N}]/u;
+/** A symbol such as an emoji, which only names a tab when the label has nothing else. */
+const SYMBOL = /\p{S}/u;
+/** The longest Latin part kept in front of the hash of a non-Latin label. */
+const SLUG_PREFIX_MAX = 40;
+
+/**
+ * 40 bits of a 64-bit FNV-1a hash over the code points of `text`, as 8 base-36 digits. Pure and the same in every
+ * JavaScript runtime: an address must not change between the desktop, the browser and the CLI.
+ */
+function shortHash(text: string): string {
+  const prime = 0x100000001b3n;
+  const mask = 0xffffffffffffffffn;
+  let hash = 0xcbf29ce484222325n;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    // Three bytes per code point: every code point fits in 21 bits.
+    for (const byte of [code >> 16, (code >> 8) & 0xff, code & 0xff]) {
+      hash = ((hash ^ BigInt(byte)) * prime) & mask;
+    }
+  }
+  return (hash & 0xffffffffffn).toString(36).padStart(8, "0");
+}
+
+/**
+ * The route segment of a tab label. A label written in Latin letters keeps the address it always had: lowercase
+ * ASCII words with dashes, accents dropped (`Costs & Fees` is `costs-fees`, `Café` is `cafe`). A label with any other
+ * letter or digit (`Идеи`, `日本`, `Ideas Идеи`, `Straße`), or one made only of symbols such as an emoji, would lose
+ * that text, so its address is its Latin part (or `tab`), an underscore and a short hash of the label with letter
+ * case and punctuation runs folded (`Идеи` is `tab_` and 8 characters). The underscore never appears in a Latin
+ * address, so the two forms cannot meet; labels with no text at all (`---`) are `tab`. Always `[a-z0-9_-]`, at most
+ * 49 characters for a new-form address.
+ */
 export function tabSlug(label: string): string {
-  return (
-    label
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "tab"
-  );
+  const latin = latinSlug(label);
+  // The same steps as the Latin slug, so that exactly the letters and digits it drops are seen here.
+  const rest = label
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[a-z0-9]/g, "");
+  if (!DROPPED_TEXT.test(rest) && (latin !== "" || !SYMBOL.test(rest))) return latin || "tab";
+  const key = label
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}\p{S}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+  const prefix = latin.slice(0, SLUG_PREFIX_MAX).replace(/-+$/, "") || "tab";
+  return `${prefix}_${shortHash(key)}`;
 }
 
 /** The folder of an area's pages, under the area folder. */

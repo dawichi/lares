@@ -14,6 +14,13 @@
     "description": {
       "type": "string"
     },
+    "badge": {
+      "description": "A short plain-text label shown beside the view's title (v0.6.0), such as \"Since 2025\". At most 32 characters, no line breaks or control characters, no leading or trailing space.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "^[^\\s\\u0000-\\u001f\\u007f](?:[^\\u0000-\\u001f\\u007f]*[^\\s\\u0000-\\u001f\\u007f])?$"
+    },
     "size": {
       "description": "Chart width on area tabs. Wide spans both columns on large screens.",
       "enum": ["normal", "wide"],
@@ -230,7 +237,7 @@
         "tiles": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 6,
+          "maxItems": 8,
           "items": {
             "type": "object",
             "required": ["label", "aggregate"],
@@ -241,7 +248,8 @@
                 "minLength": 1
               },
               "aggregate": {
-                "enum": ["count", "sum", "average", "min", "max", "latest"]
+                "description": "per-month (v0.6.0): the sum of field over the calendar months from since to until, divided by the number of months (empty and partial months included).",
+                "enum": ["count", "sum", "average", "min", "max", "latest", "per-month"]
               },
               "field": {
                 "type": "string",
@@ -301,6 +309,23 @@
               },
               "period": {
                 "enum": ["current", "all"]
+              },
+              "since": {
+                "description": "per-month only: the first day counted, an ISO date, or first (default): the date of the first row with a value.",
+                "type": "string",
+                "pattern": "^(?:first|\\d{4}-\\d{2}-\\d{2})$"
+              },
+              "until": {
+                "description": "per-month only: today (default): up to and including the month holding today; latest: up to the month of the latest row with a value, not after today.",
+                "enum": ["today", "latest"]
+              },
+              "tone": {
+                "description": "The tile's accent colour (v0.6.0): a chart palette token, or muted.",
+                "enum": ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5", "chart-6", "muted"]
+              },
+              "headline": {
+                "description": "The view's main tile (v0.6.0), shown larger. At most one tile of a view.",
+                "type": "boolean"
               }
             }
           }

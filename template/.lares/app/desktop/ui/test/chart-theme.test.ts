@@ -284,3 +284,71 @@ describe("static chart thumbnails", () => {
     ).toEqual([first, { filter: { field: "m", gt: 0 } }, last]);
   });
 });
+
+describe("a monthly bar chart's automatic colour groups the way its axis does (issue 16)", () => {
+  const costs = [
+    { date: "2026-03-05", amount_eur: 80 },
+    { date: "2026-03-20", amount_eur: 60 },
+    { date: "2026-04-02", amount_eur: 40 },
+  ];
+  const monthly = (timeUnit: unknown, type = "ordinal") => ({
+    mark: "bar",
+    encoding: {
+      x: { field: "date", timeUnit, type },
+      y: { aggregate: "mean", field: "amount_eur", type: "quantitative" },
+    },
+  });
+
+  test("the colour carries the axis's time unit, so a month is one colour and one bar", () => {
+    const spec = themedSpec(monthly("yearmonth"), costs, { tokens, width: 800 });
+    expect(enc(spec)["color"]).toEqual({ field: "date", type: "nominal", timeUnit: "yearmonth", legend: null });
+  });
+
+  test("a time unit written as an object is carried as it is, and sizes the bars like the string form", () => {
+    const written = themedSpec(monthly({ unit: "yearmonth", step: 1 }), costs, { tokens, width: 800 });
+    expect(enc(written)["color"]).toEqual({
+      field: "date",
+      type: "nominal",
+      timeUnit: { unit: "yearmonth", step: 1 },
+      legend: null,
+    });
+    const plain = themedSpec(monthly("yearmonth"), costs, { tokens, width: 800 });
+    // Two months: each bar is capped, not as wide as one of the three dates.
+    expect(written["mark"]).toEqual(plain["mark"]);
+    expect(plain["mark"]).toEqual({ type: "bar", width: MAX_BAR });
+  });
+
+  test("an axis without a time unit gets the colour it always had", () => {
+    const spec = themedSpec(
+      {
+        mark: "bar",
+        encoding: { x: { field: "date", type: "ordinal" }, y: { field: "amount_eur", type: "quantitative" } },
+      },
+      costs,
+      { tokens, width: 800 },
+    );
+    expect(enc(spec)["color"]).toEqual({ field: "date", type: "nominal", legend: null });
+  });
+
+  test("a colour the view sets is left alone, by value, by field or by mark", () => {
+    const own = { field: "kind", type: "nominal" };
+    const byField = themedSpec(
+      { ...monthly("yearmonth"), encoding: { ...monthly("yearmonth").encoding, color: own } },
+      costs,
+      { tokens, width: 800 },
+    );
+    expect(enc(byField)["color"]).toEqual(own);
+    const byMark = themedSpec({ ...monthly("yearmonth"), mark: { type: "bar", color: "chart-3" } }, costs, {
+      tokens,
+      width: 800,
+    });
+    expect(enc(byMark)["color"]).toBeUndefined();
+  });
+
+  test("the view's spec is not changed", () => {
+    const chart = monthly("yearmonth");
+    const before = JSON.stringify(chart);
+    themedSpec(chart, costs, { tokens, width: 800 });
+    expect(JSON.stringify(chart)).toBe(before);
+  });
+});

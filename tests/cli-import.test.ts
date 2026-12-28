@@ -360,6 +360,55 @@ describe("lares import", () => {
     expect(readdirSync(join(dir, ".lares/state")).filter((f) => f.endsWith(".lock"))).toEqual([]);
   }, 60_000);
 
+  test("a session lock left behind stops the import before it writes, and a retry still finds the rows new", async () => {
+    // Issue #19: the rows were written, then "Nothing was written", and a retry said there was nothing new.
+    const dir = vault();
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "demo");
+    const before = readFileSync(join(dir, LEDGER), "utf8");
+    const lock = `${Bun.spawnSync(["true"]).pid}\n${hostname()}\n2026-12-01T09:00:00.000Z\n`;
+    mkdirSync(join(dir, ".lares/state"), { recursive: true });
+    writeFileSync(join(dir, ".lares/state/turn-sess-a.lock"), lock);
+    const refused = await imp(dir, { write: true, session: "sess-a", env: {} });
+    expect(refused.code).toBe(1);
+    expect(refused.out).toContain("Nothing was written");
+    expect(refused.out).toContain("turn-sess-a.lock");
+    expect(readFileSync(join(dir, LEDGER), "utf8")).toBe(before);
+    expect(readFileSync(join(dir, ".lares/state/turn-sess-a.lock"), "utf8")).toBe(lock);
+    const retry = await imp(dir, { write: false, session: "sess-a", env: {} });
+    expect(retry.out).toContain("6 new rows");
+  }, 30_000);
+
+  test("a record that fails after the write says the rows are there, not that nothing was written", async () => {
+    const dir = vault();
+    // The state folder can't take the record: a file where the sessions folder should be.
+    mkdirSync(join(dir, ".lares/state"), { recursive: true });
+    writeFileSync(join(dir, ".lares/state/sessions"), "not a folder");
+    const r = await imp(dir, { write: true, session: "sess-a", env: {} });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain("Appended 6 rows");
+    expect(r.out).toContain("could not be recorded");
+    expect(r.out).toContain("Do not run the import again");
+  }, 30_000);
+
+  test("uncommitted changes the owner made to the ledger are not committed as the import", async () => {
+    // Issue #8, for imports: the turn-end commit would take the owner's draft together with the new rows.
+    const dir = vault();
+    git(dir, "init", "-q", "-b", "main");
+    git(dir, "add", "-A");
+    git(dir, "commit", "-q", "-m", "demo");
+    writeFileSync(join(dir, LEDGER), readFileSync(join(dir, LEDGER), "utf8").replace("\n", "\r\n"));
+    const done = await imp(dir, { write: true, session: "sess-a", env: {} });
+    expect(done.code).toBe(0);
+    expect(readTurnState(dir, "sess-a").before).toEqual([LEDGER]);
+    const end = JSON.parse(
+      (await hook("turn-end", JSON.stringify({ agent: "codex", session: "sess-a" }), { vault: dir })).out,
+    );
+    expect(end.reason).toContain(`${LEDGER} already had uncommitted changes`);
+    expect(git(dir, "log", "--format=%s").trim()).toBe("demo");
+  }, 30_000);
+
   test("six imports started together against a lock whose holder is gone all stop, and nothing is written", async () => {
     const dir = vault();
     const before = readFileSync(join(dir, LEDGER), "utf8");

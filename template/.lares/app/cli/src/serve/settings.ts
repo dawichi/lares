@@ -5,7 +5,7 @@
  * two per-brain keys of core's `brain-settings.ts`. It lives in the app's config folder, outside the vault, and is
  * the only thing `lares serve` ever writes.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, type Stats, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isBrainKey, isBrainSetting, SETTINGS_ALLOW } from "@lares/core";
 
@@ -52,14 +52,38 @@ export function checkSettings(text: string): { ok: true; text: string } | { ok: 
   return { ok: true, text: JSON.stringify(Object.fromEntries(entries)) };
 }
 
-/** The stored text, or `{}` when there is none or it is too large. */
+/**
+ * The stored text: `{}` only when the file does not exist yet. A file that is there but can't be used (not a regular
+ * file, over the size limit, not UTF-8 text, or refused by the system) throws and is never read as empty: the next
+ * save would otherwise replace it and drop every brain's choices. The messages name no path.
+ */
 export function readSettings(dir: string): string {
   const path = join(dir, SETTINGS_FILE);
+  const unreadable = (reason: string) => new Error(`the settings file can't be read: ${reason}`);
+  const tooLarge = () => unreadable(`it is larger than ${MAX_SETTINGS_BYTES} bytes`);
+  const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
+  let stat: Stats;
+  let bytes: Buffer;
   try {
-    const stat = statSync(path);
-    return stat.isFile() && stat.size <= MAX_SETTINGS_BYTES ? readFileSync(path, "utf8") : "{}";
+    stat = statSync(path);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return "{}";
+    throw unreadable(codeOf(error) ?? "the system refused it");
+  }
+  if (!stat.isFile()) throw unreadable("it is not a regular file");
+  if (stat.size > MAX_SETTINGS_BYTES) throw tooLarge();
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return "{}";
+    throw unreadable(codeOf(error) ?? "the system refused it");
+  }
+  // The file may have grown after the check.
+  if (bytes.length > MAX_SETTINGS_BYTES) throw tooLarge();
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return "{}";
+    throw unreadable("it is not UTF-8 text");
   }
 }
 

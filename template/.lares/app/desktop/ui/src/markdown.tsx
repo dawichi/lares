@@ -69,7 +69,9 @@ function renderNode(node: Inline, k: string): ReactNode {
       return node.text;
     case "code":
       return (
-        <code key={k} className="rounded bg-muted px-1 py-px font-mono text-[0.8em]">
+        // Styled by `.md-code` in styles.css (an accent colour and a tinted background, both themes), and by nothing
+        // else: a fenced block is a <pre> with its own classes, and a chip never holds a <code>.
+        <code key={k} className="md-code">
           {node.text}
         </code>
       );
@@ -185,14 +187,19 @@ function renderBlock(block: Block, key: string): ReactNode {
       );
     }
     case "list": {
-      const Tag = block.ordered ? "ol" : "ul";
-      return (
-        <Tag key={key} className={cn(PROSE, "flex flex-col gap-1 pl-5", block.ordered ? "list-decimal" : "list-disc")}>
-          {block.items.map((item, j) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
-            <ListItem key={j} text={item} k={`${key}-${j}`} />
-          ))}
-        </Tag>
+      const items = block.items.map((item, j) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static text, never reordered
+        <ListItem key={j} text={item} k={`${key}-${j}`} />
+      ));
+      return block.ordered ? (
+        // `start` is the number the list is typed with: a list that begins at 3 shows 3.
+        <ol key={key} start={block.start} className={cn(PROSE, "flex list-decimal flex-col gap-1 pl-5")}>
+          {items}
+        </ol>
+      ) : (
+        <ul key={key} className={cn(PROSE, "flex list-disc flex-col gap-1 pl-5")}>
+          {items}
+        </ul>
       );
     }
     case "table": {

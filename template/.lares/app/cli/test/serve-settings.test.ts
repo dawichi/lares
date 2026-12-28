@@ -3,7 +3,16 @@
  * crate), the folder it lives in, and the API: token required, PUT only for settings, nothing in the vault.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HIDEABLE_PAGES, SETTINGS_ALLOW, SETTINGS_MAX_BYTES, SETTINGS_MAX_ENTRIES } from "@lares/core";
@@ -77,6 +86,88 @@ describe("settings rules", () => {
     writeSettings(dir, '{"theme":"light"}');
     expect(readSettings(dir)).toBe('{"theme":"light"}');
     expect(readdirSync(dir)).toEqual([SETTINGS_FILE]);
+  });
+});
+
+describe("a settings file that can't be used is not read as empty", () => {
+  const dirFor = (name: string) => {
+    const dir = join(temp, name);
+    mkdirSync(dir, { recursive: true });
+    return dir;
+  };
+  const choices =
+    '{"theme":"dark","sidebar":"collapsed","b.0123456789abcdef.zoom":"130","b.fedcba9876543210.hide":"agenda"}';
+
+  test("only a missing file is empty", () => {
+    expect(readSettings(join(temp, "never-created"))).toBe("{}");
+    const dir = dirFor("empty-file");
+    writeFileSync(join(dir, SETTINGS_FILE), "");
+    // A file that exists is returned as it is: the caller refuses what isn't a settings object.
+    expect(readSettings(dir)).toBe("");
+  });
+
+  test("an oversized file is an error and stays as it is; the limit itself is allowed", () => {
+    const dir = dirFor("oversized");
+    const path = join(dir, SETTINGS_FILE);
+    const atLimit = choices + " ".repeat(MAX_SETTINGS_BYTES - choices.length);
+    writeFileSync(path, atLimit);
+    expect(readSettings(dir)).toBe(atLimit);
+    writeFileSync(path, `${atLimit} `);
+    expect(() => readSettings(dir)).toThrow(`larger than ${MAX_SETTINGS_BYTES} bytes`);
+    try {
+      readSettings(dir);
+    } catch (error) {
+      expect((error as Error).message).not.toContain(dir);
+    }
+    expect(readFileSync(path, "utf8")).toBe(`${atLimit} `);
+  });
+
+  test("a file that is not UTF-8 text, or not a file, is an error", () => {
+    const dir = dirFor("not-usable");
+    const path = join(dir, SETTINGS_FILE);
+    writeFileSync(path, Buffer.from([0x7b, 0xff, 0xfe, 0x7d]));
+    expect(() => readSettings(dir)).toThrow("not UTF-8 text");
+    rmSync(path);
+    mkdirSync(path);
+    expect(() => readSettings(dir)).toThrow("not a regular file");
+    // The config folder itself is a file.
+    const blocked = join(dir, "blocked");
+    writeFileSync(blocked, "x");
+    expect(() => readSettings(blocked)).toThrow("can't be read");
+  });
+
+  test.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a file the system refuses is an error", () => {
+    const dir = dirFor("refused");
+    const path = join(dir, SETTINGS_FILE);
+    writeFileSync(path, choices);
+    chmodSync(path, 0o000);
+    try {
+      expect(() => readSettings(dir)).toThrow("can't be read");
+    } finally {
+      chmodSync(path, 0o600);
+    }
+    expect(readSettings(dir)).toBe(choices);
+  });
+
+  test("GET /api/settings answers with the clear error, not with {}, and the file is not touched", async () => {
+    const dir = dirFor("api-oversized");
+    const path = join(dir, SETTINGS_FILE);
+    const server = startServer({ vault: vault.dir, allow: ["."], assets: new Map(), settingsDir: dir });
+    try {
+      const url = `http://127.0.0.1:${server.port}/api/settings`;
+      const auth = { [TOKEN_HEADER]: server.token };
+      expect(await (await fetch(url, { headers: auth })).json()).toEqual({ text: "{}" });
+      const big = choices + " ".repeat(MAX_SETTINGS_BYTES);
+      writeFileSync(path, big);
+      const refused = await fetch(url, { headers: auth });
+      expect(refused.status).toBe(500);
+      const body = (await refused.json()) as { message: string };
+      expect(body.message).toContain("the settings file can't be read");
+      expect(body.message).not.toContain(dir);
+      expect(readFileSync(path, "utf8")).toBe(big);
+    } finally {
+      server.stop();
+    }
   });
 });
 

@@ -20,8 +20,9 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../components
 import { useCopy } from "../components/ui/toast.tsx";
 import { relative } from "../dates.ts";
 import { sourceLabel } from "../lib/agenda-model.ts";
-import { type FileHistory, fileHistory } from "../lib/history.ts";
+import { type FileHistory, fileHistory, useHistoryGeneration } from "../lib/history.ts";
 import { pathLinks } from "../lib/path-links.ts";
+import { rawDataHref } from "../lib/raw-data-route.ts";
 import { humanize, withoutLeadingTitle } from "../lib/vault-links.ts";
 import { linkTargets } from "../lib/vault-model.ts";
 import { InlineText, type LinkResolver, Markdown } from "../markdown.tsx";
@@ -91,12 +92,25 @@ export function FieldText(props: {
 export function History(props: { readonly path: string }) {
   const dates = useDates();
   const [history, setHistory] = useState<FileHistory | "loading" | { error: string }>("loading");
+  // Refresh reads it again; the list stays on screen meanwhile, and a read that was overtaken is ignored.
+  const refreshed = useHistoryGeneration();
+  const shown = useRef(props.path);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a Refresh is the reason to read again, though the read doesn't use its number
   useEffect(() => {
-    setHistory("loading");
+    let current = true;
+    if (shown.current !== props.path) setHistory("loading");
+    shown.current = props.path;
     fileHistory(props.path)
-      .then(setHistory)
-      .catch((e: unknown) => setHistory({ error: e instanceof Error ? e.message : String(e) }));
-  }, [props.path]);
+      .then((value) => {
+        if (current) setHistory(value);
+      })
+      .catch((e: unknown) => {
+        if (current) setHistory({ error: e instanceof Error ? e.message : String(e) });
+      });
+    return () => {
+      current = false;
+    };
+  }, [props.path, refreshed]);
   if (history === "loading")
     return (
       <p aria-busy="true" className="text-[0.8125rem] text-muted-foreground">
@@ -169,8 +183,7 @@ export function ItemSheet(props: {
     return () => window.removeEventListener("hashchange", onClose);
   }, [item, onClose]);
   const shown = new Set(["title", "status", "area", item?.source.field ?? "", "time", "repeat", "recurrence"]);
-  const table =
-    item === null || item.source.kind === "note" ? null : { kind: item.source.kind, name: item.source.name };
+  const rawData = item === null ? null : rawDataHref(item, props.snapshot);
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent
@@ -285,13 +298,13 @@ export function ItemSheet(props: {
                     <p className="col-span-2 text-muted-foreground">No other fields.</p>
                   )}
                 </dl>
-                {table !== null && (
+                {item !== null && rawData !== null && (
                   <a
-                    href={href({ view: "data", kind: table.kind, name: table.name })}
+                    href={rawData}
                     className="inline-flex items-center gap-1.5 self-start text-xs font-medium text-primary hover:underline"
                   >
                     <Database aria-hidden="true" size={13} />
-                    Open {table.name} in Raw data
+                    Open {item.source.name} in Raw data
                   </a>
                 )}
               </section>

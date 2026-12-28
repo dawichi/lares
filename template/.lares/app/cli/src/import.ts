@@ -28,7 +28,9 @@ import {
 import type { CommandResult } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
 import { contractErrors, writeProblems } from "./hook.ts";
-import { recordWrites, resolveSession } from "./turn-state.ts";
+import { uncommitted } from "./pending.ts";
+import { type Runner, runProcess } from "./process.ts";
+import { markBefore, recordWrites, resolveSession } from "./turn-state.ts";
 import { type Clock, updateTurnState } from "./turn-update.ts";
 import { VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
@@ -52,6 +54,8 @@ export interface ImportArgs {
   /** Where `LARES_SESSION` is read from (default: the process environment). */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly now?: Clock;
+  /** Runs Git (default: the real process runner); injectable for tests. */
+  readonly run?: Runner;
 }
 
 /** File operations for the atomic write; injectable so a test can interrupt it. */
@@ -252,16 +256,37 @@ async function runImport(vault: string, args: ImportArgs, ops: WriteOps): Promis
     const listed = issues.map((i) => `- ${i.path}${i.line !== undefined ? `:${i.line}` : ""} ${i.code}: ${i.message}`);
     return fail(1, `${report}\n\nNot written, the result would break the contract:\n${listed.join("\n")}`);
   }
-  writeAtomic(csvPath, next, ops);
-  await updateTurnState(
-    vault,
-    chosen.session,
-    (state) => ({
-      ...recordWrites(vault, state, [target.path]),
-      imports: [...(state.imports ?? []), { mapping: mapping.name, sha256 }],
-    }),
-    now,
-  );
+  // Uncommitted changes already in the file are the owner's: the turn-end commit must not take them as the import.
+  const dirty = await uncommitted(vault, args.run ?? runProcess, [target.path]);
+  // The file is written only once the session's lock is held, and recorded under the same lock: a lock left behind
+  // by a stopped command stops the import before anything is written, never after.
+  let wrote = false;
+  try {
+    await updateTurnState(
+      vault,
+      chosen.session,
+      (state) => {
+        const marked = markBefore(state, [target.path], dirty);
+        writeAtomic(csvPath, next, ops);
+        wrote = true;
+        return {
+          ...recordWrites(vault, marked, [target.path]),
+          imports: [...(state.imports ?? []), { mapping: mapping.name, sha256 }],
+        };
+      },
+      now,
+    );
+  } catch (error) {
+    if (!wrote) {
+      if (error instanceof VaultLockBusy) return fail(1, `${report}\n\n${error.message}`);
+      throw error;
+    }
+    // Written, but the record failed: say exactly that, so a retry ("nothing new") is not mistaken for success.
+    return fail(
+      1,
+      `${report}\n\nAppended ${result.rows.length} rows to ${target.path}, but the import could not be recorded for the end-of-turn commit (${(error as Error).message}). Do not run the import again: the rows are there. Commit ${target.path} yourself, with the trailer "Lares-Import: ${mapping.name} ${sha256}".`,
+    );
+  }
   return {
     code: 0,
     out: args.json

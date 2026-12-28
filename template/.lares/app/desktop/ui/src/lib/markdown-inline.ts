@@ -12,6 +12,9 @@
  * - Nesting is bounded: at most `MAX_INLINE_DEPTH` marks deep (a link's words count as one level), and a text with
  *   more than `MAX_MARKS` delimiters keeps them as text. Deeper marks stay as typed, so the work is bounded by the
  *   length of the text.
+ * - A link target or a bare URL may hold balanced parentheses (`[a](notes_(v2).md)`, `https://example.com/Rust_(book)`):
+ *   the closing parenthesis is the one that matches none inside. An unmatched `)` ends a bare URL, so `(see
+ *   https://example.com/a)` keeps its own. A target with an unmatched `(` ends at its first `)`, as it always did.
  * - Inside a link's own words no other link or URL is drawn (an anchor never holds an anchor), and with `links:
  *   false` (a cell inside a button) a link is its words and a URL its text.
  */
@@ -41,11 +44,53 @@ type Item =
   | { readonly t: "mark"; readonly v: Mark; readonly open: boolean; readonly close: boolean }
   | { readonly t: "atom"; readonly atom: Atom };
 
-/** `code`, `<https://…>`, a bare URL and `[text](target)`: the pieces no mark reaches into. */
-const ATOM = /`([^`]+)`|<(https:\/\/[^\s<>]+)>|(https:\/\/[^\s<>()[\]`]+)|\[([^\]]+)\]\(([^)\s]+)\)/g;
+/**
+ * `code`, `<https://…>`, a bare URL and the start of `[text](target)`: the pieces no mark reaches into. A bare URL
+ * is cut at an unmatched parenthesis (`cutParens`), and a link's target is read up to its closing parenthesis
+ * (`targetEnd`), because a regular expression cannot balance them.
+ */
+const ATOM = /`([^`]+)`|<(https:\/\/[^\s<>]+)>|(https:\/\/[^\s<>[\]`]+)|\[([^\]]+)\]\(/g;
 
 /** A bare URL ends before whitespace or brackets; trailing sentence punctuation and closing marks are not part of it. */
 const BARE_URL_END = /[.,;:!?'"]+$/;
+
+/**
+ * A bare URL up to the first parenthesis that has no partner: an unmatched `)` ends it (the URL sat inside
+ * parentheses) and so does an unmatched `(`, with what follows it left as text.
+ */
+function cutParens(url: string): string {
+  const opened: number[] = [];
+  for (let i = 0; i < url.length; i++) {
+    const ch = url[i];
+    if (ch === "(") opened.push(i);
+    else if (ch === ")") {
+      if (opened.length === 0) return url.slice(0, i);
+      opened.pop();
+    }
+  }
+  return opened.length > 0 ? url.slice(0, opened[0]) : url;
+}
+
+/**
+ * Where the target that starts at `from` ends: the `)` that closes the link, or -1 when it has none. A target is
+ * the characters up to the first space; parentheses inside it must balance. When a `(` is never closed, the first
+ * `)` ends the target. An empty target is no link.
+ */
+function targetEnd(text: string, from: number): number {
+  const stop = /[\s()]/g;
+  stop.lastIndex = from;
+  let depth = 0;
+  let first = -1;
+  for (let m = stop.exec(text); m !== null; m = stop.exec(text)) {
+    if (m[0] === "(") depth++;
+    else if (m[0] === ")") {
+      if (depth === 0) return m.index > from ? m.index : -1;
+      if (first < 0) first = m.index;
+      depth--;
+    } else break;
+  }
+  return first;
+}
 
 const SPACE = /\s/;
 const WORD = /[\p{L}\p{N}]/u;
@@ -99,6 +144,12 @@ function tokenize(text: string): Item[] {
   let delimiters = 0;
   let last = 0;
   for (let m = pattern.exec(text); m !== null; m = pattern.exec(text)) {
+    // A `[text](` whose target has no end is not a link: the text goes on from the next character.
+    const close = m[4] === undefined ? 0 : targetEnd(text, m.index + m[0].length);
+    if (close < 0) {
+      pattern.lastIndex = m.index + 1;
+      continue;
+    }
     const start = items.length;
     scan(text, last, m.index, items);
     // Keep an unmatched suffix in a bare URL (for example a path ending in ~).
@@ -113,7 +164,7 @@ function tokenize(text: string): Item[] {
     if (m[1] !== undefined) items.push({ t: "atom", atom: { k: "code", text: m[1] } });
     else if (m[2] !== undefined) items.push({ t: "atom", atom: { k: "url", url: m[2] } });
     else if (m[3] !== undefined) {
-      let url = m[3].replace(BARE_URL_END, "");
+      let url = cutParens(m[3]).replace(BARE_URL_END, "");
       if (delimiters <= MAX_MARKS) {
         let suffix = "";
         for (const mark of pending) {
@@ -125,8 +176,11 @@ function tokenize(text: string): Item[] {
       end = m.index + url.length;
       pattern.lastIndex = end;
       items.push({ t: "atom", atom: { k: "url", url } });
-    } else if (m[4] !== undefined && m[5] !== undefined)
-      items.push({ t: "atom", atom: { k: "link", text: m[4], target: m[5] } });
+    } else if (m[4] !== undefined) {
+      end = close + 1;
+      pattern.lastIndex = end;
+      items.push({ t: "atom", atom: { k: "link", text: m[4], target: text.slice(m.index + m[0].length, close) } });
+    }
     last = end;
   }
   scan(text, last, text.length, items);

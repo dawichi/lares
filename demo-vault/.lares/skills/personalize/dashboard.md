@@ -58,7 +58,7 @@ An area tab can opt into a page: Markdown that adds a few words around the tab's
 
 1. In the area's `status.md` frontmatter, map the tab label to a file name: `pages: { Budget: budget.md }`. Merge it, keeping `tabs`, `view_order`, `icon`, `color` and every other key. The file name is one segment ending in `.md`. The Data tab takes no page.
 2. Write `areas/<area>/pages/<basename>` (here `areas/home/pages/budget.md`), plain Markdown with no frontmatter needed.
-3. Place views with a `lares-view` fence: one or two view names, one per line (the file name without `.view.yaml`), and an optional `1` or `2` after `lares-view` for the columns (2 by default).
+3. Place views with a `lares-view` fence: one or two view names, one per line (the file name without `.view.yaml`), and an optional `1` or `2` after `lares-view` for the columns. With no number the page keeps the area page's own layout: a normal chart shares a row with another, and a wide chart, table, stat or board takes the row. An explicit `2` puts the two views side by side whatever their kind (a stat beside a stat), and `1` gives each its own row. Write the number only when the owner wants that layout.
 
 ````markdown
 # Monthly budget
@@ -78,6 +78,24 @@ budget-log
 ````
 
 - A fence only places views that already sit on that tab of that area. A page never adds, moves or hides a view: create or place the view first (`lares-views`). A view shows once; views the page doesn't name follow after the text, so nothing disappears and you needn't edit or delete a view to tidy a page.
+- **Layout blocks (v0.6.0, optional).** `lares-columns` (or `lares-columns 1:2` or `2:1`, `1:1` by default) holds two columns of Markdown split by a line that is only `:::`. A column may hold text, `lares-view` blocks and `lares-card` blocks, so the outer fence needs more backticks than the inner ones (four around three). `lares-card` names one stat view, then one table view, one per line: one card with the tiles first and the table under them. Columns sit side by side on a wide window, stack on a narrow one and don't nest. Same rules as `lares-view`: only views of that tab, each once, nothing lost; `lares doctor` warns (`framework.page-block-invalid`) about a block it can't use. A page that uses neither block reads as before.
+
+`````markdown
+````lares-columns 1:2
+## Fuel
+
+What the fuel stops cost.
+
+:::
+
+```lares-card
+fleet-hatchback-costs
+fleet-hatchback-log
+```
+````
+`````
+
+- **Comparing a few entities** (two vehicles, a few accounts): one stat view per entity built the same way (same tiles, labels, order and formats, a `filter` on the entity field, the entity as the view's `badge`), placed with `lares-view 2`, or one `lares-card` per entity in `lares-columns`. A page has two columns, so compare two at a time. The tile options (`per-month`, `headline`, `tone`, up to 8 tiles) and the guidance are in `lares-views`, "Stat tiles and comparisons". The page carries only the words around them.
 - Write explanations and headings, not figures that change (totals, balances, counts, dates, "this month"). The views carry those, so the page doesn't go stale. When you can't avoid a fact, date it and say where it comes from.
 - Run `lares doctor`: it warns about a name it can't place. The dashboard only reads pages; you write them.
 - **Links and documents (v0.5.2).** A relative link in a page resolves from the page's own folder, `areas/<area>/pages/`: write `../status.md` for the area's note and `report.pdf` for a file beside the page. A page written before v0.5.2 whose links assumed the area folder needs them adjusted; a note or status page keeps its own base, so check each page you edit. On the desktop app only, a link to an existing PDF, PNG, JPEG or WebP file becomes a chip showing the file's real name, and the owner's click opens it in their default application; nothing is read or previewed before the click, and web mode, a missing file or any other type stays plain text. The chip never opens a file in a hidden, `private/`, `restricted/`, `local-only/` or `workspaces/` folder, in `sources/` unless the owner opted that folder in, a symbolic link (or a file behind one), a folder or a file whose first bytes don't match its extension. Link only files that exist, never write a `file:` URL, and don't say a file is safe because it has a chip: Lares checks the kind of file, not its content, and the viewer is the owner's own application. If the owner asks for a document to open, tell them the file must already be in an allowed place of the brain.

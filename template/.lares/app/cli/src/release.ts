@@ -165,19 +165,64 @@ export class ReleaseCache {
   files(commit: string, roots: string[]): Map<string, FileImage> {
     if (!OBJECT_ID.test(commit)) throw new Error("Invalid release commit.");
     const tree = this.git(["ls-tree", "-r", "-z", commit, "--", ...roots]).toString("utf8");
-    const files = new Map<string, FileImage>();
+    const entries: { path: string; oid: string; executable: boolean }[] = [];
     const folded = new Set<string>();
     for (const entry of tree.split("\0").filter(Boolean)) {
       const match = /^(100644|100755) blob ([a-f0-9]+)\t(.+)$/u.exec(entry);
       if (!match) throw new Error("Release contains an unsupported file, symlink or submodule.");
-      const [, mode, oid, path = ""] = match;
+      const [, mode, oid = "", path = ""] = match;
       safePath(path);
       if (folded.has(path.toLowerCase())) throw new Error("Release contains case-colliding paths.");
       folded.add(path.toLowerCase());
-      files.set(path, { bytes: this.git(["cat-file", "blob", oid as string]), executable: mode === "100755" });
+      entries.push({ path, oid, executable: mode === "100755" });
     }
-    return files;
+    const blobs = this.blobs(entries.map((entry) => entry.oid));
+    return new Map(
+      entries.map((entry, i) => [entry.path, { bytes: blobs[i] as Buffer, executable: entry.executable }]),
+    );
   }
+
+  /** Every blob in one Git process: a process per file costs seconds on macOS for a release of a few hundred. */
+  private blobs(oids: readonly string[]): Buffer[] {
+    if (oids.length === 0) return [];
+    // Only validated hexadecimal object IDs reach the input, so no line can name a ref or a path.
+    const result = isolatedGit(this.repo, ["cat-file", "--batch"], `${oids.join("\n")}\n`);
+    if (result.exitCode !== 0) throw new Error("Release Git operation failed (cat-file).");
+    return parseBlobBatch(result.stdout, oids);
+  }
+}
+
+/**
+ * Split `git cat-file --batch` output into blobs, in the order requested. Each record is
+ * `<id> <type> <size>\n<size bytes>\n`: the content is cut by its declared size, never by looking at its bytes,
+ * so NUL bytes, newlines and text that resembles a header cannot move a boundary. A record must name the
+ * requested object, be a blob, and be framed exactly; anything else, or output left over, is refused.
+ */
+export function parseBlobBatch(output: Uint8Array, oids: readonly string[]): Buffer[] {
+  const buffer = Buffer.from(output.buffer, output.byteOffset, output.byteLength);
+  const refuse = (reason: string): never => {
+    throw new Error(`Release object read failed (${reason}).`);
+  };
+  const blobs: Buffer[] = [];
+  let offset = 0;
+  for (const oid of oids) {
+    const eol = buffer.indexOf(0x0a, offset);
+    if (eol < 0) return refuse("truncated output");
+    const header = /^([a-f0-9]+) ([a-z]+)(?: (0|[1-9][0-9]{0,15}))?$/.exec(buffer.toString("latin1", offset, eol));
+    if (!header) return refuse("unexpected header");
+    const [, id, type, declared] = header;
+    if (id !== oid) return refuse("object ID mismatch");
+    if (declared === undefined) return refuse("missing object"); // `<id> missing`
+    if (type !== "blob") return refuse("object is not a blob");
+    const start = eol + 1;
+    const end = start + Number(declared);
+    if (!Number.isSafeInteger(end) || end >= buffer.length) return refuse("truncated content");
+    if (buffer[end] !== 0x0a) return refuse("content size mismatch");
+    blobs.push(buffer.subarray(start, end));
+    offset = end + 1;
+  }
+  if (offset !== buffer.length) return refuse("unexpected trailing output");
+  return blobs;
 }
 
 export function releaseFramework(tree: ReadonlyMap<string, FileImage>, modules: readonly string[]) {

@@ -77,6 +77,16 @@ function detailOf(lock: string, holder: Holder | null, stale: boolean): LockBusy
   };
 }
 
+/**
+ * The vault's `name` lock when it was left behind by a command that stopped on this computer (its holder is gone),
+ * else null. Read-only: Lares never removes a lock it does not hold.
+ */
+export function leftLock(vault: string, name: string): LockBusyDetail | null {
+  const holder = readHolder(join(vault, STATE_DIR, `${name}.lock`));
+  if (holder === null || holder.host !== hostname() || alive(holder.pid)) return null;
+  return detailOf(`${STATE_DIR}/${name}.lock`, holder, true);
+}
+
 /** Runs `fn` while holding the vault's `name` lock. Throws `VaultLockBusy` when it can't be taken. */
 export async function withVaultLock<T>(
   vault: string,

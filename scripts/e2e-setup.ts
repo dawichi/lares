@@ -168,11 +168,19 @@ async function backupPhase(): Promise<void> {
     run.out,
   );
 
-  // Independent of `lares backup`: restore the latest snapshot with Restic and compare byte for byte.
+  // Independent of `lares backup`: restore the latest snapshot with Restic and compare byte for byte. The password
+  // is read from the account docs/operations/backup.md documents: `lares/<vault>/<target>/<hash>`, where the hash
+  // is the first 32 hex digits (128 bits) of the SHA-256 of the repository address as manifest.yaml lists it.
+  // Derived here from the address given to `init` (an absolute, real path), not by calling the product's code.
+  const account = `lares/brain/local/${new Bun.CryptoHasher("sha256").update(repo).digest("hex").slice(0, 32)}`;
+  check(
+    "backup: the manifest lists the repository address the account is derived from",
+    readFileSync(join(vault, ".lares/manifest.yaml"), "utf8").includes(repo),
+  );
   const restored = join(root, "independent-restore");
   const restore = spawnTimed([RESTIC as string, "-r", repo, "restore", "latest", "--target", restored], root, {
     ...env,
-    RESTIC_PASSWORD_COMMAND: deps.store.passwordCommand("lares/brain/local"),
+    RESTIC_PASSWORD_COMMAND: deps.store.passwordCommand(account),
   });
   check("backup: independent restore succeeds", restore.exitCode === 0, restore.stderr.toString());
   const source = snapshotTree(vault);
@@ -410,13 +418,13 @@ process.exit(result.code);
       !existsSync(join(home, "listed")),
     listed.out.slice(-500),
   );
-  // The release candidate: its own clone, tagged v0.5.4, with the repository's migration guide (nothing
+  // The release candidate: its own clone, tagged v0.6.0, with the repository's migration guide (nothing
   // generated), so a tag on main installs as is.
   const asIsClone = join(root, "release-as-is");
   must(["git", "clone", "-q", "--no-hardlinks", "--no-tags", clone, asIsClone], root);
   must(["git", "remote", "remove", "origin"], asIsClone);
-  must(["git", "tag", "-a", "-m", "v0.5.4", "v0.5.4"], asIsClone);
-  const realGuide = readFileSync(join(REPO, "migrations/v0.5.4.md"), "utf8");
+  must(["git", "tag", "-a", "-m", "v0.6.0", "v0.6.0"], asIsClone);
+  const realGuide = readFileSync(join(REPO, "migrations/v0.6.0.md"), "utf8");
   // Exercise the shipped CLI without an injected confirmer or interactive stdin.
   const destination = join(home, "as-is");
   must(["bun", "install", "--frozen-lockfile"], join(asIsClone, "template/.lares/app"));
@@ -461,10 +469,10 @@ process.exit(result.code);
   }
   const asIs = sh([...assisted, "--approve", `setup:${approval}`], root);
   check(
-    "setup installs the real v0.5.4 tag with the repository's own migrations/v0.5.4.md",
+    "setup installs the real v0.6.0 tag with the repository's own migrations/v0.6.0.md",
     asIs.code === 0 &&
-      readFileSync(join(asIsClone, "migrations/v0.5.4.md"), "utf8") === realGuide &&
-      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.5.4"'),
+      readFileSync(join(asIsClone, "migrations/v0.6.0.md"), "utf8") === realGuide &&
+      readFileSync(join(home, "as-is/.lares/upstream.lock"), "utf8").includes('tag: "v0.6.0"'),
     asIs.out.slice(-500),
   );
 
@@ -492,7 +500,7 @@ process.exit(result.code);
   check(
     "owner label stays separate from the vault id",
     readFileSync(join(destination, ".lares/manifest.yaml"), "utf8").includes("Field Notes") &&
-      candidate("--version").trim() === "0.5.4",
+      candidate("--version").trim() === "0.6.0",
   );
   check(
     "personalization skills reach both agents",
@@ -518,7 +526,7 @@ process.exit(result.code);
     "a replaced dashboard builds and leaves memory and upstream intact",
     JSON.parse(candidate("doctor", "--json")).summary.errors === 0 &&
       candidate("today", "--json").length > 0 &&
-      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.5.4"'),
+      readFileSync(join(destination, ".lares/upstream.lock"), "utf8").includes('tag: "v0.6.0"'),
   );
   const doctor = sh([join(bin, "lares"), "doctor", "--json"], vault);
   const report = JSON.parse(doctor.out) as {

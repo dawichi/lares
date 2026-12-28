@@ -1,8 +1,10 @@
 /** What several pages and the sidebar derive from the snapshot: areas, tables and link targets. */
 import {
   areaOrder,
+  checkRegistries,
   type NoteRecord,
   orderAreas,
+  unreadableFiles,
   type VaultPath,
   type VaultSnapshot,
   type ViewRecord,
@@ -23,10 +25,20 @@ export interface Area {
   readonly icon?: AreaIconName;
   readonly color?: AreaTone;
   readonly views: readonly ViewRecord[];
+  /**
+   * The area's `status.md` exists but is not a status note the dashboard can read: invalid or untyped frontmatter,
+   * an unknown type, or a file that can't be read. The area is still listed, with only its folder name: nothing of
+   * the file is shown, because its unreadable frontmatter could mark it private. Data issues says why.
+   */
+  readonly unreadable?: true;
 }
+
+/** Stand-ins for the status note of an area whose `status.md` can't be read: no fields and no body. */
+const PLACEHOLDERS = new WeakSet<NoteRecord>();
 
 /** The note's Markdown body, after its frontmatter. */
 export function noteBody(note: NoteRecord, files: ReadonlyMap<VaultPath, string>): string {
+  if (PLACEHOLDERS.has(note)) return "";
   return (files.get(note.path) ?? "")
     .replace(/\r\n?/g, "\n")
     .split("\n")
@@ -37,7 +49,7 @@ export function noteBody(note: NoteRecord, files: ReadonlyMap<VaultPath, string>
 const text = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value : undefined);
 
 export function areas(snapshot: VaultSnapshot, files: ReadonlyMap<VaultPath, string>): Area[] {
-  const list = snapshot.notes.flatMap((note) => {
+  const list: Area[] = snapshot.notes.flatMap((note) => {
     const name = STATUS.exec(note.path)?.[1];
     if (name === undefined) return [];
     const summary = text(note.frontmatter["summary"]);
@@ -57,6 +69,24 @@ export function areas(snapshot: VaultSnapshot, files: ReadonlyMap<VaultPath, str
       },
     ];
   });
+  // Every `areas/<name>/status.md` is an area, even when it is not a readable status note (#14): the file is listed
+  // (or reported unreadable) but has no note record. It keeps its place, with its folder name only.
+  const named = new Set(list.map((area) => area.name));
+  const present = [...files.keys(), ...unreadableFiles(files).map((file) => file.path)];
+  for (const path of present) {
+    const name = STATUS.exec(path)?.[1];
+    if (name === undefined || named.has(name)) continue;
+    named.add(name);
+    const note: NoteRecord = { path, type: "", frontmatter: {}, bodyStartLine: 1 };
+    PLACEHOLDERS.add(note);
+    list.push({
+      name,
+      title: humanize(name),
+      note,
+      views: snapshot.views.filter((v) => typeof v.placement === "object" && v.placement.area === name),
+      unreadable: true,
+    });
+  }
   // `dashboard.area_order` first, then alphabetical by title; every area stays (core/src/area-order.ts).
   return orderAreas(list, areaOrder(snapshot.manifest));
 }
@@ -67,15 +97,30 @@ export interface Table {
   readonly path: string;
   readonly columns: readonly { readonly name: string; readonly type: "text" | "number" | "date" }[];
   readonly rows: readonly { readonly line: number; readonly cells: readonly string[] }[];
-  /** Rows doctor rejected (shown in Data issues, not here). */
-  readonly skipped: number;
+  /** Rows doctor rejects (they are in Data issues), each row counted once however many problems it has. */
+  readonly invalid: number;
+  /**
+   * Whether the invalid rows are among `rows`: a registry is shown as written, every row; a dataset shows only the
+   * rows that pass its schema.
+   */
+  readonly invalidShown: boolean;
+  /**
+   * The file can't be read as its schema says (a dataset whose header doesn't match or whose file is missing or
+   * unreadable; a registry without a required column). A dataset then has no rows; a registry still shows its
+   * rows, unchecked. Data issues says why.
+   */
+  readonly unreadable: boolean;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+/** As core reads a registry's numbers: no leading zeros (an id like `007` stays text), no thousands separator. */
+const PLAIN_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 export function tables(snapshot: VaultSnapshot): Table[] {
   const list: Table[] = [];
+  const checks = checkRegistries(snapshot);
   for (const registry of snapshot.registries) {
+    const check = checks.get(registry);
     const rows = registry.rows.map((row) => ({
       line: row.line,
       cells: registry.headers.map((h) => row.cells[h] ?? ""),
@@ -84,13 +129,16 @@ export function tables(snapshot: VaultSnapshot): Table[] {
       kind: "registry",
       name: registry.schema,
       path: registry.path,
-      // Registry cells are text; a column whose filled cells are all dates sorts and filters as dates.
+      // Registry cells are text; a column whose filled cells are all dates (or all plain numbers) sorts as such.
       columns: registry.headers.map((name, i) => {
         const filled = rows.map((r) => r.cells[i] ?? "").filter((c) => c !== "");
-        return { name, type: filled.length > 0 && filled.every((c) => ISO_DATE.test(c)) ? "date" : "text" };
+        const all = (pattern: RegExp) => filled.length > 0 && filled.every((c) => pattern.test(c));
+        return { name, type: all(ISO_DATE) ? "date" : all(PLAIN_NUMBER) ? "number" : "text" };
       }),
       rows,
-      skipped: snapshot.issues.filter((i) => i.code === "registry.row-invalid" && i.path === registry.path).length,
+      invalid: check?.invalid.size ?? 0,
+      invalidShown: true,
+      unreadable: check?.readable === false,
     });
   }
   for (const dataset of snapshot.datasets.values()) {
@@ -112,10 +160,15 @@ export function tables(snapshot: VaultSnapshot): Table[] {
         line: row.line,
         cells: fields.map((f) => row.values.get(f.name)?.key ?? ""),
       })),
-      skipped: dataset.invalidRows.length,
+      invalid: dataset.invalidRows.length,
+      invalidShown: false,
+      unreadable: dataset.rows === null,
     });
   }
-  return list.sort((a, b) => (a.kind === b.kind ? (a.name < b.name ? -1 : 1) : a.kind === "registry" ? -1 : 1));
+  // Two registries can share a schema (`loops.md` at the root and in an area): they are two tables, by path.
+  const order = (a: Table, b: Table) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+  return list.sort((a, b) => (a.kind === b.kind ? order(a, b) : a.kind === "registry" ? -1 : 1));
 }
 
 export function linkTargets(snapshot: VaultSnapshot): LinkTargets {

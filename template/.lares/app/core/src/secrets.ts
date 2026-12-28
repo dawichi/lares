@@ -111,7 +111,12 @@ function findIbans(line: string): Match[] {
 
 // ---- payment cards -------------------------------------------------------------------------
 
-const CARD_CANDIDATE = /(?<![\d])\d(?:[ -]?\d){12,18}(?![\d])/g;
+/** A run of digit groups joined by single spaces or dashes, with no digit right before or after it. */
+const DIGIT_RUN = /(?<![\d])\d+(?:[ -]\d+)*(?![\d])/g;
+const MIN_CARD = 13;
+const MAX_CARD = 19;
+/** Inside a longer run, a card is printed in groups of 3 to 6 digits (4-4-4-4, 4-6-5, 4-4-4-4-3). */
+const MIN_CARD_GROUP = 3;
 
 const ISSUERS: readonly { readonly prefix: RegExp; readonly lengths: readonly number[] }[] = [
   { prefix: /^4/, lengths: [13, 16, 19] }, // Visa
@@ -136,13 +141,53 @@ function luhnOk(digits: string): boolean {
   return sum % 10 === 0;
 }
 
+function cardAt(digits: string): boolean {
+  const issuer = ISSUERS.find((i) => i.prefix.test(digits) && i.lengths.includes(digits.length));
+  return issuer !== undefined && luhnOk(digits);
+}
+
+/**
+ * Cards in a line. A whole run of digit groups is checked first, in any grouping. A run that is not one card may
+ * still hold one next to another number (a reference before it, an expiry after it): then each window of whole
+ * groups of at least three digits is checked, longest first, and the windows found do not overlap.
+ */
 function findCards(line: string): Match[] {
   const matches: Match[] = [];
-  for (const m of line.matchAll(CARD_CANDIDATE)) {
-    const digits = m[0].replace(/[ -]/g, "");
-    const issuer = ISSUERS.find((i) => i.prefix.test(digits) && i.lengths.includes(digits.length));
-    if (issuer === undefined || !luhnOk(digits)) continue;
-    matches.push({ rule: "secret.card-number", start: m.index, end: m.index + m[0].length, value: digits });
+  for (const m of line.matchAll(DIGIT_RUN)) {
+    const whole = m[0].replace(/[ -]/g, "");
+    if (whole.length >= MIN_CARD && whole.length <= MAX_CARD && cardAt(whole)) {
+      matches.push({ rule: "secret.card-number", start: m.index, end: m.index + m[0].length, value: whole });
+      continue;
+    }
+    const groups: { start: number; end: number; digits: string }[] = [];
+    for (const g of m[0].matchAll(/\d+/g)) {
+      groups.push({ start: m.index + g.index, end: m.index + g.index + g[0].length, digits: g[0] });
+    }
+    if (groups.length < 2) continue;
+    let from = 0;
+    while (from < groups.length) {
+      let found = -1;
+      let digits = "";
+      for (let to = from; to < groups.length; to++) {
+        const group = groups[to] as (typeof groups)[number];
+        if (group.digits.length < MIN_CARD_GROUP) break;
+        digits += group.digits;
+        if (digits.length > MAX_CARD) break;
+        if (digits.length >= MIN_CARD && !(from === 0 && to === groups.length - 1) && cardAt(digits)) found = to;
+      }
+      if (found === -1) {
+        from++;
+        continue;
+      }
+      const first = groups[from] as (typeof groups)[number];
+      const last = groups[found] as (typeof groups)[number];
+      const value = groups
+        .slice(from, found + 1)
+        .map((g) => g.digits)
+        .join("");
+      matches.push({ rule: "secret.card-number", start: first.start, end: last.end, value });
+      from = found + 1;
+    }
   }
   return matches;
 }

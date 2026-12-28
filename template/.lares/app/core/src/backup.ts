@@ -5,7 +5,7 @@
  * Policy and mechanics: docs/operations/backup.md.
  */
 import { isMap, isSeq, parseDocument, type YAMLMap } from "yaml";
-import { BUILD_OUTPUT_DIRS } from "./lock.ts";
+import { BUILD_OUTPUT_DIRS, type Sha256 } from "./lock.ts";
 import { normalizeText } from "./text.ts";
 
 export const BACKUP_STATUS_PATH = ".lares/state/backup-status.json";
@@ -257,8 +257,31 @@ export function setBackupMode(
   return { ok: true, text: doc.toString({ lineWidth: 0 }) };
 }
 
-/** The credential-store account that holds a target's Restic password. */
-export function credentialAccount(vaultName: string, target: string): string {
+/**
+ * An identifier of the text: the first 128 bits of its SHA-256, as 32 hex digits. It tells apart the credential
+ * entries and scheduler definitions of vaults that share a name (see `credentialAccount`), and is long enough that
+ * a different repository address or folder can't be made to land on the same name (an 8-digit hash could be:
+ * 32 bits, and not collision-resistant). Not a secret. Pure: the edge supplies the SHA-256 (SEC-010).
+ */
+export function shortHash(text: string, sha256: Sha256): string {
+  return sha256(text).slice(0, 32);
+}
+
+/**
+ * The credential-store account that holds a target's Restic password: `lares/<vault>/<target>/<hash>`, where the
+ * hash is of the repository address in manifest.yaml. The password belongs to the repository, so two vaults
+ * with the same name and target name but different repositories never share (or replace) an entry, and the
+ * entry doesn't depend on where the vault folder is. Since v0.6.0.
+ */
+export function credentialAccount(vaultName: string, target: string, repository: string, sha256: Sha256): string {
+  return `${legacyCredentialAccount(vaultName, target)}/${shortHash(repository, sha256)}`;
+}
+
+/**
+ * The account used before v0.6.0: `lares/<vault>/<target>`, shared by every vault with the same name. Only read
+ * (as a fallback for targets set up before then), never written.
+ */
+export function legacyCredentialAccount(vaultName: string, target: string): string {
   return `lares/${vaultName}/${target}`;
 }
 
