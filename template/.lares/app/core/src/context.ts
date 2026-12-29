@@ -237,6 +237,25 @@ export function contextEntries(snapshot: VaultSnapshot, files: ReadonlyMap<Vault
   return entries.sort(byLocation);
 }
 
+/** A dataset the search cannot read: its file is not indexed, so it may hold matches that no result shows. */
+export interface UnreadableDataset {
+  readonly path: VaultPath;
+  readonly reason: "header-mismatch";
+}
+
+/**
+ * Datasets whose CSV header does not match the declared schema. Their rows are never indexed (a shifted or
+ * renamed column could put one field's value under another's name), so a lookup says so instead of looking
+ * empty. Only paths the search may read are named: a hidden path, and the header's column names, stay out.
+ */
+export function unreadableDatasets(snapshot: VaultSnapshot): UnreadableDataset[] {
+  const paths = new Set<VaultPath>();
+  for (const found of snapshot.issues) {
+    if (found.code === "dataset.header-mismatch" && visiblePath(found.path)) paths.add(found.path);
+  }
+  return [...paths].sort().map((path) => ({ path, reason: "header-mismatch" as const }));
+}
+
 const SPECIAL: Readonly<Record<string, string>> = {
   ß: "ss",
   ø: "o",

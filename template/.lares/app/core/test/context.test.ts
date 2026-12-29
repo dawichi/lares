@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildSnapshot, contextEntries, findContext, vaultPath } from "../src/index.ts";
+import { buildSnapshot, contextEntries, findContext, unreadableDatasets, vaultPath } from "../src/index.ts";
 
 function vault(files: Record<string, string>) {
   const map = new Map(Object.entries(files).map(([path, text]) => [vaultPath(path), text]));
@@ -375,4 +375,42 @@ test("a note whose frontmatter edges are malformed is left out of search: its ke
     "knowledge/closing.md": "---\nprivate: true\n--- \nHarbour visit, private.",
   });
   expect(where(findContext(entries, "harbour visit"))).toEqual(["knowledge/open.md:2"]);
+});
+
+describe("datasets with a header that does not match their schema", () => {
+  const JOBS = { ...SCHEMAS, "areas/car/data/jobs.csv": "id,cost,what,private\nJ-1,5,brake pads needle,false\n" };
+  const mismatch = (csv: string, path = "areas/car/data/jobs.csv") => ({ ...JOBS, [path]: csv });
+  const snapshotOf = (files: Record<string, string>) =>
+    buildSnapshot(new Map(Object.entries(files).map(([path, text]) => [vaultPath(path), text])));
+
+  test("are named, with a stable reason, and a readable dataset is not", () => {
+    expect(unreadableDatasets(snapshotOf(JOBS))).toEqual([]);
+    const bad = snapshotOf(mismatch("id,cost,whatt,private\nJ-1,5,brake pads needle,false\n"));
+    expect(unreadableDatasets(bad)).toEqual([
+      { path: vaultPath("areas/car/data/jobs.csv"), reason: "header-mismatch" },
+    ]);
+  });
+
+  test("their rows are never indexed, so a query finds nothing in them", () => {
+    const files = mismatch("id,cost,whatt,private\nJ-1,5,brake pads needle,false\n");
+    const map = new Map(Object.entries(files).map(([path, text]) => [vaultPath(path), text]));
+    expect(findContext(contextEntries(buildSnapshot(map), map), "needle")).toEqual([]);
+  });
+
+  test("a path the search may not read, and the names of the columns, are not leaked", () => {
+    const hidden = {
+      ...SCHEMAS,
+      ".lares/schemas/datasets/jobs.resource.json": JSON.stringify({
+        name: "jobs",
+        path: "areas/car/private/jobs.csv",
+        schema: { fields: [{ name: "id", type: "string" }], primaryKey: "id" },
+      }),
+      "areas/car/private/jobs.csv": "id,SECRET-COLUMN\nJ-1,x\n",
+    };
+    const bad = snapshotOf(hidden);
+    expect(bad.issues.some((i) => i.code === "dataset.header-mismatch")).toBe(true);
+    expect(unreadableDatasets(bad)).toEqual([]);
+    const visible = snapshotOf(mismatch("id,cost,what,private,SECRET-COLUMN\n"));
+    expect(JSON.stringify(unreadableDatasets(visible))).not.toContain("SECRET");
+  });
 });

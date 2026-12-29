@@ -218,7 +218,15 @@ export * from "./area-order.ts";
 export * from "./area-pages.ts";
 export * from "./area-tabs.ts";
 export * from "./brain-settings.ts";
-export { contextEntries, type Entry as ContextEntry, findContext, visiblePath, withheld } from "./context.ts";
+export {
+  contextEntries,
+  type Entry as ContextEntry,
+  findContext,
+  type UnreadableDataset,
+  unreadableDatasets,
+  visiblePath,
+  withheld,
+} from "./context.ts";
 export {
   type CustomizationPrompt,
   customizationPrompt,

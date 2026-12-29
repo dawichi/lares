@@ -166,7 +166,9 @@ describe("pre-bash refuses a destination in sources/", () => {
 
 describe("the commit at the end of the turn takes a new source that the CLI recorded", () => {
   const SESSION = "s-filing";
-  const NOW = Date.UTC(2026, 11, 28, 9, 0, 0);
+  // The real clock, not a fixed date: the hooks take a clock, but the real `lares file` command reads the system
+  // clock and refuses a session last seen more than a day ago (SESSION_ACTIVE_MS). A fixed date goes stale.
+  const NOW = Date.now();
 
   function filingVault(): string {
     const v = fullVault();
@@ -257,7 +259,8 @@ describe("the commit at the end of the turn takes a new source that the CLI reco
     expect(reasonOf(byHand)).toContain(FILE_COMMAND);
 
     const filed = await run(["file", from, to, "--session", SESSION, "--json", "--vault", dir], dir);
-    expect(filed.code).toBe(0);
+    // Show what the command said when it fails, not only its exit code.
+    expect({ code: filed.code, out: filed.out }).toMatchObject({ code: 0 });
     expect(existsSync(join(dir, from))).toBe(false);
     expect(readFileSync(join(dir, to), "utf8")).toBe("Receipt: demo shop, 4.00\n");
 

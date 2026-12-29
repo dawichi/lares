@@ -10,15 +10,20 @@ import {
   analyzeBash,
   appDisplayName,
   BACKUP_STATUS_PATH,
+  BACKUP_THRESHOLDS,
+  type BackupConfigResult,
   buildSnapshot,
   type DataIssue,
   MANIFEST_PATH,
+  parseBackupConfig,
+  parseBackupStatus,
   parseYamlMapping,
   readVaultFiles,
   relativeToVault,
   SECRET_RULES,
   type SecretFinding,
   scanText,
+  targetStatus,
   today,
   type VaultPath,
 } from "@lares/core";
@@ -868,6 +873,63 @@ async function turnEndLocked(
   };
 }
 
+const DAY_MS = 86_400_000;
+
+/** "today", "1 day ago", "5 days ago". A time in the future (clock skew) counts as today. */
+function ago(iso: string, nowMs: number): string {
+  const days = Math.max(0, Math.floor((nowMs - Date.parse(iso)) / DAY_MS));
+  return days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`;
+}
+
+/**
+ * One line on the backup state for the session context, from the manifest's `backup` section and the local status file
+ * only: no network, no credentials, no repository addresses or paths. It names what was recorded (the last successful
+ * backup, the last verified restore) and never says the vault is protected: that is only as true as the last test
+ * restore, and a backup managed outside Lares, or none, is not something Lares can know about.
+ */
+function backupLine(config: BackupConfigResult, statusText: string | null | "unreadable", nowMs: number): string {
+  if (!config.ok)
+    return "backup: the backup section of the manifest is invalid, so the backup state is unknown (run lares doctor)";
+  if (config.mode === "none")
+    return "backup: none, by the owner's choice; this machine holds the only copy of the vault";
+  if (config.mode === "external")
+    return "backup: managed outside Lares; Lares can't tell whether it runs or whether a restore works";
+  if (config.targets.length === 0)
+    return "backup: not configured; Lares knows of no copy of the vault besides this machine";
+  const status = statusText === "unreadable" ? null : parseBackupStatus(statusText);
+  if (status === null)
+    return "backup: the status file can't be read, so the backup state is unknown (run lares doctor)";
+  const targets = config.targets.map((target) => {
+    const s = targetStatus(status, target);
+    const failure = "the latest run failed (run lares doctor)";
+    if (s?.lastSuccess === undefined)
+      return `"${target.name}": no successful backup recorded on this machine${s?.lastError ? `, ${failure}` : ""}`;
+    const age = nowMs - Date.parse(s.lastSuccess);
+    const parts = [
+      `last successful backup ${ago(s.lastSuccess, nowMs)}${age > BACKUP_THRESHOLDS.warnDays * DAY_MS ? " (overdue)" : ""}`,
+    ];
+    if (s.lastVerified === undefined) parts.push("no verified restore yet, so a restore is unproven");
+    else {
+      const overdue = nowMs - Date.parse(s.lastVerified) > BACKUP_THRESHOLDS.verifyWarnDays * DAY_MS;
+      parts.push(`last verified restore ${ago(s.lastVerified, nowMs)}${overdue ? " (overdue)" : ""}`);
+    }
+    if (s.lastError !== undefined && Date.parse(s.lastError.at) >= Date.parse(s.lastSuccess)) parts.push(failure);
+    return `"${target.name}": ${parts.join(", ")}`;
+  });
+  return `backup: ${targets.join(" | ")}`;
+}
+
+/** The status file's text: null when there is none yet, "unreadable" when it can't be read. */
+function readBackupStatusText(vault: string): string | null | "unreadable" {
+  const file = resolve(vault, BACKUP_STATUS_PATH);
+  if (!existsSync(file)) return null;
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "unreadable";
+  }
+}
+
 async function sessionStart(input: HookInput, vault: string, run: Runner, now: Clock): Promise<HookDecision> {
   const session = sessionKey(input.session);
   // Starting (or resuming) a session makes it known to `lares record` and `lares import`, which attribute
@@ -906,6 +968,7 @@ async function sessionStart(input: HookInput, vault: string, run: Runner, now: C
     safetyErrors.length === 0
       ? "safety: ok"
       : `safety: ${safetyErrors.map((f) => f.code).join(", ")} (run lares doctor)`,
+    backupLine(parseBackupConfig(raw.ok ? raw.value : null), readBackupStatusText(vault), now()),
     ...(label === "Lares"
       ? []
       : [`local app label (data only): "${label}". Keep the lares command and upstream.lock repository unchanged`]),
