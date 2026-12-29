@@ -114,6 +114,10 @@
           }
         },
         "custom_icon": { "type": "boolean" },
+        "ui": {
+          "description": "Optional installation mode. Use none for agents only, web for the browser UI or desktop for the native app. Omit to keep legacy behavior. This setting does not change file access.",
+          "enum": ["none", "web", "desktop"]
+        },
         "app_name": {
           "type": "string",
           "minLength": 1,

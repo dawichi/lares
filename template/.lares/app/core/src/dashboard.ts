@@ -21,3 +21,25 @@ export function parseDashboardConfig(manifest: Readonly<Record<string, unknown>>
   }
   return { ok: true, allow: allow as string[] };
 }
+
+/** How the dashboard opens (`dashboard.ui`). Absent means the legacy behavior, which callers keep unchanged. */
+export type DashboardUi = "none" | "web" | "desktop";
+
+const DASHBOARD_UI_VALUES: readonly string[] = ["none", "web", "desktop"];
+
+export type DashboardUiResult =
+  | { readonly ok: true; readonly ui: DashboardUi | undefined }
+  | { readonly ok: false; readonly message: string };
+
+/** Reads `dashboard.ui`. Only an absent key is "not set"; any explicit value, null included, must be valid. */
+export function parseDashboardUi(manifest: Readonly<Record<string, unknown>> | null): DashboardUiResult {
+  const section = manifest?.["dashboard"];
+  if (section === undefined || section === null) return { ok: true, ui: undefined };
+  if (typeof section !== "object" || Array.isArray(section))
+    return { ok: false, message: "dashboard must be a mapping" };
+  if (!Object.hasOwn(section, "ui")) return { ok: true, ui: undefined };
+  const ui = (section as Record<string, unknown>)["ui"];
+  if (typeof ui !== "string" || !DASHBOARD_UI_VALUES.includes(ui))
+    return { ok: false, message: "dashboard.ui must be one of: none, web, desktop" };
+  return { ok: true, ui: ui as DashboardUi };
+}

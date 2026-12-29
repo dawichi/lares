@@ -29,3 +29,4 @@ Project-local ADRs for Lares. The ADR policy follows engineering-standards v0.6.
 | [0023](0023-workspaces-and-portability.md) | One memory across independent tools | Accepted |
 | [0024](0024-open-linked-local-documents.md) | Open linked local documents from the desktop dashboard | Accepted |
 | [0025](0025-filing-into-protected-sources.md) | Filing a new document into protected sources | Accepted |
+| [0026](0026-optional-dashboard.md) | Optional dashboard installation | Accepted |

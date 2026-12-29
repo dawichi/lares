@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { dashboardBinary } from "../template/.lares/app/cli/src/dashboard.ts";
 import { evolve, parseEvolution } from "../template/.lares/app/cli/src/evolution.ts";
 import type { Runner } from "../template/.lares/app/cli/src/process.ts";
 import { textImage } from "../template/.lares/app/cli/src/release.ts";
@@ -148,6 +149,39 @@ test("an upgrade or reset without Rust: the desktop dashboard is built only when
   expect(readFileSync(join(f.vault, APP), "utf8")).toBe("// Another local edit.\n");
 });
 
+test("a dashboard copy failure after the commit is reported as committed, with no recovery marker and a precise retry", async () => {
+  const f = evolutionFixture();
+  const local = "// Local edit.\n";
+  write(f.vault, APP, local);
+  // A regular file where the dashboard output folder belongs makes the copy into the vault fail after the commit.
+  const blocker = ".lares/app/desktop/target";
+  write(f.vault, blocker, "not a folder\n");
+  f.commit(f.vault);
+  const before = f.git(f.vault, "rev-parse", "HEAD");
+  const reset = (args: string[]) =>
+    parseEvolution("reset-app", [...args, "--desktop", "--source", f.source, "--path", APP], f.vault);
+  const reviewed = await evolve(reset(["plan"]), { run: f.run });
+  const digest = /Plan digest: ([a-f0-9]{64})/.exec(reviewed.out)?.[1];
+  expect(digest).toBeDefined();
+  const result = await evolve(reset(["apply", "--approve", `ordinary:${digest}`]), {
+    run: f.run,
+    build: async (candidate) => {
+      // The candidate holds a copy of the blocker: replace it with a real built dashboard.
+      rmSync(join(candidate, blocker), { force: true });
+      write(candidate, dashboardBinary(candidate).slice(candidate.length + 1), "built dashboard\n");
+    },
+  });
+  expect(result.code).toBe(2);
+  expect(result.out).toContain("committed");
+  expect(result.out).toContain("lares dashboard --build");
+  expect(result.out).not.toContain("HEAD changed");
+  expect(result.out).not.toContain("recovery marker");
+  expect(f.git(f.vault, "rev-parse", "HEAD")).not.toBe(before);
+  expect(readFileSync(join(f.vault, APP), "utf8")).toBe(BASE);
+  expect(f.git(f.vault, "status", "--porcelain")).toBe("");
+  expect(existsSync(join(f.vault, MARKER))).toBe(false);
+});
+
 const upgrade = (f: ReturnType<typeof evolutionFixture>, ...args: string[]) =>
   parseEvolution("upgrade", [...args, "--tag", NEXT, "--source", f.source], f.vault);
 const OVERLAP_HEADING = "Local edits overlap this release. Nothing is discarded or reset.";
@@ -235,4 +269,133 @@ test("an overlap is only reported for app files", () => {
   expect(overlapKind(".lares/app/cli/src/x.ts", base, base, next, true)).toBeNull();
   expect(overlapKind(".lares/app/cli/src/x.ts", base, edited, base, true)).toBeNull();
   expect(overlapKind(".lares/skills/x/SKILL.md", base, edited, next, true)).toBeNull();
+});
+
+// ADR 0026: dashboard.ui decides which installs and builds an upgrade or reset runs.
+const MANIFEST = ".lares/manifest.yaml";
+const STALE_BINARY = ".lares/app/desktop/target/release/lares-dashboard";
+const FILTERED = "bun install --frozen-lockfile --filter @lares/cli --filter @lares/core";
+
+async function modeRun(dashboard: string | null, extra: string[] = [], failDoctor = false, stubBuild = false) {
+  const f = evolutionFixture();
+  write(f.vault, MANIFEST, `lares: 1.0.0\nmodules: []\n${dashboard ?? ""}`);
+  write(f.vault, STALE_BINARY, "stale native build\n");
+  write(f.vault, APP, "// Local edit.\n");
+  f.commit(f.vault);
+  const calls: string[] = [];
+  const run: Runner = async (args, opts) => {
+    if (args[0] !== "git") calls.push(args.join(" "));
+    if (failDoctor && args.includes("doctor")) return { code: 1, stdout: "", stderr: "" };
+    return f.run(args, opts);
+  };
+  const reset = (args: string[]) =>
+    parseEvolution("reset-app", [...args, ...extra, "--source", f.source, "--path", APP], f.vault);
+  const built: string[] = [];
+  // Without the stub, the real build steps run through the recorded runner, so a stray cargo or UI build is visible.
+  const deps = { run, ...(stubBuild ? { build: async (candidate: string) => void built.push(candidate) } : {}) };
+  const plan = await evolve(reset(["plan"]), deps);
+  const digest = /Plan digest: ([a-f0-9]{64})/.exec(plan.out)?.[1] ?? "";
+  const apply = () => evolve(reset(["apply", "--approve", `ordinary:${digest || "0".repeat(64)}`]), deps);
+  return { f, calls, plan, digest, apply, built };
+}
+
+test("dashboard.ui none installs only the CLI and core packages and builds nothing, even with a native build present", async () => {
+  const m = await modeRun("dashboard:\n  ui: none\n");
+  expect(m.plan.code).toBe(0);
+  expect(m.plan.out).toContain("Dashboard mode none");
+  const result = await m.apply();
+  expect(result.code).toBe(0);
+  expect(result.out).toContain("dashboard.ui is none");
+  // Candidate and vault: two filtered installs, no full install, no UI build, no Rust, no native copy.
+  expect(m.calls.filter((c) => c.startsWith("bun install"))).toEqual([FILTERED, FILTERED]);
+  expect(m.calls.some((c) => c.startsWith("bun run build") || c.startsWith("cargo"))).toBe(false);
+  expect(m.built).toEqual([]);
+  expect(readFileSync(join(m.f.vault, STALE_BINARY), "utf8")).toBe("stale native build\n");
+  expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe(BASE);
+});
+
+test("a failed apply in none mode rolls back with the same filtered install and no UI build", async () => {
+  const m = await modeRun("dashboard:\n  ui: none\n", [], true);
+  const result = await m.apply();
+  expect(result.code).toBe(2);
+  expect(result.out).toContain("rolled back");
+  expect(m.calls.filter((c) => c.startsWith("bun install"))).toEqual([FILTERED, FILTERED, FILTERED]);
+  expect(m.calls.some((c) => c.startsWith("bun run build") || c.startsWith("cargo"))).toBe(false);
+  expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe("// Local edit.\n");
+  expect(m.f.git(m.f.vault, "status", "--porcelain")).toBe("");
+  expect(existsSync(join(m.f.vault, MARKER))).toBe(false);
+});
+
+test("dashboard.ui web does the full install and the UI build, never a native build or refresh", async () => {
+  const m = await modeRun("dashboard:\n  ui: web\n");
+  expect(m.plan.out).toContain("Dashboard mode web");
+  const result = await m.apply();
+  expect(result.code).toBe(0);
+  expect(m.calls.filter((c) => c.startsWith("bun install"))).toEqual([
+    "bun install --frozen-lockfile",
+    "bun install --frozen-lockfile",
+  ]);
+  expect(m.calls.filter((c) => c.startsWith("bun run build"))).toHaveLength(1);
+  expect(m.calls.some((c) => c.startsWith("cargo"))).toBe(false);
+  expect(m.built).toEqual([]);
+  expect(readFileSync(join(m.f.vault, STALE_BINARY), "utf8")).toBe("stale native build\n");
+});
+
+test("--desktop is refused for none and web, in the plan and in the apply, before anything runs", async () => {
+  for (const ui of ["none", "web"]) {
+    const m = await modeRun(`dashboard:\n  ui: ${ui}\n`, ["--desktop"]);
+    expect(m.plan).toMatchObject({
+      code: 2,
+      out: expect.stringContaining(`--desktop conflicts with dashboard.ui: ${ui}`),
+    });
+    expect((await m.apply()).code).toBe(2);
+    expect(m.calls).toEqual([]);
+    expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe("// Local edit.\n");
+  }
+});
+
+test("dashboard.ui desktop keeps the native build, and the plan states whether it will be made", async () => {
+  const m = await modeRun("dashboard:\n  ui: desktop\n", [], false, true);
+  expect(m.plan.out).toContain("the desktop build is made");
+  expect((await m.apply()).code).toBe(0);
+  expect(m.calls.filter((c) => c.startsWith("bun install"))).toEqual([
+    "bun install --frozen-lockfile",
+    "bun install --frozen-lockfile",
+  ]);
+  expect(m.built).toHaveLength(1);
+  expect(m.calls.filter((c) => c.startsWith("bun run build"))).toHaveLength(0);
+});
+
+test("an explicit but invalid dashboard.ui stops the plan and the apply before anything is installed or changed", async () => {
+  for (const dashboard of [
+    "dashboard:\n  ui: native\n",
+    "dashboard:\n  ui:\n",
+    "dashboard:\n  ui: [none]\n",
+    "dashboard: none\n",
+  ]) {
+    const m = await modeRun(dashboard);
+    expect(m.plan.code).toBe(2);
+    expect(m.plan.out).toContain("dashboard");
+    const result = await m.apply();
+    expect(result.code).toBe(2);
+    expect(m.calls).toEqual([]);
+    expect(m.built).toEqual([]);
+    expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe("// Local edit.\n");
+    expect(existsSync(join(m.f.vault, MARKER))).toBe(false);
+  }
+});
+
+test("without dashboard.ui the legacy behavior is unchanged, and the approval digest binds an explicit mode", async () => {
+  const legacy = await modeRun(null, [], false, true);
+  expect(legacy.plan.out).not.toContain("Dashboard mode");
+  expect((await legacy.apply()).code).toBe(0);
+  // A native build exists, so the legacy rule builds it; installs are the full, unfiltered one.
+  expect(legacy.built).toHaveLength(1);
+  expect(legacy.calls.filter((c) => c.startsWith("bun install"))).toEqual([
+    "bun install --frozen-lockfile",
+    "bun install --frozen-lockfile",
+  ]);
+  const none = await modeRun("dashboard:\n  ui: none\n");
+  const web = await modeRun("dashboard:\n  ui: web\n");
+  expect(new Set([legacy.digest, none.digest, web.digest]).size).toBe(3);
 });

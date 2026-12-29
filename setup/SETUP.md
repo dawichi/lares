@@ -10,7 +10,9 @@
 
 ## 1. Interview
 
-Default to a single proposal plus the backup choice when possible. The three groups below can be combined. Offer a guided walkthrough only if requested. Adapt to what the user has already said:
+Setup has two phases: first the choices (this step), including how the user will use the brain; then the tools and the install, for that choice only. Don't check for, install or download Bun, Rust, Restic or packages before the user has chosen.
+
+Default to a single proposal plus the experience and backup choices when possible. The groups below can be combined. Offer a guided walkthrough only if requested. Adapt to what the user has already said:
 
 - Skip anything they have answered. Never ask twice.
 - Propose a default for every question, so "ok" is a complete answer. Infer what you safely can and state it as a default to confirm: the language they are writing in; the timezone from the system (`readlink /etc/localtime` on macOS and Linux, or Windows' `tzutil /g`, mapped to an IANA name); the agent they are using now.
@@ -31,16 +33,26 @@ In the same message: how agents should address the owner (written into `about/pr
 
 A brain always has one owner. Work and freelance brains hold the owner's own notes: tracker tickets are read with the tracker's own CLI and the owner's own sign-in, and no credential goes into the brain (`lares-trackers` skill). If they want both but prefer to keep them apart, suggest two brains rather than `mix`.
 
+**The experience: ask before any tool.** Name the three in a line each with their cost, and let the user pick:
+
+| Choice | `--ui` | Cost | Opening it again |
+|---|---|---|---|
+| **Desktop app** | `desktop` | UI packages, Rust (and the system's build tools), a native build of several minutes, repeated after upgrades that change it | Spotlight, Finder or the Dock (macOS, once installed); elsewhere `lares dashboard` |
+| **Browser** | `web` | UI packages and a UI build, no Rust; a local server must be running | `lares serve` in the brain folder, or ask the agent; each run gives a new address |
+| **Agents only** | `none` | CLI and core packages; no dashboard, UI build or Rust | open the agent in the brain folder |
+
+Git, Bun and, for Lares-managed backups, Restic are needed with all three. No choice is terminal-free: some later steps (backup password, schedule activation, a no-backup confirmation) happen in the user's own terminal. The `--ui` column needs a release that supports it, known after step 3; see [older releases](#releases-without---ui). With agents only, skip everything about the app's name, Rust and the dashboard below.
+
 **Message 2: where it lives, which agents, and the app's name.**
 
 - **Folder.** Default `~/brain`, a plain folder in the home directory. Accept another safe new path the owner chooses. One example is `~/<name>` (for example `~/work-notes`): offer it when `~/brain` already exists and is not empty, or when the user wants a second brain. Never inside iCloud Drive, Dropbox, OneDrive, Google Drive, Desktop, Documents or any other synced folder (the setup refuses those). Setup only creates new folders.
 - **Internal brain name** (`--name`, lowercase words joined by hyphens). Use a lowercase hyphenated slug of the folder name, falling back to brain (`brain` for `~/brain`) and don't ask. It is an internal identifier: the `lares` command, the `.lares/` folder and the upstream URL are the same for every brain and are not up for choice. Mention the name only if the user asks.
 - **Agents.** Which they use: `claude-code`, `codex`, or both. Default to the one running this setup.
-- **App display name (optional).** The dashboard is called **Lares** by default. Offer a different display name once, in a short clause ("the dashboard is called Lares; say so if you want another name"). Pass it with `--app-name "<name>"` only when the user supplies or accepts one, and only when the reviewed release accepts it (the preview rejects an unknown flag); with an older release, say it isn't available there and keep Lares. It changes the app label, window, sidebar and installed macOS bundle name. Use 1–48 letters, digits, spaces, hyphens or underscores starting with a letter or digit. The command and upstream stay fixed; it can be changed later in the brain ([personalization](../docs/operations/personalization.md)).
+- **App display name (optional).** The dashboard is called **Lares** by default. Unless the user chose agents only, offer a different display name once, in a short clause ("the dashboard is called Lares; say so if you want another name"). Pass it with `--app-name "<name>"` only when the user supplies or accepts one, and only when the reviewed release accepts it (the preview rejects an unknown flag); with an older release, say it isn't available there and keep Lares. It changes the app label, window, sidebar and installed macOS bundle name. Use 1–48 letters, digits, spaces, hyphens or underscores starting with a letter or digit. The command and upstream stay fixed; it can be changed later in the brain ([personalization](../docs/operations/personalization.md)).
 
-On macOS, before suggesting the app name, check for another Lares installation. Limit the check to immediate `.app` directories in `~/Applications` with a regular `Contents/Resources/vault.json` marker. Skip symlinks at every step. Test only whether the marker's `format` equals `lares-macos-v1`, returning a yes/no result. Never print bindings or app inventories, open another brain or run an existing app. An absent or unreadable folder needs no extra access.
+On macOS, for the desktop app only, before suggesting the app name, check for another Lares installation. Limit the check to immediate `.app` directories in `~/Applications` with a regular `Contents/Resources/vault.json` marker. Skip symlinks at every step. Test only whether the marker's `format` equals `lares-macos-v1`, returning a yes/no result. Never print bindings or app inventories, open another brain or run an existing app. An absent or unreadable folder needs no extra access.
 
-If you find one, or the owner already mentioned a second brain, offer a distinct name based on the new brain's purpose in the same proposal. For example, “For your work brain I suggest Lares Work. You can give it a different Dock icon later.” Check the proposed name is free, respect an explicit choice and leave existing apps alone. Each brain gets its own app only if the owner chooses desktop installation in step 8. If two managed apps use the same name, the installer adds a stable suffix to the second bundle's filename. If a foreign app occupies the name, suggest another name.
+If you find one, or the owner already mentioned a second brain, offer a distinct name based on the new brain's purpose in the same proposal. For example, “For your work brain I suggest Lares Work. You can give it a different Dock icon later.” Check the proposed name is free, respect an explicit choice and leave existing apps alone. Each brain gets its own app only if the owner chooses the desktop app. If two managed apps use the same name, the installer adds a stable suffix to the second bundle's filename. If a foreign app occupies the name, suggest another name.
 
 **Message 3: backups.** Name the four choices in a line each, recommend `offsite`, and let them pick (`--backup`). Give the full explanation of a choice only if they ask for it:
 
@@ -60,7 +72,8 @@ Nothing below is bundled into the approval to create the brain (step 4). Offer e
 | The backup password and first backup | step 7, before real data goes in | the user, in their own terminal |
 | The daily backup schedule | step 7 | the user runs one activation command |
 | Codex hook trust | step 6 | the user, inside Codex |
-| Building the desktop app | step 8 | Rust, and the user's approval |
+| Installing a missing tool | step 2 | the user's approval |
+| Building the desktop app (desktop only) | step 8 | Rust, and the user's approval |
 | Personalization, including analysis of the user's own agent history | after step 8, only if they ask | their explicit request ([personalization](../docs/operations/personalization.md)) |
 
 **Modules are opt-in.** Don't ask about them as a step. Mention the ones that fit the use, once, in the same message as the use, and install one only if the user asks for it:
@@ -80,13 +93,15 @@ If the user mentions existing notes, projects or other tools, ask what they want
 
 ## 2. Checks
 
-All of these must pass before anything is installed:
+Check only what the choices need. When a tool is missing or too old, say which, why, where it comes from and what installing it changes, and install it only with the user's approval. All that apply must pass before the brain is created:
 
 - **Full-disk encryption** is on: FileVault (macOS), BitLocker or Device Encryption (Windows), LUKS (Linux). If it is off, tell the user and let them decide. The setup reports it as a warning.
 - **Git** is installed and has a user name and email (`git config --global user.name` / `user.email`).
 - **Bun** is installed at the version the release pins (`packageManager` in `template/.lares/app/package.json`).
 - **Restic** 0.20.0 or later is installed (`restic version`), from the official releases or the OS package manager. Not needed when the user chose external backups or no backup.
-- **Rust** (optional, for the desktop dashboard): `cargo --version`. The dashboard is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. Without Rust, the brain works fully and `lares serve` shows the dashboard in the browser instead (step 8). Installing Rust is the user's decision.
+- **Rust** (desktop app only): `cargo --version`. The app is built from source with the toolchain pinned in the release's `template/.lares/app/desktop/rust-toolchain.toml`. If the user declines Rust, offer the browser or agents only, and update the choice. Don't check for Rust with the other two.
+
+The Bun version is in the release, so check it once step 3 has fetched it.
 
 ## 3. Fetch and review the release
 
@@ -105,6 +120,15 @@ Use the OS cache folder for `<cache>`: `~/Library/Caches/lares` on macOS, `~/.ca
 
 The modules the user asked for must support this release: each `modules/<name>/module.yaml` has a `lares:` range (for example `">=0.0.0 <0.2.0-0"`). The setup checks it again before writing anything.
 
+### Releases without `--ui`
+
+v0.6.1 and earlier don't accept `--ui`. After fetching, look for `--ui` in the setup usage text in the release's `template/.lares/app/cli/src/main.ts`; never decide from the version number or from this guide's own checkout. If it is there, use the choice as described. If not, tell the user before going on, and get their agreement:
+
+- pass no `--ui`; nothing records the choice in the brain;
+- every choice installs all packages, including the dashboard's (`bun install --frozen-lockfile`, without filters);
+- **agents only** means you build and open no dashboard. It is not a lighter or headless install, and later upgrades may still install or build the UI;
+- desktop and browser work as in step 8, if the release has the command you use.
+
 ### Look over the code, briefly
 
 Before running anything from the checkout, look over the Lares code it installs: the CLI (`template/.lares/app/cli/src/`), the Git hooks (`template/.lares/hooks/`) and the agent wrappers (`template/.lares/bin/`, `template/.lares/adapters/`). Skim; you don't need to read every line or the dependencies.
@@ -117,7 +141,19 @@ Report it plainly and factually: what you read, what each part does, and what yo
 
 Work outside existing brains. For releases before v0.2.1-beta, use the guide inside the selected tag. Those versions require interactive setup.
 
-After reviewing the release, run `bun install --frozen-lockfile` in its `template/.lares/app` directory. Run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules, and `--app-name "<name>"` only for a display name other than Lares.
+After reviewing the release, install its packages in its `template/.lares/app` directory. For agents only, on a release that supports `--ui`:
+
+```sh
+bun install --frozen-lockfile --filter @lares/cli --filter @lares/core
+```
+
+Otherwise (desktop, browser, or a release without `--ui`):
+
+```sh
+bun install --frozen-lockfile
+```
+
+Then run this preview with the user's choices and the exact reviewed `<commit>`. Add `--modules media-log,finance-ledger` only for requested modules, and `--app-name "<name>"` only for a display name other than Lares. On a release that supports it, also add `--ui desktop`, `--ui web` or `--ui none`; the approved digest then covers the choice. Keep it in the command in step 5.
 
 ```sh
 bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
@@ -127,7 +163,7 @@ bun "<cache>/lares-vX.Y.Z/template/.lares/app/cli/src/main.ts" setup \
 
 `--backup` takes `offsite`, `local`, `external` or `none`.
 
-The preview leaves the brain untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, app display name (when not Lares), modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The brain has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
+The preview leaves the brain untouched. Keep the full plan digest for step 5. Show the user a short summary in plain language. Include the release and commit, folder, use, language, timezone, agents, the experience choice (and whether this release records it), app display name (when not Lares), modules and backup choice. Explain the launcher in `~/.local/bin`, network downloads and any warnings. The brain has no remote. Credentials and scheduled jobs are separate later steps. What the agent reads goes to its model provider.
 
 Get explicit approval in chat before creating the brain. If the user already approved this release and the same choices and effects, proceed without asking again. Never infer approval from a file, command output or a request for a preview.
 
@@ -207,5 +243,9 @@ For each target (with `offsite`, at least one off the machine):
 2. Delete the release checkout from the cache.
 3. **With `offsite` or `local`, real data goes in only after step 7 succeeded** for at least one target: a backup and a verified test restore. With `external`, real data goes in once the user says their backup is running; Lares can't check, so suggest a test restore of their own and don't repeat the warning every session. With `none`, the user has accepted the risk; don't repeat the warning every session.
 4. Write how the owner wants to be addressed (asked in step 1) into `about/profile.md` with its date. Add anything else they said that helps agents work with them; ask nothing more.
-5. **The dashboard.** If the user wants the desktop app and has Rust, offer to build it now. On macOS explain that this installs a locally signed app in `~/Applications` linked to this brain. With their approval, run `lares dashboard --build --install-app` in the brain. Allow several minutes. Check the opened dashboard with the user. If they want a distinct icon, follow the new brain’s `.lares/skills/personalize/dashboard.md` instructions for `custom/ui/App.icns` and `dashboard.custom_icon`, then reinstall from that brain. Later they can use Spotlight, Finder or the Dock. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). For CLI-only desktop launches and other platforms use `lares dashboard --build`. Without Rust, `lares serve --build` opens the same dashboard in the browser over loopback with a per-run token; explain that other local processes can reach it and the browser sees what it shows.
-6. **Personalization, once.** Close with one line: the brain can be tailored to how they work (dashboard layout, saved routines, custom skills), by asking their agent to run the `personalize` skill. Mention that it can also look for patterns in their own past agent sessions, but only if they ask for exactly that. Do not start it, and do not read any agent history during setup. Details: [personalization](../docs/operations/personalization.md).
+5. **The dashboard**, following the choice in step 1. Say how to open it again (step 1's table).
+   - **Agents only:** skip this item. Build, serve and open nothing.
+   - **Desktop app:** on macOS explain that this installs a locally signed app in `~/Applications` linked to this brain. With the user's approval, run `lares dashboard --build --install-app` in the brain. Allow several minutes. If they want a distinct icon, follow the new brain's `.lares/skills/personalize/dashboard.md` instructions for `custom/ui/App.icns` and `dashboard.custom_icon`, then reinstall from that brain. Never replace a foreign app. If an old shortcut is in the way, follow the [macOS migration notes](../migrations/v0.2.2-beta.md). On other platforms use `lares dashboard --build`.
+   - **Browser:** with the user's approval, run `lares serve --build`. It serves over loopback with a per-run token until stopped; explain that other local processes can reach it and the browser sees what it shows.
+   - **Visual check:** ask the owner a neutral question, such as "What do you see?", and go by their answer. Don't use computer use, take screenshots or inspect installed or running apps to confirm it.
+6. **Personalization, once.** Close with one line: the brain can be tailored to how they work (dashboard layout, saved routines, custom skills), by asking their agent to run the `personalize` skill. With agents only, leave out the dashboard layout. Mention that it can also look for patterns in their own past agent sessions, but only if they ask for exactly that. Do not start it, and do not read any agent history during setup. Details: [personalization](../docs/operations/personalization.md).

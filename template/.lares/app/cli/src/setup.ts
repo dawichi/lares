@@ -27,6 +27,7 @@ import {
   BACKUP_MODES,
   type BackupMode,
   compileJsonSchema,
+  type DashboardUi,
   fillTemplate,
   isInstalledOrBuilt,
   isLockable,
@@ -34,6 +35,7 @@ import {
   isVaultUse,
   LANGUAGE_TAG,
   NO_BACKUP_PHRASE,
+  parseDashboardUi,
   parseYamlMapping,
   planModuleInstall,
   satisfies,
@@ -70,6 +72,8 @@ export interface SetupOptions {
   readonly vault: string;
   readonly name: string;
   readonly appName?: string;
+  /** `dashboard.ui`: how the dashboard opens (ADR 0026). Absent: not recorded, the legacy behavior. */
+  readonly ui?: DashboardUi | undefined;
   readonly timezone: string;
   /** What the vault is for (ADR 0020); shapes the starting files only. Default: personal. */
   readonly use?: VaultUse | undefined;
@@ -109,6 +113,35 @@ const NOT_IN_VAULT =
   "lares: this folder is not inside a Lares vault (no .lares/manifest.yaml here or in a parent folder). cd into your vault, or pass --vault <path>.";
 
 /**
+ * Escapes text for a CMD `echo` outside quotes: `%` is doubled, and the metacharacters `^ & | < > ( )` get a caret.
+ * Without it, `<path>` in a message is read as a redirection and the message is lost or a file is created.
+ */
+export function cmdEchoText(text: string): string {
+  return text.replace(/%/g, "%%").replace(/[\^&|<>()]/g, "^$&");
+}
+
+/**
+ * Whether `binDir` is one of the folders in a PATH value, by the host's rules: `:`-separated and case-sensitive
+ * on POSIX; `;`-separated, optionally quoted, case-insensitive and indifferent to `/` versus `\` on Windows.
+ * Trailing separators are ignored on both.
+ */
+export function onPath(binDir: string, pathValue: string, platform: "posix" | "win32"): boolean {
+  const win = platform === "win32";
+  const norm = (entry: string): string => {
+    let e = entry.trim();
+    if (win) e = e.replace(/^"(.*)"$/, "$1").replace(/\//g, "\\");
+    const sep = win ? "\\" : "/";
+    while (e.length > 1 && e.endsWith(sep) && !(win && /^[A-Za-z]:\\$/.test(e))) e = e.slice(0, -1);
+    return win ? e.toLowerCase() : e;
+  };
+  const wanted = norm(binDir);
+  return pathValue
+    .split(win ? ";" : ":")
+    .map(norm)
+    .some((entry) => entry !== "" && entry === wanted);
+}
+
+/**
  * The `lares` launcher /setup puts on PATH. It is the same for every vault: with `--vault <path>` it runs that
  * vault's shim; otherwise it looks for `.lares/manifest.yaml` and `.lares/bin/lares` in the current folder and its
  * parents, and refuses outside a vault.
@@ -140,7 +173,7 @@ export function launcherScript(platform: "posix" | "win32"): string {
       'endlocal & call "%dir%\\.lares\\bin\\lares.cmd" %*',
       "exit /b %ERRORLEVEL%",
       ":none",
-      `echo ${NOT_IN_VAULT} 1>&2`,
+      `>&2 echo ${cmdEchoText(NOT_IN_VAULT)}`,
       "exit /b 2",
       "",
     ].join("\r\n");
@@ -222,6 +255,27 @@ function todayIn(timezone: string): string | null {
   }
 }
 
+/** The install command for the chosen dashboard mode: `none` installs only the CLI and core workspaces (ADR 0026). */
+export function installCommand(ui: DashboardUi | undefined): string[] {
+  return ui === "none"
+    ? ["bun", "install", "--frozen-lockfile", "--filter", "@lares/cli", "--filter", "@lares/core"]
+    : ["bun", "install", "--frozen-lockfile"];
+}
+
+/** What the chosen `dashboard.ui` means for the owner, shown in the preview that the approval digest binds. */
+function dashboardUiSummary(ui: DashboardUi | undefined): string {
+  switch (ui) {
+    case undefined:
+      return "not recorded (legacy behavior; no dashboard.ui in manifest.yaml)";
+    case "none":
+      return "none: no dashboard; dashboard packages are not installed and no UI is built; recorded as dashboard.ui: none";
+    case "web":
+      return "web: recorded as dashboard.ui: web; the full install runs, and a UI build is a separate approved step; nothing is launched";
+    case "desktop":
+      return "desktop: recorded as dashboard.ui: desktop; the full install runs, and a desktop build is a separate approved step; nothing is launched";
+  }
+}
+
 /**
  * The setup confirmation, on one screen: what is created, from which release, with which choices, and what it does
  * outside the vault. The digest covers every file (the full inventory: `--list-files`).
@@ -248,13 +302,14 @@ export function setupSummary(
     `Set up a new Lares vault from ${tag} (commit ${commit.slice(0, 12)})`,
     `  Destination   ${vault} (a new folder)`,
     `  App           ${o.appName ?? "Lares"} (display name only)`,
+    `  Dashboard     ${dashboardUiSummary(o.ui)}`,
     `  Vault         ${o.name}, use ${o.use ?? "personal"}, language ${o.language ?? "en"}, timezone ${o.timezone}`,
     `  Agents        ${o.agents.length > 0 ? o.agents.join(", ") : "none"}`,
     `  Modules       ${o.modules.length > 0 ? o.modules.join(", ") : "none"}`,
     `  Backup        ${backup}`,
     `  Files         ${plan.changes.length}: ${framework} framework (.lares/), ${modules} from modules, ${plan.changes.length - framework - modules} vault files. Full list: add --list-files`,
     "Outside the vault",
-    "  Network       bun install --frozen-lockfile downloads the release's pinned packages",
+    `  Network       ${installCommand(o.ui).join(" ")} downloads the release's pinned packages`,
     `  Writes        the lares launcher in ${o.binDir}, and Bun's package cache`,
     "  Credentials   none now; a backup password is stored only when you run `lares backup init`",
     "  Scheduled     none now; `lares backup schedule` writes a daily job that you activate",
@@ -279,7 +334,14 @@ export function manifestValue(
     lares: version,
     bun,
     vault: { name: o.name, timezone: o.timezone, use: o.use ?? "personal", language: o.language ?? "en" },
-    ...(o.appName === undefined ? {} : { dashboard: { app_name: o.appName } }),
+    ...(o.appName === undefined && o.ui === undefined
+      ? {}
+      : {
+          dashboard: {
+            ...(o.appName === undefined ? {} : { app_name: o.appName }),
+            ...(o.ui === undefined ? {} : { ui: o.ui }),
+          },
+        }),
     modules: modules.map((m) => ({ name: m.name, version: m.version, source: m.source })),
     ...(o.backup === undefined
       ? {}
@@ -330,6 +392,8 @@ async function preflight(o: SetupOptions, vault: string, run: Runner) {
     problems.push(
       "Invalid app name. Use 1–48 letters, digits, spaces, underscores or hyphens, starting with a letter or digit.",
     );
+  if (o.ui !== undefined && !parseDashboardUi({ dashboard: { ui: o.ui } }).ok)
+    problems.push("Invalid --ui. Use one of: none, web, desktop.");
   if (!NAME.test(o.name)) problems.push(`Vault name "${o.name}" must be lowercase words joined by hyphens.`);
   // The manifest this setup would write must pass the release's schema, before anything is written.
   else if (release.tag !== "" && todayIn(o.timezone) !== null)
@@ -451,6 +515,7 @@ export async function setup(o: SetupOptions): Promise<CommandResult> {
         vault,
         o.name,
         JSON.stringify({ appName: o.appName }),
+        `dashboard.ui: ${o.ui ?? "not recorded"}; install: ${installCommand(o.ui).join(" ")}`,
         o.timezone,
         `use: ${o.use ?? "personal"}, language: ${o.language ?? "en"}, backup: ${o.backup ?? "decide later"}`,
         date,
@@ -581,10 +646,10 @@ async function installSetup(
   step("brain files and manifest.yaml written");
 
   // 4. Dependencies from the release's lockfile only.
-  const installCmd = ["bun", "install", "--frozen-lockfile"];
+  const installCmd = installCommand(o.ui);
   const install = await run(installCmd, { cwd: join(vault, ".lares/app"), timeoutMs: INSTALL_TIMEOUT_MS });
   if (install === null || install.code !== 0)
-    return fail("bun install --frozen-lockfile", failureReason(installCmd, install, INSTALL_TIMEOUT_MS));
+    return fail(installCmd.join(" "), failureReason(installCmd, install, INSTALL_TIMEOUT_MS));
   step("dependencies installed (frozen lockfile)");
 
   // 5. Git: a repository with no remote, and the hooks.
@@ -625,6 +690,7 @@ async function installSetup(
   // and runs that vault's shim; hooks and scheduled backups call the absolute shim instead.
   const binDir = resolve(o.binDir ?? join(homedir(), ".local/bin"));
   const win = hostPlatform() === "win32";
+  const onHostPath = onPath(binDir, process.env["PATH"] ?? "", win ? "win32" : "posix");
   const forwarder = join(binDir, win ? "lares.cmd" : "lares");
   const body = launcherScript(win ? "win32" : "posix");
   const existing = readOrNull(forwarder);
@@ -632,9 +698,7 @@ async function installSetup(
     log.push(`note: ${forwarder} already exists and is not a Lares launcher; it was left unchanged.`);
   else {
     writeFile(forwarder, body, 0o755);
-    step(
-      `lares launcher: ${forwarder}${isAbsolute(binDir) && !(process.env["PATH"] ?? "").split(":").includes(binDir) ? ` (add ${binDir} to PATH)` : ""}`,
-    );
+    step(`lares launcher: ${forwarder}${isAbsolute(binDir) && !onHostPath ? ` (add ${binDir} to PATH)` : ""}`);
   }
 
   // 9. Doctor, then the first commit (through the Git floor).
@@ -674,7 +738,7 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] ?? "";
     const match =
-      /^--(source|vault|name|app-name|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag|approve)(?:=(.*))?$/.exec(
+      /^--(source|vault|name|app-name|ui|timezone|use|language|backup|modules|agents|bin-dir|date|commit|tag|approve)(?:=(.*))?$/.exec(
         arg,
       );
     if (arg === "--list-files" || arg === "--plan") {
@@ -693,12 +757,19 @@ export function parseSetupArgs(argv: readonly string[]): SetupOptions | { error:
     return { error: "Expected --approve setup:<full plan digest>." };
   for (const required of ["source", "vault", "name", "timezone"])
     if (values[required] === undefined) return { error: `--${required} is required` };
+  let ui: DashboardUi | undefined;
+  if (values["ui"] !== undefined) {
+    const parsed = parseDashboardUi({ dashboard: { ui: values["ui"] } });
+    if (!parsed.ok) return { error: "--ui must be one of: none, web, desktop." };
+    ui = parsed.ui;
+  }
   const list = (v: string | undefined) => (v === undefined || v === "" ? [] : v.split(",").map((s) => s.trim()));
   return {
     source: values["source"] as string,
     vault: values["vault"] as string,
     name: values["name"] as string,
     ...(values["app-name"] === undefined ? {} : { appName: values["app-name"] }),
+    ...(ui === undefined ? {} : { ui }),
     timezone: values["timezone"] as string,
     use: values["use"] as VaultUse | undefined,
     language: values["language"],

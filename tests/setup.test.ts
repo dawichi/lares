@@ -1,6 +1,7 @@
 /** `lares setup` refusals that need no network (the full install is scripts/e2e-setup.ts). */
 import { afterEach, expect, test } from "bun:test";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,10 +14,14 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { reviewPlan } from "../template/.lares/app/cli/src/change-plan.ts";
+import { type Runner, runProcess } from "../template/.lares/app/cli/src/process.ts";
 import {
+  cmdEchoText,
+  installCommand,
   launcherScript,
   manifestProblems,
   manifestValue,
+  onPath,
   parseSetupArgs,
   setup,
   setupSummary,
@@ -206,6 +211,16 @@ test("the pre-install look-over fetches an exact annotated tag and pins its comm
   expect(guide).not.toMatch(/--signers|allowed-signers|verify-tag/);
 });
 
+test("setup/SETUP.md asks for the experience before any tool, and gates --ui on the reviewed release (ADR 0026)", async () => {
+  const guide = await Bun.file(join(REPO, "setup/SETUP.md")).text();
+  expect(guide.indexOf("**The experience: ask before any tool.**")).toBeLessThan(guide.indexOf("## 2. Checks"));
+  for (const ui of ["none", "web", "desktop"]) expect(guide).toContain(`--ui ${ui}`);
+  expect(guide).toContain("### Releases without `--ui`");
+  const plan = guide.slice(guide.indexOf("## 4. Plan"), guide.indexOf("## 5. Install"));
+  expect(plan).toContain(installCommand("none").join(" "));
+  expect(plan).toContain(installCommand(undefined).join(" "));
+});
+
 test("the `lares` launcher on PATH runs the vault of the current folder, --vault, or refuses (two vaults)", () => {
   const root = temp();
   const bin = join(root, "bin");
@@ -240,6 +255,46 @@ test("the Windows launcher walks up from the current folder and honors --vault",
   expect(cmd).toContain('if exist "%dir%\\.lares\\manifest.yaml" if exist "%dir%\\.lares\\bin\\lares.cmd" goto run');
   expect(cmd).toContain("not inside a Lares vault");
   expect(cmd.split("\r\n").length).toBeGreaterThan(10);
+});
+
+test("the Windows launcher's outside-a-vault message has no unescaped CMD metacharacters", () => {
+  const lines = launcherScript("win32").split("\r\n");
+  const line = lines[lines.indexOf(":none") + 1] as string;
+  expect(line.startsWith(">&2 echo ")).toBe(true);
+  const text = line.slice(">&2 echo ".length);
+  // `--vault <path>` must reach the screen as text: a bare < or > is a redirection, and a bare ( ) & | ^ is syntax.
+  expect(text).toContain("--vault ^<path^>.");
+  expect(text).not.toMatch(/(?<!\^)[<>&|()]/);
+  expect(text).not.toMatch(/%[^%]|[^%]%/);
+  expect(text).not.toContain('"');
+  // Un-escaping gives the message the POSIX launcher prints.
+  expect(text.replace(/\^(.)/g, "$1")).toContain("(no .lares/manifest.yaml here or in a parent folder). cd into");
+  expect(launcherScript("posix")).toContain("--vault <path>.");
+});
+
+test("cmdEchoText escapes % and the CMD metacharacters, and nothing else", () => {
+  expect(cmdEchoText("a<b>c&d|e^f(g)h%i")).toBe("a^<b^>c^&d^|e^^f^(g^)h%%i");
+  expect(cmdEchoText("plain text, 1.2: ok")).toBe("plain text, 1.2: ok");
+});
+
+test("the PATH hint compares folders by the host's PATH rules (POSIX and Windows)", () => {
+  expect(onPath("/home/u/.local/bin", "/usr/bin:/home/u/.local/bin:/bin", "posix")).toBe(true);
+  expect(onPath("/home/u/.local/bin", "/usr/bin:/home/u/.local/bin/:/bin", "posix")).toBe(true);
+  expect(onPath("/home/u/.local/bin", "/usr/bin:/home/U/.local/bin", "posix")).toBe(false);
+  expect(onPath("/home/u/.local/bin", "/usr/bin;/home/u/.local/bin", "posix")).toBe(false);
+  expect(onPath("/", "/usr/bin:/", "posix")).toBe(true);
+  expect(onPath("/home/u/.local/bin", "", "posix")).toBe(false);
+  // Windows: `;` separates, a drive letter and a path are case-insensitive, a quoted entry and a trailing or
+  // forward slash are the same folder, and a `:` inside `C:\` is not a separator.
+  const bin = "C:\\Users\\u\\.local\\bin";
+  expect(onPath(bin, "C:\\Windows;C:\\Users\\u\\.local\\bin;C:\\Tools", "win32")).toBe(true);
+  expect(onPath(bin, "C:\\Windows;c:\\users\\U\\.LOCAL\\bin\\", "win32")).toBe(true);
+  expect(onPath(bin, 'C:\\Windows;"C:\\Users\\u\\.local\\bin"', "win32")).toBe(true);
+  expect(onPath(bin, "C:/Users/u/.local/bin", "win32")).toBe(true);
+  expect(onPath(bin, "C:\\Windows;C:\\Users\\u", "win32")).toBe(false);
+  expect(onPath(bin, "C:\\Windows:C:\\Users\\u\\.local\\bin", "win32")).toBe(false);
+  expect(onPath("C:\\", "C:\\;D:\\", "win32")).toBe(true);
+  expect(onPath(bin, ";;", "win32")).toBe(false);
 });
 
 test("the manifest is written with the YAML library: a vault named 123 stays a string and passes the schema (S10)", () => {
@@ -301,6 +356,10 @@ function fakeRelease(range: string, tagged = true): string {
     "template/.lares/schemas/framework/manifest.schema.json",
     readFileSync(join(REPO, "template/.lares/schemas/framework/manifest.schema.json"), "utf8"),
   );
+  put("migrations/v0.1.0.md", "# v0.1.0\n");
+  // Whatever else the install reads from the release: the real schemas and starting files.
+  for (const dir of ["template/.lares/schemas", "template/vault"])
+    cpSync(join(REPO, dir), join(source, dir), { recursive: true });
   put("modules/media-log/module.yaml", `name: media-log\nversion: 0.1.0\nlares: "${range}"\n`);
   const git = (...args: string[]) =>
     Bun.spawnSync(["git", ...args], { cwd: source, env: { ...process.env, ...GIT_ENV } }).stdout.toString();
@@ -462,4 +521,158 @@ test("the second brain can opt into a distinct app name without changing the fir
   expect(manifestProblems(REPO, personal)).toEqual([]);
   expect(manifestProblems(REPO, work)).toEqual([]);
   expect(manifestProblems(REPO, { ...work, dashboard: { app_name: "Lares Work", custom_icon: true } })).toEqual([]);
+});
+
+const uiArgs = ["--source", "s", "--vault", "v", "--name", "n", "--timezone", "UTC"];
+
+test("--ui none|web|desktop is parsed into the typed option; unknown or missing values are refused", () => {
+  for (const ui of ["none", "web", "desktop"] as const) {
+    expect(parseSetupArgs([...uiArgs, "--ui", ui])).toMatchObject({ ui });
+    expect(parseSetupArgs([...uiArgs, `--ui=${ui}`])).toMatchObject({ ui });
+  }
+  expect(parseSetupArgs(uiArgs)).not.toHaveProperty("ui"); // legacy: not recorded
+  for (const bad of [
+    ["--ui"],
+    ["--ui", "--plan"],
+    ["--ui="],
+    ["--ui", "tauri"],
+    ["--ui", "None"],
+    ["--ui", "web", "--ui", "none"],
+  ])
+    expect(parseSetupArgs([...uiArgs, ...bad])).toHaveProperty("error");
+});
+
+test("dashboard.ui is persisted next to app_name, and a legacy setup records neither", () => {
+  const at = (extra: object) => manifestValue({ ...base, vault: "/v", ...extra }, "0.7.0", "1.4.4", "2026-12-29", []);
+  for (const ui of ["none", "web", "desktop"] as const) {
+    const value = at({ appName: "Studio", ui });
+    expect(value).toMatchObject({ dashboard: { app_name: "Studio", ui } });
+    expect(manifestProblems(REPO, value)).toEqual([]);
+    expect(at({ ui })).toMatchObject({ dashboard: { ui } });
+    expect((at({ ui }) as { dashboard: object }).dashboard).not.toHaveProperty("app_name");
+  }
+  expect(at({ appName: "Studio" })).toMatchObject({ dashboard: { app_name: "Studio" } });
+  expect((at({ appName: "Studio" }) as { dashboard: object }).dashboard).not.toHaveProperty("ui");
+  expect(at({})).not.toHaveProperty("dashboard");
+});
+
+test("the preview states the chosen dashboard mode and its install effect", () => {
+  const plan = reviewPlan("Set up", ["x"], [], ["notes"]);
+  const text = (ui?: "none" | "web" | "desktop") =>
+    setupSummary(
+      { ...base, vault: "/v", binDir: "/b", backup: "local", ...(ui ? { ui } : {}) },
+      "/v",
+      "v0.7.0",
+      "a".repeat(40),
+      plan,
+    );
+  expect(text()).toContain("Dashboard     not recorded (legacy");
+  expect(text()).toContain("bun install --frozen-lockfile downloads");
+  expect(text("none")).toContain("Dashboard     none: no dashboard");
+  expect(text("none")).toContain("--filter @lares/cli --filter @lares/core downloads");
+  expect(text("web")).toContain("web: recorded as dashboard.ui: web");
+  expect(text("web")).toContain("bun install --frozen-lockfile downloads");
+  expect(text("desktop")).toContain("separate approved step; nothing is launched");
+  expect(installCommand("none")).toEqual([
+    "bun",
+    "install",
+    "--frozen-lockfile",
+    "--filter",
+    "@lares/cli",
+    "--filter",
+    "@lares/core",
+  ]);
+  for (const ui of [undefined, "web", "desktop"] as const)
+    expect(installCommand(ui)).toEqual(["bun", "install", "--frozen-lockfile"]);
+});
+
+function commitOf(source: string): string {
+  return Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: source }).stdout.toString().trim();
+}
+
+test("an approval of one dashboard mode cannot authorize another, or the legacy omission", async () => {
+  const source = fakeRelease(">=0.0.0");
+  const commit = commitOf(source);
+  const vault = join(temp(), "brain");
+  const common = {
+    ...base,
+    source,
+    commit,
+    vault,
+    tag: "v0.1.0",
+    date: "2026-12-29",
+    backup: "local" as const,
+    modules: [],
+  };
+  const digestOf = async (extra: object): Promise<string> => {
+    const out = (await setup({ ...common, ...extra, planOnly: true })).out;
+    const digest = /Plan digest: ([a-f0-9]{64})/.exec(out)?.[1];
+    expect(digest).toBeDefined();
+    return digest as string;
+  };
+  const none = await digestOf({ ui: "none" });
+  const web = await digestOf({ ui: "web" });
+  const desktop = await digestOf({ ui: "desktop" });
+  const legacy = await digestOf({});
+  expect(new Set([none, web, desktop, legacy]).size).toBe(4);
+  expect(await digestOf({ ui: "none" })).toBe(none); // stable for the same choices
+  for (const [approved, ui] of [
+    [none, "web"],
+    [web, "none"],
+    [web, undefined],
+    [legacy, "none"],
+  ] as const) {
+    const result = await setup({ ...common, ...(ui ? { ui } : {}), approve: `setup:${approved}` });
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("Setup plan changed or approval is invalid");
+    expect(existsSync(vault)).toBe(false);
+  }
+});
+
+test("setup refuses an invalid ui before writing anything", async () => {
+  const parent = temp();
+  const result = await setup({ ...base, vault: join(parent, "brain"), ui: "tauri" as never });
+  expect(result.code).toBe(2);
+  expect(result.out).toContain("Invalid --ui");
+  expect(readdirSync(parent)).toEqual([]);
+});
+
+test("setup runs the filtered install for none and the full install otherwise; it builds and launches nothing", async () => {
+  const source = fakeRelease(">=0.0.0");
+  const commit = commitOf(source);
+  for (const [ui, expected] of [
+    ["none", ["bun", "install", "--frozen-lockfile", "--filter", "@lares/cli", "--filter", "@lares/core"]],
+    ["web", ["bun", "install", "--frozen-lockfile"]],
+    ["desktop", ["bun", "install", "--frozen-lockfile"]],
+    [undefined, ["bun", "install", "--frozen-lockfile"]],
+  ] as const) {
+    const seen: string[][] = [];
+    const run: Runner = async (cmd, opts) => {
+      if (cmd[0] === "bun") {
+        seen.push([...cmd]);
+        return { code: 1, stdout: "", stderr: "stubbed" } as never; // stop right after the install
+      }
+      return runProcess(cmd, opts);
+    };
+    const vault = join(temp(), "brain");
+    const result = await setup({
+      ...base,
+      source,
+      commit,
+      vault,
+      tag: "v0.1.0",
+      date: "2026-12-29",
+      backup: "local",
+      modules: [],
+      run,
+      ...(ui ? { ui } : {}),
+      confirm: async () => true,
+    });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("exited with code 1");
+    expect(seen).toEqual([[...expected]]); // one bun command: no build step, no app launch
+    const manifest = readFileSync(join(vault, ".lares/manifest.yaml"), "utf8");
+    if (ui) expect(manifest).toContain(`ui: ${ui}`);
+    else expect(manifest).not.toContain("ui:");
+  }
 });

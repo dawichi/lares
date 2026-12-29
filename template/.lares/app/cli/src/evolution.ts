@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, realpathSync, rmdirSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { type DashboardUi, MANIFEST_PATH, parseDashboardUi, parseYamlMapping } from "@lares/core";
 import { type Change, type ChangePlan, type Confirm, reviewPlan, reviewText, terminalConfirm } from "./change-plan.ts";
 import { dashboardBinary, dashboardCargoBuild, foreground } from "./dashboard.ts";
 import type { CommandResult } from "./doctor.ts";
@@ -8,6 +9,7 @@ import { appLocation, installMacApp } from "./macos-app.ts";
 import { INSTALL_TIMEOUT_MS, type Runner, runProcess } from "./process.ts";
 import { ReleaseCache } from "./release.ts";
 import { resetChanges } from "./reset-app.ts";
+import { installCommand } from "./setup.ts";
 import { checkedBase, loadLock, loadManifest, lockChange, upgradeChanges } from "./upgrade.ts";
 
 type Operation = "upgrade" | "reset-app";
@@ -15,7 +17,8 @@ export const EVOLUTION_USAGE = `Usage:
   lares upgrade plan|apply --tag vX.Y.Z [--vault <vault>] [--source <release checkout>]
   lares reset-app plan|apply [--full | --path <path> ... | --feature <heading> ...] [--vault <vault>] [--source <release checkout>]
   Apply with --approve ordinary:<full digest> for ordinary changes or --terminal for security-relevant changes.
-  The desktop dashboard (Rust) is rebuilt only when this vault has it built, or with --desktop.`;
+  The desktop dashboard (Rust) is rebuilt only when this vault has it built, or with --desktop.
+  With dashboard.ui in manifest.yaml: none installs only the CLI and core packages and builds nothing; web builds the UI only; desktop follows the rule above. --desktop is refused for none and web.`;
 
 export interface EvolutionOptions {
   readonly operation: Operation;
@@ -132,17 +135,56 @@ async function cleanHead(vault: string, run: Runner): Promise<string> {
   return (await git(["rev-parse", "HEAD"])).trim();
 }
 
-async function install(vault: string, run: Runner) {
-  await execute(
-    run,
-    ["bun", "install", "--frozen-lockfile"],
-    join(vault, ".lares/app"),
-    "Frozen dependency install failed.",
-    BUILD_TIMEOUT,
-  );
+/**
+ * The vault's `dashboard.ui` as it will be after the plan's changes (ADR 0026). `undefined` is the legacy behavior,
+ * unchanged. An explicit value that is not valid stops the operation before anything is written.
+ */
+function dashboardMode(vault: string, changes: readonly Change[]): DashboardUi | undefined {
+  const planned = changes.find((c) => c.path === MANIFEST_PATH);
+  const image = planned === undefined ? readImage(vault, MANIFEST_PATH) : planned.after;
+  const manifest = parseYamlMapping(image?.bytes.toString("utf8") ?? "");
+  if (!manifest.ok) throw new Error("Invalid vault manifest.");
+  const mode = parseDashboardUi(manifest.value);
+  if (!mode.ok)
+    throw new Error(`${MANIFEST_PATH}: ${mode.message}. Fix it before upgrading or resetting; nothing was changed.`);
+  return mode.ui;
 }
 
-async function buildUi(vault: string, run: Runner) {
+/** What a mode means for this run. `native`: a desktop build is made; `ui`: the web UI is built. */
+interface Maintenance {
+  readonly ui: DashboardUi | undefined;
+  readonly native: boolean;
+  readonly web: boolean;
+}
+
+function maintenance(ui: DashboardUi | undefined, vault: string, options: EvolutionOptions): Maintenance {
+  if (options.desktop === true && (ui === "none" || ui === "web"))
+    throw new Error(
+      `--desktop conflicts with dashboard.ui: ${ui}. Drop --desktop, or set dashboard.ui to desktop in a separate, reviewed change.`,
+    );
+  const native = ui === "none" || ui === "web" ? false : options.desktop === true || existsSync(dashboardBinary(vault));
+  return { ui, native, web: ui !== "none" };
+}
+
+const MODE_CONTEXT: Record<DashboardUi, string> = {
+  none: "Dashboard mode none: only the CLI and core packages are installed; no UI build, no Rust build, and any existing native build is left as it is",
+  web: "Dashboard mode web: the browser UI is built; no Rust build, and any existing native build is left as it is",
+  desktop: "Dashboard mode desktop: the browser UI is built",
+};
+
+/** The plan lines that bind the mode to the approval digest. Nothing is added for the legacy (absent) mode. */
+function modeContext(m: Maintenance): string[] {
+  return m.ui === undefined
+    ? []
+    : [MODE_CONTEXT[m.ui] + (m.ui === "desktop" ? `, and the desktop build is ${m.native ? "made" : "skipped"}` : "")];
+}
+
+async function install(vault: string, run: Runner, ui?: DashboardUi) {
+  await execute(run, installCommand(ui), join(vault, ".lares/app"), "Frozen dependency install failed.", BUILD_TIMEOUT);
+}
+
+async function buildUi(vault: string, run: Runner, mode: Maintenance) {
+  if (!mode.web) return;
   const ui = safeLocation(vault, ".lares/app/desktop/ui");
   const dist = safeLocation(vault, ".lares/app/desktop/ui/dist");
   if (existsSync(dist) && !lstatSync(dist).isDirectory())
@@ -152,7 +194,7 @@ async function buildUi(vault: string, run: Runner) {
 
 async function buildCandidate(candidate: string, run: Runner) {
   const desktop = join(candidate, ".lares/app/desktop");
-  await buildUi(candidate, run);
+  await buildUi(candidate, run, { ui: "desktop", native: true, web: true });
   await execute(
     run,
     dashboardCargoBuild(candidate),
@@ -184,7 +226,7 @@ async function applyPlan(
   cache: ReleaseCache,
   deps: EvolutionDeps,
   operation: Operation,
-  desktop: boolean,
+  mode: Maintenance,
 ) {
   const run = deps.run ?? runProcess;
   const marker = join(vault, ".git/lares-evolution");
@@ -200,9 +242,9 @@ async function applyPlan(
   let committed = false;
   try {
     appCandidate(vault, candidate, plan.changes);
-    await install(candidate, run);
+    await install(candidate, run, mode.ui);
     // Rust is needed only by the desktop dashboard: build it when this vault uses it, or when asked.
-    if (desktop) await (deps.build ?? buildCandidate)(candidate, run);
+    if (mode.native) await (deps.build ?? buildCandidate)(candidate, run);
     if ((await cleanHead(vault, run)) !== head) throw new Error("The vault HEAD changed. Plan again.");
     checkInputs(vault, plan);
     const paths = plan.changes.map((c) => c.path);
@@ -213,8 +255,8 @@ async function applyPlan(
       putImage(vault, change.path, change.after);
       written.push(change);
     }
-    await install(vault, run);
-    if (deps.build === undefined) await buildUi(vault, run);
+    await install(vault, run, mode.ui);
+    if (deps.build === undefined) await buildUi(vault, run, mode);
     const shim = process.platform === "win32" ? "lares.cmd" : "lares";
     for (const check of ["contract", "safety"])
       await execute(
@@ -246,17 +288,24 @@ async function applyPlan(
         .slice(vault.length + 1)
         .replaceAll("\\", "/"),
     );
-    if (await Bun.file(built).exists()) {
+    // Without a native build in this run, a binary in the candidate would only be a stale copy: never copy it back.
+    if (mode.native && (await Bun.file(built).exists())) {
       const image = readImage(candidate, built.slice(candidate.length + 1).replaceAll("\\", "/"));
       if (image === null) throw new Error("Missing built dashboard.");
       putImage(vault, target.slice(vault.length + 1).replaceAll("\\", "/"), image);
     }
   } catch (error) {
+    if (committed) {
+      // The commit is final and the vault is consistent: nothing to roll back, and a recovery marker would mislead.
+      await clearMarker(marker);
+      throw new Error(
+        `Vault ${operation} committed, but the rebuilt desktop dashboard could not be copied into the vault (${
+          error instanceof Error ? error.message : "unknown error"
+        }). After resolving the copy error, run \`lares dashboard --build\`, then \`lares dashboard --install-app\` if the macOS app is installed.`,
+      );
+    }
     // In case Git completed after a process timeout, consult HEAD before changing any committed file.
-    if (
-      !committed &&
-      (await git(["rev-parse", "HEAD"], "Interrupted apply. See the upgrade recovery guide.")).trim() === head
-    ) {
+    if ((await git(["rev-parse", "HEAD"], "Interrupted apply. See the upgrade recovery guide.")).trim() === head) {
       const paths = written.map((c) => c.path);
       if (paths.length > 0) {
         if (written.some((c) => !sameImage(readImage(vault, c.path, true), c.after)))
@@ -274,8 +323,8 @@ async function applyPlan(
       }
       for (const change of written.reverse()) putImage(vault, change.path, change.before);
       if (paths.length > 0) {
-        await install(vault, run);
-        if (deps.build === undefined) await buildUi(vault, run);
+        await install(vault, run, mode.ui);
+        if (deps.build === undefined) await buildUi(vault, run, mode);
       }
     } else if (written.length > 0) {
       throw new Error("The vault HEAD changed during apply. The recovery marker was kept for manual review.");
@@ -302,10 +351,22 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
     const source = options.source === undefined ? lock.upstream.repository : realpathSync(resolve(options.source));
     const local = options.source !== undefined;
     cache = new ReleaseCache(vault);
-    const managedApp =
-      process.platform === "darwin" && existsSync(dashboardBinary(vault)) && appLocation(vault).managed
-        ? [`Also refresh the installed macOS dashboard at ${appLocation(vault).path}`]
-        : [];
+    let managedApp: string[] = [];
+    let mode: Maintenance | undefined;
+    // The mode is read from the manifest as it will be after the changes, and is part of the reviewed context.
+    const review = (
+      title: string,
+      context: readonly string[],
+      changes: readonly Change[],
+      guides?: readonly string[],
+    ) => {
+      mode = maintenance(dashboardMode(vault, changes), vault, options);
+      managedApp =
+        mode.native && process.platform === "darwin" && existsSync(dashboardBinary(vault)) && appLocation(vault).managed
+          ? [`Also refresh the installed macOS dashboard at ${appLocation(vault).path}`]
+          : [];
+      return reviewPlan(title, [...context, ...modeContext(mode), ...managedApp], changes, guides);
+    };
     let plan: ChangePlan;
     if (options.operation === "upgrade" && options.tag !== undefined) {
       const data = upgradeChanges(vault, cache, source, local, options.tag);
@@ -313,20 +374,16 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
       data.makeLock();
       if (options.apply && data.bun !== Bun.version)
         throw new Error(`The target pins Bun ${data.bun}. See the migration guide before applying.`);
-      plan = reviewPlan(
+      plan = review(
         `Upgrade ${lock.upstream.tag} → ${options.tag}`,
-        [head, ...data.review, ...managedApp],
+        [head, ...data.review],
         [...data.changes, lockChange(vault, cache.dir)],
         data.guideText,
       );
     } else {
       const base = checkedBase(cache, source, local, lock, loadManifest(vault).upstream);
       const data = resetChanges(vault, base, options);
-      plan = reviewPlan(
-        `Reset app to ${lock.upstream.tag}`,
-        [head, lock.upstream.commit, ...data.context, ...managedApp],
-        data.changes,
-      );
+      plan = review(`Reset app to ${lock.upstream.tag}`, [head, lock.upstream.commit, ...data.context], data.changes);
     }
     if (!options.apply || plan.changes.length === 0) return { code: 0, out: plan.summary };
     if (plan.sensitive && !options.terminal)
@@ -339,8 +396,8 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
         return { code: 2, out: "Terminal confirmation was declined or unavailable. No vault files changed." };
     } else if (options.approve !== `ordinary:${plan.digest}`)
       return { code: 2, out: "The digest does not match the current plan. Review a new plan." };
-    const desktop = options.desktop === true || existsSync(dashboardBinary(vault));
-    await applyPlan(vault, plan, head, cache, deps, options.operation, desktop);
+    const applied = mode as Maintenance;
+    await applyPlan(vault, plan, head, cache, deps, options.operation, applied);
     if (managedApp.length && appLocation(vault).managed) {
       try {
         await installMacApp(vault, dashboardBinary(vault), foreground);
@@ -356,9 +413,13 @@ export async function evolve(options: EvolutionOptions, deps: EvolutionDeps = {}
       code: 0,
       out: [
         `Applied and committed ${options.operation} (${plan.digest.slice(0, 12)}).`,
-        ...(desktop
+        ...(applied.native
           ? []
-          : ["The desktop dashboard is not built in this vault, so it was not rebuilt (`lares dashboard --build`)."]),
+          : [
+              applied.ui === "none" || applied.ui === "web"
+                ? `dashboard.ui is ${applied.ui}: no desktop build was made${applied.ui === "none" ? " and no UI packages were installed" : ""}.`
+                : "The desktop dashboard is not built in this vault, so it was not rebuilt (`lares dashboard --build`).",
+            ]),
         ...(codex ? ["In Codex, run /hooks to review and re-trust the updated hooks."] : []),
       ].join("\n"),
     };

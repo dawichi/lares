@@ -1,8 +1,19 @@
 # Work Queue
 
-Last updated: 2026-12-28. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-29. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
+
+### v0.7.0 work plan (in progress, starting from v0.6.1)
+
+Keep one release and review each change separately. The installed version stays at v0.6.1 during development. Check off work only with regression evidence.
+
+- [ ] **Reliability.** Distinguish a committed upgrade followed by a dashboard copy failure from an interrupted commit. Report unreadable datasets within the search scope even on zero hits. Keep malformed data out of calculations. Test both outcomes with fixtures.
+- [ ] **Trust and consistency.** Review protection of originals (LARES-118) and sensitive update approval. Distinguish a local commit, a successful backup and a verified restore. Check agenda, views and CLI against the same invalid rows and timezone boundaries. Isolate unreadable folders and rendering failures with visible diagnostics.
+- [ ] **CI.** Separate macOS queue cancellations from test failures. Identify the first failing Windows steps and restore regression signal without dropping coverage. Recheck launcher behavior, PATH separators, line endings and GUI startup diagnostics. Reconcile stale test documentation against the workflow.
+- [ ] **Standalone Brain.** Exercise setup, recording, retrieval, validation, backup, restore, upgrade and rollback without UI dependencies, frontend builds or Rust. Keep one data format. Test adding and removing a UI without changing owner data, customizations or history, including upgrades from v0.6.1.
+- [ ] **Distribution and onboarding.** Explain desktop, browser and agents-only choices before tool installation. Keep explicit owner approval bound to the reviewed plan. Let owners verify windows themselves. Evaluate optional binaries against ADR 0002 before changing distribution. Test shortcuts and scope changes. Design a removal preview that distinguishes app removal, framework detachment and disposable demo cleanup. Preserve unknown files and shared tools.
+- [ ] **Release evidence.** With fictional data, test fresh-session recall with citations, interrupted and concurrent work, restore and the full local release checklist. Record platform gaps separately from passes. Keep live platform checks (LARES-080–082) explicit.
 
 - **Follow-up to LARES-118.** Check writes through hard links and symlinks in `sources/_drop/` and review other common copy and extraction tools. Test that the working copy stays intact before Git checks the commit. Keep ordinary copies into intake working.
 - **v0.6.1** — [Filing a new document into sources](../../migrations/v0.6.1.md) (LARES-118, issue #2; approved by the maintainer on 2026-12-28 for the command and the hook changes). `lares file` moves one document from `sources/_drop/` to a new path under `sources/<area>/` and registers it for the turn's commit; `mv` and `git mv` into protected sources are refused, and the refusals name `lares file`. Designed in [core-cli-hooks](../architecture/core-cli-hooks.md#filing-a-document-into-sources-v061) and [ADR 0025](../decisions/0025-filing-into-protected-sources.md) (Accepted). The dashboard moves keyboard focus to the destination heading after a search result and names same-named tables in an area's Data tab by their paths. Upgrading from v0.6.0 requires terminal confirmation (the v0.6.0 planner does not flag `file.ts` and `change-plan.ts` individually) and a dashboard rebuild. No contract format, schema, dependency or lockfile change. Verified on macOS with fictional data: the full local suite, the built desktop and web dashboard walkthroughs, the setup and restore rehearsal and the upgrade rehearsals from v0.6.0 and v0.5.4. Not verified: the M14 filing evaluation with live agents (a manual gap), Windows, and Linux desktops. The CI results for the release commit are linked from the GitHub release.

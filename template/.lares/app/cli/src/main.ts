@@ -29,7 +29,8 @@ import { uiCommand } from "./ui.ts";
 import { workspaceCommand } from "./workspaces.ts";
 
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
-                   --vault <path> --name <name> [--app-name <label>] --timezone <IANA zone>
+                   --vault <path> --name <name> [--app-name <label>] [--ui none|web|desktop]
+                   --timezone <IANA zone>
                    [--use personal|freelance|work|mix] [--language <tag>] [--backup offsite|local|external|none]
                    [--modules a,b] [--agents claude-code,codex] [--bin-dir <dir>] [--date YYYY-MM-DD]
                    [--plan | --list-files | --approve setup:<digest>]
