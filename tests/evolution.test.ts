@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { dashboardBinary } from "../template/.lares/app/cli/src/dashboard.ts";
+import { currentBuild, markBuild } from "../template/.lares/app/cli/src/dashboard-build.ts";
 import { evolve, parseEvolution } from "../template/.lares/app/cli/src/evolution.ts";
 import type { Runner } from "../template/.lares/app/cli/src/process.ts";
 import { textImage } from "../template/.lares/app/cli/src/release.ts";
@@ -292,7 +293,11 @@ async function modeRun(dashboard: string | null, extra: string[] = [], failDocto
     parseEvolution("reset-app", [...args, ...extra, "--source", f.source, "--path", APP], f.vault);
   const built: string[] = [];
   // Without the stub, the real build steps run through the recorded runner, so a stray cargo or UI build is visible.
-  const deps = { run, ...(stubBuild ? { build: async (candidate: string) => void built.push(candidate) } : {}) };
+  const build = async (candidate: string) => {
+    built.push(candidate);
+    write(candidate, dashboardBinary(candidate).slice(candidate.length + 1), "stubbed build\n");
+  };
+  const deps = { run, ...(stubBuild ? { build } : {}) };
   const plan = await evolve(reset(["plan"]), deps);
   const digest = /Plan digest: ([a-f0-9]{64})/.exec(plan.out)?.[1] ?? "";
   const apply = () => evolve(reset(["apply", "--approve", `ordinary:${digest || "0".repeat(64)}`]), deps);
@@ -398,4 +403,167 @@ test("without dashboard.ui the legacy behavior is unchanged, and the approval di
   const none = await modeRun("dashboard:\n  ui: none\n");
   const web = await modeRun("dashboard:\n  ui: web\n");
   expect(new Set([legacy.digest, none.digest, web.digest]).size).toBe(3);
+});
+
+const WEB_STAMP = ".lares/app/desktop/ui/dist/.lares-build";
+const DESKTOP_STAMP = ".lares/app/desktop/target/release/.lares-build";
+
+/** A vault with an edited app file and the real build steps; cargo is faked and writes `binary`, if any. */
+function stampRun(
+  ui: "none" | "web" | "desktop" | null,
+  { binary = "new binary\n" as string | null, fail = false } = {},
+) {
+  const f = evolutionFixture();
+  write(f.vault, MANIFEST, `lares: 1.0.0\nmodules: []\n${ui === null ? "" : `dashboard:\n  ui: ${ui}\n`}`);
+  // As in a real vault, build output is ignored by Git.
+  write(f.vault, ".gitignore", "dist/\ntarget/\n");
+  write(f.vault, APP, "// Local edit.\n");
+  f.commit(f.vault);
+  const calls: string[] = [];
+  const run: Runner = async (args, opts) => {
+    if (args[0] !== "git") calls.push(args.join(" "));
+    if (fail && args.includes("doctor")) return { code: 1, stdout: "", stderr: "" };
+    const target = args[args.indexOf("--target-dir") + 1];
+    if (args[0] === "cargo" && binary !== null && target !== undefined)
+      write(target, dashboardBinary(f.vault).slice(dashboardBinary(f.vault).lastIndexOf("release")), binary);
+    return f.run(args, opts);
+  };
+  const apply = async (command: "reset" | "upgrade" = "reset", ...extra: string[]) => {
+    const options = (args: string[]) =>
+      command === "reset"
+        ? parseEvolution("reset-app", [...args, ...extra, "--source", f.source, "--path", APP], f.vault)
+        : upgrade(f, ...args, ...extra);
+    const plan = await evolve(options(["plan"]), { run });
+    const digest = /Plan digest: ([a-f0-9]{64})/.exec(plan.out)?.[1] ?? "";
+    return evolve(options(["apply", "--approve", `ordinary:${digest}`]), { run });
+  };
+  return { f, calls, apply };
+}
+
+test("web mode reset and upgrade leave a current web stamp and no desktop stamp", async () => {
+  const reset = stampRun("web");
+  expect((await reset.apply()).code).toBe(0);
+  expect(currentBuild(reset.f.vault, "web")).toBe(true);
+  expect(existsSync(join(reset.f.vault, DESKTOP_STAMP))).toBe(false);
+
+  const m = stampRun("web");
+  m.f.git(m.f.vault, "restore", "--source=HEAD~1", "--", APP);
+  m.f.commit(m.f.vault);
+  write(m.f.source, `template/${APP}`, BASE.replace("First behavior.", "Release behavior."));
+  m.f.commit(m.f.source);
+  m.f.release(NEXT);
+  markBuild(m.f.vault, "web", true);
+  expect((await m.apply("upgrade")).code).toBe(0);
+  expect(readFileSync(join(m.f.vault, APP), "utf8")).toContain("Release behavior.");
+  expect(currentBuild(m.f.vault, "web")).toBe(true);
+});
+
+test("none mode writes no stamp and a previous build reads as stale afterwards", async () => {
+  const m = stampRun("none");
+  markBuild(m.f.vault, "web", true);
+  const before = readFileSync(join(m.f.vault, WEB_STAMP), "utf8");
+  expect((await m.apply()).code).toBe(0);
+  expect(readFileSync(join(m.f.vault, WEB_STAMP), "utf8")).toBe(before);
+  expect(currentBuild(m.f.vault, "web")).toBe(false);
+  expect(existsSync(join(m.f.vault, DESKTOP_STAMP))).toBe(false);
+});
+
+test("desktop mode stamps the copied binary and the rebuilt UI", async () => {
+  const m = stampRun("desktop");
+  expect((await m.apply("reset", "--desktop")).code).toBe(0);
+  expect(readFileSync(dashboardBinary(m.f.vault), "utf8")).toBe("new binary\n");
+  expect(currentBuild(m.f.vault, "desktop")).toBe(true);
+  expect(currentBuild(m.f.vault, "web")).toBe(true);
+});
+
+test("a native build that leaves no new binary stops before the vault is written, legacy and explicit", async () => {
+  for (const ui of [null, "desktop"] as const) {
+    for (const binary of [null, ""]) {
+      const m = stampRun(ui, { binary });
+      write(m.f.vault, dashboardBinary(m.f.vault).slice(m.f.vault.length + 1), "old binary\n");
+      if (ui !== null) markBuild(m.f.vault, "desktop", true);
+      const head = m.f.git(m.f.vault, "rev-parse", "HEAD");
+      const result = await m.apply();
+      expect(result.code).toBe(2);
+      expect(result.out).toContain("made no dashboard binary");
+      expect(result.out).not.toContain("Applied");
+      expect(result.out).not.toContain("committed");
+      expect(m.f.git(m.f.vault, "rev-parse", "HEAD")).toBe(head);
+      expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe("// Local edit.\n");
+      expect(readFileSync(dashboardBinary(m.f.vault), "utf8")).toBe("old binary\n");
+      expect(existsSync(join(m.f.vault, MARKER))).toBe(false);
+    }
+  }
+});
+
+test("the candidate holds no earlier binary that a build could pass off as its own", async () => {
+  const m = await modeRun("dashboard:\n  ui: desktop\n");
+  let inherited: boolean | undefined;
+  const run: Runner = async (args, opts) =>
+    args[0] === "git" ? m.f.run(args, opts) : { code: 0, stdout: "", stderr: "" };
+  const result = await evolve(
+    parseEvolution(
+      "reset-app",
+      ["apply", "--approve", `ordinary:${m.digest}`, "--source", m.f.source, "--path", APP],
+      m.f.vault,
+    ),
+    {
+      run,
+      build: async (candidate) => {
+        inherited = existsSync(dashboardBinary(candidate));
+      },
+    },
+  );
+  expect(inherited).toBe(false);
+  expect(result.code).toBe(2);
+});
+
+test("a legacy apply withdraws stamps left by an earlier explicit mode", async () => {
+  const m = stampRun(null);
+  markBuild(m.f.vault, "web", true);
+  markBuild(m.f.vault, "desktop", true);
+  expect((await m.apply("reset", "--desktop")).code).toBe(0);
+  expect(existsSync(join(m.f.vault, WEB_STAMP))).toBe(false);
+  expect(existsSync(join(m.f.vault, DESKTOP_STAMP))).toBe(false);
+});
+
+test("a rolled back apply leaves stamps that match the restored application", async () => {
+  for (const ui of ["web", "desktop"] as const) {
+    const m = stampRun(ui, { fail: true });
+    const extra = ui === "desktop" ? ["--desktop"] : [];
+    if (ui === "desktop") markBuild(m.f.vault, "desktop", true);
+    const result = await m.apply("reset", ...extra);
+    expect(result.out).toContain("rolled back");
+    expect(readFileSync(join(m.f.vault, APP), "utf8")).toBe("// Local edit.\n");
+    // The UI is rebuilt and stamped again for the restored files; the old native binary was never replaced.
+    expect(currentBuild(m.f.vault, "web")).toBe(true);
+    expect(currentBuild(m.f.vault, "desktop")).toBe(ui === "desktop");
+    expect(existsSync(dashboardBinary(m.f.vault))).toBe(false);
+  }
+});
+
+test("a failed UI rebuild during rollback leaves the web stamp invalid", async () => {
+  const m = stampRun("web");
+  let builds = 0;
+  const run: Runner = async (args, opts) => {
+    if (args.includes("doctor")) return { code: 1, stdout: "", stderr: "" };
+    // The build of the applied files passes; the rebuild after restoring the files fails.
+    if (args[1] === "run" && args[2] === "build" && ++builds === 2) return { code: 1, stdout: "", stderr: "" };
+    return m.f.run(args, opts);
+  };
+  const options = (args: string[]) =>
+    parseEvolution("reset-app", [...args, "--source", m.f.source, "--path", APP], m.f.vault);
+  const plan = await evolve(options(["plan"]), { run });
+  const digest = /Plan digest: ([a-f0-9]{64})/.exec(plan.out)?.[1] ?? "";
+  expect((await evolve(options(["apply", "--approve", `ordinary:${digest}`]), { run })).code).toBe(2);
+  expect(builds).toBe(2);
+  expect(currentBuild(m.f.vault, "web")).toBe(false);
+});
+
+test("without dashboard.ui an apply with a native build writes no stamps", async () => {
+  const m = stampRun(null);
+  expect((await m.apply("reset", "--desktop")).code).toBe(0);
+  expect(readFileSync(dashboardBinary(m.f.vault), "utf8")).toBe("new binary\n");
+  expect(existsSync(join(m.f.vault, WEB_STAMP))).toBe(false);
+  expect(existsSync(join(m.f.vault, DESKTOP_STAMP))).toBe(false);
 });

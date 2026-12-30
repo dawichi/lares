@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { type DashboardUi, MANIFEST_PATH, parseDashboardUi, parseYamlMapping } from "@lares/core";
 import { type Change, type ChangePlan, type Confirm, reviewPlan, reviewText, terminalConfirm } from "./change-plan.ts";
 import { dashboardBinary, dashboardCargoBuild, foreground } from "./dashboard.ts";
+import { markBuild, startBuild } from "./dashboard-build.ts";
 import type { CommandResult } from "./doctor.ts";
 import { appFiles, putImage, readImage, safeLocation, sameImage } from "./evolution-files.ts";
 import { appLocation, installMacApp } from "./macos-app.ts";
@@ -189,7 +190,9 @@ async function buildUi(vault: string, run: Runner, mode: Maintenance) {
   const dist = safeLocation(vault, ".lares/app/desktop/ui/dist");
   if (existsSync(dist) && !lstatSync(dist).isDirectory())
     throw new Error("The dashboard output path is not a directory.");
+  startBuild(vault, "web", mode.ui);
   await execute(run, ["bun", "run", "build"], ui, "Dashboard UI build failed.", BUILD_TIMEOUT);
+  if (mode.ui !== undefined) markBuild(vault, "web", true);
 }
 
 async function buildCandidate(candidate: string, run: Runner) {
@@ -219,6 +222,22 @@ function checkInputs(vault: string, plan: ChangePlan) {
   }
 }
 
+/**
+ * Builds the candidate and returns the binary that this build made: any copy already in the candidate is removed
+ * first, and a build that leaves none stops the apply before the vault is written.
+ */
+async function buildNative(candidate: string, run: Runner, build: (candidate: string, run: Runner) => Promise<void>) {
+  const path = dashboardBinary(candidate)
+    .slice(candidate.length + 1)
+    .replaceAll("\\", "/");
+  if (existsSync(dashboardBinary(candidate))) putImage(candidate, path, null);
+  await build(candidate, run);
+  const image = existsSync(dashboardBinary(candidate)) ? readImage(candidate, path) : null;
+  if (image === null || image.bytes.length === 0)
+    throw new Error("The desktop build reported success but made no dashboard binary. No vault files changed.");
+  return image;
+}
+
 async function applyPlan(
   vault: string,
   plan: ChangePlan,
@@ -244,7 +263,7 @@ async function applyPlan(
     appCandidate(vault, candidate, plan.changes);
     await install(candidate, run, mode.ui);
     // Rust is needed only by the desktop dashboard: build it when this vault uses it, or when asked.
-    if (mode.native) await (deps.build ?? buildCandidate)(candidate, run);
+    const built = mode.native ? await buildNative(candidate, run, deps.build ?? buildCandidate) : null;
     if ((await cleanHead(vault, run)) !== head) throw new Error("The vault HEAD changed. Plan again.");
     checkInputs(vault, plan);
     const paths = plan.changes.map((c) => c.path);
@@ -281,18 +300,15 @@ async function applyPlan(
     });
     if (commit?.code !== 0) throw new Error("The Git floor refused the change or the commit was interrupted.");
     committed = true;
-    const built = dashboardBinary(candidate);
-    const target = safeLocation(
-      vault,
-      dashboardBinary(vault)
+    // Only a binary made by this run is copied into the vault.
+    if (built !== null) {
+      const target = dashboardBinary(vault)
         .slice(vault.length + 1)
-        .replaceAll("\\", "/"),
-    );
-    // Without a native build in this run, a binary in the candidate would only be a stale copy: never copy it back.
-    if (mode.native && (await Bun.file(built).exists())) {
-      const image = readImage(candidate, built.slice(candidate.length + 1).replaceAll("\\", "/"));
-      if (image === null) throw new Error("Missing built dashboard.");
-      putImage(vault, target.slice(vault.length + 1).replaceAll("\\", "/"), image);
+        .replaceAll("\\", "/");
+      safeLocation(vault, target);
+      startBuild(vault, "desktop", mode.ui);
+      putImage(vault, target, built);
+      if (mode.ui !== undefined) markBuild(vault, "desktop", true);
     }
   } catch (error) {
     if (committed) {

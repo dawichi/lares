@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseDashboardConfig } from "@lares/core";
 import { dashboard, dashboardBinary, dashboardCargoBuild, dashboardTargetDir, launchArgs } from "../src/dashboard.ts";
+import { markBuild } from "../src/dashboard-build.ts";
 import { tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
@@ -158,4 +159,60 @@ test("an unsafe or invalid app_name falls back to Lares and never reaches the fi
     expect(existsSync(join(m.home, "Escape.app"))).toBe(false);
     expect(existsSync(join(m.home, "Applications", ".hidden.app"))).toBe(false);
   }
+});
+
+test("explicit dashboard modes reject disabled and stale desktop builds before launch", async () => {
+  const v = tempVault({ git: false });
+  cleanups.push(v.cleanup);
+  const options = { vault: v.dir, build: false, selfTest: true };
+  const calls: string[] = [];
+  const run = async (cmd: readonly string[]) => {
+    calls.push(cmd[0] ?? "");
+    return 0;
+  };
+  for (const mode of ["none", "web", "invalid"]) {
+    write(v.dir, ".lares/manifest.yaml", `dashboard:\n  ui: ${mode}\n`);
+    expect((await dashboard({ ...options, build: true }, run)).code).toBe(2);
+  }
+  expect(calls).toEqual([]);
+  write(v.dir, ".lares/manifest.yaml", "dashboard:\n  ui: desktop\n");
+  mkdirSync(join(v.dir, ".lares/app/desktop/target/release"), { recursive: true });
+  writeFileSync(dashboardBinary(v.dir), "old");
+  expect((await dashboard(options, run)).out).toContain("stale");
+  expect(calls).toEqual([]);
+});
+
+test("explicit desktop builds are tied to the installed application and failures invalidate them", async () => {
+  const v = tempVault({ git: false });
+  cleanups.push(v.cleanup);
+  write(v.dir, ".lares/manifest.yaml", "dashboard:\n  ui: desktop\n");
+  write(v.dir, ".lares/app/core/source.ts", "first");
+  const options = { vault: v.dir, build: true, selfTest: true };
+  const run = async (cmd: readonly string[]) => {
+    if (cmd[0] === "cargo") write(v.dir, ".lares/app/desktop/target/release/lares-dashboard", "binary");
+    return 0;
+  };
+  expect((await dashboard(options, run)).code).toBe(0);
+  expect((await dashboard({ ...options, build: false }, run)).code).toBe(0);
+  write(v.dir, ".lares/app/core/source.ts", "second");
+  expect((await dashboard({ ...options, build: false }, run)).out).toContain("stale");
+  expect((await dashboard(options, async () => 1)).out).toContain("--frozen-lockfile");
+  expect((await dashboard({ ...options, build: false }, run)).out).toContain("stale");
+});
+
+test("explicit desktop launch reuses a current managed app and stops when refresh fails", async () => {
+  const m = macVault("dashboard:\n  ui: desktop\n");
+  markBuild(m.dir, "desktop", true);
+  expect((await dashboard({ ...m.options, installApp: true }, m.run)).code).toBe(0);
+  m.calls.length = 0;
+  expect((await dashboard(m.options, m.run)).code).toBe(0);
+  expect(m.calls.some((call) => call.includes("--force"))).toBe(false);
+  write(m.dir, ".lares/app/desktop/target/release/lares-dashboard", "new binary");
+  m.calls.length = 0;
+  const failSign = async (cmd: readonly string[]) => {
+    if (cmd.includes("--force")) return 1;
+    return m.run(cmd);
+  };
+  expect((await dashboard(m.options, failSign)).code).toBe(2);
+  expect(m.calls.some((call) => call.startsWith("/usr/bin/open"))).toBe(false);
 });

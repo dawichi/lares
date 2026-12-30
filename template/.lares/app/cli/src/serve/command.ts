@@ -1,8 +1,9 @@
 /** `lares serve [--build]` (LARES-045): builds the UI if asked, then serves the vault until Ctrl-C. */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, resolve } from "node:path";
-import { MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
+import { MANIFEST_PATH, parseDashboardConfig, parseDashboardUi, parseYamlMapping } from "@lares/core";
 import type { ForegroundRunner } from "../dashboard.ts";
+import { currentBuild, INSTALL_GUIDANCE, markBuild, startBuild } from "../dashboard-build.ts";
 import { type CommandResult, isVault } from "../doctor.ts";
 import { type Asset, startServer } from "./server.ts";
 import { settingsDir } from "./settings.ts";
@@ -56,13 +57,36 @@ export async function serve(
   }
   const config = parseDashboardConfig(manifest);
   if (!config.ok) return { code: 2, out: `${MANIFEST_PATH}: ${config.message}` };
+  const mode = parseDashboardUi(manifest);
+  if (!mode.ok) return { code: 2, out: `${MANIFEST_PATH}: ${mode.message}` };
+  if (mode.ui === "none")
+    return {
+      code: 2,
+      out: "dashboard.ui is none; set it to web or desktop in a reviewed change to serve the dashboard.",
+    };
   const ui = join(vault, ".lares/app/desktop/ui");
-  if (options.build && (await run(["bun", "run", "build"], ui)) !== 0) {
-    return { code: 1, out: "The dashboard UI build (vite build) failed." };
+  if (options.build) {
+    try {
+      startBuild(vault, "web", mode.ui);
+    } catch (error) {
+      return { code: 2, out: `Could not prepare dashboard build stamp: ${String(error)}` };
+    }
+    if ((await run(["bun", "run", "build"], ui)) !== 0)
+      return {
+        code: 1,
+        out: `The dashboard UI build (vite build) failed.${mode.ui === undefined ? "" : ` ${INSTALL_GUIDANCE}`}`,
+      };
+    try {
+      if (mode.ui !== undefined) markBuild(vault, "web", true);
+    } catch (error) {
+      return { code: 2, out: `Could not record dashboard build: ${String(error)}` };
+    }
   }
   const dist = join(ui, "dist");
   if (!existsSync(join(dist, "index.html")))
     return { code: 2, out: "The UI is not built yet. Run `lares serve --build`." };
+  if (mode.ui !== undefined && !currentBuild(vault, "web"))
+    return { code: 2, out: "The dashboard UI build is stale. Run `lares serve --build`." };
   let server: ReturnType<typeof startServer>;
   try {
     server = startServer({

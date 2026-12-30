@@ -1,4 +1,6 @@
 /** Per-user macOS installation. The app executable is the dashboard itself. */
+
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   lstatSync,
@@ -32,6 +34,16 @@ function owner(path: string): string | null {
     return data.format === FORMAT && typeof data.vault === "string" ? data.vault : null;
   } catch {
     return null;
+  }
+}
+
+export async function installedAppCurrent(app: string, binary: string, run: ForegroundRunner): Promise<boolean> {
+  try {
+    const binding = JSON.parse(readFileSync(join(app, BINDING), "utf8"));
+    const digest = createHash("sha256").update(readFileSync(binary)).digest("hex");
+    return binding.binaryHash === digest && (await run(["/usr/bin/codesign", "--verify", "--strict", app], app)) === 0;
+  } catch {
+    return false;
   }
 }
 
@@ -188,9 +200,19 @@ export async function installMacApp(
     copyFileSync(binary, join(app, "Contents/MacOS/Lares"));
     installIcon(vault, join(resources, "Lares.icns"));
     writeFileSync(join(app, "Contents/Info.plist"), plist(vault, label));
-    writeFileSync(join(app, BINDING), JSON.stringify({ format: FORMAT, vault, bun: process.execPath, title: label }), {
-      mode: 0o600,
-    });
+    writeFileSync(
+      join(app, BINDING),
+      JSON.stringify({
+        format: FORMAT,
+        vault,
+        bun: process.execPath,
+        title: label,
+        binaryHash: createHash("sha256").update(readFileSync(binary)).digest("hex"),
+      }),
+      {
+        mode: 0o600,
+      },
+    );
     const result = await Bun.build({
       entrypoints: [join(vault, ".lares/app/cli/src/dashboard-allow.ts")],
       target: "bun",

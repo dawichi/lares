@@ -9,9 +9,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { appDisplayName, MANIFEST_PATH, parseDashboardConfig, parseYamlMapping } from "@lares/core";
+import { appDisplayName, MANIFEST_PATH, parseDashboardConfig, parseDashboardUi, parseYamlMapping } from "@lares/core";
+import { currentBuild, INSTALL_GUIDANCE, markBuild, startBuild } from "./dashboard-build.ts";
 import { type CommandResult, isVault } from "./doctor.ts";
-import { appLocation, bundleName, installMacApp } from "./macos-app.ts";
+import { appLocation, bundleName, installedAppCurrent, installMacApp } from "./macos-app.ts";
 
 export interface DashboardOptions {
   readonly vault: string;
@@ -83,24 +84,57 @@ export async function dashboard(options: DashboardOptions, run: ForegroundRunner
   const config = parseDashboardConfig(manifest);
   if (!config.ok) return { code: 2, out: `${MANIFEST_PATH}: ${config.message}` };
 
+  const mode = parseDashboardUi(manifest);
+  if (!mode.ok) return { code: 2, out: `${MANIFEST_PATH}: ${mode.message}` };
+  if (mode.ui === "none" || mode.ui === "web")
+    return {
+      code: 2,
+      out: `dashboard.ui is ${mode.ui}; set it to desktop in a reviewed change to use the desktop dashboard.`,
+    };
   const desktop = join(vault, ".lares/app/desktop");
   if (options.build) {
+    try {
+      startBuild(vault, "desktop", mode.ui);
+      startBuild(vault, "web", mode.ui);
+    } catch (error) {
+      return { code: 2, out: `Could not prepare dashboard build stamps: ${String(error)}` };
+    }
     const ui = await run(["bun", "run", "build"], join(desktop, "ui"));
-    if (ui !== 0) return { code: 1, out: "The dashboard UI build (vite build) failed." };
+    if (ui !== 0)
+      return {
+        code: 1,
+        out: `The dashboard UI build (vite build) failed.${mode.ui === undefined ? "" : ` ${INSTALL_GUIDANCE}`}`,
+      };
+    try {
+      if (mode.ui !== undefined) markBuild(vault, "web", true);
+    } catch (error) {
+      return { code: 2, out: `Could not record dashboard build: ${String(error)}` };
+    }
     const app = await run(dashboardCargoBuild(vault), desktop);
     if (app === null) {
       return { code: 2, out: "cargo could not be run. Install Rust (see the README requirements) and retry." };
     }
     if (app !== 0) return { code: 1, out: "The dashboard build (cargo build) failed." };
+    try {
+      if (mode.ui !== undefined) markBuild(vault, "desktop", true);
+    } catch (error) {
+      return { code: 2, out: `Could not record dashboard build: ${String(error)}` };
+    }
   }
   const binary = dashboardBinary(vault);
   if (!existsSync(binary)) return { code: 2, out: "The dashboard is not built yet. Run `lares dashboard --build`." };
+  if (mode.ui !== undefined && !currentBuild(vault, "desktop"))
+    return { code: 2, out: "The desktop dashboard build is stale. Run `lares dashboard --build`." };
   if (platform === "darwin" && !options.selfTest) {
     try {
       const name = bundleName(appDisplayName(manifest));
       const current = appLocation(vault, home, name);
       if (options.installApp || current.managed) {
-        const reinstall = options.installApp || options.build;
+        const matches =
+          current.installed !== undefined &&
+          mode.ui !== undefined &&
+          (await installedAppCurrent(current.installed, binary, run));
+        const reinstall = options.installApp || options.build || (mode.ui !== undefined && !matches);
         // Without a reinstall the app keeps the name it was installed under, even if the manifest changed since.
         const path = reinstall
           ? await installMacApp(vault, binary, run, home, name)
