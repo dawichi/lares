@@ -85,7 +85,7 @@ For an interrupted apply, inspect `.git/lares-evolution/plan.json` and compare t
 
 Run `lares reset-app plan` to see modified files and CUSTOM.md feature headings. Preview with `--full`, repeated `--path` or repeated `--feature`, then repeat the selection with `apply` and the appropriate confirmation. Full reset restores locked app files, including LICENSE, and removes declared app additions after review. Declare any other app additions before retrying a full reset. Selective reset leaves other features alone. Reset restores the pinned release without advancing the lock.
 
-## Removal preview (proposed for v0.7.0)
+## Removal preview (v0.7.0)
 
 `lares uninstall --plan --vault <absolute-path> --mode app|detach|demo` is a read-only inventory. The owner selects one vault and one scope. The report distinguishes identified artifacts, preserved items, uncertain ownership and blockers. There is no apply step.
 

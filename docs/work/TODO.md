@@ -1,12 +1,14 @@
 # Work Queue
 
-Last updated: 2026-12-29. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
+Last updated: 2026-12-30. Milestones are in [`../delivery-plan.md`](../delivery-plan.md).
 
 ## Current state
 
-### v0.7.0 work plan (in progress, starting from v0.6.1)
+### v0.7.0 work plan
 
-Keep one release and review each change separately. The installed version stays at v0.6.1 during development. Check off work only with regression evidence.
+Review each change separately against v0.6.1. Check off work only with regression evidence.
+
+[Migration guide](../../migrations/v0.7.0.md): optional `dashboard.ui` ([ADR 0026](../decisions/0026-optional-dashboard.md)), clearer dashboard warnings and one date rule, steadier backup checks and a read-only uninstall preview. Upgrading from v0.6.1 needs terminal confirmation. Both stock modules accept Lares 0.7.x. macOS is supported; Linux and Windows remain experimental.
 
 - [ ] **Reliability.** Distinguish a committed upgrade followed by a dashboard copy failure from an interrupted commit. Report unreadable datasets within the search scope even on zero hits. Keep malformed data out of calculations. Test both outcomes with fixtures.
 - [ ] **Trust and consistency.** Review protection of originals (LARES-118) and sensitive update approval. Distinguish a local commit, a successful backup and a verified restore. Check agenda, views and CLI against the same invalid rows and timezone boundaries. Isolate unreadable folders and rendering failures with visible diagnostics.
