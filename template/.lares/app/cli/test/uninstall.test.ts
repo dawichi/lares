@@ -1,13 +1,30 @@
-import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { hashFile } from "@lares/core";
 import { sha256 } from "../src/lock.ts";
 import { run } from "../src/main.ts";
 
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "lares-uninstall-test-"));
+  cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const vault = join(root, "vault");
   const home = join(root, "home");
   const put = (path: string, value: string) => {
@@ -20,6 +37,20 @@ function fixture() {
 }
 
 const args = (vault: string, mode: string) => ["uninstall", "--plan", "--vault", vault, "--mode", mode, "--json"];
+
+// Every entry below a fixture, without following links: enough to detect a write, a removal or a rewrite.
+function snapshot(path: string): string[] {
+  const stat = lstatSync(path);
+  const entry = `${path} ${stat.mode} ${stat.mtimeMs}`;
+  if (stat.isSymbolicLink()) return [`${entry} -> ${readlinkSync(path)}`];
+  if (!stat.isDirectory()) return [`${entry} ${readFileSync(path, "base64")}`];
+  return [
+    entry,
+    ...readdirSync(path)
+      .sort()
+      .flatMap((name) => snapshot(join(path, name))),
+  ];
+}
 
 test("requires an explicit absolute vault, plan and valid mode", async () => {
   for (const argv of [
@@ -85,4 +116,27 @@ test("detach compares safe framework files without inspecting unsafe paths", asy
   const demo = JSON.parse((await run(args(vault, "demo"), vault, undefined, { HOME: home })).out);
   expect(demo.blocked).toHaveLength(1);
   expect(demo.execution).toBe("unavailable");
+});
+
+test("leaves the vault and home unchanged in every mode, as text and JSON", async () => {
+  const { root, vault, home, put } = fixture();
+  const app = join(home, "Applications/Bound.app");
+  put(
+    join(app, "Contents/Resources/vault.json"),
+    JSON.stringify({ format: "lares-macos-v1", vault: realpathSync(vault) }),
+  );
+  const source = ".lares/app/core/src/file.ts";
+  put(join(vault, source), "local");
+  put(
+    join(vault, ".lares/upstream.lock"),
+    `upstream:\n  repository: test\n  tag: v1\n  commit: abc\nfiles:\n  ${source}: ${hashFile("upstream\n", sha256)}\n`,
+  );
+  symlinkSync(join(vault, source), join(vault, "link.ts"));
+  const before = snapshot(root);
+  for (const mode of ["app", "detach", "demo"]) {
+    for (const argv of [args(vault, mode), args(vault, mode).filter((arg) => arg !== "--json")]) {
+      expect((await run(argv, vault, undefined, { HOME: home })).code).toBe(0);
+      expect(snapshot(root)).toEqual(before);
+    }
+  }
 });
