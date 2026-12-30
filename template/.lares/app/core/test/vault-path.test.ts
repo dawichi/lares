@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
 import { relativeToVault, toVaultPath } from "../src/vault-path.ts";
 
 describe("toVaultPath", () => {
@@ -25,30 +24,6 @@ describe("toVaultPath", () => {
     ["a\0b", "posix"],
   ] as const)("rejects %p (%s)", (raw, style) => {
     expect(toVaultPath(raw, style).ok).toBe(false);
-  });
-
-  test("property: the same segments give the same path in both styles", () => {
-    const segment = fc.stringMatching(/^[a-z0-9_-]{1,8}$/);
-    fc.assert(
-      fc.property(fc.array(segment, { minLength: 1, maxLength: 6 }), (segments) => {
-        expect(toVaultPath(segments.join("/"), "posix")).toEqual(toVaultPath(segments.join("\\"), "win32"));
-      }),
-    );
-  });
-
-  test("property: a result never escapes or starts with a separator", () => {
-    fc.assert(
-      fc.property(fc.string({ unit: fc.constantFrom("a", ".", "/", "\\", ":", "C") }), (raw) => {
-        for (const style of ["posix", "win32"] as const) {
-          const result = toVaultPath(raw, style);
-          if (result.ok) {
-            expect(result.path.startsWith("/")).toBe(false);
-            expect(result.path.split("/")).not.toContain("..");
-            expect(result.path.split("/")).not.toContain("");
-          }
-        }
-      }),
-    );
   });
 });
 

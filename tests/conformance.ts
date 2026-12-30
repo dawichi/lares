@@ -5,6 +5,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { FIXTURES } from "./helpers.ts";
 
 interface Node {
   readonly path: string;
@@ -40,7 +41,7 @@ export interface Suite {
   readonly opens: readonly OpenCase[];
 }
 
-export const SUITE_PATH = join(import.meta.dir, "../../../../../fixtures/conformance/vault-access.json");
+export const SUITE_PATH = join(FIXTURES, "conformance/vault-access.json");
 
 export async function loadSuite(): Promise<Suite> {
   return (await Bun.file(SUITE_PATH).json()) as Suite;

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
 import { isValidDate, isValidDateTime, isValidYearMonth } from "../src/dates.ts";
 import { compareDecimal, formatDecimal, parseDecimal } from "../src/decimal.ts";
 import {
@@ -34,20 +33,6 @@ describe("decimal", () => {
 
   test("equal negative values compare as +0, never -0", () => {
     expect(Object.is(compareDecimal(dec("-1.50"), dec("-1.5")), 0)).toBe(true);
-  });
-
-  test("property: comparison agrees with integer comparison on cents", () => {
-    fc.assert(
-      fc.property(
-        fc.integer({ min: -10_000_000, max: 10_000_000 }),
-        fc.integer({ min: -10_000_000, max: 10_000_000 }),
-        (a, b) => {
-          const fmt = (n: number) =>
-            `${n < 0 ? "-" : ""}${Math.floor(Math.abs(n) / 100)}.${String(Math.abs(n) % 100).padStart(2, "0")}`;
-          expect(compareDecimal(dec(fmt(a)), dec(fmt(b)))).toBe(Math.sign(a - b));
-        },
-      ),
-    );
   });
 });
 

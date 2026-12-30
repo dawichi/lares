@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
 import { parseMarkdown } from "../src/frontmatter.ts";
 import { vaultPath } from "../src/vault-path.ts";
 
@@ -86,14 +85,5 @@ describe("parseMarkdown", () => {
     for (const text of ["# Title\n\n---\n\nMore\n", "Intro\n---\n", "----\nlonger rule\n", "...\nthinking\n", ""]) {
       expect(parseMarkdown(P, text)).toMatchObject({ frontmatter: null, issues: [] });
     }
-  });
-
-  test("property: never throws", () => {
-    fc.assert(
-      fc.property(fc.string(), (text) => {
-        parseMarkdown(P, `---\n${text}\n---\n`);
-        parseMarkdown(P, text);
-      }),
-    );
   });
 });

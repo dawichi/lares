@@ -1,6 +1,6 @@
 /**
- * The dashboard's settings file in web mode (spec/ui.md, Settings): the shared cases (same JSON as the Rust
- * crate), the folder it lives in, and the API: token required, PUT only for settings, nothing in the vault.
+ * The dashboard's settings file in web mode (spec/ui.md, Settings): the rules, the folder
+ * it lives in, and the API: token required, PUT only for settings, nothing in the vault.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import {
@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HIDEABLE_PAGES, SETTINGS_ALLOW, SETTINGS_MAX_BYTES, SETTINGS_MAX_ENTRIES } from "@lares/core";
+import { SETTINGS_ALLOW, SETTINGS_MAX_BYTES, SETTINGS_MAX_ENTRIES } from "@lares/core";
 import { startServer, TOKEN_HEADER } from "../src/serve/server.ts";
 import {
   checkSettings,
@@ -28,7 +28,6 @@ import {
 } from "../src/serve/settings.ts";
 import { fullVault } from "./git-vault.ts";
 
-const SUITE = join(import.meta.dir, "../../../../../fixtures/conformance/settings.json");
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "lares-settings-")));
 const vault = fullVault();
 afterAll(() => {
@@ -37,27 +36,7 @@ afterAll(() => {
 });
 
 describe("settings rules", () => {
-  test("every shared case gives the Rust answer", () => {
-    const suite = JSON.parse(readFileSync(SUITE, "utf8")) as {
-      cases: { name: string; text?: string; repeat?: number; repeatSegment?: number; ok: boolean }[];
-    };
-    const failures = suite.cases.filter((c) => {
-      const text =
-        c.repeat !== undefined
-          ? `{${Array.from({ length: c.repeat }, (_, i) => `"k${i}":"v"`).join(",")}}`
-          : c.repeatSegment !== undefined
-            ? `{"b.0123456789abcdef.start":"areas/${"a".repeat(c.repeatSegment)}"}`
-            : (c.text ?? "");
-      return checkSettings(text).ok !== c.ok;
-    });
-    expect(failures.map((c) => c.name)).toEqual([]);
-    expect(suite.cases.length).toBeGreaterThan(40);
-  });
-
-  test("per-brain keys: the shared cases cover every hideable page, and the limits are the file's", () => {
-    const suite = JSON.parse(readFileSync(SUITE, "utf8")) as { cases: { name: string; text?: string }[] };
-    const all = suite.cases.find((c) => c.name === "every hideable page");
-    expect(all?.text).toBe(`{"b.0123456789abcdef.hide":"${HIDEABLE_PAGES.join(",")}"}`);
+  test("the limits are the file's", () => {
     expect(MAX_SETTINGS_BYTES).toBe(SETTINGS_MAX_BYTES);
     expect(MAX_ENTRIES).toBe(SETTINGS_MAX_ENTRIES);
   });

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
 import { parseFirstTable, splitTableLine } from "../src/registry-table.ts";
 import { vaultPath } from "../src/vault-path.ts";
 
@@ -56,13 +55,5 @@ describe("parseFirstTable", () => {
 
   test("a pipe line without a delimiter row is not a table", () => {
     expect(parseFirstTable(P, "| a | b |\n| c | d |\n").table).toBeNull();
-  });
-
-  test("property: never throws", () => {
-    fc.assert(
-      fc.property(fc.string({ unit: fc.constantFrom("|", "-", ":", "a", " ", "\n", "\\", "`") }), (text) => {
-        parseFirstTable(P, text);
-      }),
-    );
   });
 });

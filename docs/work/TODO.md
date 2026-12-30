@@ -133,7 +133,7 @@ LARES-040 (desktop shell and the Rust read API) and LARES-041 (agenda in core, `
   - docs: J5 in `dashboard.md`, `spec/ui.md`, `vision.md`, Q-019.
 - **Non-goals:** writing anything from the dashboard; sending prompts anywhere; code customization.
 - **Acceptance criteria:**
-  - every path any generated prompt names passes the real pre-write hook, on the demo vault and on a vault with no views (`cli/test/customize.test.ts`);
+  - every path any generated prompt names passes the real pre-write hook, on the demo vault and on a vault with no views (`tests/customize-demo.test.ts`, `cli/test/customize.test.ts`);
   - no prompt mentions `.lares/app` or `CUSTOM.md`; every prompt has the stop instruction;
   - the panel opens with the prompt in both modes (`--self-test`, `selftest:web`).
 - **Verification:** `bun run test`, `bun run selftest:desktop`, `bun run selftest:web`.

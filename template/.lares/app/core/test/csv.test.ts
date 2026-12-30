@@ -1,14 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import fc from "fast-check";
 import { parseCsv, readCsvTable } from "../src/csv.ts";
 import { vaultPath } from "../src/vault-path.ts";
 
 const P = vaultPath("areas/x/data/t.csv");
-
-function serialize(records: string[][]): string {
-  const quote = (field: string) => (/[",\n]/.test(field) || field === "" ? `"${field.replaceAll('"', '""')}"` : field);
-  return `${records.map((r) => r.map(quote).join(",")).join("\n")}\n`;
-}
 
 describe("parseCsv", () => {
   test("parses quotes, doubled quotes, commas and newlines inside quotes", () => {
@@ -49,28 +43,6 @@ describe("parseCsv", () => {
     expect(parseCsv('a,b\n"unclosed,1\n2,3\n')).toMatchObject({ ok: false, line: 2 });
     expect(parseCsv('a,b\n"x"y,1\n')).toMatchObject({ ok: false, line: 2 });
     expect(parseCsv('a,b\nab"c,1\n')).toMatchObject({ ok: false, line: 2 });
-  });
-
-  test("property: serialize → parse round-trips arbitrary records", () => {
-    const field = fc.string({ unit: fc.constantFrom("a", "b", ",", '"', "\n", " ", "é") });
-    fc.assert(
-      fc.property(
-        fc.array(fc.array(field, { minLength: 1, maxLength: 5 }), { minLength: 1, maxLength: 8 }),
-        (records) => {
-          const result = parseCsv(serialize(records));
-          expect(result.ok).toBe(true);
-          if (result.ok) expect(result.records.map((r) => r.fields)).toEqual(records);
-        },
-      ),
-    );
-  });
-
-  test("property: never throws on arbitrary input", () => {
-    fc.assert(
-      fc.property(fc.string(), (text) => {
-        parseCsv(text);
-      }),
-    );
   });
 });
 
