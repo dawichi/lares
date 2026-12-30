@@ -84,7 +84,7 @@ jobs:
           persist-credentials: false
 
       # The runner's rustup installs the toolchain pinned in rust-toolchain.toml (DEP-003). No apt: the path
-      # rules crate is std-only; the full Tauri build is verified locally on macOS until LARES-090.
+      # rules crate is std-only; the full Tauri build runs in the desktop job below.
       - name: Install the pinned Rust toolchain
         run: |
           set -euo pipefail

@@ -23,25 +23,38 @@ if (BIN === undefined) {
 }
 
 const vault = selfTestVault();
-const home = realpathSync(mkdtempSync(join(tmpdir(), "lares-websafe-")));
-const server = startServer({
-  vault: vault.dir,
-  allow: ["."],
-  assets: loadAssets(process.env["LARES_UI_DIST"] ?? join(REPO, "template/.lares/app/desktop/ui/dist")),
-  selfTest: true,
-  // The dashboard's settings file goes to the temporary HOME, never the real config folder.
-  settingsDir: join(home, "settings"),
-});
-const browser = Bun.spawn([BIN, "--web-self-test", server.url], {
-  env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home },
-  stdout: "ignore",
-  stderr: "inherit",
-});
+// Everything that can throw runs inside the `try`, so a failed start also removes the temporary folders.
+let home: string | undefined;
+let server: ReturnType<typeof startServer> | undefined;
+let browser: ReturnType<typeof Bun.spawn> | undefined;
+let timeout: ReturnType<typeof setTimeout> | undefined;
 let code = 1;
 try {
+  home = realpathSync(mkdtempSync(join(tmpdir(), "lares-websafe-")));
+  server = startServer({
+    vault: vault.dir,
+    allow: ["."],
+    assets: loadAssets(process.env["LARES_UI_DIST"] ?? join(REPO, "template/.lares/app/desktop/ui/dist")),
+    selfTest: true,
+    // The dashboard's settings file goes to the temporary HOME, never the real config folder.
+    settingsDir: join(home, "settings"),
+  });
+  browser = Bun.spawn([BIN, "--web-self-test", server.url], {
+    env: { ...process.env, HOME: home, CFFIXED_USER_HOME: home },
+    stdout: "ignore",
+    stderr: "inherit",
+  });
   const checks = await Promise.race([
     server.report,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("no report within 120 s")), 120_000)),
+    // The window stays open after it reports, so an exit normally means no report is coming. One sent just
+    // before the exit may still be arriving, so it gets a second to win the race.
+    browser.exited.then(async (exit): Promise<never> => {
+      await Bun.sleep(1000);
+      throw new Error(`the dashboard exited (code ${exit}) before reporting`);
+    }),
+    new Promise<never>((_, reject) => {
+      timeout = setTimeout(() => reject(new Error("no report within 120 s")), 120_000);
+    }),
   ]);
   for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail.slice(0, 200)}`);
   const failed = checks.filter((c) => !c.ok).length;
@@ -50,10 +63,11 @@ try {
 } catch (error) {
   console.error(`Web-mode self-test failed: ${error instanceof Error ? error.message : String(error)}`);
 } finally {
-  browser.kill();
-  await browser.exited;
-  server.stop();
-  rmSync(home, { recursive: true, force: true });
+  clearTimeout(timeout);
+  browser?.kill();
+  await browser?.exited;
+  server?.stop();
+  if (home !== undefined) rmSync(home, { recursive: true, force: true });
   vault.cleanup();
 }
 process.exit(code);
