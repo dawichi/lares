@@ -16,17 +16,28 @@
  *   version, and for the 0.6 series also its pre-releases, never 0.7).
  *
  * The published release is set up and upgraded without `--ui`, so its vault keeps the legacy dashboard behavior.
+ * Its owner then opts into `dashboard.ui: none` and resets a dashboard file.
  * A second journey (e2e-upgrade-agents-only.ts) upgrades a `dashboard.ui: none` vault made by the working tree.
  *
  * Isolation (maintainer rule): everything happens under one new temporary directory, deleted at the end, with its
  * own HOME, Git config and Bun cache. Tags are created only in a throwaway clone; nothing is pushed.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE_VERSION, compareVersions, parseLock } from "../template/.lares/app/core/src/index.ts";
-import { agentsOnlyUpgrade } from "./e2e-upgrade-agents-only.ts";
+import { agentsOnlyUpgrade, editView, resetView } from "./e2e-upgrade-agents-only.ts";
 import {
   moduleFile,
   moduleProblems,
@@ -47,11 +58,15 @@ const OWN_RULE = "- The owner's own rule: file receipts by month.";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "lares-e2e-upgrade-")));
 const env: Record<string, string> = {
-  PATH: [dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin"].join(":"),
-  TMPDIR: tmpdir(),
+  PATH: [join(root, "traps"), dirname(process.execPath), "/usr/local/bin", "/usr/bin", "/bin"].join(":"),
+  TMPDIR: join(root, "tmp"),
   GIT_CONFIG_NOSYSTEM: "1",
   BUN_INSTALL_CACHE_DIR: join(root, "bun-cache"),
 };
+
+// The OS credential store, the scheduler and notifications: a call by name is recorded and fails.
+const TRAPS = ["security", "secret-tool", "launchctl", "systemctl", "crontab", "osascript"];
+const trapped = join(root, "trapped.log");
 
 function sh(cmd: string[], cwd: string): { code: number; out: string } {
   const r = Bun.spawnSync(cmd, { cwd, env });
@@ -404,9 +419,40 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
   must(["git", "add", "--", statement, LEDGER], vault);
   const committed = sh(["git", "commit", "-q", "-m", "Import a statement"], vault);
   check("the import commits through the upgraded hooks", committed.code === 0, committed.out);
+
+  // 7. The legacy owner opts out of the dashboard in a reviewed change, then resets a dashboard file.
+  const upgraded = must(["git", "rev-parse", "HEAD"], vault).trim();
+  const manifestText = text(".lares/manifest.yaml");
+  const opted = /^dashboard:$/m.test(manifestText)
+    ? manifestText.replace(/^dashboard:$/m, "dashboard:\n  ui: none")
+    : `${manifestText.trimEnd()}\ndashboard:\n  ui: none\n`;
+  writeFileSync(join(vault, ".lares/manifest.yaml"), opted);
+  must(["git", "add", "--", ".lares/manifest.yaml"], vault);
+  const chosen = sh(["git", "commit", "-q", "-m", "No dashboard"], vault);
+  check("the legacy owner can commit dashboard.ui: none", chosen.code === 0, chosen.out);
+  const page = join(vault, ".lares/app/desktop/ui/dist/index.html");
+  const builtAt = statSync(page).mtimeMs;
+  editView(vault, (args) => void must(["git", ...args], vault));
+  resetView({ vault, source: release.clone, run: sh, check });
+  check("the reset built no UI: the old page is as it was", statSync(page).mtimeMs === builtAt);
+  const refused = sh([lares, "serve"], vault);
+  check("`lares serve` is refused", refused.code === 2 && refused.out.includes("dashboard.ui is none"), "");
+  check(
+    "the owner's lines and history are kept",
+    sh(["git", "merge-base", "--is-ancestor", upgraded, "HEAD"], vault).code === 0 &&
+      edited.every((path) => text(path).includes(OWN_RULE)) &&
+      customized.every(({ path }) => text(path).includes(OWNER_NOTE)) &&
+      must(["git", "status", "--porcelain"], vault) === "",
+  );
 }
 
 try {
+  for (const dir of ["traps", "tmp"]) mkdirSync(join(root, dir));
+  for (const name of TRAPS) {
+    writeFileSync(join(root, "traps", name), `#!/bin/sh\necho "${name} $*" >> "${trapped}"\nexit 97\n`, {
+      mode: 0o755,
+    });
+  }
   const releases = lines(must(["git", "tag", "--list", "v*"], REPO))
     .filter((t) => /^v\d+\.\d+\.\d+$/.test(t))
     .sort((a, b) => (newer(a, b) ? 1 : -1));
@@ -419,7 +465,9 @@ try {
   env["GIT_CONFIG_GLOBAL"] = join(root, "gitconfig");
   const release = releaseWorkingTree(latest);
   for (const base of bases) upgradeFrom(base, release);
-  agentsOnlyUpgrade({ root, release: release.clone, tag: release.tag });
+  if (existsSync(trapped))
+    throw new Error(`✗ the credential store or the scheduler was called:\n${readFileSync(trapped, "utf8")}`);
+  await agentsOnlyUpgrade({ root, release: release.clone, tag: release.tag });
   console.log(`\nE2E upgrade: ${bases.join(", ")} → working tree passed, as did the agents-only upgrade.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
