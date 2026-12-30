@@ -143,6 +143,7 @@ export {
   moduleManifestPath,
   moduleOf,
 } from "./modules.ts";
+export { checkRegistries, type RegistryCheck } from "./registry-check.ts";
 export { type ParsedTable, parseFirstTable, splitTableLine, type TableRow } from "./registry-table.ts";
 export * from "./safety/index.ts";
 export { type DatasetDeclaration, loadSchemas, SCHEMA_ROOT, type SchemaSet } from "./schemas.ts";
@@ -175,6 +176,7 @@ export {
 } from "./table-schema.ts";
 export { normalizeText } from "./text.ts";
 export { daysBetween, type IsoDate, type TodayItem, type TodayReport, today } from "./today.ts";
+export { dateInZone, type VaultDay, vaultDay } from "./vault-day.ts";
 export {
   type PathResult,
   type PathStyle,
@@ -253,11 +255,9 @@ export { VIEW_FORMAT, VIEW_GUIDE } from "./view-guide.ts";
 export * from "./view-kinds.ts";
 export { noteFieldValue, noteFolder, viewableNote } from "./view-notes.ts";
 export {
-  checkRegistries,
   MAX_STAT_TILES,
   MAX_VIEW_BADGE,
   type NotesSource,
-  type RegistryCheck,
   STAT_AGGREGATES,
   STAT_TONES,
   type StatAggregate,

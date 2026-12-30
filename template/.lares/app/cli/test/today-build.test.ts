@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { buildCommand, dateInZone, todayCommand } from "../src/today.ts";
+import { buildSnapshot, type VaultPath } from "@lares/core";
+import { buildCommand, resolveDate, todayCommand } from "../src/today.ts";
 import { fullVault, GIT_ENV, git, tempVault, write } from "./git-vault.ts";
 
 const cleanups: (() => void)[] = [];
@@ -42,13 +43,47 @@ function vault(): string {
   return v.dir;
 }
 
+const MANIFEST_SCHEMA = await Bun.file(
+  new URL("../../../schemas/framework/manifest.schema.json", import.meta.url),
+).text();
+
 describe("dates", () => {
-  test("the date follows the vault timezone, not the machine's", () => {
-    const instant = new Date("2026-12-07T23:30:00Z");
-    expect(dateInZone(instant, "UTC")).toBe("2026-12-07");
-    expect(dateInZone(instant, "Asia/Tokyo")).toBe("2026-12-08");
-    expect(dateInZone(instant, "America/Los_Angeles")).toBe("2026-12-07");
-    expect(dateInZone(instant, "Not/AZone")).toBeNull();
+  const now = () => new Date("2026-12-31T23:30:00Z");
+  const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const systemDate = new Intl.DateTimeFormat("en-CA", { timeZone: system }).format(now());
+  const resolved = (manifest: string | undefined, date?: string) => {
+    const files = new Map<VaultPath, string>([
+      [".lares/schemas/framework/manifest.schema.json" as VaultPath, MANIFEST_SCHEMA],
+    ]);
+    if (manifest !== undefined) files.set(".lares/manifest.yaml" as VaultPath, manifest);
+    return resolveDate(buildSnapshot(files), { now, date });
+  };
+  const manifest = (timezone: string, extra = "") =>
+    `lares: 0.7.0\nbun: 1.3.0\nvault:\n  name: Test\n${timezone}modules: []\n${extra}`;
+
+  test("the vault timezone wins over the machine's, also when another manifest key is invalid", () => {
+    for (const extra of ["", "unknown_key: true\n"]) {
+      expect(resolved(manifest("  timezone: Europe/Madrid\n", extra))).toEqual({ date: "2027-01-01" });
+      expect(resolved(manifest("  timezone: America/New_York\n", extra))).toEqual({ date: "2026-12-31" });
+    }
+  });
+
+  test("without a usable vault timezone it follows the system zone and says why", () => {
+    for (const [text, why] of [
+      [undefined, "is not set"],
+      [manifest("  timezone: Not/AZone\n"), '"Not/AZone" is unknown'],
+      [manifest(""), "couldn't be read from the manifest"],
+      ["vault: [\n", "couldn't be read from the manifest"],
+    ] as const) {
+      expect(resolved(text)).toEqual({
+        date: systemDate,
+        note: `The vault timezone ${why}; used the system timezone (${system}).`,
+      });
+    }
+  });
+
+  test("--date comes before any timezone", () => {
+    expect(resolved(manifest("  timezone: Europe/Madrid\n"), "2026-02-01")).toEqual({ date: "2026-02-01" });
   });
 });
 

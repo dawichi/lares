@@ -212,7 +212,15 @@ The UI follows STYLE-001 to STYLE-010 and A11Y-001 to A11Y-006. The design refer
 
 Both entry points open Daily. Existing Agenda hashes keep their meaning. See the [UI contract](../../spec/ui.md) and [recall decision](../decisions/0022-durable-recall.md). Capture, Review with agent and Record outcome prepare text for the owner to send. There is no model connection or direct vault mutation.
 
-The provider rechecks visible windows every minute, on focus, when visibility returns and on manual refresh. It reads through the existing port, reuses an unchanged snapshot and recalculates the date in the vault timezone. A failed refresh retains the last readable snapshot with a warning. A changed item file closes its detail sheet to prevent actions against an old line number.
+The provider rechecks visible windows every minute, on focus, when visibility returns and on manual refresh. It reads through the existing port, reuses an unchanged snapshot and recalculates the date: core's `vaultDay` uses `vault.timezone` when it is a known zone, else the system zone (UTC only if that fails too), as the CLI does. The timezone, and nothing else, is also read from a manifest the schema rejects (`snapshot.timezone`). A refresh never carries over data it could not read, so access taken away removes that data from the page:
+
+- A folder below the root that can't be listed, on the first load or on a later one, is left out with everything under it. A warning above the page names it. The rest of the brain and the date keep refreshing, and the folder returns on the first refresh after access is restored.
+- A file that can't be read is left out and reported in Data issues.
+- If the root can't be listed (or, in web mode, `lares serve` can't be reached), no brain data is shown, only the error, until a later refresh succeeds. The same applies if the snapshot can't be built.
+
+The access layer omits individual entries it can't resolve without reporting them. A folder that can be listed but not traversed therefore looks empty, with no warning.
+
+A changed item file closes its detail sheet to prevent actions against an old line number.
 
 The root private directory is denied by both access layers, even with an explicit prefix. **Hide brain** (Cmd/Ctrl+Shift+H or the sidebar button; "Hide vault" through v0.4.7) replaces the whole interface, including open sheets and, since v0.5.0, the search, the find bar and the page outline, until **Show brain** is selected. It does not lock the machine or clear history.
 

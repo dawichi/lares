@@ -72,6 +72,11 @@ export interface DatasetRecord {
 export interface VaultSnapshot {
   readonly files: readonly VaultPath[];
   readonly manifest: Readonly<Record<string, unknown>> | null;
+  /**
+   * `vault.timezone` as written, also from a manifest the schema rejects (`manifest` is then null): the only value
+   * read from an invalid manifest, so the date doesn't move because of an unrelated mistake. Not checked as a zone.
+   */
+  readonly timezone: string | null;
   readonly schemas: SchemaSet;
   /** Installed module manifests by name. */
   readonly modules: ReadonlyMap<string, ModuleManifest>;
@@ -85,6 +90,13 @@ export interface VaultSnapshot {
 
 function sortedPaths(files: ReadonlyMap<VaultPath, string>): VaultPath[] {
   return [...files.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+function manifestTimezone(text: string | undefined): string | null {
+  const parsed = text === undefined ? undefined : parseYamlMapping(text);
+  const vault = parsed?.ok ? parsed.value["vault"] : undefined;
+  const zone = typeof vault === "object" && vault !== null ? (vault as Record<string, unknown>)["timezone"] : undefined;
+  return typeof zone === "string" ? zone : null;
 }
 
 function readManifest(
@@ -582,6 +594,7 @@ export function buildSnapshot(files: ReadonlyMap<VaultPath, string>): VaultSnaps
   const snapshot: VaultSnapshot = {
     files: paths,
     manifest,
+    timezone: manifestTimezone(files.get(MANIFEST_PATH)),
     schemas,
     modules,
     notes,

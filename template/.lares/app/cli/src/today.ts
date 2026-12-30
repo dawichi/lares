@@ -8,11 +8,13 @@ import {
   buildSnapshot,
   derive,
   isValidDate,
+  MANIFEST_PATH,
   readVaultFiles,
   type TodayItem,
   type TodayReport,
   today,
   type VaultSnapshot,
+  vaultDay,
 } from "@lares/core";
 import { type CommandResult, isVault } from "./doctor.ts";
 import { BunVaultReader } from "./fs-reader.ts";
@@ -26,23 +28,6 @@ export interface DateOptions {
   readonly now?: () => Date;
 }
 
-/** The calendar date at `now` in `timeZone`; null when the zone is unknown. */
-export function dateInZone(now: Date, timeZone: string): string | null {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-      now,
-    );
-  } catch {
-    return null;
-  }
-}
-
-function vaultTimezone(snapshot: VaultSnapshot): string | null {
-  const vault = snapshot.manifest?.["vault"];
-  const zone = typeof vault === "object" && vault !== null ? (vault as Record<string, unknown>)["timezone"] : undefined;
-  return typeof zone === "string" ? zone : null;
-}
-
 /** Resolves the report date: `--date`, else the vault timezone, else the system timezone (with a note). */
 export function resolveDate(
   snapshot: VaultSnapshot,
@@ -54,14 +39,16 @@ export function resolveDate(
       : { error: `--date must be a calendar date (YYYY-MM-DD): ${options.date}` };
   }
   const now = (options.now ?? (() => new Date()))();
-  const zone = vaultTimezone(snapshot);
-  const inZone = zone === null ? null : dateInZone(now, zone);
-  if (inZone !== null) return { date: inZone };
-  const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return {
-    date: dateInZone(now, system) ?? now.toISOString().slice(0, 10),
-    note: `The vault timezone ${zone === null ? "is not set" : `"${zone}" is unknown`}; used the system timezone (${system}).`,
-  };
+  const day = vaultDay(snapshot.timezone, now, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  if (day.source === "vault") return { date: day.date };
+  return { date: day.date, note: `${timezoneProblem(snapshot)}; used the system timezone (${day.zone}).` };
+}
+
+function timezoneProblem(snapshot: VaultSnapshot): string {
+  if (snapshot.timezone !== null) return `The vault timezone "${snapshot.timezone}" is unknown`;
+  return snapshot.issues.some((i) => i.path === MANIFEST_PATH && i.severity === "error")
+    ? "The vault timezone couldn't be read from the manifest"
+    : "The vault timezone is not set";
 }
 
 async function load(vault: string): Promise<VaultSnapshot> {

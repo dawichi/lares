@@ -21,11 +21,26 @@ export class TauriVaultReader implements VaultReader {
    */
   documents: ReadonlySet<string> = new Set();
 
+  /**
+   * The folders the last walk couldn't list. Nothing under them is returned, and the shell names them
+   * (components/IncompleteData.tsx).
+   */
+  missing: readonly string[] = [];
+
   async listFiles(): Promise<readonly VaultPath[]> {
     const files: VaultPath[] = [];
     const documents = new Set<string>();
+    const failed: string[] = [];
     const walk = async (dir: string, sourcesOnly = false): Promise<void> => {
-      const entries = await invoke<Entry[]>("vault_list", { path: dir });
+      let entries: Entry[];
+      try {
+        entries = await invoke<Entry[]>("vault_list", { path: dir });
+      } catch (error) {
+        // Without the root there is nothing to show; any other folder is left out and named in a warning.
+        if (dir === "") throw error;
+        failed.push(dir);
+        return;
+      }
       for (const entry of entries) {
         // The Rust listing omits sources unless a subfolder was explicitly allowed. Only collect
         // document metadata there, never feed source files to the content reader.
@@ -43,6 +58,7 @@ export class TauriVaultReader implements VaultReader {
       }
     };
     await walk("");
+    this.missing = failed.sort();
     this.documents = documents;
     return files;
   }

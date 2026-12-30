@@ -8,6 +8,7 @@ import type { AgendaSource, Recurrence } from "./agenda-annotation.ts";
 import { RECURRENCES } from "./agenda-annotation.ts";
 import { visiblePath, withheld } from "./context.ts";
 import { isValidDate, isValidDateTime } from "./dates.ts";
+import { checkRegistries } from "./registry-check.ts";
 import type { VaultSnapshot } from "./snapshot.ts";
 import type { VaultPath } from "./vault-path.ts";
 
@@ -176,11 +177,7 @@ export function agendaRecords(snapshot: VaultSnapshot): AgendaItem[] {
   };
   // Only errors make a record invalid. A warning (an unknown area icon or color) is cosmetic: the record still counts.
   const invalid = new Set(
-    snapshot.issues
-      .filter(
-        (i) => i.severity === "error" && (i.code === "registry.row-invalid" || i.code === "note.schema-violation"),
-      )
-      .map((i) => (i.code === "registry.row-invalid" ? `${i.path}:${i.line}` : i.path)),
+    snapshot.issues.filter((i) => i.severity === "error" && i.code === "note.schema-violation").map((i) => i.path),
   );
 
   for (const dataset of snapshot.datasets.values()) {
@@ -197,11 +194,14 @@ export function agendaRecords(snapshot: VaultSnapshot): AgendaItem[] {
       add({ key: `${dataset.path}:${row.line}`, source, path: dataset.path, line: row.line, id, values }, specs);
     }
   }
+  const checks = checkRegistries(snapshot);
   for (const registry of snapshot.registries) {
+    const check = checks.get(registry);
+    if (check === undefined || !check.readable) continue;
     const specs = snapshot.schemas.agenda.registries.get(registry.schema);
     if (specs === undefined) continue;
     for (const row of registry.rows) {
-      if (invalid.has(`${registry.path}:${row.line}`)) continue;
+      if (check.invalid.has(row.line)) continue;
       const values = (field: string) => row.cells[field];
       const source = { kind: "registry" as const, name: registry.schema, field: "" };
       const key = `${registry.path}:${row.line}`;

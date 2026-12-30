@@ -1006,8 +1006,44 @@ export function ViewHeader(props: {
   );
 }
 
+/** Keeps one view's render failure in its place; a new snapshot tries again. */
+function ViewBoundary(props: {
+  readonly title: string;
+  readonly snapshot: VaultSnapshot;
+  readonly children: ReactNode;
+}) {
+  return (
+    <ErrorBoundary
+      resetKey={props.snapshot}
+      fallback={(message) => (
+        <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4">
+          <p className="text-sm font-medium text-destructive">The view "{props.title}" couldn't be shown.</p>
+          <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{message}</p>
+        </div>
+      )}
+    >
+      {props.children}
+    </ErrorBoundary>
+  );
+}
+
+type ViewChartProps = {
+  readonly view: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly heading?: boolean;
+  readonly menu?: ReactNode;
+};
+
+export function ViewChart(props: ViewChartProps) {
+  return (
+    <ViewBoundary title={props.view.title} snapshot={props.snapshot}>
+      <ViewCard {...props} />
+    </ViewBoundary>
+  );
+}
+
 /** One view in a card, with its title, source and an optional menu. Stat views are their tiles, without a card. */
-export function ViewChart(props: {
+function ViewCard(props: {
   readonly view: ViewRecord;
   readonly snapshot: VaultSnapshot;
   readonly heading?: boolean;
@@ -1037,18 +1073,28 @@ export function ViewChart(props: {
   );
 }
 
+export function StatTableCard(props: StatTableProps) {
+  return (
+    <ViewBoundary title={props.stat.title} snapshot={props.snapshot}>
+      <StatTableSection {...props} />
+    </ViewBoundary>
+  );
+}
+
+type StatTableProps = {
+  readonly stat: ViewRecord;
+  readonly table: ViewRecord;
+  readonly snapshot: VaultSnapshot;
+  readonly menu?: (view: ViewRecord) => ReactNode;
+};
+
 /**
  * A compact card for a `lares-card` block: the stat's title (with its badge and headline) heads the card, its tiles
  * come first and the table follows as a second section under its own title. It carries the same `data-page-*`
  * attributes as `PageCard` (AreaPageBlocks.tsx), so an area page can draw a card block with this one and keep the
  * page's index and tests as they are. `menu` adds a view's own actions next to its title.
  */
-export function StatTableCard(props: {
-  readonly stat: ViewRecord;
-  readonly table: ViewRecord;
-  readonly snapshot: VaultSnapshot;
-  readonly menu?: (view: ViewRecord) => ReactNode;
-}) {
+function StatTableSection(props: StatTableProps) {
   const heading = useId();
   const tableHeading = useId();
   const { stat, table, snapshot } = props;
@@ -1095,6 +1141,14 @@ export function StatTableCard(props: {
 
 /** A small, recognizable preview of a view for the Views grid. */
 export function ViewThumb(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
+  return (
+    <ViewBoundary title={props.view.title} snapshot={props.snapshot}>
+      <Thumb {...props} />
+    </ViewBoundary>
+  );
+}
+
+function Thumb(props: { readonly view: ViewRecord; readonly snapshot: VaultSnapshot }) {
   const rows = useMemo(() => rowsOf(props.view, props.snapshot), [props.view, props.snapshot]);
   const health = useMemo(() => viewSourceHealth(props.view, props.snapshot), [props.view, props.snapshot]);
   if (rows.length === 0)

@@ -20,6 +20,7 @@ import { href, type Route } from "../router.ts";
 import { useSettings } from "../settings.tsx";
 import { useVault } from "../vault.tsx";
 import { DashboardSearch, forgetSearch, pageShown } from "./DashboardSearch.tsx";
+import { IncompleteData } from "./IncompleteData.tsx";
 import { ICON, NodeIconView } from "./NodeIcon.tsx";
 import { PageOutline } from "./PageOutline.tsx";
 import { SidebarActionHost } from "./SidebarAction.tsx";
@@ -306,11 +307,6 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
         <MobileBar />
         <div className="mx-auto w-full max-w-[1120px] px-4 py-8 sm:px-8 lg:px-10">
           <div className="mb-4 flex flex-wrap items-center justify-end gap-2 text-xs text-muted-foreground">
-            {state.kind === "ready" && state.stale !== undefined && (
-              <span role="alert" className="text-destructive">
-                Refresh failed. Showing the last snapshot.
-              </span>
-            )}
             {state.kind === "ready" && (
               <span>
                 Checked {new Date(state.checked).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
@@ -331,6 +327,7 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
             </Button>
             {state.kind === "ready" && <DashboardSearch />}
           </div>
+          {state.kind === "ready" && <IncompleteData folders={state.missing} />}
           {/* Keyed by the route: a page change drops the previous page's outline and fade at once, so a line never
               points at a block that is gone and the rail never lists the old page until the next scan. */}
           {state.kind === "ready" && <PageOutline key={href(props.route)} />}

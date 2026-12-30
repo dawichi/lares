@@ -1,5 +1,12 @@
 /** Refreshes the vault through the Rust reader and shares the snapshot with every view (read-only). */
-import { buildSnapshot, readVaultFiles, unreadableFiles, type VaultPath, type VaultSnapshot } from "@lares/core";
+import {
+  buildSnapshot,
+  readVaultFiles,
+  unreadableFiles,
+  type VaultPath,
+  type VaultSnapshot,
+  vaultDay,
+} from "@lares/core";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { DESKTOP } from "./ipc.ts";
 import { TauriVaultReader } from "./tauri-reader.ts";
@@ -15,10 +22,11 @@ export type VaultState =
       /** PDF and image files in the brain (paths only, never read): the targets of document chips. */
       readonly documents: ReadonlySet<string>;
       readonly name: string;
-      /** Today in the vault's timezone (manifest.yaml `vault.timezone`). */
+      /** Today in the vault's timezone (manifest.yaml `vault.timezone`), else the system's. */
       readonly today: string;
       readonly checked: number;
-      readonly stale?: string;
+      /** Folders that couldn't be listed: nothing under them is in this state. */
+      readonly missing?: readonly string[];
     };
 
 /** Exported for the built-app checks, which show views over a vault they make up (markdown-rich-self-test.tsx). */
@@ -27,21 +35,18 @@ export const VaultContext = createContext<{ state: VaultState; reload: () => voi
   reload: () => {},
 });
 
-function manifestVault(snapshot: VaultSnapshot): { name: string; timezone: string } {
+function vaultName(snapshot: VaultSnapshot): string {
   const vault = snapshot.manifest?.["vault"] as Record<string, unknown> | undefined;
-  return {
-    name: typeof vault?.["name"] === "string" ? vault["name"] : "Unnamed brain",
-    timezone: typeof vault?.["timezone"] === "string" ? vault["timezone"] : "UTC",
-  };
+  return typeof vault?.["name"] === "string" ? vault["name"] : "Unnamed brain";
 }
 
-/** YYYY-MM-DD in a time zone (the UI may read the clock; core never does). */
-export function todayIn(timezone: string, now = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
-  }
+/** Today for the vault (the UI may read the clock and the system zone; core never does). */
+export function todayFor(
+  snapshot: VaultSnapshot,
+  now: Date,
+  systemZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string {
+  return vaultDay(snapshot.timezone, now, systemZone).date;
 }
 
 /** The previous document set when nothing changed (so links keep their identity), else the new one. */
@@ -60,7 +65,9 @@ function sameUnreadable(before: ReadonlyMap<VaultPath, string>, after: ReadonlyM
 /**
  * Reads the vault and builds its snapshot. One file the reader can't return (not UTF-8, over the size limit, deleted
  * between the listing and the read) never fails the load: it is a `file.unreadable` issue in Data issues, and every
- * other file is shown. Only a failure to list the vault fails it.
+ * other file is shown. A folder that can't be listed is left out and named in `missing`. A vault root that can't be
+ * listed fails the load. The result never carries over data that could not be read this time: `previous` only saves
+ * rebuilding when every file read has the same text.
  */
 export async function loadVault(previous?: VaultState): Promise<VaultState> {
   try {
@@ -74,20 +81,21 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
       [...files].every(([p, t]) => previous.files.get(p) === t) &&
       sameUnreadable(previous.files, files)
     ) {
-      const { timezone } = manifestVault(previous.snapshot);
       return {
         kind: "ready",
         name: previous.name,
         files: previous.files,
         documents,
+        missing: reader.missing,
         snapshot: previous.snapshot,
-        today: todayIn(timezone, now),
+        today: todayFor(previous.snapshot, now),
         checked: now.getTime(),
       };
     }
     const snapshot = buildSnapshot(files);
-    const { name, timezone } = manifestVault(snapshot);
-    return { kind: "ready", snapshot, files, documents, name, today: todayIn(timezone, now), checked: now.getTime() };
+    const name = vaultName(snapshot);
+    const today = todayFor(snapshot, now);
+    return { kind: "ready", snapshot, files, documents, missing: reader.missing, name, today, checked: now.getTime() };
   } catch (error) {
     return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
   }
@@ -100,12 +108,11 @@ export function VaultProvider({ children }: { readonly children: ReactNode }) {
   const reload = useCallback(() => {
     if (busy.current) return;
     busy.current = true;
-    const previous = last.current;
-    void loadVault(previous)
+    void loadVault(last.current)
       .then((next) => {
-        last.current =
-          next.kind === "failed" && previous.kind === "ready" ? { ...previous, stale: next.message } : next;
-        setState(last.current);
+        // A failed refresh replaces the snapshot too: access may have been taken away.
+        last.current = next;
+        setState(next);
       })
       .finally(() => {
         busy.current = false;

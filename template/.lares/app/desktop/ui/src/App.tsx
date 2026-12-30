@@ -45,13 +45,16 @@ function Page() {
 
   return (
     <Shell route={route}>
-      <ErrorBoundary resetKey={window.location.hash} fallback={(message) => <Failed message={message} />}>
+      <ErrorBoundary
+        resetKey={window.location.hash}
+        fallback={(message) => <Failed what="This page couldn't be shown." message={message} />}
+      >
         {route.view === "settings" ? (
           <SettingsPage />
         ) : state.kind === "loading" ? (
           <Loading />
         ) : state.kind === "failed" ? (
-          <Failed message={state.message} />
+          <Failed what="Your brain can't be read, so nothing from it is shown." message={state.message} />
         ) : route.view === "daily" ? (
           <Daily state={state} />
         ) : route.view === "knowledge" ? (

@@ -2,6 +2,7 @@ import { effectivePreferences } from "@lares/core";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
+import { RootBoundary } from "./components/RootBoundary.tsx";
 import { DESKTOP, invoke, type LaunchInfo } from "./ipc.ts";
 import { selfTestScope } from "./self-test-scope.ts";
 import { applyDocumentPreferences, EMPTY_SETTINGS, loadLocalSettings } from "./settings.tsx";
@@ -17,7 +18,9 @@ const render = () => {
   if (root === null) return;
   createRoot(root).render(
     <StrictMode>
-      <App settings={settings} brainScope={info?.brainScope ?? null} />
+      <RootBoundary>
+        <App settings={settings} brainScope={info?.brainScope ?? null} />
+      </RootBoundary>
     </StrictMode>,
   );
 };
