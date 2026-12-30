@@ -126,6 +126,7 @@ Lares restores the snapshot it just made into a new private temporary folder out
 
 - **Files changed after the snapshot started** (vault modification time) can't be compared. They are counted and reported, not treated as failures, so a backup made while the user or an agent is working still verifies.
 - **A file deleted since the snapshot** is not a failure.
+- **A file that disappears or changes type while the vault is being read** (a Git lock, a turn's temporary index, a renamed note) is never just skipped: the whole tree is read again, up to 5 times. If it never reads whole, or a file can't be read for another reason, the verification fails like a mismatch and nothing is recorded as verified. Run `lares backup check` again when nothing is writing to the vault.
 - **A mismatch is retried once** with a fresh backup, in case a file was renamed during the run. If the retry also mismatches, the verification fails: it is recorded, and with `--notify` it notifies.
 
 ## Status and `doctor`
@@ -136,6 +137,8 @@ Each run writes `.lares/state/backup-status.json`. Per target, it records the re
 - the last verified restore;
 - the last maintenance;
 - the last error, with its step and message.
+
+Commands that overlap (the scheduled run and a manual check) don't overwrite each other: each target's result is merged into the file as it is then, and the later time wins for each value. `.lares/state/backup-status.lock` is held only for that read and write, not while Restic runs, so an interrupted backup doesn't leave it behind in normal use. If it stays held, the command fails, says the result was not recorded and leaves the file as it was; delete the lock once no `lares backup` is running for the vault. An overlapping command that finds the Restic repository locked still records that as its own failure.
 
 Times count only for the repository they were recorded for. A target whose address in `manifest.yaml` differs from the recorded one, a status written before addresses were recorded, or a repository whose ID changed (another repository under the old name, or one created again at the same address) starts over: no backup, no verified restore, maintenance due. `lares backup init` resets the target's times the same way, and `lares backup run` and `check` compare the ID before every backup.
 
@@ -182,7 +185,15 @@ On a new machine (or after a disk loss), with the target's password from your pa
    ```
 
    Snapshots hold the vault's contents at their root, `.git/` included. Not restored, because backups exclude them: `derived/`, `.lares/state/`, `node_modules/` and desktop build output.
-3. Reinstall the vault's dependencies from its lockfile:
+3. Reinstall the vault's dependencies from its lockfile. Check `dashboard.ui` in the restored `.lares/manifest.yaml` and run the matching command.
+
+   With `dashboard.ui: none`, only the CLI and core packages (the unfiltered command would also install the dashboard's):
+
+   ```sh
+   cd ~/<vault>/.lares/app && bun install --frozen-lockfile --filter @lares/cli --filter @lares/core
+   ```
+
+   With `desktop`, `web`, or no `dashboard.ui` (a vault from before the setting):
 
    ```sh
    cd ~/<vault>/.lares/app && bun install --frozen-lockfile
@@ -201,6 +212,8 @@ The `lares` command on `PATH` is a launcher that `/setup` writes, outside the va
 
 | Failure | Detection | Response |
 |---|---|---|
+| Repository locked by another Restic process (two checks at once, another tool) | Run error and notification; `backup.failing` | Wait for the other process to finish and run the command again. Lares doesn't record or show who holds the lock. Lares never removes a lock. If it persists for over 30 minutes and no Restic is running on any machine that uses the repository, `restic -r <repository> unlock` removes stale locks |
+| Vault files keep changing while the test restore is compared | Run error and notification; `backup.failing` | Run `lares backup check` again when nothing is writing to the vault |
 | Target unreachable | Run error and notification; `backup.failing`, then `backup.stale` | Fix the target; the other targets still provide coverage |
 | Repository corruption | Monthly `check` and test restore | Restore from another target; re-initialize the target |
 | Lost password | Can't open the repository | That target is unrecoverable. This is why paper copies and several targets exist |

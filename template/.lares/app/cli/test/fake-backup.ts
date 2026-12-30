@@ -61,6 +61,8 @@ export interface FakeRestic {
   corruptTimes: number;
   /** Next `backup` fails with this message. */
   failBackup?: string | undefined;
+  /** This command finds the repository locked by another process. */
+  locked?: string;
   version: string;
 }
 
@@ -94,6 +96,16 @@ export function fakeRestic(store: ReturnType<typeof fakeStore>): FakeRestic {
       }
       if (repo === undefined) return { code: 10, stdout: "", stderr: "Fatal: repository does not exist" };
       if (password !== repo.password) return { code: 12, stdout: "", stderr: "Fatal: wrong password or no key found" };
+      if (command === fake.locked) {
+        // What Restic 0.20.0 prints, with its exit code 11.
+        const stderr = [
+          "unable to create lock in backend: repository is already locked exclusively by PID 41 on host by robin (UID 1, GID 1)",
+          "lock was created at 2026-12-07 12:00:00 (1s ago)",
+          "storage ID 0123abcd",
+          "the `unlock` command can be used to remove stale locks",
+        ].join("\n");
+        return { code: 11, stdout: "", stderr };
+      }
       switch (command) {
         case "cat":
           return { code: 0, stdout: JSON.stringify({ version: 2, id: repo.id }), stderr: "" };

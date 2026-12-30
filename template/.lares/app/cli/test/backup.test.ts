@@ -2,11 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -418,6 +420,156 @@ describe("lares backup run and check", () => {
     t.restic.corruptTimes = 1;
     expect((await t.cmd("run")).code).toBe(0);
     expect(t.restic.repos.get(t.repo)?.snapshots.length).toBe(2);
+  });
+
+  /** Deps whose stat of the vault's notes/a.md first runs `change`, between the listing and the stat. */
+  const changingUnderRead = (t: ReturnType<typeof setup>, change: (path: string) => void): BackupDeps => ({
+    ...t.deps,
+    lstat: (path) => {
+      if (path === join(t.vault, "notes/a.md")) change(path);
+      return lstatSync(path);
+    },
+  });
+  const vanished = (path: string) => {
+    throw Object.assign(new Error("gone"), { code: "ENOENT", path });
+  };
+
+  test("a file that vanishes while the vault is read makes the check read the whole tree again", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    let reads = 0;
+    const deps = changingUnderRead(t, () => {
+      if (++reads === 1) vanished("");
+    });
+    const result = await backup(t.vault, { sub: "check" }, deps, t.vault);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("test restore matches the vault");
+    expect(reads).toBe(2); // read again, not compared without it
+    expect(t.status()?.targets["usb"]?.lastVerified).toBeDefined();
+  });
+
+  test("a note renamed mid-read is not skipped: the new name is compared after a fresh backup", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    let renamed = false;
+    const deps = changingUnderRead(t, (path) => {
+      renameSync(path, join(t.vault, "notes/b.md"));
+      renamed = true;
+    });
+    const result = await backup(t.vault, { sub: "check" }, deps, t.vault);
+    expect(renamed).toBe(true);
+    expect(result.code).toBe(0);
+    expect(t.restic.repos.get(t.repo)?.snapshots).toHaveLength(2);
+  });
+
+  test("a tree that never reads whole is a recorded, notified failure, never a verification", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const result = await backup(t.vault, { sub: "run", notify: true }, changingUnderRead(t, vanished), t.vault);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("test restore failed: files kept changing while they were read");
+    expect(result.out).toContain("notes/a.md");
+    const status = t.status()?.targets["usb"];
+    expect(status?.lastVerified).toBeUndefined();
+    expect(status?.lastMaintenance).toBeUndefined();
+    expect(status?.lastError?.step).toBe("test restore");
+    expect(t.notifications).toHaveLength(1);
+    for (const dir of t.temps) expect(existsSync(dir)).toBe(false);
+  });
+
+  test("another read error fails the verification at once, with its code", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const deps = changingUnderRead(t, (path) => {
+      throw Object.assign(new Error("denied"), { code: "EACCES", path });
+    });
+    const result = await backup(t.vault, { sub: "check" }, deps, t.vault);
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("couldn't read notes/a.md (EACCES). Nothing was verified.");
+    expect(t.status()?.targets["usb"]?.lastVerified).toBeUndefined();
+  });
+
+  test("a locked repository says to wait and retry, and never removes the lock", async () => {
+    for (const command of ["check", "backup", "cat"]) {
+      const t = setup();
+      await t.cmd("init", { target: "usb", repository: t.repo });
+      t.restic.locked = command;
+      const result = await t.cmd("check");
+      expect(result.code).toBe(1);
+      expect(result.out).toContain("repository is already locked");
+      expect(result.out).toContain("wait for it to finish, then run this command again");
+      expect(result.out).toContain("Don't remove the lock of a running process");
+      expect(t.status()?.targets["usb"]?.lastError?.message).toContain("already locked");
+      // Restic names the holder's process, computer and user; none of it is shown or kept.
+      expect(`${result.out}\n${readFileSync(join(t.vault, BACKUP_STATUS_PATH), "utf8")}`).not.toMatch(
+        /PID|robin|UID|GID|on host/,
+      );
+      expect(t.status()?.targets["usb"]?.lastVerified).toBeUndefined();
+      expect(t.restic.calls.map((c) => c.cmd[3])).not.toContain("unlock");
+    }
+  });
+
+  /** Runs `during` once, when the next `restic check` starts: another command finishing while this one runs. */
+  const overlapping = (t: ReturnType<typeof setup>, during: () => Promise<void>): BackupDeps => {
+    let done = false;
+    return {
+      ...t.deps,
+      run: async (cmd, options) => {
+        if (!done && cmd[3] === "check") {
+          done = true;
+          await during();
+        }
+        return t.restic.run(cmd, options);
+      },
+    };
+  };
+
+  test("a run that finishes last keeps an overlapping check's later error", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const deps = overlapping(t, async () => {
+      t.advance(1000);
+      t.restic.failBackup = "Fatal: disk full";
+      expect((await t.cmd("check")).code).toBe(1);
+      t.restic.failBackup = undefined;
+    });
+    expect((await backup(t.vault, { sub: "check" }, deps, t.vault)).code).toBe(0);
+    const status = t.status()?.targets["usb"];
+    expect(status?.lastError?.message).toContain("disk full");
+    expect(status?.lastSuccess).toBeDefined();
+    expect(status?.lastVerified).toBeDefined();
+  });
+
+  test("a run that fails last keeps an overlapping check's success", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const deps = overlapping(t, async () => {
+      expect((await t.cmd("check")).code).toBe(0);
+      t.advance(1000);
+      t.restic.locked = "check";
+    });
+    expect((await backup(t.vault, { sub: "check" }, deps, t.vault)).code).toBe(1);
+    const status = t.status()?.targets["usb"];
+    expect(status?.lastVerified).toBeDefined();
+    expect(status?.lastMaintenance).toBeUndefined();
+    expect(status?.lastError?.step).toBe("restic check");
+  });
+
+  test("a status lock that is left behind is reported without identities and nothing is overwritten", async () => {
+    const t = setup();
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const before = readFileSync(join(t.vault, BACKUP_STATUS_PATH), "utf8");
+    // A holder that is gone, on this computer: reported at once instead of waited for.
+    write(t.vault, ".lares/state/backup-status.lock", `2147483646\n${hostname()}\n2026-12-07T12:00:00.000Z\n`);
+    const result = await t.cmd("check", { notify: true });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("usb: the result was not recorded");
+    expect(result.out).not.toContain(hostname());
+    expect(result.out).not.toContain("2147483646");
+    expect(readFileSync(join(t.vault, BACKUP_STATUS_PATH), "utf8")).toBe(before);
+    expect(t.notifications).toHaveLength(1);
+    expect(t.notifications[0]).not.toContain(hostname());
+    expect(existsSync(join(t.vault, ".lares/state/backup-status.lock"))).toBe(true);
   });
 
   test("a failed backup is recorded, notifies, and keeps the last success", async () => {

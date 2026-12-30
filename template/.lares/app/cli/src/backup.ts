@@ -80,6 +80,7 @@ import type { CredentialStore } from "./credentials.ts";
 import { type CommandResult, isVault } from "./doctor.ts";
 import { sha256 } from "./lock.ts";
 import { ChildControl, type ChildHandle, type Runner } from "./process.ts";
+import { VaultLockBusy, withVaultLock } from "./vault-lock.ts";
 
 export interface BackupDeps {
   /** Runs Restic and the credential/notification tools. */
@@ -92,6 +93,8 @@ export interface BackupDeps {
   readonly now: () => number;
   /** Creates a new private (0700) temporary folder outside the vault. */
   readonly makeTempDir: () => string;
+  /** Stats the vault's entries for the test restore. Tests inject it to change the tree mid-read. */
+  readonly lstat?: Lstat;
   /** The parent environment; RESTIC_* variables are removed before Restic runs. */
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
@@ -195,6 +198,53 @@ function writeStatus(root: string, status: BackupStatus): void {
   renameSync(`${path}.tmp`, path);
 }
 
+/** What one run learned about a target: the repository it opened (if it did) and the times it produced. */
+interface TargetChange {
+  readonly target: BackupTarget;
+  readonly repositoryId: string | null;
+  readonly patch: Partial<TargetStatus>;
+}
+
+const newer = (next: string | undefined, current: string | undefined): next is string =>
+  next !== undefined && (current === undefined || Date.parse(next) >= Date.parse(current));
+
+/** `status` with a run's change merged in: for each result, the later time wins. */
+function mergeTargetChange(status: BackupStatus, change: TargetChange): BackupStatus {
+  const { target, repositoryId, patch } = change;
+  const bound = repositoryId === null ? status : bindTargetStatus(status, target, repositoryId);
+  const current = bound.targets[target.name];
+  const { lastSuccess, lastSnapshot, lastVerified, lastMaintenance, lastError } = patch;
+  return updateTargetStatus(bound, target.name, {
+    ...(newer(lastSuccess, current?.lastSuccess) && lastSnapshot !== undefined ? { lastSuccess, lastSnapshot } : {}),
+    ...(newer(lastVerified, current?.lastVerified) ? { lastVerified } : {}),
+    ...(newer(lastMaintenance, current?.lastMaintenance) ? { lastMaintenance } : {}),
+    ...(lastError !== undefined && newer(lastError.at, current?.lastError?.at) ? { lastError } : {}),
+  });
+}
+
+const STATUS_LOCK = "backup-status";
+
+/**
+ * Adds a change to the status file as it is now, not as this run first read it, so overlapping backup commands
+ * keep each other's results. The lock covers only the read and the write, never a Restic run. Returns why nothing
+ * was written, without the lock holder's process or computer: the text can end up in the scheduler's log.
+ */
+async function recordStatus(root: string, change: TargetChange): Promise<string | null> {
+  try {
+    await withVaultLock(
+      root,
+      STATUS_LOCK,
+      async () => writeStatus(root, mergeTargetChange(readStatus(root) ?? EMPTY_STATUS, change)),
+      { timeoutMs: 10_000 },
+    );
+    return null;
+  } catch (error) {
+    if (!(error instanceof VaultLockBusy)) throw error;
+    const lock = `.lares/state/${STATUS_LOCK}.lock`;
+    return `${change.target.name}: the result was not recorded, because ${lock} is held. Run the command again; if no \`lares backup\` is running for this vault, delete ${lock} first.`;
+  }
+}
+
 /** The parent environment without any RESTIC_* variable except the cache folder. */
 export function resticEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -218,6 +268,19 @@ function resticError(stderr: string, fallback: string): string {
     .filter((l) => l !== "");
   const fatal = lines.find((l) => l.startsWith("Fatal:"));
   return (fatal ?? lines.at(-1) ?? fallback).slice(0, 300);
+}
+
+/** Restic's exit code when another process holds a conflicting lock on the repository. */
+const RESTIC_LOCKED = 11;
+
+/** Why a Restic command failed. A locked repository gets what to do about it, not Restic's last line alone. */
+function resticFailure(out: { code: number; stderr: string } | null, fallback: string): string {
+  const stderr = out?.stderr ?? "";
+  if (out?.code !== RESTIC_LOCKED && !stderr.includes("repository is already locked")) {
+    return resticError(stderr, fallback);
+  }
+  // Restic's own line names the holder's process, computer and user: it goes into no status file or log.
+  return `repository is already locked. Another Restic process, such as a second \`lares backup\`, may be using it: wait for it to finish, then run this command again. Don't remove the lock of a running process. If this persists for over 30 minutes and no Restic is running on any machine that uses this repository, \`restic -r <repository> unlock\` removes stale locks.`;
 }
 
 class Restic {
@@ -389,11 +452,11 @@ export async function backupInit(
     }
     const init = await restic.exec(target, ["init"], { stdinPassword: password, timeoutMs: SHORT_MS });
     if (init === null || init.code !== 0) {
-      return { code: 1, out: `restic init failed: ${resticError(init?.stderr ?? "", "no output")}` };
+      return { code: 1, out: `restic init failed: ${resticFailure(init, "no output")}` };
     }
     created = true;
   } else if (probe.code !== 0) {
-    return { code: 1, out: `Can't open ${repository}: ${resticError(probe.stderr, `restic exit ${probe.code}`)}` };
+    return { code: 1, out: `Can't open ${repository}: ${resticFailure(probe, `restic exit ${probe.code}`)}` };
   }
 
   // The repository's own entry: never another vault's, even one with the same name and target name (#10).
@@ -410,7 +473,7 @@ export async function backupInit(
   if (check === null || check.code !== 0) {
     return {
       code: 1,
-      out: `The password was saved in the ${deps.store.label}, but Restic can't read it back: ${resticError(check?.stderr ?? "", "no output")}`,
+      out: `The password was saved in the ${deps.store.label}, but Restic can't read it back: ${resticFailure(check, "no output")}`,
     };
   }
 
@@ -423,10 +486,11 @@ export async function backupInit(
     writeFileSync(join(vault.root, MANIFEST_PATH), edited.text);
   }
   // Times recorded for another repository under this name don't carry over: this one starts unverified.
-  writeStatus(vault.root, bindTargetStatus(readStatus(vault.root) ?? EMPTY_STATUS, target, repositoryId));
+  const unrecorded = await recordStatus(vault.root, { target, repositoryId, patch: {} });
   return {
     code: 0,
     out: [
+      ...(unrecorded === null ? [] : [unrecorded]),
       `${created ? "Created" : reconnect ? "Reconnected" : "Connected"} the "${name}" backup target: ${repository}`,
       `The password is in the ${deps.store.label} (account ${account}). Keep it in your password manager and on paper too:`,
       "without it this backup can't be restored.",
@@ -444,15 +508,17 @@ export async function backupInit(
 // ---------------------------------------------------------------------------------------------------------------
 // The vault tree, for the restore comparison.
 
+type Lstat = (path: string) => { readonly mode: number; readonly mtimeMs: number };
+
 /** Files and symlinks under `root` (vault-relative, forward slashes), skipping excluded paths. */
-export function readTree(root: string, platform: Platform): Map<string, TreeEntry> {
+export function readTree(root: string, platform: Platform, lstat: Lstat = lstatSync): Map<string, TreeEntry> {
   const entries = new Map<string, TreeEntry>();
   const walk = (rel: string) => {
     for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
       const path = rel === "" ? entry.name : `${rel}/${entry.name}`;
       if (isBackupExcluded(path)) continue;
       const full = join(root, path);
-      const stat = lstatSync(full);
+      const stat = lstat(full);
       if (entry.isSymbolicLink()) {
         entries.set(path, { kind: "symlink", target: readlinkSync(full), mtimeMs: stat.mtimeMs });
       } else if (entry.isDirectory()) {
@@ -466,6 +532,31 @@ export function readTree(root: string, platform: Platform): Map<string, TreeEntr
   };
   walk("");
   return entries;
+}
+
+/** How often the vault is read again when an entry disappears or changes type under the walk. */
+const TREE_READS = 5;
+const CHANGED_UNDER_READ = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EINVAL"]);
+
+/**
+ * The whole tree, or why it could not be read. An entry that goes away mid-walk (a lock or temporary file, a
+ * renamed note) may mean another one was missed, so nothing is skipped: the tree is read again from the start,
+ * and a tree that never reads whole is a failure, never a partial result.
+ */
+function readWholeTree(root: string, platform: Platform, lstat?: Lstat): Map<string, TreeEntry> | string {
+  for (let read = 1; ; read++) {
+    try {
+      return readTree(root, platform, lstat);
+    } catch (error) {
+      const { code, path } = error as NodeJS.ErrnoException;
+      if (code === undefined) throw error;
+      const where = path === undefined ? "" : ` ${relative(root, path)}`;
+      if (!CHANGED_UNDER_READ.has(code)) return `couldn't read${where} (${code}). Nothing was verified.`;
+      if (read === TREE_READS) {
+        return `files kept changing while they were read (last:${where}), so nothing was verified. Run \`lares backup check\` again when nothing is writing to the vault.`;
+      }
+    }
+  }
 }
 
 interface StepFailure {
@@ -490,7 +581,7 @@ async function backupOnce(restic: Restic, target: BackupTarget, vault: Vault, pl
   ]);
   if (out === null) return { step: "backup", message: "Restic could not be run or timed out." } satisfies StepFailure;
   // Exit 3: some files could not be read. The snapshot is incomplete, so it does not count.
-  if (out.code !== 0) return { step: "backup", message: resticError(out.stderr, `restic exit ${out.code}`) };
+  if (out.code !== 0) return { step: "backup", message: resticFailure(out, `restic exit ${out.code}`) };
   for (const line of out.stdout.split("\n").reverse()) {
     try {
       const msg = JSON.parse(line) as { message_type?: string; snapshot_id?: string; backup_start?: string };
@@ -836,9 +927,13 @@ async function verifySnapshot(
     });
     if (guard.interrupted) return await untilSignalEnds();
     if (out === null || out.code !== 0) {
-      return { step: "test restore", message: resticError(out?.stderr ?? "", "Restic could not be run.") };
+      return { step: "test restore", message: resticFailure(out, "Restic could not be run.") };
     }
-    const result = compareRestore(readTree(vault.root, deps.platform), readTree(into, deps.platform), snapshot.startMs);
+    const live = readWholeTree(vault.root, deps.platform, deps.lstat);
+    if (typeof live === "string") return { step: "test restore", message: live };
+    const restored = readWholeTree(into, deps.platform);
+    if (typeof restored === "string") return { step: "test restore", message: restored };
+    const result = compareRestore(live, restored, snapshot.startMs);
     if (result.mismatches.length > 0) {
       const shown = result.mismatches.slice(0, 5).join(", ");
       const more = result.mismatches.length > 5 ? ` and ${result.mismatches.length - 5} more` : "";
@@ -856,7 +951,7 @@ async function verifySnapshot(
 
 interface TargetOutcome {
   readonly lines: string[];
-  readonly status: BackupStatus;
+  readonly change: TargetChange;
   readonly failed: boolean;
 }
 
@@ -871,13 +966,17 @@ async function runTarget(
 ): Promise<TargetOutcome> {
   const lines: string[] = [];
   const iso = () => new Date(deps.now()).toISOString();
-  const fail = (f: StepFailure, current: BackupStatus): TargetOutcome => {
+  let openedId: string | null = null;
+  let patch: Partial<TargetStatus> = {};
+  const outcome = (failed: boolean): TargetOutcome => ({
+    lines,
+    failed,
+    change: { target, repositoryId: openedId, patch },
+  });
+  const fail = (f: StepFailure): TargetOutcome => {
     lines.push(`✗ ${target.name}: ${f.step} failed: ${f.message}`);
-    return {
-      lines,
-      failed: true,
-      status: updateTargetStatus(current, target.name, { lastError: { at: iso(), ...f } }),
-    };
+    patch = { ...patch, lastError: { at: iso(), ...f } };
+    return outcome(true);
   };
 
   // Which repository answers at this address: times recorded for another one don't count.
@@ -904,17 +1003,17 @@ async function runTarget(
   }
   const repositoryId = config?.code === 0 ? repositoryIdOf(config.stdout) : null;
   if (config === null || repositoryId === null) {
-    const message = config === null ? "Restic could not be run or timed out." : resticError(config.stderr, "no output");
-    return fail({ step: "open repository", message: `${message}${passwordHint}` }, status);
+    const message = config === null ? "Restic could not be run or timed out." : resticFailure(config, "no output");
+    return fail({ step: "open repository", message: `${message}${passwordHint}` });
   }
-  status = bindTargetStatus(status, target, repositoryId);
+  openedId = repositoryId;
+  const previous: TargetStatus | undefined = targetStatus(bindTargetStatus(status, target, repositoryId), target);
 
   let snapshot = await backupOnce(restic, target, vault, deps.platform);
-  if (isFailure(snapshot)) return fail(snapshot, status);
-  status = updateTargetStatus(status, target.name, { lastSuccess: iso(), lastSnapshot: snapshot.id });
+  if (isFailure(snapshot)) return fail(snapshot);
+  patch = { lastSuccess: iso(), lastSnapshot: snapshot.id };
   lines.push(`✓ ${target.name}: snapshot ${snapshot.id.slice(0, 8)}`);
 
-  const previous: TargetStatus | undefined = targetStatus(status, target);
   const maintain = mode === "run" && maintenanceDue(previous, deps.now());
   if (maintain) {
     const forget = await restic.exec(target, [
@@ -931,13 +1030,13 @@ async function runTarget(
       "--quiet",
     ]);
     if (forget === null || forget.code !== 0) {
-      return fail({ step: "forget --prune", message: resticError(forget?.stderr ?? "", "no output") }, status);
+      return fail({ step: "forget --prune", message: resticFailure(forget, "no output") });
     }
   }
   if (maintain || mode === "check") {
     const check = await restic.exec(target, ["check", `--read-data-subset=${CHECK_SUBSET}`, "--quiet"]);
     if (check === null || check.code !== 0) {
-      return fail({ step: "restic check", message: resticError(check?.stderr ?? "", "no output") }, status);
+      return fail({ step: "restic check", message: resticFailure(check, "no output") });
     }
     lines.push(`✓ ${target.name}: repository check (${CHECK_SUBSET} of the data read)`);
   }
@@ -946,21 +1045,18 @@ async function runTarget(
     if ("step" in verified) {
       // A file renamed while the backup ran can look like a mismatch: back up once more and compare again.
       const again = await backupOnce(restic, target, vault, deps.platform);
-      if (isFailure(again)) return fail(again, status);
+      if (isFailure(again)) return fail(again);
       snapshot = again;
-      status = updateTargetStatus(status, target.name, { lastSuccess: iso(), lastSnapshot: snapshot.id });
+      patch = { lastSuccess: iso(), lastSnapshot: snapshot.id };
       verified = await verifySnapshot(restic, target, vault, snapshot, deps, notes);
     }
-    if ("step" in verified) return fail(verified, status);
-    status = updateTargetStatus(status, target.name, {
-      lastVerified: iso(),
-      ...(maintain ? { lastMaintenance: iso() } : {}),
-    });
+    if ("step" in verified) return fail(verified);
+    patch = { ...patch, lastVerified: iso(), ...(maintain ? { lastMaintenance: iso() } : {}) };
     const skipped =
       verified.changedSince > 0 ? `; ${verified.changedSince} changed during the backup, not compared` : "";
     lines.push(`✓ ${target.name}: test restore matches the vault (${verified.compared} files${skipped})`);
   }
-  return { lines, status, failed: false };
+  return outcome(false);
 }
 
 async function runTargets(vaultArg: string, args: BackupArgs, deps: BackupDeps, mode: "run" | "check") {
@@ -977,17 +1073,18 @@ async function runTargets(vaultArg: string, args: BackupArgs, deps: BackupDeps, 
       await deps.notify("Lares backup", `Backup of ${vault.name} failed: Restic is not available.`);
     return bin;
   }
-  let status = readStatus(vault.root) ?? { version: 1 as const, targets: {} };
+  // Only decides what is due; results are merged into the file as it is when each target finishes.
+  const status = readStatus(vault.root) ?? EMPTY_STATUS;
   const restic = new Restic(deps, bin, vault);
   const lines: string[] = [];
   const failed: string[] = [];
   const notes = new Set<string>();
   for (const target of targets) {
     const outcome = await runTarget(restic, target, vault, status, deps, mode, notes);
-    status = outcome.status;
-    writeStatus(vault.root, status);
     lines.push(...outcome.lines);
-    if (outcome.failed) failed.push(target.name);
+    const unrecorded = await recordStatus(vault.root, outcome.change);
+    if (unrecorded !== null) lines.push(`✗ ${unrecorded}`);
+    if (outcome.failed || unrecorded !== null) failed.push(target.name);
   }
   lines.push(...notes);
   if (failed.length > 0 && args.notify === true) {
