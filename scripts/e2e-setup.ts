@@ -12,6 +12,7 @@
  *   directory. The password is kept by a test file store (0600, outside the vault), never by the OS credential
  *   store; nothing is scheduled or notified. Other RESTIC_* variables are ignored. A backup counts only after
  *   an independent restore matches the vault byte for byte.
+ * - The agents-only journey (`--ui none`) has its own HOME and an empty package cache: e2e-setup-agents-only.ts.
  */
 import {
   cpSync,
@@ -35,6 +36,7 @@ import { hostPlatform } from "../template/.lares/app/cli/src/safety.ts";
 import { fileStore } from "../template/.lares/app/cli/test/fake-backup.ts";
 import { BACKUP_STATUS_PATH, isBackupExcluded } from "../template/.lares/app/core/src/index.ts";
 import { commandTimer } from "./command-timing.ts";
+import { agentsOnlyPhase, dashboardPackages, storedPackages } from "./e2e-setup-agents-only.ts";
 
 const REPO = realpathSync(fileURLToPath(new URL("../", import.meta.url)));
 const RESTIC = process.env["LARES_E2E_RESTIC"];
@@ -332,6 +334,7 @@ try {
   tag(TAG);
   // The commit the owner's agent reviewed before setup; setup installs that commit only.
   const reviewed = must(["git", "rev-parse", "HEAD"], clone).trim();
+  agentsOnlyPhase({ root, release: clone, tag: TAG, check, timer });
   must(["bun", "install", "--frozen-lockfile"], join(clone, "template/.lares/app"));
 
   const main = join(clone, "template/.lares/app/cli/src/main.ts");
@@ -538,6 +541,14 @@ process.exit(result.code);
     "only FDE/sync warnings remain",
     report.safety.every((f) => f.severity === "warning" && /fde|sync/.test(f.code)),
     doctor.out,
+  );
+  // Positive control for the agents-only package checks: the same detector sees them after a full install.
+  const fullApp = join(vault, ".lares/app");
+  const fullInstall = storedPackages(fullApp);
+  check(
+    "a full install does hold the dashboard packages",
+    dashboardPackages(fullApp).every((n) => fullInstall.includes(n)),
+    fullInstall.join(),
   );
   check("no Git remote", must(["git", "remote"], vault).trim() === "");
   check(

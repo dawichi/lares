@@ -15,6 +15,9 @@
  *   before anything is written, and every installed module admits the version the vault now runs (the release's
  *   version, and for the 0.6 series also its pre-releases, never 0.7).
  *
+ * The published release is set up and upgraded without `--ui`, so its vault keeps the legacy dashboard behavior.
+ * A second journey (e2e-upgrade-agents-only.ts) upgrades a `dashboard.ui: none` vault made by the working tree.
+ *
  * Isolation (maintainer rule): everything happens under one new temporary directory, deleted at the end, with its
  * own HOME, Git config and Bun cache. Tags are created only in a throwaway clone; nothing is pushed.
  */
@@ -23,6 +26,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CORE_VERSION, compareVersions, parseLock } from "../template/.lares/app/core/src/index.ts";
+import { agentsOnlyUpgrade } from "./e2e-upgrade-agents-only.ts";
 import {
   moduleFile,
   moduleProblems,
@@ -340,6 +344,13 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
     problems,
   );
   check("the vault is left clean", must(["git", "status", "--porcelain"], vault) === "");
+  // A vault from a published release records no dashboard.ui and keeps the legacy full install and UI build.
+  const { dashboard } = Bun.YAML.parse(text(".lares/manifest.yaml")) as { dashboard?: { ui?: string } };
+  check(
+    "the legacy vault gets no dashboard.ui, and its web UI is still built",
+    dashboard?.ui === undefined && existsSync(join(vault, ".lares/app/desktop/ui/dist/index.html")),
+    dashboard,
+  );
   const is = read();
   check(
     "every note and registry row reads the same",
@@ -408,7 +419,8 @@ try {
   env["GIT_CONFIG_GLOBAL"] = join(root, "gitconfig");
   const release = releaseWorkingTree(latest);
   for (const base of bases) upgradeFrom(base, release);
-  console.log(`\nE2E upgrade: ${bases.join(", ")} → working tree passed.`);
+  agentsOnlyUpgrade({ root, release: release.clone, tag: release.tag });
+  console.log(`\nE2E upgrade: ${bases.join(", ")} → working tree passed, as did the agents-only upgrade.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }
