@@ -112,6 +112,24 @@ On 2026-12-08, the rehearsal ledger had 976 transactions. On an Apple M4 with Bu
 
 Determinism (TEST-003): no wall-clock time (inject `Clock`), no network, no dependence on the host's Git config (tests set `user.name`, `core.hooksPath` and `init.defaultBranch` explicitly).
 
+## Agents-only journeys and platform gaps
+
+These two scripts cover a vault with `dashboard.ui: none` ([ADR 0026](../decisions/0026-optional-dashboard.md)). Both use a temporary HOME, fictional content, an empty Bun download cache and real filtered installs. Rust, Restic, the credential store and the scheduler are replaced on `PATH` by commands that record the call and fail, so a call by absolute path would not be caught.
+
+**Setup** ([`e2e-setup-agents-only.ts`](../../scripts/e2e-setup-agents-only.ts), part of `bun run e2e:setup`): the preview writes nothing; `setup --ui none` with external backups and both agents installs only the CLI and core packages, downloads no dashboard package and builds nothing; `doctor` is clean. The session-start hook command of each agent runs. A Claude Code write then passes the pre-write and post-write hooks, `context` finds it and the turn-end commits it.
+
+**Upgrade** ([`e2e-upgrade-agents-only.ts`](../../scripts/e2e-upgrade-agents-only.ts), part of `bun run e2e:upgrade`): the working tree sets up such a vault, the owner edits and commits it, and it moves to a following release that exists only as a tag in a throwaway clone. The installed CLI plans in mode `none`; the upgrade code of the release that did the setup applies it, with the terminal confirmation answered by the test. The release's changes arrive, the owner's edits remain, the mode stays `none`, nothing of the dashboard is installed or built, and `doctor` and `context` work.
+
+Not covered by either script: agent hooks or an automatic commit after an upgrade, the Codex write and turn-end hooks, a live agent session, and a failed or conflicting agents-only upgrade (rollback in mode `none` is tested with stubbed installs in `tests/evolution.test.ts`). No published release used by the upgrade from a release is an agents-only vault: that journey sets up without `--ui`.
+
+| Platform | Agents-only setup | Agents-only upgrade |
+|---|---|---|
+| Linux | CI (`validate`) | CI (`validate`) |
+| macOS | CI (`validate-macos`; not on a pushed tag) | Local runs only |
+| Windows | Not run | Not run |
+
+The scripts rely on `sh` and POSIX `PATH` entries. On Windows, [`setup-windows-launcher.test.ts`](../../tests/setup-windows-launcher.test.ts) runs the generated `lares.cmd` under the real `cmd.exe` (vault discovery, `--vault`, the refusal outside a vault, paths with spaces) with stand-in vault shims, as part of `bun run test` in the experimental Windows job. It is skipped elsewhere. It does not cover the vault's own `.lares/bin/lares.cmd`, setup, hooks or an upgrade.
+
 ## CI jobs
 
 GitHub Actions on every push, PR and manual run, configured in [`ci.yml`](../../.github/workflows/ci.yml):
