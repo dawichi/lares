@@ -28,6 +28,7 @@ import {
 } from "../template/.lares/app/cli/src/setup.ts";
 import { GIT_ENV } from "../template/.lares/app/cli/test/git-vault.ts";
 import {
+  CORE_VERSION,
   EXECUTABLE_ROOTS,
   parseYamlMapping,
   satisfies,
@@ -381,23 +382,17 @@ test("setup checks module compatibility with the release before writing anything
   expect(fits.out).not.toContain("supports Lares");
 });
 
-test("the shipped modules accept the 0.1 through 0.6 release series (S9)", async () => {
+test("the shipped modules accept every release series up to the current one, and not the next (S9)", async () => {
+  const minor = Number(CORE_VERSION.split(".")[1]);
   for (const module of ["media-log", "finance-ledger"]) {
     const parsed = parseYamlMapping(readFileSync(join(REPO, "modules", module, "module.yaml"), "utf8"));
     const range = parsed.ok ? String(parsed.value["lares"]) : "";
-    for (const version of ["0.1.0-beta", "0.1.0-beta.10", "0.1.0", "0.1.3", "0.2.0-beta", "0.2.0", "0.2.1"])
-      expect(satisfies(version, range)).toBe(true);
-    expect(satisfies("0.3.0-beta", range)).toBe(true);
-    expect(satisfies("0.3.0", range)).toBe(true);
-    expect(satisfies("0.4.7", range)).toBe(true);
-    expect(satisfies("0.5.0-beta", range)).toBe(true);
-    expect(satisfies("0.5.0", range)).toBe(true);
-    expect(satisfies("0.5.4", range)).toBe(true);
-    expect(satisfies("0.6.0-beta", range)).toBe(true);
-    expect(satisfies("0.6.0", range)).toBe(true);
-    expect(satisfies("0.6.3", range)).toBe(true);
-    expect(satisfies("0.7.0-beta", range)).toBe(false);
-    expect(satisfies("0.7.0", range)).toBe(false);
+    expect(satisfies("0.1.0-beta.10", range)).toBe(true);
+    for (let series = 1; series <= minor; series++)
+      for (const version of [`0.${series}.0-beta`, `0.${series}.0`, `0.${series}.9`])
+        expect(satisfies(version, range)).toBe(true);
+    expect(satisfies(`0.${minor + 1}.0-beta`, range)).toBe(false);
+    expect(satisfies(`0.${minor + 1}.0`, range)).toBe(false);
   }
 });
 

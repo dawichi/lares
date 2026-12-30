@@ -10,8 +10,12 @@ export const STOCK_MODULES = ["media-log", "finance-ledger"] as const;
 /** Marks every line the rehearsal adds to a module's files, so the check can tell the owner's text from the release's. */
 export const OWNER_NOTE = "owner note (e2e)";
 
-/** The range an owner pins a module to: every release before the one the rehearsal upgrades to (`target` without its v). */
-export const pinnedRange = (target: string): string => `>=0.0.0 <${target}-0`;
+/**
+ * The range an owner pins a module to: from the release they run (`base`) up to, but not including, the one the
+ * rehearsal upgrades to (`target`), both without their v. The lower bound is the owner's own release so the pin stays
+ * an edit at a minor boundary, where a stock range already ends at `<target-0`.
+ */
+export const pinnedRange = (base: string, target: string): string => `>=${base} <${target}-0`;
 
 export const moduleFile = (module: string, file = "module.yaml"): string => `.lares/modules/${module}/${file}`;
 
@@ -55,14 +59,14 @@ export function withoutOwnerNotes(text: string): string {
 
 /**
  * Which versions a stock module's range must accept and refuse once the vault runs `version`. Every release must
- * accept itself; the 0.6 series is also checked at its edges (both of its pre-releases and the stable release in,
- * the next minor out), because that is the bound the stock modules had to move.
+ * accept itself; from 0.6 on, a 0.x minor series is also checked at its edges (its beta and first stable release in,
+ * the next minor out), because each new minor has to move the stock modules' bound.
  */
 export function rangeExpectations(version: string): { accepts: string[]; rejects: string[] } {
-  const series = /^0\.6\.\d+(?:-.+)?$/.test(version);
-  return series
-    ? { accepts: [...new Set([version, "0.6.0-beta", "0.6.0"])], rejects: ["0.7.0-beta", "0.7.0"] }
-    : { accepts: [version], rejects: [] };
+  const minor = Number(/^0\.(\d+)\.\d+(?:-.+)?$/.exec(version)?.[1]);
+  if (!(minor >= 6)) return { accepts: [version], rejects: [] };
+  const next = `0.${minor + 1}.0`;
+  return { accepts: [...new Set([version, `0.${minor}.0-beta`, `0.${minor}.0`])], rejects: [`${next}-beta`, next] };
 }
 
 /** What the vault's installed modules say about themselves; names every problem, or none when they agree. */

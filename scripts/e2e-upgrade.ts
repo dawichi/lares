@@ -13,7 +13,7 @@
  * - both stock modules (media-log, finance-ledger) come through with an owner's edits to their files and rows of
  *   their own: the module descriptors take the release's compatible range, an owner who pinned a module is stopped
  *   before anything is written, and every installed module admits the version the vault now runs (the release's
- *   version, and for the 0.6 series also its pre-releases, never 0.7).
+ *   version, and from 0.6 on also the start of its minor series, never the next minor).
  *
  * The published release is set up and upgraded without `--ui`, so its vault keeps the legacy dashboard behavior.
  * Its owner then opts into `dashboard.ui: none` and resets a dashboard file.
@@ -36,7 +36,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CORE_VERSION, compareVersions, parseLock } from "../template/.lares/app/core/src/index.ts";
+import { CORE_VERSION, compareVersions, parseLock, satisfies } from "../template/.lares/app/core/src/index.ts";
 import { agentsOnlyUpgrade, editView, resetView } from "./e2e-upgrade-agents-only.ts";
 import {
   moduleFile,
@@ -281,16 +281,22 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
       ],
       old,
     );
-  // An owner who pinned a stock module to the old series: the release changes the same line, so the upgrade stops
+  // An owner who pinned a stock module below the new release: the release changes the same line, so the upgrade stops
   // before it writes anything and the vault is exactly as it was. A release that leaves the module's range as the
   // published one has no such line to change (a pin then merges like any owner edit), so the scenario needs a base
   // whose range the release moves.
   const releasedRange = moduleRange(readFileSync(join(release.clone, "modules/finance-ledger/module.yaml"), "utf8"));
   if (releasedRange !== oldRanges["finance-ledger"]) {
     const pinnedPath = moduleFile("finance-ledger");
-    writeFileSync(join(vault, pinnedPath), pinRange(text(pinnedPath), pinnedRange(release.tag.slice(1))));
+    const [from, target] = [base.slice(1), release.tag.slice(1)];
+    const pin = pinnedRange(from, target);
+    check(
+      `the owner's pin ${pin} admits ${base} and refuses ${release.tag}`,
+      satisfies(from, pin) === true && satisfies(target, pin) === false,
+    );
+    writeFileSync(join(vault, pinnedPath), pinRange(text(pinnedPath), pin));
     must(["git", "add", "--", pinnedPath], vault);
-    const pinned = sh(["git", "commit", "-q", "-m", "Pin a module to the old series"], vault);
+    const pinned = sh(["git", "commit", "-q", "-m", "Pin a module below the new release"], vault);
     check("an owner can pin a stock module and commit it", pinned.code === 0, pinned.out);
     const stuck = must(["git", "rev-parse", "HEAD"], vault).trim();
     const blocked = upgrade("plan");
@@ -307,7 +313,7 @@ function upgradeFrom(base: string, release: ReturnType<typeof releaseWorkingTree
       "the refused upgrade left the pinned vault as it was",
       must(["git", "rev-parse", "HEAD"], vault).trim() === stuck &&
         must(["git", "status", "--porcelain"], vault) === "" &&
-        moduleRange(text(pinnedPath)) === pinnedRange(release.tag.slice(1)),
+        moduleRange(text(pinnedPath)) === pin,
     );
     must(["git", "revert", "--no-edit", "HEAD"], vault);
     check(
