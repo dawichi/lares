@@ -19,6 +19,7 @@ import { checkMarkdownCodeAndLists } from "./markdown-code-self-test.tsx";
 import { checkRichMarkdown } from "./markdown-rich-self-test.tsx";
 import { checkMarkdownWidths } from "./markdown-width-self-test.tsx";
 import { checkRefreshAndNavigation } from "./refresh-self-test.tsx";
+import { checkFailureHandling } from "./resilience-self-test.tsx";
 import { href, parseRoute } from "./router.ts";
 import { ANY_VAULT_VIEWS } from "./self-test-scope.ts";
 import { checkStatLayout } from "./stat-layout-self-test.tsx";
@@ -2726,6 +2727,7 @@ export async function checkViews(root: HTMLElement, mount: () => void): Promise<
   checks.push(...(await guarded("Stat layout", checkStatLayout)));
   checks.push(...(await guarded("Fleet cards", checkFleetCards)));
   checks.push(...(await guarded("Refresh and navigation", checkRefreshAndNavigation)));
+  checks.push(...(await guarded("Failure handling", checkFailureHandling)));
   checks.push(...(await guarded("Chart swatches", () => checkSeriesTooltips(Chart))));
   checks.push(...(await guarded("Rich Markdown", checkRichMarkdown)));
   checks.push(...(await guarded("Zoom", () => checkZoom(root, Chart))));
