@@ -85,6 +85,16 @@ For an interrupted apply, inspect `.git/lares-evolution/plan.json` and compare t
 
 Run `lares reset-app plan` to see modified files and CUSTOM.md feature headings. Preview with `--full`, repeated `--path` or repeated `--feature`, then repeat the selection with `apply` and the appropriate confirmation. Full reset restores locked app files, including LICENSE, and removes declared app additions after review. Declare any other app additions before retrying a full reset. Selective reset leaves other features alone. Reset restores the pinned release without advancing the lock.
 
+## Removal preview (proposed for v0.7.0)
+
+`lares uninstall --plan --vault <absolute-path> --mode app|detach|demo` is a read-only inventory. The owner selects one vault and one scope. The report distinguishes identified artifacts, preserved items, uncertain ownership and blockers. There is no apply step.
+
+- **App.** A display name alone cannot identify an installation. On macOS, check the bundle's vault binding even if the owner renamed the app. A build folder can contain local work. Never follow links to identify removal candidates.
+- **Detach.** Keep the owner's files, history and customizations. The upstream lock describes the original release, not every file the owner may have added. Review Git hooks, agent integrations and backup jobs before detaching anything. A launcher or tool may serve several vaults.
+- **Demo.** Block whole-vault cleanup without proof that the vault was created as disposable and remains so. A folder name or sample note cannot prove this.
+
+The preview does not inspect credentials or query the scheduler. An unknown backup schedule must never be reported as inactive.
+
 ## `/propose`
 
 Run `lares propose plan --path <path>` for each selected schema, view, skill, supported module file or app source file. Lares maps installed paths back to the source repository and builds a patch against the verified locked release for existing upstream files. The selection excludes vault content, scaffold data, local configuration, raw sources, binaries, symlinks and build output.

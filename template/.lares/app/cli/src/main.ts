@@ -26,6 +26,7 @@ import { serve } from "./serve/command.ts";
 import { parseSetupArgs, setup } from "./setup.ts";
 import { buildCommand, todayCommand } from "./today.ts";
 import { uiCommand } from "./ui.ts";
+import { parseUninstall, UNINSTALL_USAGE, uninstall } from "./uninstall.ts";
 import { workspaceCommand } from "./workspaces.ts";
 
 const SETUP_USAGE = `Usage: lares setup --source <release checkout> --commit <reviewed commit SHA> [--tag vX.Y.Z]
@@ -68,6 +69,7 @@ Commands:
   upgrade plan|apply                 Merge a newer, reviewed release tag into the vault (lares upgrade --help)
   propose plan|write                 Review and save a local structural proposal (lares propose --help)
   reset-app plan|apply               Restore app files from the locked release (lares reset-app --help)
+  uninstall --plan                   Inventory a selected vault without changes (lares uninstall --help)
   hook <event>                       Agent hook logic; reads a JSON event on stdin, writes a JSON decision
                                      (events: ${HOOK_EVENTS.join(", ")}; git-pre-commit for the Git hook)
   --version                          Print the core version
@@ -242,6 +244,13 @@ export async function run(
   readStdin: () => Promise<string> = () => Bun.stdin.text(),
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<CommandResult> {
+  if (argv[0] === "uninstall") {
+    if (argv.length === 2 && argv[1] === "--help") return { code: 0, out: UNINSTALL_USAGE };
+    const options = parseUninstall(argv.slice(1));
+    return "error" in options
+      ? { code: 2, out: `${options.error}\n\n${UNINSTALL_USAGE}` }
+      : uninstall(options, env["HOME"]);
+  }
   const elsewhere = wrongVault(argv, cwd, env);
   if (elsewhere !== null) return { code: 2, out: elsewhere };
   if (argv[0] === "setup") {
