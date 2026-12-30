@@ -27,6 +27,8 @@ export type VaultState =
       readonly checked: number;
       /** Folders that couldn't be listed: nothing under them is in this state. */
       readonly missing?: readonly string[];
+      /** Folders (`""` is the root) listed without some items that may not be opened (web mode). */
+      readonly partial?: readonly string[];
     };
 
 /** Exported for the built-app checks, which show views over a vault they make up (markdown-rich-self-test.tsx). */
@@ -87,6 +89,7 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
         files: previous.files,
         documents,
         missing: reader.missing,
+        partial: reader.partial,
         snapshot: previous.snapshot,
         today: todayFor(previous.snapshot, now),
         checked: now.getTime(),
@@ -95,7 +98,8 @@ export async function loadVault(previous?: VaultState): Promise<VaultState> {
     const snapshot = buildSnapshot(files);
     const name = vaultName(snapshot);
     const today = todayFor(snapshot, now);
-    return { kind: "ready", snapshot, files, documents, missing: reader.missing, name, today, checked: now.getTime() };
+    const { missing, partial } = reader;
+    return { kind: "ready", snapshot, files, documents, missing, partial, name, today, checked: now.getTime() };
   } catch (error) {
     return { kind: "failed", message: error instanceof Error ? error.message : String(error) };
   }

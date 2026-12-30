@@ -306,7 +306,14 @@ impl Vault {
             let shown = path.join("/");
             // Each entry passes the same rules as a direct request (symlinks included).
             let Ok((target, _)) = self.resolve(&shown, true) else {
-                continue;
+                // A folder that can be read but not entered lists names it can't check: an error,
+                // never an empty folder.
+                match fs::symlink_metadata(dir.join(item.file_name())) {
+                    Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                        return Err(AccessError::Io(format!("{request}: {e}")));
+                    }
+                    _ => continue,
+                }
             };
             let Ok(meta) = fs::metadata(&target) else {
                 continue;

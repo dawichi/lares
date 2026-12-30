@@ -4,7 +4,7 @@
  * (fixtures/conformance/vault-access.json) runs against both, so they can't drift. Read that crate's docs
  * for the rules; this file follows it function by function.
  */
-import { closeSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 export const DEFAULT_MAX_BYTES = 20 * 1024 * 1024;
@@ -56,6 +56,30 @@ export interface Entry {
   readonly path: string;
   readonly kind: "file" | "directory";
   readonly size: number;
+}
+
+/** A folder's entries, and whether any that the rules allow was left out because it may not be opened. */
+export interface Listing {
+  readonly entries: Entry[];
+  readonly incomplete: boolean;
+}
+
+/** An `io` error from a permission refusal, told apart without reading its message. */
+class PermissionDenied extends AccessError {
+  constructor(request: string) {
+    super("io", `${request || "vault"}: permission denied`);
+  }
+}
+
+function denied(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code === "EACCES" || code === "EPERM";
+}
+
+/** A file system failure on `request`. A permission failure never quotes Node's message: it has the absolute path. */
+function ioFailure(request: string, error: unknown): AccessError {
+  if (denied(error)) return new PermissionDenied(request);
+  return err.io(`${request}: ${error instanceof Error ? error.message : String(error)}`);
 }
 
 /** Splits a request into clean segments, or refuses it. `""` and `"."` are the vault root. */
@@ -160,7 +184,7 @@ export class Vault {
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
       if (code === "ENOENT" || code === "ENOTDIR") throw err.notFound(request);
-      throw err.io(`${request}: ${e instanceof Error ? e.message : String(e)}`);
+      throw ioFailure(request, e);
     }
     const resolved = this.inside(canonical, request);
     this.check(resolved, request, listing);
@@ -186,6 +210,15 @@ export class Vault {
 
   /** The entries of an allowed folder (or a folder on the way to an allowed prefix), sorted by path. */
   list(request: string): Entry[] {
+    return this.listing(request).entries;
+  }
+
+  /**
+   * `list`, saying whether entries are missing for lack of permission (web mode's response header). Only an entry
+   * that is not a symlink, or whose resolved target passed the rules, counts: a link that can't be resolved may
+   * lead anywhere, so it is left out silently.
+   */
+  listing(request: string): Listing {
     const { canonical, resolved } = this.resolve(request, true);
     let isDir = false;
     try {
@@ -198,27 +231,38 @@ export class Vault {
     try {
       names = readdirSync(canonical);
     } catch (e) {
-      throw err.io(`${request}: ${e instanceof Error ? e.message : String(e)}`);
+      throw ioFailure(request, e);
     }
     const entries: Entry[] = [];
+    let incomplete = false;
     for (const name of names) {
       const shown = [...resolved, name].join("/");
       let target: string;
       try {
         target = this.resolve(shown, true).canonical;
-      } catch {
+      } catch (error) {
+        // A folder that can be read but not entered lists names it can't check: an error, never an empty folder.
+        try {
+          const link = lstatSync(join(canonical, name)).isSymbolicLink();
+          // The name passed the rules before resolving it could be refused.
+          if (error instanceof PermissionDenied && !link) incomplete = true;
+        } catch (e) {
+          if (denied(e)) throw ioFailure(request, e);
+        }
         continue;
       }
       let stat: ReturnType<typeof statSync>;
       try {
         stat = statSync(target);
-      } catch {
+      } catch (e) {
+        // The target passed the rules.
+        if (denied(e)) incomplete = true;
         continue;
       }
       const dir = stat.isDirectory();
       entries.push({ path: shown, kind: dir ? "directory" : "file", size: dir ? 0 : stat.size });
     }
-    return entries.sort((a, b) => compareUtf8(a.path, b.path));
+    return { entries: entries.sort((a, b) => compareUtf8(a.path, b.path)), incomplete };
   }
 
   /** The UTF-8 text of an allowed file, up to the size limit. */
@@ -228,15 +272,16 @@ export class Vault {
     try {
       stat = statSync(canonical);
     } catch (e) {
-      throw err.io(`${request}: ${e instanceof Error ? e.message : String(e)}`);
+      throw ioFailure(request, e);
     }
     if (!stat.isFile()) throw err.notAFile(request);
     if (stat.size > this.maxBytes) throw err.tooLarge(request, stat.size, this.maxBytes);
     // Read at most limit + 1 bytes (like Rust's take): the file may grow between the size check and the read.
     const chunks: Buffer[] = [];
     let length = 0;
-    const fd = openSync(canonical, "r");
+    let fd: number | undefined;
     try {
+      fd = openSync(canonical, "r");
       while (length <= this.maxBytes) {
         const chunk = Buffer.alloc(Math.min(65_536, this.maxBytes + 1 - length));
         const n = readSync(fd, chunk, 0, chunk.length, null);
@@ -244,8 +289,10 @@ export class Vault {
         chunks.push(chunk.subarray(0, n));
         length += n;
       }
+    } catch (e) {
+      throw ioFailure(request, e);
     } finally {
-      closeSync(fd);
+      if (fd !== undefined) closeSync(fd);
     }
     if (length > this.maxBytes) throw err.tooLarge(request, length, this.maxBytes);
     try {

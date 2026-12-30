@@ -218,7 +218,11 @@ The provider rechecks visible windows every minute, on focus, when visibility re
 - A file that can't be read is left out and reported in Data issues.
 - If the root can't be listed (or, in web mode, `lares serve` can't be reached), no brain data is shown, only the error, until a later refresh succeeds. The same applies if the snapshot can't be built.
 
-The access layer omits individual entries it can't resolve without reporting them. A folder that can be listed but not traversed therefore looks empty, with no warning.
+A folder that can be listed but not entered is a failed listing, not an empty one, in the desktop app and web mode, and is named in the warning. Web mode's permission errors name the vault-relative path only.
+
+Web mode on macOS cannot resolve a file or folder without read permission, so its parent's listing leaves it out. The `/api/list` response then carries `X-Lares-Listing-Incomplete: permission`, and the shell says which listed folders have items that can't be read, apart from folders that can't be read at all; the rest of each is shown, and the warning clears on the next complete refresh. The JSON body is unchanged, and the header holds no names, counts or paths. Only an entry the path rules allow sets it, and never a symlink that can't be resolved, whatever it points to. The desktop app sends no such signal: it lists these files, and opening one is reported in Data issues (tests: `cli/test/listing-permissions.test.ts`, `ui/test/permissions.test.ts`, `vault-access/tests/permissions.rs`).
+
+Limits (LARES-119): a denied symlink or its denied target is left out with no warning. The warning does not name the items, so a denied dataset or registry looks absent in its own views, with no Data issues entry. A denied folder the dashboard does not read (such as `derived/`) still marks its parent.
 
 A changed item file closes its detail sheet to prevent actions against an old line number.
 

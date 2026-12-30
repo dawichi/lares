@@ -1,6 +1,6 @@
 /** core's VaultReader port over the desktop app's Rust commands (`vault_list`, `vault_read_text`). */
 import { isRelevantFile, toVaultPath, type VaultPath, type VaultReader } from "@lares/core";
-import { DESKTOP, type Entry, invoke } from "./ipc.ts";
+import { DESKTOP, type Entry, invoke, listFolder } from "./ipc.ts";
 import { isLocalDocumentPath } from "./lib/local-documents.ts";
 
 /** Folders core never needs: not walked, so large trees (framework code, build output) cost nothing. */
@@ -27,14 +27,23 @@ export class TauriVaultReader implements VaultReader {
    */
   missing: readonly string[] = [];
 
+  /**
+   * The folders (`""` is the vault root) whose last listing left out entries for lack of permission. The rest of
+   * each is returned.
+   */
+  partial: readonly string[] = [];
+
   async listFiles(): Promise<readonly VaultPath[]> {
     const files: VaultPath[] = [];
     const documents = new Set<string>();
     const failed: string[] = [];
+    const partial: string[] = [];
     const walk = async (dir: string, sourcesOnly = false): Promise<void> => {
       let entries: Entry[];
       try {
-        entries = await invoke<Entry[]>("vault_list", { path: dir });
+        const listing = await listFolder(dir);
+        entries = listing.entries;
+        if (listing.incomplete) partial.push(dir);
       } catch (error) {
         // Without the root there is nothing to show; any other folder is left out and named in a warning.
         if (dir === "") throw error;
@@ -59,6 +68,7 @@ export class TauriVaultReader implements VaultReader {
     };
     await walk("");
     this.missing = failed.sort();
+    this.partial = partial.sort();
     this.documents = documents;
     return files;
   }

@@ -327,7 +327,7 @@ export function Shell(props: { readonly route: Route; readonly children: ReactNo
             </Button>
             {state.kind === "ready" && <DashboardSearch />}
           </div>
-          {state.kind === "ready" && <IncompleteData folders={state.missing} />}
+          {state.kind === "ready" && <IncompleteData folders={state.missing} partial={state.partial} />}
           {/* Keyed by the route: a page change drops the previous page's outline and fade at once, so a line never
               points at a block that is gone and the rail never lists the old page until the next scan. */}
           {state.kind === "ready" && <PageOutline key={href(props.route)} />}

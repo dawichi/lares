@@ -21,6 +21,12 @@ import { gitCommit, gitDiff, gitLog } from "./vault-git.ts";
 
 export const TOKEN_HEADER = "x-lares-token";
 
+/**
+ * On `/api/list` only, when allowed entries were left out for lack of permission. The value is fixed: no names, counts
+ * or paths.
+ */
+export const INCOMPLETE_HEADER = "X-Lares-Listing-Incomplete";
+
 export const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
@@ -233,8 +239,12 @@ export function startServer(options: ServeOptions): RunningServer {
             deliver(checked.checks);
             return json(200, { received: checked.checks.length });
           }
-          case "/api/list":
-            return json(200, vault.list(path));
+          case "/api/list": {
+            const { entries, incomplete } = vault.listing(path);
+            const response = json(200, entries);
+            if (incomplete) response.headers.set(INCOMPLETE_HEADER, "permission");
+            return response;
+          }
           case "/api/read":
             return json(200, { text: vault.readText(path) });
           case "/api/git/log":

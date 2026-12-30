@@ -20,6 +20,8 @@ const TOKEN_KEY = "lares-token";
 
 export const DESKTOP = isDesktopOrigin(window.location);
 const TOKEN_HEADER = "X-Lares-Token";
+/** Web mode (cli/src/serve/server.ts): the listing left out entries that may not be opened. */
+const INCOMPLETE_HEADER = "X-Lares-Listing-Incomplete";
 
 /** Web mode: take the token from the fragment (first load) or sessionStorage (reloads). */
 function webToken(): string | null {
@@ -42,7 +44,11 @@ function webToken(): string | null {
 
 const token = DESKTOP ? null : webToken();
 
-async function web<T>(path: string, params: Record<string, string> = {}, payload?: string): Promise<T> {
+async function webResponse<T>(
+  path: string,
+  params: Record<string, string>,
+  payload?: string,
+): Promise<{ body: T; headers: Headers }> {
   if (token === null) throw new Error("No access token: open the address that `lares serve` printed.");
   const query = new URLSearchParams(params).toString();
   const response = await fetch(`/api/${path}${query === "" ? "" : `?${query}`}`, {
@@ -51,7 +57,21 @@ async function web<T>(path: string, params: Record<string, string> = {}, payload
   });
   const body = (await response.json()) as Record<string, unknown>;
   if (!response.ok) throw new Error(typeof body["message"] === "string" ? body["message"] : `HTTP ${response.status}`);
-  return body as T;
+  return { body: body as T, headers: response.headers };
+}
+
+async function web<T>(path: string, params: Record<string, string> = {}, payload?: string): Promise<T> {
+  return (await webResponse<T>(path, params, payload)).body;
+}
+
+/**
+ * `vault_list`, with web mode's sign that entries are missing for lack of permission. The desktop app sends none:
+ * its listing keeps such entries, and opening them is refused.
+ */
+export async function listFolder(path: string): Promise<{ entries: Entry[]; incomplete: boolean }> {
+  if (DESKTOP) return { entries: await invoke<Entry[]>("vault_list", { path }), incomplete: false };
+  const { body, headers } = await webResponse<Entry[]>("list", { path });
+  return { entries: body, incomplete: headers.get(INCOMPLETE_HEADER) !== null };
 }
 
 export function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
