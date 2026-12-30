@@ -14,7 +14,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { hostname, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import {
   BACKUP_STATUS_PATH,
   credentialAccount,
@@ -475,6 +475,115 @@ describe("lares backup run and check", () => {
     expect(status?.lastError?.step).toBe("test restore");
     expect(t.notifications).toHaveLength(1);
     for (const dir of t.temps) expect(existsSync(dir)).toBe(false);
+  });
+
+  /**
+   * A check of a vault with notes/box/deep/q.md that runs `change` before the stat of each entry. A folder is
+   * listed before its entries are stat'ed and before its subfolders are listed, so the moves below don't depend
+   * on the order readdir returns.
+   */
+  async function checkWhileChanging(
+    damage: "corrupt" | "missing" | null,
+    change: (rel: string, vault: string) => void,
+  ) {
+    const t = setup();
+    write(t.vault, "notes/box/deep/q.md", "# Q\n");
+    await t.cmd("init", { target: "usb", repository: t.repo });
+    const deps: BackupDeps = {
+      ...t.deps,
+      // A damaged backup of q.md, wherever it was when the snapshot was taken.
+      run: async (cmd, options) => {
+        const result = await t.restic.run(cmd, options);
+        if (damage !== null && cmd.includes("restore")) {
+          const into = cmd[cmd.indexOf("--target") + 1] as string;
+          for (const path of new Bun.Glob("**/q.md").scanSync({ cwd: into, absolute: true })) {
+            if (damage === "corrupt") writeFileSync(path, "damaged");
+            else rmSync(path);
+          }
+        }
+        return result;
+      },
+      lstat: (path) => {
+        change(relative(t.vault, path).replaceAll("\\", "/"), t.vault);
+        return lstatSync(path);
+      },
+    };
+    const result = await backup(t.vault, { sub: "check" }, deps, t.vault);
+    return { t, result, status: t.status()?.targets["usb"] };
+  }
+
+  // Each moves an always-present file from a folder not yet listed into one already listed.
+  for (const [what, from, to] of [
+    ["a file", "notes/box/deep/q.md", "notes/q.md"],
+    ["its folder", "notes/box/deep", "notes/deep"],
+  ] as const) {
+    for (const damage of [null, "corrupt", "missing"] as const) {
+      test(`${what} moved into a listed folder mid-read, ${damage ?? "intact"} restore: still compared`, async () => {
+        let moved = false;
+        const { result, status } = await checkWhileChanging(damage, (rel, vault) => {
+          if (moved || rel !== "notes/box") return;
+          moved = true;
+          renameSync(join(vault, from), join(vault, to));
+        });
+        expect(moved).toBe(true);
+        if (damage === null) {
+          expect(result.code).toBe(0);
+          expect(result.out).toContain("test restore matches the vault (5 files)");
+          expect(status?.lastVerified).toBeDefined();
+        } else {
+          expect(result.code).toBe(1);
+          expect(result.out).toContain("test restore failed: the restore differs from the vault");
+          expect(result.out).toContain("q.md");
+          expect(status?.lastVerified).toBeUndefined();
+        }
+      });
+    }
+  }
+
+  test("a file that moves during every read is a failure, never a verification", async () => {
+    let reads = 0;
+    const { result, status } = await checkWhileChanging("corrupt", (rel, vault) => {
+      const [down, up] = [join(vault, "notes/box/deep/q.md"), join(vault, "notes/q.md")];
+      // Moved back before notes/ is listed again, and up once it already is.
+      if (rel === "notes" && existsSync(up)) renameSync(up, down);
+      if (rel === "notes/box") {
+        reads++;
+        renameSync(down, up);
+      }
+    });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("test restore failed: files kept changing while they were read");
+    expect(result.out).toContain("notes/q.md");
+    expect(reads).toBe(10); // 5 reads, then 5 more after the fresh backup
+    expect(status?.lastVerified).toBeUndefined();
+    expect(status?.lastError?.step).toBe("test restore");
+  });
+
+  test("a file deleted after it was read is read again, then is not a failure", async () => {
+    let deleted = false;
+    const { result, status } = await checkWhileChanging(null, (rel, vault) => {
+      // notes/box/deep/q.md is read after notes/a.md's folder was listed; delete the already read a.md.
+      if (deleted || rel !== "notes/box/deep/q.md") return;
+      deleted = true;
+      rmSync(join(vault, "notes/a.md"));
+    });
+    expect(result.code).toBe(0);
+    expect(result.out).toContain("test restore matches the vault (4 files)");
+    expect(status?.lastVerified).toBeDefined();
+  });
+
+  test("changes in excluded folders during the read don't make it start again", async () => {
+    let stats = 0;
+    const seen: string[] = [];
+    const { result } = await checkWhileChanging(null, (rel, vault) => {
+      seen.push(rel);
+      stats++;
+      for (const folder of [".lares/state", "derived", "workspaces", "notes/node_modules"]) {
+        write(vault, `${folder}/churn-${stats}.tmp`, "x");
+      }
+    });
+    expect(result.code).toBe(0);
+    expect(seen.filter((rel) => rel === "notes/box/deep/q.md")).toHaveLength(1);
   });
 
   test("another read error fails the verification at once, with its code", async () => {

@@ -510,13 +510,36 @@ export async function backupInit(
 
 type Lstat = (path: string) => { readonly mode: number; readonly mtimeMs: number };
 
-/** Files and symlinks under `root` (vault-relative, forward slashes), skipping excluded paths. */
+/** The included entries of one folder, by name, with their type. */
+function listFolder(root: string, rel: string) {
+  return readdirSync(join(root, rel), { withFileTypes: true })
+    .map((entry) => ({ entry, path: rel === "" ? entry.name : `${rel}/${entry.name}` }))
+    .filter(({ path }) => !isBackupExcluded(path));
+}
+
+const listingKeys = (listing: ReturnType<typeof listFolder>) =>
+  new Set(
+    listing.map(({ entry, path }) => {
+      const type = entry.isSymbolicLink() ? "l" : entry.isDirectory() ? "d" : entry.isFile() ? "f" : "o";
+      return `${type}:${path}`;
+    }),
+  );
+
+/** The error code for a folder whose entries changed while the tree was read. */
+const LISTING_CHANGED = "LARES_LISTING_CHANGED";
+
+/**
+ * Files and symlinks under `root` (vault-relative, forward slashes), skipping excluded paths. Every folder is
+ * listed again once everything has been read: an entry moved from a folder not yet listed into one already listed
+ * would otherwise be left out with no error. A folder whose names or types differ throws.
+ */
 export function readTree(root: string, platform: Platform, lstat: Lstat = lstatSync): Map<string, TreeEntry> {
   const entries = new Map<string, TreeEntry>();
+  const listed = new Map<string, Set<string>>();
   const walk = (rel: string) => {
-    for (const entry of readdirSync(join(root, rel), { withFileTypes: true })) {
-      const path = rel === "" ? entry.name : `${rel}/${entry.name}`;
-      if (isBackupExcluded(path)) continue;
+    const listing = listFolder(root, rel);
+    listed.set(rel, listingKeys(listing));
+    for (const { entry, path } of listing) {
       const full = join(root, path);
       const stat = lstat(full);
       if (entry.isSymbolicLink()) {
@@ -531,17 +554,25 @@ export function readTree(root: string, platform: Platform, lstat: Lstat = lstatS
     }
   };
   walk("");
+  for (const [rel, before] of listed) {
+    const after = listingKeys(listFolder(root, rel));
+    const changed = [...after].find((key) => !before.has(key)) ?? [...before].find((key) => !after.has(key));
+    if (changed !== undefined) {
+      const path = join(root, changed.slice(changed.indexOf(":") + 1));
+      throw Object.assign(new Error(`${path} changed while the tree was read`), { code: LISTING_CHANGED, path });
+    }
+  }
   return entries;
 }
 
-/** How often the vault is read again when an entry disappears or changes type under the walk. */
+/** How often the vault is read again when an entry appears, disappears or changes type under the walk. */
 const TREE_READS = 5;
-const CHANGED_UNDER_READ = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EINVAL"]);
+const CHANGED_UNDER_READ = new Set(["ENOENT", "ENOTDIR", "EISDIR", "EINVAL", LISTING_CHANGED]);
 
 /**
- * The whole tree, or why it could not be read. An entry that goes away mid-walk (a lock or temporary file, a
- * renamed note) may mean another one was missed, so nothing is skipped: the tree is read again from the start,
- * and a tree that never reads whole is a failure, never a partial result.
+ * The whole tree, or why it could not be read. An entry that comes or goes mid-walk (a lock or temporary file, a
+ * renamed or moved note) may mean another one was missed, so nothing is skipped: the tree is read again from the
+ * start, and a tree that never reads whole is a failure, never a partial result.
  */
 function readWholeTree(root: string, platform: Platform, lstat?: Lstat): Map<string, TreeEntry> | string {
   for (let read = 1; ; read++) {
