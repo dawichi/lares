@@ -585,6 +585,10 @@ function commitOf(source: string): string {
   return Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: source }).stdout.toString().trim();
 }
 
+// Bun children don't see variables assigned to process.env at run time unless `env` is passed, so preflight's
+// `git var` would use the host's identity, which a CI runner doesn't have (TEST-003).
+const gitRun: Runner = (cmd, opts) => runProcess(cmd, { ...opts, env: { ...GIT_ENV, ...opts?.env } });
+
 test("an approval of one dashboard mode cannot authorize another, or the legacy omission", async () => {
   const source = fakeRelease(">=0.0.0");
   const commit = commitOf(source);
@@ -598,6 +602,7 @@ test("an approval of one dashboard mode cannot authorize another, or the legacy 
     date: "2026-12-29",
     backup: "local" as const,
     modules: [],
+    run: gitRun,
   };
   const digestOf = async (extra: object): Promise<string> => {
     const out = (await setup({ ...common, ...extra, planOnly: true })).out;
@@ -647,7 +652,7 @@ test("setup runs the filtered install for none and the full install otherwise; i
         seen.push([...cmd]);
         return { code: 1, stdout: "", stderr: "stubbed" } as never; // stop right after the install
       }
-      return runProcess(cmd, opts);
+      return gitRun(cmd, opts);
     };
     const vault = join(temp(), "brain");
     const result = await setup({
